@@ -23,6 +23,8 @@
 #include <dinput.h>
 #include "construct.h"
 #include "construct_kit.h"
+#include "construct_bake.h"
+#include "warp.h"
 #include "freecam.h"
 #include "spawn.h"
 #include "shotcam.h"
@@ -56,6 +58,7 @@ int g_keyDik = DIK_GRAVE;
 int g_maxItems = 200, g_maxVs = 12, g_maxSpawners = 32, g_maxPieces = 120;
 float g_reach = 30000.f;      // ray length, cm
 bool g_autoLoad;
+bool g_autoBake = true;        // Forge3: [Construct] AutoBake: entering play-test rebuilds the nav when blocks changed
 
 // ---------------------------------------------------------------- the layout
 enum class T { Spawn, Weapon, Vs, Object, Spawner, Piece, Count };
@@ -72,7 +75,16 @@ struct Item {
     float yaw = 0;              // degrees
     int team = 0;               // spawns / spawners: team (0 = any); kept for versus / co-op rules later
     bool locked = false;        // can't be moved, rotated or deleted until unlocked (L)
+    // per-item settings (Forge3, the properties panel; notes\construct.md "Item settings")
+    int order = 0;              // player spawns: the start when no cursor picks one (lowest first; 0 = unordered, last)
+    float respawn = 0;          // weapons / VS / objects: seconds after it was taken or destroyed; spawners: after one
+                                // of its enemies died (0 = never)
+    int ammo = 0;               // weapons: rounds on the pickup, magazine included (0 = the weapon's own)
+    int count = 1;              // spawners: enemies alive at once (1..8)
     LiveUnit unit, ctrl;        // live unit (weapons / VS / objects; spawners in Play)
+    std::vector<std::pair<LiveUnit, LiveUnit>> more;   // spawners: the enemies after the first (count > 1): unit, ctrl
+    double goneAt = 0;          // Play: when the live unit (or a spawner's enemy) went (respawn timer)
+    bool occluded = false;      // Edit: its marker is behind a wall / piece from the camera (drawn faint)
     KitPlaced kit;              // building blocks: the collision entry and the uScr that draws it (construct_kit.cpp)
     std::string why;            // last spawn failure
 };
@@ -194,9 +206,15 @@ door::Json ItemJson(const Item& i, bool live) {
     j["yaw"] = (double)roundf(i.yaw * 100.f) / 100.0;
     if (i.team) j["team"] = i.team;
     if (i.locked) j["locked"] = true;
+    if (i.order) j["order"] = i.order;
+    if (i.respawn > 0) j["respawn"] = (double)i.respawn;
+    if (i.ammo) j["ammo"] = i.ammo;
+    if (i.type == T::Spawner && i.count != 1) j["count"] = i.count;
     if (live) {
         j["live"] = IsLive(i);
         if (!i.why.empty()) j["why"] = i.why;
+        if (g_mode == Mode::Edit) j["occluded"] = i.occluded;
+        if (i.type == T::Spawner && g_mode == Mode::Play) { int n = i.unit.getQuick() ? 1 : 0; for (auto& m : i.more) n += m.first.getQuick() ? 1 : 0; j["alive"] = n; }
     }
     return j;
 }
@@ -213,8 +231,12 @@ bool ItemFromJson(const door::Json& j, Item* it, std::string* why) {
         if (!_finite(it->pos[k]) || fabsf(it->pos[k]) > 1e7f) { *why = "position out of range"; return false; }
     }
     it->yaw = WrapYaw((float)j.num("yaw", 0));
-    it->team = (int)j.num("team", 0);
+    it->team = (std::max)(0, (std::min)(4, (int)j.num("team", 0)));
     it->locked = j.flag("locked", false);
+    it->order = (std::max)(0, (std::min)(99, (int)j.num("order", 0)));
+    it->respawn = (float)(std::max)(0.0, (std::min)(3600.0, j.num("respawn", 0)));
+    it->ammo = (std::max)(0, (std::min)(9999, (int)j.num("ammo", 0)));
+    it->count = (std::max)(1, (std::min)(8, (int)j.num("count", 1)));
     return true;
 }
 
@@ -267,12 +289,19 @@ void KillLater() {
     }
 }
 
+void DropUnit(Item& i, LiveUnit& U, LiveUnit& C);
 void Despawn(Item& i) {
     if (i.type == T::Piece) { KitRemove(&i.kit); return; }
-    u8* u = i.unit.get();
-    u8* c = i.ctrl.get();
-    i.unit.clear();
-    i.ctrl.clear();
+    DropUnit(i, i.unit, i.ctrl);
+    for (auto& m : i.more) DropUnit(i, m.first, m.second);
+    i.more.clear();
+    i.goneAt = 0;
+}
+void DropUnit(Item& i, LiveUnit& U, LiveUnit& C) {
+    u8* u = U.get();
+    u8* c = C.get();
+    U.clear();
+    C.clear();
     if (!u) return;
     if (u == Me()) return;                          // you are driving it: leave it
     if (i.type == T::Weapon) {                     // picked up and carried away: it's yours now
@@ -304,18 +333,73 @@ void SpawnLive(Item& i) {
         else { i.why = why; Log("construct: #%u piece %s not placed: %s", i.id, i.cls.c_str(), why.c_str()); }
         return;
     }
-    if (!WantsLive(i) || i.unit.getQuick()) return;
+    if (!WantsLive(i)) return;
     if (!Me()) { i.why = "not in gameplay"; return; }
-    void *u = nullptr, *c = nullptr;
-    std::string why, what;
-    float y = i.pos[1] + (i.type == T::Weapon ? 30.f : i.type == T::Vs ? 20.f : 0.f);
-    if (SpawnUnitNow(i.cls.c_str(), i.pos[0], y, i.pos[2], i.yaw, 0, &why, &u, &c, &what)) {
-        i.unit.set(u);
-        if (c) i.ctrl.set(c);
-        i.why.clear();
-    } else {
-        i.why = why;
-        Log("construct: #%u %s not spawned: %s", i.id, i.cls.c_str(), why.c_str());
+    // spawners: count enemies, the first on the marker, the others on a ring around it (1.5 m)
+    int want = i.type == T::Spawner ? (std::max)(1, (std::min)(8, i.count)) : 1;
+    i.more.resize(want - 1);
+    for (int k = 0; k < want; k++) {
+        LiveUnit& U = k == 0 ? i.unit : i.more[k - 1].first;
+        LiveUnit& C = k == 0 ? i.ctrl : i.more[k - 1].second;
+        if (U.getQuick()) continue;
+        void *u = nullptr, *c = nullptr;
+        std::string why, what;
+        float x = i.pos[0], z = i.pos[2];
+        if (k) { float a = (i.yaw + 360.f * (k - 1) / (want - 1)) * kDeg; x += sinf(a) * 150.f; z += cosf(a) * 150.f; }
+        float y = i.pos[1] + (i.type == T::Weapon ? 30.f : i.type == T::Vs ? 20.f : 0.f);
+        if (SpawnUnitNow(i.cls.c_str(), x, y, z, i.yaw, 0, &why, &u, &c, &what)) {
+            U.set(u);
+            C.clear();
+            if (c) C.set(c);
+            i.why.clear();
+        } else {
+            i.why = why;
+            Log("construct: #%u %s not spawned: %s", i.id, i.cls.c_str(), why.c_str());
+            break;
+        }
+    }
+}
+
+// weapons with a set amount (Forge3): uWeapon +0x20FE mBulletMax = all rounds carried, magazine included; +0x20FC
+// mBulletNum = the magazine (notes\engine\weapons.md). Kept while the pickup lies on its spot (the pickup may set its
+// own numbers in its first updates); once taken it's the player's.
+void KeepAmmo(Item& i) {
+    if (i.type != T::Weapon || i.ammo <= 0 || i.cls.compare(0, 3, "uWp") != 0) return;
+    u8* u = i.unit.getQuick();
+    float p[3];
+    if (!u || !UnitPos(u, p) || fabsf(p[0] - i.pos[0]) + fabsf(p[2] - i.pos[2]) > 150.f) return;
+    short total = (short)(std::min)(i.ammo, 9999), mag = 0, cur = 0;
+    if (!Rd(u + 0x20FE, &cur) || !Rd(u + 0x20FC, &mag)) return;
+    if (cur != total) Wr(u + 0x20FE, total);
+    if (mag > total) Wr(u + 0x20FC, total);
+}
+
+// Play: things taken or destroyed come back after their respawn time; a spawner refills its count (Forge3)
+void RespawnTick() {
+    static double next;
+    double now = Now();
+    if (now < next) return;
+    next = now + 0.25;
+    for (auto& i : g_items) {
+        if (i.type == T::Spawn || i.type == T::Piece) continue;
+        KeepAmmo(i);
+        if (i.respawn <= 0.f || g_mode != Mode::Play) continue;
+        bool gone;
+        if (i.type == T::Spawner) {
+            gone = !i.unit.getQuick();
+            for (auto& m : i.more) gone = gone || !m.first.getQuick();
+        } else {
+            u8* u = i.unit.getQuick();
+            float p[3];
+            gone = !u || (UnitPos(u, p) && (fabsf(p[0] - i.pos[0]) + fabsf(p[2] - i.pos[2]) > 300.f || fabsf(p[1] - i.pos[1]) > 600.f));
+        }
+        if (!gone) { i.goneAt = 0; continue; }
+        if (i.goneAt == 0) { i.goneAt = now; continue; }
+        if (now - i.goneAt < i.respawn) continue;
+        i.goneAt = 0;
+        if (i.type != T::Spawner) { i.unit.clear(); i.ctrl.clear(); }   // taken / driven away: it's theirs now
+        SpawnLive(i);
+        Log("construct: #%u %s respawned (%.0f s)", i.id, i.cls.c_str(), i.respawn);
     }
 }
 
@@ -344,7 +428,12 @@ bool Budget(const Item& it, std::string* why) {
     return true;
 }
 
-Item Data(const Item& i) { Item d; d.id = i.id; d.type = i.type; d.cls = i.cls; memcpy(d.pos, i.pos, sizeof(d.pos)); d.yaw = i.yaw; d.team = i.team; d.locked = i.locked; return d; }
+Item Data(const Item& i) {
+    Item d;
+    d.id = i.id; d.type = i.type; d.cls = i.cls; memcpy(d.pos, i.pos, sizeof(d.pos)); d.yaw = i.yaw; d.team = i.team; d.locked = i.locked;
+    d.order = i.order; d.respawn = i.respawn; d.ammo = i.ammo; d.count = i.count;
+    return d;
+}
 
 // the one place the layout changes. inverse (optional) receives the message that undoes this one
 bool ApplyEdit(const Edit& e, std::string* why, Edit* inverse) {
@@ -360,9 +449,11 @@ bool ApplyEdit(const Edit& e, std::string* why, Edit* inverse) {
         Item* it = Find(e.id);
         if (!it) { *why = "no item #" + std::to_string(e.id); return false; }
         if (inverse) { inverse->op = Edit::Set; inverse->id = e.id; inverse->item = Data(*it); }
-        bool respawn = it->cls != e.item.cls || it->type != e.item.type || memcmp(it->pos, e.item.pos, sizeof(it->pos)) || it->yaw != e.item.yaw;
+        bool respawn = it->cls != e.item.cls || it->type != e.item.type || memcmp(it->pos, e.item.pos, sizeof(it->pos)) || it->yaw != e.item.yaw ||
+                       it->count != e.item.count || (it->type == T::Weapon && it->ammo != e.item.ammo);
         if (respawn) Despawn(*it);
         it->type = e.item.type; it->cls = e.item.cls; memcpy(it->pos, e.item.pos, sizeof(it->pos)); it->yaw = WrapYaw(e.item.yaw); it->team = e.item.team; it->locked = e.item.locked;
+        it->order = e.item.order; it->respawn = e.item.respawn; it->ammo = e.item.ammo; it->count = (std::max)(1, (std::min)(8, e.item.count));
         SpawnLive(*it);
     } else {
         auto f = std::find_if(g_items.begin(), g_items.end(), [&](const Item& i) { return i.id == e.id; });
@@ -469,6 +560,34 @@ bool PieceRay(const Item& i, const float o[3], const float d[3], float maxT, flo
     return t0 > 0.f;
 }
 
+// Forge3: which markers are behind a wall or a piece from the camera (drawn faint, no label). A few rays a frame, round
+// robin: LP2's Havok ray (the area's walls and floors, the bake's body) and the pieces' own boxes (SBC only before a
+// bake). The ray stops short of the item by its pick radius, so the item's own body (a VS, a piece) doesn't hide it.
+size_t g_occAt;
+void UpdateOcclusion(const float eye[3]) {
+    if (g_items.empty()) return;
+    int n = (std::min)((int)g_items.size(), 12);
+    for (int k = 0; k < n; k++) {
+        Item& i = g_items[g_occAt++ % g_items.size()];
+        int t = (int)i.type;
+        float c[3] = {i.pos[0], (i.type == T::Piece ? PieceTop(i) : i.pos[1]) + kCentreUp[t], i.pos[2]};
+        float d[3] = {c[0] - eye[0], c[1] - eye[1], c[2] - eye[2]};
+        float len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        float stop = len - kPickRadius[t];
+        if (stop < 60.f) { i.occluded = false; continue; }
+        for (int a = 0; a < 3; a++) d[a] /= len;
+        float from[3], to[3], out[4];
+        for (int a = 0; a < 3; a++) { from[a] = eye[a] + d[a] * 30.f; to[a] = eye[a] + d[a] * stop; }
+        bool hit = RayHit(from, to, out);
+        for (auto& q : g_items) {
+            if (hit) break;
+            float tt;
+            if (q.type == T::Piece && q.id != i.id && q.id != g_grab && PieceRay(q, from, d, stop - 30.f, &tt)) hit = true;
+        }
+        i.occluded = hit;
+    }
+}
+
 void UpdateCursor() {
     FreeCamPose p = FreeCamGetPose();
     float f[3] = {p.target[0] - p.pos[0], p.target[1] - p.pos[1], p.target[2] - p.pos[2]};
@@ -512,6 +631,7 @@ void UpdateCursor() {
         if (perp < r && along < best) { best = along; g_hover = i.id; }
     }
     if (g_grab) { memcpy(g_ghost, g_cur.place, sizeof(g_ghost)); }
+    UpdateOcclusion(p.pos);
 }
 
 // ---------------------------------------------------------------- palette
@@ -521,6 +641,16 @@ std::string FriendlyName(const std::string& cls) {
         {"uWp30", "Machine gun"}, {"uWp31", "Shotgun"}, {"uWp32", "Rifle"}, {"uWp33", "Rocket launcher"},
         {"uWp34", "Plasma gun"}, {"uWp03", "Energy gun"}, {"uWp08", "Grenades"}, {"uWp0A", "T-ENG supplier"},
         {"uWp15", "Hand grenade"}, {"uWp41", "VS gatling gun"}, {"uWp01", "Machine gun (LP1)"},
+        // Forge3: Akrid (notes\engine\units-and-characters.md, lp1.md; LP1's names)
+        {"uAk00", "Chryatis"}, {"uAk01", "Trilid"}, {"uAk09", "Dongo"}, {"uAk0B", "Sepia"}, {"uAk0D", "Akrid generator"},
+        {"uAk0E", "Akrid nest"}, {"uAk10", "Green Eye"}, {"uAk20", "Green Eye (LP2 host)"}, {"uAk40", "Giant Dongo"},
+        // soldiers
+        {"uHm41", "Snow Pirate trooper"}, {"uHm42", "NEVEC soldier"}, {"uHm43", "Pirate"}, {"uHm04", "Squad leader"},
+        // Vital Suits (LP1's names by class number: lp1\lp1_hints.cpp)
+        {"uVs00", "PTX-140"}, {"uVs01", "GTB-22"}, {"uVs03", "GAB-25M"}, {"uVs04", "GTF-11"}, {"uVs06", "GTF-13M"},
+        {"uVs07", "L-P-9999"}, {"uVs08", "PTX-140 (LP1 boss)"},
+        // objects
+        {"uOm7100", "Data post"}, {"uOm7003", "Target mark"}, {"uOm8317", "Door"},
     };
     for (auto& e : k) if (cls == e.cls) return e.name;
     return cls;
@@ -582,6 +712,9 @@ bool EnterEdit(std::string* why) {
     g_shotCam.hideHud = 1;
     g_mode = Mode::Edit;
     Resync(true);
+    // Forge3: the last bake's Havok body goes while you edit (pieces move; the cursor tests the pieces' own boxes).
+    // Play puts it back when the blocks still match that bake (EnsureHavok), else the next bake makes a new one
+    if (KitHavokStatus() != "none") { std::string w; KitHavokLoad("", &w); }
     return true;
 }
 
@@ -603,38 +736,244 @@ void TeleportMe(const float pos[3], float yaw) {
     DevTeleported(p);
 }
 
-bool EnterPlay(unsigned spawnId, std::string* why, std::string* where) {
-    if (!Me()) { *why = "not in gameplay"; return false; }
-    // where you start: the given spawn, else the player spawn nearest the camera's cursor, else the cursor itself
-    const Item* s = nullptr;
-    if (spawnId) { s = Find(spawnId); if (!s || s->type != T::Spawn) { *why = "#" + std::to_string(spawnId) + " is not a player spawn"; return false; } }
-    if (!s && g_mode == Mode::Edit) {
-        float best = 1e30f;
+// where play-test starts: the given spawn; from Edit the player spawn nearest the cursor, else the cursor itself; from
+// elsewhere the first spawn by order (1, 2, ... then unordered), else where you stand
+struct Start { unsigned spawn = 0; bool atCursor = false; float pos[3] = {}; float yaw = 0; };
+bool ChooseStart(unsigned spawnId, Start* s, std::string* why) {
+    *s = Start();
+    if (spawnId) {
+        const Item* it = Find(spawnId);
+        if (!it || it->type != T::Spawn) { *why = "#" + std::to_string(spawnId) + " is not a player spawn"; return false; }
+        s->spawn = spawnId;
+        return true;
+    }
+    const Item* best = nullptr;
+    if (g_mode == Mode::Edit) {
+        float bd = 1e30f;
         for (auto& i : g_items) {
             if (i.type != T::Spawn) continue;
             float d = (i.pos[0] - g_cur.place[0]) * (i.pos[0] - g_cur.place[0]) + (i.pos[2] - g_cur.place[2]) * (i.pos[2] - g_cur.place[2]);
-            if (d < best) { best = d; s = &i; }
+            if (d < bd) { bd = d; best = &i; }
         }
+        if (!best && g_cur.hit) {
+            s->atCursor = true;
+            memcpy(s->pos, g_cur.place, 12);
+            s->yaw = atan2f(g_cur.fwd[0], g_cur.fwd[2]) / kDeg;
+            return true;
+        }
+    } else {
+        for (auto& i : g_items)
+            if (i.type == T::Spawn && (!best || (unsigned)(i.order - 1) < (unsigned)(best->order - 1))) best = &i;
     }
-    bool fromEdit = g_mode == Mode::Edit;
+    if (best) s->spawn = best->id;
+    return true;
+}
+
+// ---------------------------------------------------------------- play-test bake (Forge3)
+// Entering play-test with changed building blocks rebuilds the map's nav (and the pieces' Havok body) in the
+// background (dev\construct_bake.cpp runs work\lp1-port\construct_bake.py --job), then reloads the area with the new
+// nav in front of the map's tables and starts Play where you asked. Unchanged blocks and a loaded bake: Play at once.
+enum class Bake { Idle, Building, Reloading };
+Bake g_bake = Bake::Idle;
+std::atomic<int> g_bakeAtomic{0};
+Start g_bakeStart;
+unsigned long long g_jobHash, g_bakedHash;
+std::string g_bakedMap, g_bakedStem, g_bakeErr;
+bool g_bakedHk;
+int g_jobPieces;
+unsigned g_bakeExits;
+double g_bakeT0, g_reloadSeen, g_bakeSecs;
+
+unsigned long long PiecesHash() {
+    unsigned long long h = 1469598103934665603ull;
+    auto mix = [&](const void* p, size_t n) { for (size_t k = 0; k < n; k++) { h ^= ((const u8*)p)[k]; h *= 1099511628211ull; } };
+    for (auto& i : g_items) {
+        if (i.type != T::Piece) continue;
+        mix(i.cls.data(), i.cls.size());
+        long q[4] = {lroundf(i.pos[0] * 10.f), lroundf(i.pos[1] * 10.f), lroundf(i.pos[2] * 10.f), lroundf(i.yaw * 100.f)};
+        mix(q, sizeof(q));
+    }
+    return h;
+}
+bool IsBakeTable(const std::string& t) {
+    size_t sl = t.find_last_of("\\/");
+    return door::Lower(sl == std::string::npos ? t : t.substr(sl + 1)).rfind("construct_bake_", 0) == 0;
+}
+std::vector<std::string> MapTables(bool* bakeLoaded) {   // the loaded tables without our bake table
+    std::vector<std::string> v;
+    std::string all = Lp1CurrentTable(), cur;
+    if (bakeLoaded) *bakeLoaded = false;
+    for (size_t k = 0; k <= all.size(); k++) {
+        if (k == all.size() || all[k] == ';') {
+            if (!cur.empty()) { if (IsBakeTable(cur)) { if (bakeLoaded) *bakeLoaded = true; } else v.push_back(cur); }
+            cur.clear();
+        } else cur += all[k];
+    }
+    return v;
+}
+// why: empty = no bake needed; else the reason one can't run (no tables)
+bool NeedBake(std::string* cant) {
+    cant->clear();
+    if (!g_autoBake) return false;
+    bool loaded = false;
+    auto tables = MapTables(&loaded);
+    int pieces = CountType(T::Piece);
+    if (!pieces && !loaded) return false;
+    if (loaded && g_bakedMap == g_map && g_bakedHash == PiecesHash()) return false;
+    if (tables.empty()) { *cant = "this map isn't a converted one: AI paths ignore the blocks"; return false; }
+    return true;
+}
+
+void EnsureHavok() {   // the last bake's Havok body, when that bake still matches (an area reload drops it)
+    bool loaded = false;
+    MapTables(&loaded);
+    if (!g_bakedHk || !loaded || g_bakedMap != g_map || g_bakedHash != PiecesHash() || KitHavokStatus() != "none") return;
+    std::string why;
+    if (!KitHavokLoad(g_bakedStem, &why)) Log("construct: Havok body %s: %s", g_bakedStem.c_str(), why.c_str());
+}
+
+void DeleteOlderBakes(const std::string& map, const std::string& keepStem) {
+    std::wstring dir = g_gameDir + L"\\nativePC\\lpc\\construct\\bake\\";
+    std::string keep = keepStem.substr(keepStem.find_last_of("\\/") + 1);
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((dir + std::wstring(map.begin(), map.end()) + L"_*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    int n = 0;
+    do {
+        std::wstring f = fd.cFileName;
+        size_t dot = f.find_last_of(L'.');
+        std::wstring ext = dot == std::wstring::npos ? L"" : f.substr(dot);
+        std::string base = Narrow(f.substr(0, dot));
+        if ((ext == L".lnv" || ext == L".hkx") && base != keep && DeleteFileW((dir + f).c_str())) n++;
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    if (n) Log("construct: %d older bake file(s) of %s deleted", n, map.c_str());
+}
+
+bool EnterPlayAt(const Start& s, std::string* where) {
+    if (!Me()) { *where = "not in gameplay"; return false; }
+    const Item* sp = s.spawn ? Find(s.spawn) : nullptr;
     LeaveEditCamera();
     g_mode = Mode::Play;
     char b[128];
-    if (s) {
-        TeleportMe(s->pos, s->yaw);
-        _snprintf_s(b, _TRUNCATE, "player spawn #%u", s->id);
-    } else if (fromEdit && g_cur.hit) {
-        TeleportMe(g_cur.place, atan2f(g_cur.fwd[0], g_cur.fwd[2]) / kDeg);
+    if (sp) {
+        TeleportMe(sp->pos, sp->yaw);
+        _snprintf_s(b, _TRUNCATE, "player spawn #%u", sp->id);
+    } else if (s.atCursor) {
+        TeleportMe(s.pos, s.yaw);
         _snprintf_s(b, _TRUNCATE, "the cursor (no player spawn placed)");
     } else {
         _snprintf_s(b, _TRUNCATE, "where you stood");
     }
     *where = b;
     Resync(false);   // spawners come alive now
+    EnsureHavok();
     return true;
 }
 
+bool EnterPlay(unsigned spawnId, std::string* why, std::string* where) {
+    if (!Me()) { *why = "not in gameplay"; return false; }
+    Start s;
+    if (!ChooseStart(spawnId, &s, why)) return false;
+    return EnterPlayAt(s, where);
+}
+
+// the play key / door "play": bakes first when the blocks changed (force: always), else plays at once
+bool RequestPlay(unsigned spawnId, bool allowBake, bool force, std::string* why, std::string* where) {
+    if (!Me()) { *why = "not in gameplay"; return false; }
+    if (g_bake != Bake::Idle) { *why = "the nav is being built"; return false; }
+    Start s;
+    if (!ChooseStart(spawnId, &s, why)) return false;
+    std::string cant;
+    bool need = allowBake && (NeedBake(&cant) || (force && !MapTables(nullptr).empty()));
+    if (need) {
+        door::Json j = door::Json::Object(), t = door::Json::Array(), it = door::Json::Array();
+        j["native"] = Narrow(g_gameDir + L"\\nativePC");
+        j["map"] = g_map;
+        for (auto& x : MapTables(nullptr)) t.push(door::Json(x));
+        j["tables"] = t;
+        int n = 0;
+        for (auto& i : g_items) {
+            if (i.type != T::Piece) continue;
+            door::Json e = door::Json::Object(), p = door::Json::Array();
+            e["id"] = i.id;
+            e["class"] = i.cls;
+            for (int k = 0; k < 3; k++) p.push(door::Json((double)i.pos[k]));
+            e["pos"] = p;
+            e["yaw"] = (double)i.yaw;
+            it.push(e);
+            n++;
+        }
+        j["items"] = it;
+        j["slope"] = 50.0;
+        std::string w;
+        if (BakeLaunch(g_map, j.dump(), &w)) {
+            g_jobHash = PiecesHash();
+            g_jobPieces = n;
+            g_bakeStart = s;
+            g_bake = Bake::Building;
+            g_bakeT0 = Now();
+            g_bakeErr.clear();
+            *where = "building the nav (" + std::to_string(n) + " blocks)";
+            return true;
+        }
+        cant = "nav not rebuilt: " + w;
+        g_bakeErr = w;
+    }
+    if (!EnterPlayAt(s, where)) { *why = *where; return false; }
+    if (!cant.empty()) *where += "; " + cant;
+    return true;
+}
+
+void BakeTick() {
+    if (g_bake == Bake::Building) {
+        BakeResult r;
+        int st = BakePoll(&r);
+        if (st == 1) return;
+        if (st == 0) r.error = "the bake stopped";
+        if (r.ok) {
+            std::string tl = r.table;
+            for (auto& x : MapTables(nullptr)) tl += ";" + x;
+            std::string w;
+            if (WarpToLp1Table(tl, &w)) {
+                g_bake = Bake::Reloading;
+                g_bakeExits = AreaExitCount();
+                g_reloadSeen = 0;
+                g_bakedHash = g_jobHash;
+                g_bakedMap = g_map;
+                g_bakedStem = r.stem;
+                g_bakedHk = r.hkx;
+                g_bakeSecs = r.seconds;
+                return;
+            }
+            r.error = "reload refused: " + w;
+        }
+        g_bake = Bake::Idle;
+        g_bakeErr = r.error;
+        std::string where;
+        if (g_mode == Mode::Edit && EnterPlayAt(g_bakeStart, &where)) Toast("Play (nav not rebuilt: %s)", r.error.c_str());
+        else Toast("Nav not rebuilt: %s", r.error.c_str());
+        return;
+    }
+    if (g_bake != Bake::Reloading) return;
+    std::string ws;
+    WarpState w = WarpStatus(&ws);
+    bool fresh = AreaExitCount() != g_bakeExits && Me() && w != WarpState::Loading && w != WarpState::Menus;
+    if (!fresh) {
+        if (Now() - g_bakeT0 > 120.0) { g_bake = Bake::Idle; g_bakeErr = "the reload took too long"; Toast("Nav: the reload took too long"); }
+        return;
+    }
+    if (g_reloadSeen == 0) { g_reloadSeen = Now(); return; }
+    if (Now() - g_reloadSeen < 1.0) return;   // let the new area settle (units, partners) before we place ours
+    g_bake = Bake::Idle;
+    std::string where;
+    EnterPlayAt(g_bakeStart, &where);
+    DeleteOlderBakes(g_map, g_bakedStem);
+    Toast("Play: nav rebuilt for %d blocks (%.1f s); you start at %s", g_jobPieces, Now() - g_bakeT0, where.c_str());
+}
+
 void TurnOff() {
+    if (g_bake == Bake::Building) { BakeCancel(); g_bake = Bake::Idle; }
     DespawnAll();
     if (g_mode == Mode::Edit) LeaveEditCamera();
     g_mode = Mode::Off;
@@ -642,11 +981,39 @@ void TurnOff() {
 
 // ---------------------------------------------------------------- actions (input -> game thread)
 enum class Act { Toggle, Primary, Secondary, Rotate, RotReset, Delete, Dup, Undo, Redo, GridUp, GridDown, RotUp, RotDown,
-                 Carry, Save, Load, PalNext, PalPrev, PalSet, Hold, Nudge, Lock };
-struct Action { Act a; int arg; };
+                 Carry, Save, Load, PalNext, PalPrev, PalSet, Hold, Nudge, Lock, Prop };
+struct Action { Act a; int arg; unsigned id; float val; };
 std::mutex g_actLock;
 std::deque<Action> g_acts;
-void Push(Act a, int arg = 0) { std::lock_guard<std::mutex> l(g_actLock); if (g_acts.size() < 64) g_acts.push_back({a, arg}); }
+void Push(Act a, int arg = 0, unsigned id = 0, float val = 0.f) { std::lock_guard<std::mutex> l(g_actLock); if (g_acts.size() < 64) g_acts.push_back({a, arg, id, val}); }
+
+// the properties panel's fields (ConstructProp in construct.h): one Set edit per change, so undo / redo and co-op work
+bool SetProp(unsigned id, int field, float val, std::string* why) {
+    Item* it = Find(id);
+    if (!it) { *why = "no item #" + std::to_string(id); return false; }
+    if (it->locked && field != kPropLock) { *why = "#" + std::to_string(id) + " is locked (L unlocks)"; return false; }
+    Edit e;
+    e.op = Edit::Set;
+    e.id = id;
+    e.item = Data(*it);
+    switch (field) {
+    case kPropTeam: e.item.team = (std::max)(0, (std::min)(4, (int)val)); break;
+    case kPropOrder: e.item.order = (std::max)(0, (std::min)(99, (int)val)); break;
+    case kPropRespawn: e.item.respawn = (std::max)(0.f, (std::min)(3600.f, val)); break;
+    case kPropAmmo: if (it->type != T::Weapon) { *why = "ammo: weapons only"; return false; } e.item.ammo = (std::max)(0, (std::min)(9999, (int)val)); break;
+    case kPropCount: if (it->type != T::Spawner) { *why = "count: spawners only"; return false; } e.item.count = (std::max)(1, (std::min)(8, (int)val)); break;
+    case kPropType: {
+        int k = (int)val;
+        if (k < 0 || k >= (int)g_palette.size() || g_palette[k].type != it->type) { *why = "not a type for this item"; return false; }
+        e.item.cls = g_palette[k].cls;
+        break;
+    }
+    case kPropLock: e.item.locked = val != 0.f; break;
+    case kPropYaw: e.item.yaw = WrapYaw(val); break;
+    default: *why = "unknown setting"; return false;
+    }
+    return Do({e}, why);
+}
 
 Item PaletteItem(const float pos[3], float yaw) {
     Item it;
@@ -788,11 +1155,18 @@ const int kGridN = (int)(sizeof(kGrid) / sizeof(kGrid[0]));
 void RunAction(const Action& a) {
     std::string why;
     bool ok = true;
+    if (g_bake != Bake::Idle && a.a != Act::Toggle) { Toast("Building the nav: a moment (the play key cancels)"); return; }
     switch (a.a) {
     case Act::Toggle:
-        if (g_mode == Mode::Edit) { std::string where; ok = EnterPlay(0, &why, &where); if (ok) Toast("Play: you start at %s", where.c_str()); }
-        else { ok = EnterEdit(&why); if (ok) Toast("Edit: %s (%u items)", g_map.c_str(), (unsigned)g_items.size()); }
+        if (g_bake == Bake::Building) { BakeCancel(); g_bake = Bake::Idle; Toast("Nav build cancelled: still editing"); return; }
+        if (g_bake == Bake::Reloading) return;
+        if (g_mode == Mode::Edit) {
+            std::string where;
+            ok = RequestPlay(0, true, false, &why, &where);
+            if (ok && g_bake == Bake::Idle) Toast("Play: you start at %s", where.c_str());
+        } else { ok = EnterEdit(&why); if (ok) Toast("Edit: %s (%u items)", g_map.c_str(), (unsigned)g_items.size()); }
         break;
+    case Act::Prop: ok = SetProp(a.id, a.arg, a.val, &why); break;
     case Act::Primary:
         if (g_mode != Mode::Edit) return;
         if (g_grab) ok = Drop(&why);
@@ -839,7 +1213,23 @@ void BuildView() {
         ConstructItemView iv{i.id, (int)i.type, i.cls, {i.pos[0], i.pos[1], i.pos[2]}, i.yaw, IsLive(i), !IsLive(i) && !i.why.empty(), i.locked,
                              i.type == T::Spawn ? std::string("Player spawn") : k ? k->label : FriendlyName(i.cls)};
         if (k) memcpy(iv.size, k->size, 12);
+        iv.team = i.team; iv.order = i.order; iv.ammo = i.ammo; iv.count = i.count; iv.respawn = i.respawn;
+        iv.occluded = i.occluded;
         v.items.push_back(iv);
+    }
+    v.bake = (int)g_bake;
+    v.bakeSeconds = g_bake != Bake::Idle ? Now() - g_bakeT0 : 0.0;
+    v.bakePieces = g_jobPieces;
+    v.bakeErr = g_bakeErr;
+    {
+        std::string cant;
+        bool loaded = false;
+        MapTables(&loaded);
+        if (!g_autoBake) v.nav = "off ([Construct] AutoBake)";
+        else if (NeedBake(&cant)) v.nav = "rebuilt when you play";
+        else if (!cant.empty()) v.nav = "not on this map";
+        else if (loaded) v.nav = "up to date";
+        else v.nav = "no blocks";
     }
     v.hit = g_cur.hit;
     memcpy(v.place, g_cur.place, 12);
@@ -881,6 +1271,7 @@ BYTE g_kb[256], g_kbPrev[256];
 std::atomic<long> g_mdx, g_mdy, g_mdz;
 std::atomic<unsigned> g_mbtn;
 std::atomic<bool> g_libOpen;
+std::atomic<unsigned> g_propsId;   // Forge3: the properties panel's item (0 = closed)
 float g_mouseCur[2] = {-1, -1};
 unsigned g_mbtnPrev;
 LARGE_INTEGER g_qf, g_last;
@@ -916,6 +1307,7 @@ void ConstructInstall() {
     g_maxPieces = GetPrivateProfileIntW(L"Construct", L"MaxPieces", 120, ini.c_str());
     g_reach = 100.f * GetPrivateProfileIntW(L"Construct", L"ReachMetres", 300, ini.c_str());
     g_autoLoad = GetPrivateProfileIntW(L"Construct", L"AutoLoad", 0, ini.c_str()) != 0;
+    g_autoBake = GetPrivateProfileIntW(L"Construct", L"AutoBake", 1, ini.c_str()) != 0;
     QueryPerformanceFrequency(&g_qf);
     if (!g_enabled) return;   // the settings are read anyway: door "construct enable" (dev builds) turns it on later
     ConstructKitInit();
@@ -947,7 +1339,10 @@ __declspec(noinline) void FrameWork() {
                     if (g_autoLoad && GetFileAttributesW(FileOf(g_map).c_str()) != INVALID_FILE_ATTRIBUTES) g_autoLoadAt = Now() + 2.0;
                 }
             }
+            BakeTick();
+            g_bakeAtomic = (int)g_bake;
             if (!Me()) return;
+            RespawnTick();
             RefreshPalette();
             if (g_autoLoadAt > 0 && Now() > g_autoLoadAt) {
                 g_autoLoadAt = 0;
@@ -988,11 +1383,16 @@ void ConstructGetView(ConstructView* v) {
 bool ConstructCapturing() { return g_enabled && g_modeAtomic == (int)Mode::Edit && !OverlayOpen(); }
 bool ConstructOverlayWanted() {
     if (!g_enabled) return false;
-    if (g_modeAtomic == (int)Mode::Edit) return true;
+    if (g_modeAtomic == (int)Mode::Edit || g_bakeAtomic != 0) return true;
     std::unique_lock<std::mutex> l(g_mx, std::try_to_lock);
     return l.owns_lock() ? (g_toastAt > 0 && Now() - g_toastAt < 3.5) : true;
 }
 bool ConstructLibraryOpen() { return g_libOpen && ConstructCapturing(); }
+bool ConstructPropsOpen() { return g_propsId != 0 && ConstructCapturing(); }
+unsigned ConstructPropsItem() { return ConstructPropsOpen() ? (unsigned)g_propsId : 0u; }
+void ConstructPropsClose() { g_propsId = 0; }
+void ConstructSetProp(unsigned id, int field, float value) { Push(Act::Prop, field, id, value); }
+void ConstructPropsTake(ConstructLibInput* in) { *in = g_lib; g_lib = ConstructLibInput(); }
 void ConstructLibraryClose() { g_libOpen = false; }
 void ConstructPick(int k) { Push(Act::PalSet, k); }
 static std::mutex g_presetLock;
@@ -1052,11 +1452,16 @@ void ConstructPresent() {
     long dx = g_mdx.exchange(0), dy = g_mdy.exchange(0), dz = g_mdz.exchange(0);
     unsigned btn = g_mbtn, bprev = g_mbtnPrev;
     g_mbtnPrev = btn;
-    if (g_modeAtomic != (int)Mode::Edit || !g_camValid || !FreeCamOn()) { g_libOpen = false; return; }
+    if (g_modeAtomic != (int)Mode::Edit || !g_camValid || !FreeCamOn()) { g_libOpen = false; g_propsId = 0; return; }
     g_noSnap = alt && !overlay;
-    if (!overlay && !g_libOpen && (press(DIK_TAB) || press(DIK_O) || press(DIK_1))) { g_libOpen = true; g_mouseCur[0] = -1; g_lib = ConstructLibInput(); return; }
-    if (overlay || g_libOpen) {   // the mouse and keys belong to a panel; the camera holds still
-        if (g_libOpen && !overlay) {
+    if (!overlay && !g_libOpen && !g_propsId && (press(DIK_TAB) || press(DIK_O) || press(DIK_1))) { g_libOpen = true; g_mouseCur[0] = -1; g_lib = ConstructLibInput(); return; }
+    if (!overlay && !g_libOpen && !g_propsId && press(DIK_E)) {   // Forge3: the properties of what you point at (or hold)
+        unsigned id = 0;
+        { std::unique_lock<std::mutex> l(g_mx, std::try_to_lock); if (l.owns_lock()) id = g_view.grab ? g_view.grab : g_view.hover; }
+        if (id) { g_propsId = id; g_mouseCur[0] = -1; g_lib = ConstructLibInput(); return; }
+    }
+    if (overlay || g_libOpen || g_propsId) {   // the mouse and keys belong to a panel; the camera holds still
+        if ((g_libOpen || g_propsId) && !overlay) {
             ImGuiIO& io = ImGui::GetIO();
             if (g_mouseCur[0] < 0) { g_mouseCur[0] = io.DisplaySize.x * 0.5f; g_mouseCur[1] = io.DisplaySize.y * 0.5f; }
             g_mouseCur[0] = fmaxf(0.f, fminf(io.DisplaySize.x - 1, g_mouseCur[0] + dx));
@@ -1064,13 +1469,15 @@ void ConstructPresent() {
             g_lib.mx = g_mouseCur[0];
             g_lib.my = g_mouseCur[1];
             if ((btn & 1) && !(bprev & 1)) g_lib.click = true;
-            if (((btn & 2) && !(bprev & 2)) || press(DIK_ESCAPE) || press(DIK_TAB)) g_lib.back = true;
+            if (((btn & 2) && !(bprev & 2)) || press(DIK_ESCAPE) || press(DIK_TAB) || (g_propsId && press(DIK_E))) g_lib.back = true;
+            if (press(DIK_LEFT)) g_lib.left = true;
+            if (press(DIK_RIGHT)) g_lib.right = true;
             if (dz) g_lib.wheel += dz > 0 ? 1 : -1;
             if (press(DIK_UP)) g_lib.up = true;
             if (press(DIK_DOWN)) g_lib.down = true;
             if (press(DIK_RETURN) || press(DIK_NUMPADENTER)) g_lib.enter = true;
             if (press(DIK_BACK)) g_lib.backspace = true;
-            for (int k = 1; k < 256; k++) if (press(k) && k != DIK_TAB) { char c = DikChar(k); if (c) g_lib.typed += c; }
+            if (g_libOpen) for (int k = 1; k < 256; k++) if (press(k) && k != DIK_TAB) { char c = DikChar(k); if (c) g_lib.typed += c; }
         }
         float f[3] = {sinf(g_yaw) * cosf(g_pitch), sinf(g_pitch), cosf(g_yaw) * cosf(g_pitch)}, t[3];
         for (int i = 0; i < 3; i++) t[i] = g_camPos[i] + f[i] * 1000.f;
@@ -1222,6 +1629,20 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
         j["kit"] = KitStatus();
         j["havok"] = KitHavokStatus();
         j["tables"] = Lp1CurrentTable();
+        {   // Forge3: the play-test bake
+            Json bk = Json::Object();
+            bk["state"] = s.bake == 1 ? "building" : s.bake == 2 ? "reloading" : "idle";
+            if (s.bake) bk["seconds"] = s.bakeSeconds;
+            bk["auto"] = g_autoBake;
+            bk["baked"] = g_bakedStem;
+            bk["baked_map"] = g_bakedMap;
+            std::string cant;
+            bk["needed"] = s.bake == 0 && NeedBake(&cant);
+            if (!cant.empty()) bk["cant"] = cant;
+            if (!s.bakeErr.empty()) bk["error"] = s.bakeErr;
+            bk["where"] = BakeWhere();
+            j["bake"] = bk;
+        }
         j["budget"] = b;
         j["toast"] = s.toast;
         if (sub == "help")
@@ -1283,7 +1704,32 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
         bool ok = true;
         std::string res;
         if (sub == "edit") { ok = g_mode == Mode::Edit || EnterEdit(why); res = "edit"; }
-        else if (sub == "play") { std::string where; ok = EnterPlay(uid(1), why, &where); res = "play at " + where; }
+        else if (sub == "play" || sub == "bake") {   // play [spawnId] [nobake]: like the play key (bakes changed blocks first)
+            bool nobake = false;
+            unsigned sid = 0;
+            for (size_t k = 1; k < a.size(); k++) { if (Lower(a[k]) == "nobake") nobake = true; else if (isdigit((u8)a[k][0])) sid = uid(k); }
+            std::string where;
+            ok = RequestPlay(sid, !nobake, sub == "bake", why, &where);
+            res = (g_bake == Bake::Building ? std::string("") : std::string("play at ")) + where;
+        }
+        else if (sub == "bakescript") {   // tests: the bake script of the tree under test; bakescript default
+            std::string p;
+            for (size_t k = 1; k < a.size(); k++) p += (p.empty() ? "" : " ") + a[k];
+            BakeSetScript(Lower(p) == "default" ? std::string() : p);
+            res = BakeWhere();
+            ap.watchSeconds = 0;
+        }
+        else if (sub == "prop") {   // prop <id> team|order|respawn|ammo|count|type|lock|yaw <value> (type: a class)
+            static const char* names[] = {"", "team", "order", "respawn", "ammo", "count", "type", "lock", "yaw"};
+            int f = 0;
+            for (int k = 1; k <= kPropYaw; k++) if (Lower(arg(2)) == names[k]) f = k;
+            if (!f || a.size() < 4) { *why = "prop <id> team|order|respawn|ammo|count|type|lock|yaw <value>"; return Step::Failed; }
+            float v = num(3);
+            if (f == kPropType) { RefreshPalette(); int k = PalFind(arg(3)); if (k < 0) { *why = "not in the palette: " + arg(3); return Step::Failed; } v = (float)k; }
+            if (f == kPropLock) v = (Lower(arg(3)) == "on" || arg(3) == "1") ? 1.f : 0.f;
+            ok = SetProp(uid(1), f, v, why);
+            res = "#" + arg(1) + " " + names[f] + " " + arg(3);
+        }
         else if (sub == "off") { TurnOff(); res = "off"; }
         else if (sub == "ray") {   // tests: LP2's own Havok ray only (not the building-block boxes): ray x0 y0 z0 x1 y1 z1
             float f[3] = {num(1), num(2), num(3)}, t[3] = {num(4), num(5), num(6)}, out[4] = {};

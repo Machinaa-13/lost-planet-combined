@@ -1,13 +1,12 @@
 """Forge2 (2026-12-08): Construct building blocks (notes/construct.md "Building blocks"). In the dev room, door only:
 a ramp up onto a 12 x 16 m deck of 1 m platforms with a wall across it; you stand on a platform, walk up the ramp and are
 stopped by the wall (LP2's own object collision, sPlanetCollision); before the play-test bake the Havok ray goes through
-the deck, after it (work/lp1-port/construct_bake.py: nav mesh rebuilt with the floor under the pieces cut out, Havok body, area
-reloaded) the ray hits it and an AI partner follows you up the ramp and round the wall onto the deck. The layout saves and
+the deck; entering play-test bakes by itself (Forge3: the DLL runs work/lp1-port/construct_bake.py --job: nav mesh rebuilt
+with the floor under the pieces cut out, Havok body, area reloaded), then the ray hits it and an AI partner follows you up the ramp and round the wall onto the deck. The layout saves and
 loads back the same.
 Needs the kit in the copy (python work\\lp1-port\\construct_kit.py --out game\\<copy>\\nativePC\\lpc, then a copy restart).
 Construct is off by default: the scenario turns it on for the session and saves to its own file (deleted at the end)."""
 import os
-import subprocess
 import sys
 
 NAME = "construct: building blocks - stand, ramp, wall blocks, bake (nav + Havok), partner follows (dev room)"
@@ -100,13 +99,32 @@ def run(s):
     h0 = ray(s, 400, 300, 1600, 400, -100, 1600)
     s.check("before the bake the Havok ray goes through the deck to the floor", h0 is not None and abs(h0[1]) < 10, hit=h0)
 
-    # the play-test bake: nav mesh + Havok body, area reloaded, back in Play
-    r = subprocess.run([sys.executable, os.path.join(WORK, "lp1-port", "construct_bake.py"), "--copy", s.copy, "--agent", s.agent],
-                       capture_output=True, text=True, timeout=300)
-    s.log(r.stdout.strip())
-    s.check("bake ran", r.returncode == 0 and "reload" in r.stdout, err=r.stderr.strip()[-400:])
-    if r.returncode:
+    # the play-test bake (Forge3): entering play-test with changed blocks rebuilds the nav + Havok body by itself (the
+    # DLL runs lp1-port\construct_bake.py --job; this tree's script: the train runs a staged copy of the tree under test)
+    s.ok("construct", "bakescript", os.path.join(WORK, "lp1-port", "construct_bake.py"))
+    s.cleanups.append(lambda: s.call("construct", "bakescript", "default"))
+    bk = s.ok("construct", "status")["bake"]
+    s.check("changed blocks need a bake", bk.get("needed") is True, bake=bk)
+    t0 = s.gnow()
+    s.ok("construct", "play")
+    done, seen = None, set()
+    while s.gnow() - t0 < 150:
+        s.sleep(0.5)
+        st = s.call("construct", "status")
+        if not st.get("ok"):
+            continue
+        bk = st.get("bake", {})
+        seen.add(bk.get("state"))
+        if bk.get("state") == "idle" and st.get("mode") == "play":
+            done = st
+            break
+    bk = (done or {}).get("bake", bk)
+    s.number("bake_s", round(s.gnow() - t0, 1), "s")
+    s.check("entering play-test built the nav by itself, then played", done is not None and not bk.get("error") and
+            "building" in seen and bool(bk.get("baked")), bake=bk, states=sorted(x for x in seen if x))
+    if done is None:
         return
+    s.log("bake: %s" % bk.get("baked"))
     s.sleep(1.0)
     items = s.ok("construct", "list")["items"]
     s.check("pieces back after the reload", len(items) == 14 and all(i.get("live") for i in items))
@@ -114,6 +132,17 @@ def run(s):
     s.check("after the bake the Havok ray hits the deck (grenades, debris)", h1 is not None and abs(h1[1] - 100) < 10, hit=h1)
     h2 = ray(s, 0, 250, 1300, 0, 250, 800)
     s.check("and the wall", h2 is not None and abs(h2[2] - 1112.5) < 10, hit=h2)
+
+    # unchanged blocks: edit -> play again is immediate (no second bake); the Havok body comes back (it goes in edit)
+    stem = bk.get("baked")
+    s.ok("construct", "edit")
+    s.sleep(0.5)
+    s.ok("construct", "play")
+    st = s.ok("construct", "status")
+    s.check("unchanged blocks: play at once, no second bake", st["mode"] == "play" and st["bake"]["state"] == "idle" and
+            st["bake"]["baked"] == stem, bake=st["bake"], mode=st["mode"])
+    h3 = ray(s, 400, 300, 1600, 400, -100, 1600)
+    s.check("the Havok body is back after edit -> play", h3 is not None and abs(h3[1] - 100) < 10, hit=h3)
 
     # a partner follows you up the ramp and round the wall
     s.party(True)

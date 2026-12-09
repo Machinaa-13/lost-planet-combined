@@ -25,7 +25,13 @@ void ConstructPanel();           // F11 overlay section (debug readout)
 
 // ---- what the UI draws (Present thread)
 enum ConstructType { kConSpawn, kConWeapon, kConVs, kConObject, kConSpawner, kConPiece, kConTypes };
-struct ConstructItemView { unsigned id; int type; std::string cls; float pos[3]; float yaw; bool live, failed, locked; std::string label; float size[3] = {}; };
+struct ConstructItemView {
+    unsigned id; int type; std::string cls; float pos[3]; float yaw; bool live, failed, locked; std::string label; float size[3] = {};
+    int team = 0, order = 0, ammo = 0, count = 1; float respawn = 0;   // Forge3: the item's settings (properties panel)
+    bool occluded = false;                                            // Forge3: its marker is behind a wall / piece
+};
+// Forge3: the properties panel's fields (ConstructSetProp)
+enum ConstructProp { kPropTeam = 1, kPropOrder, kPropRespawn, kPropAmmo, kPropCount, kPropType, kPropLock, kPropYaw };
 struct ConstructPalView { int type; std::string cls, label; float size[3] = {}; };   // size: building blocks (cm)
 struct ConstructView {
     int mode = 0;                // 0 off, 1 edit, 2 play
@@ -41,15 +47,27 @@ struct ConstructView {
     int pal = 0;
     std::vector<ConstructPalView> palette;
     int undo = 0, redo = 0, maxItems = 0, maxVs = 0, maxSpawners = 0, maxPieces = 0, keyVk = 0;
+    int bake = 0;                // Forge3: 0 idle, 1 building the nav, 2 reloading the area with it
+    double bakeSeconds = 0;      // since the bake started
+    int bakePieces = 0;
+    std::string bakeErr;         // the last bake's failure ("" = fine)
+    std::string nav;             // Forge3, the status panel: "up to date", "rebuilt on play", "no blocks", "not this map", "off"
 };
 void ConstructGetView(ConstructView* v);
 const char* ConstructTypeLabel(int type);   // "Player spawns", "Weapons", ...
 
 // the library (palette) panel: open / closed and its input live on the Present thread
-struct ConstructLibInput { float mx = 0, my = 0; bool click = false; int wheel = 0; bool up = false, down = false, enter = false, back = false, backspace = false; std::string typed; };
+struct ConstructLibInput { float mx = 0, my = 0; bool click = false; int wheel = 0; bool up = false, down = false, left = false, right = false, enter = false, back = false, backspace = false; std::string typed; };
 bool ConstructLibraryOpen();
 void ConstructLibraryTake(ConstructLibInput* in);   // this frame's input (consumed)
 void ConstructLibraryClose();
 void ConstructPick(int palIndex);                   // select a palette entry (queued to the game thread)
+
+// Forge3: the properties panel (E on an item in edit mode): its input lives on the Present thread like the library's
+bool ConstructPropsOpen();
+unsigned ConstructPropsItem();                      // the item it shows (0 = closed)
+void ConstructPropsTake(ConstructLibInput* in);     // this frame's input (consumed)
+void ConstructPropsClose();
+void ConstructSetProp(unsigned id, int field, float value);   // queued to the game thread (one undoable edit)
 
 namespace door { struct Json; Json ConstructCommand(const std::vector<std::string>& args, const std::string& agent); }

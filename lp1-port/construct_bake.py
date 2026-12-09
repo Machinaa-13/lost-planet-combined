@@ -152,24 +152,8 @@ def cut(polys, pieces, own=None):
     return polys
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--copy", required=True)
-    ap.add_argument("--no-reload", action="store_true")
-    ap.add_argument("--slope", type=float, default=50.0)
-    ap.add_argument("--agent", default="construct-bake", help="door agent name (a scenario passes its own)")
-    a = ap.parse_args()
-    door = Door(a.copy, a.agent)
-    native = os.path.join(ROOT, "game", a.copy, "nativePC")
-    st = door("construct", "status")
-    if not st.get("ok"):
-        sys.exit("construct status: %s" % st.get("error"))
-    mp = st["map"]
-    tables = [t for t in (st.get("tables") or "").split(";") if t and not t.lower().replace("/", "\\").split("\\")[-1].startswith("construct_bake_")]
-    if not tables:
-        sys.exit("map '%s' loads through no redirect table: the bake needs a converted map (dev room, Epitaph, LP1)" % mp)
-    items = [i for i in door("construct", "list")["items"] if i["type"] == "piece"]
-    print("bake %s: %d pieces, tables %s" % (mp, len(items), ";".join(tables)))
+def nav_sources(native, tables):
+    """(navs [(orig, new, scope)], walk SBC paths) from the map's redirect tables"""
     lines = read_tables(native, tables)
     navs, seen = [], set()
     for cls, orig, new, scope in lines:
@@ -178,16 +162,23 @@ def main():
             navs.append((orig, new, scope))
     cols = [new for cls, orig, new, scope in lines if cls.lower() == "rcollision"]
     walk = [c for c in cols if "atari" in c.lower()] or [c for c in cols if "tama" not in c.lower()]
+    return navs, list(dict.fromkeys(walk))
+
+
+def compute(native, mp, tables, items, slope=50.0, log=print):
+    """the bake itself: writes <map>_<hhmmss>.lnv / .hkx under lpc\\construct\\bake and lpc\\construct_bake_<map>.txt.
+    items: the layout's pieces ({id, class, pos, yaw}). Returns {stem, hkx, table, pieces, components}"""
+    t0 = time.time()
+    navs, walk = nav_sources(native, tables)
     if not navs or not walk:
-        sys.exit("no rAINavigationMeshList / rCollision lines in the map's tables")
-    walk = list(dict.fromkeys(walk))
+        raise RuntimeError("no rAINavigationMeshList / rCollision lines in the map's tables")
     tpl = lp1_lnv.read(open(os.path.join(native, navs[0][1] + ".lnv"), "rb").read())[0]
 
     pieces = [piece_world(i) for i in items if i["class"] in kit.PIECES]
-    lim = math.cos(math.radians(a.slope))
+    lim = math.cos(math.radians(slope))
     polys = []
     for w in walk:
-        v, t = lp1_lnv.walkable_one(open(os.path.join(native, w + ".sbc"), "rb").read(), a.slope)
+        v, t = lp1_lnv.walkable_one(open(os.path.join(native, w + ".sbc"), "rb").read(), slope)
         polys += [[v[i] for i in tri] for tri in t]
     n_area = len(polys)
     polys = cut(polys, pieces)
@@ -213,13 +204,15 @@ def main():
     cl = lp1_lnv.components(mesh)
     comp_of = {pi: k for k, c in enumerate(cl) for pi in c}
     comps = [len(c) for c in cl[:6]]
-    print("  nav: area %d walkable triangles -> %d pieces after the floor cut; + pieces -> %d polygons, components %s"
-          % (n_area, n_cut, len(tris), comps))
+    log("  nav: area %d walkable triangles -> %d pieces after the floor cut; + pieces -> %d polygons, components %s"
+        % (n_area, n_cut, len(tris), comps))
+    joined = {}
     for pc in pieces:   # which nav component each piece's walkable top joined (0 = the biggest: the map's floor)
         c = (sum(q[0] for q in pc["quad"]) / 4, pc["y1"], sum(q[1] for q in pc["quad"]) / 4)
         best = min(range(len(tris)), key=lambda i: sum((sum(verts[v][k] for v in tris[i]) / 3 - c[k]) ** 2 for k in range(3)))
-        print("    #%d %-9s top %.0f cm: nav component %d (%d polygons)" % (pc["id"], pc["name"], pc["y1"], comp_of[best],
-                                                                         len(cl[comp_of[best]])))
+        joined[pc["id"]] = comp_of[best]
+        log("    #%d %-9s top %.0f cm: nav component %d (%d polygons)" % (pc["id"], pc["name"], pc["y1"], comp_of[best],
+                                                                       len(cl[comp_of[best]])))
 
     seq = time.strftime("%H%M%S")
     stem = "%s\\%s_%s" % (BAKE, mp, seq)
@@ -243,31 +236,20 @@ def main():
         lp1_hkx.check(hkx)   # raises on a broken object graph
         put(stem + ".hkx", hkx)
         hk = stem
-        print("  havok: %d triangles" % len(ht))
+        log("  havok: %d triangles" % len(ht))
     tab = ["# Construct play-test bake of %s (work\\lp1-port\\construct_bake.py, %s): %d pieces" % (mp, seq, len(pieces))]
     for orig, new, scope in navs:
         tab.append("rAINavigationMeshList\t%s\t%s%s" % (orig, stem, "\t" + scope if scope else ""))
     table = "lpc\\construct_bake_%s.txt" % mp
     put(table, ("\r\n".join(tab) + "\r\n").encode())
-    print("  wrote %s.lnv%s, %s" % (stem, " / .hkx" if hk else "", table))
-    if a.no_reload:
-        return
-    r = door("warp", "table", ";".join([table] + tables))
-    if not r.get("ok"):
-        sys.exit("warp table: %s" % r.get("error"))
-    sys.path.insert(0, os.path.join(WORK, "door"))
-    import door as D
-    w = D.wait_load(timeout=120, instance=a.copy, agent=a.agent)
-    print("  reload: %s" % ({k: w.get(k) for k in ("ok", "warp", "scene", "elapsed_s")}))
-    time.sleep(1.5)
-    r = door("construct", "play")
-    print("  play: %s" % (r.get("new") or r.get("error")))
-    if hk:
-        time.sleep(0.5)
-        r = door("construct", "hkx", hk)
-        print("  havok: %s" % (r.get("new") or r.get("error")))
-    # older bakes of this map: only now, with the area running on the new files. The running area opens its nav file
-    # again later (crash 2026-12-08: a bake that deleted the loaded .lnv first -> "Failed open file", fatal)
+    log("  wrote %s.lnv%s, %s (%.1f s)" % (stem, " / .hkx" if hk else "", table, time.time() - t0))
+    return dict(stem=stem, hkx=bool(hk), table=table, pieces=len(pieces), components=comps,
+                joined={str(k): v for k, v in joined.items()}, seconds=round(time.time() - t0, 2))
+
+
+def delete_older(native, mp, stem):
+    """older bakes of this map: only once the area runs on the new files. The running area opens its nav file again
+    later (crash 2026-12-08: a bake that deleted the loaded .lnv first -> "Failed open file", fatal)"""
     bdir = os.path.join(native, BAKE)
     for f in os.listdir(bdir):
         if f.startswith(mp + "_") and f.rsplit(".", 1)[-1] in ("lnv", "hkx") and not f.startswith(os.path.basename(stem) + "."):
@@ -275,6 +257,77 @@ def main():
                 os.remove(os.path.join(bdir, f))
             except OSError:
                 pass
+
+
+def run_job(path):
+    """--job: the DLL's automatic bake on entering play-test (Forge3, construct.cpp). The job file (JSON, written by
+    the DLL): {native, map, tables: [...], items: [{id, class, pos, yaw}], slope}. Writes <job>.result.json (ok, stem,
+    hkx, table, pieces, error); the DLL reloads the area, loads the Havok body and deletes older bake files itself."""
+    res = {"ok": False}
+    try:
+        job = json.load(open(path, encoding="utf-8"))
+        tables = [t for t in job.get("tables", []) if t and not t.lower().replace("/", "\\").split("\\")[-1].startswith("construct_bake_")]
+        if not tables:
+            raise RuntimeError("the map loads through no redirect table (only converted maps can be baked)")
+        print("bake %s (job): %d pieces, tables %s" % (job["map"], len(job.get("items", [])), ";".join(tables)))
+        res.update(compute(job["native"], job["map"], tables, job.get("items", []), float(job.get("slope", 50.0))))
+        res["ok"] = True
+    except Exception as e:   # the DLL shows the reason and plays without the bake
+        import traceback
+        traceback.print_exc()
+        res["error"] = "%s: %s" % (type(e).__name__, e)
+    out = path + ".result.json"
+    with open(out + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(res, f)
+    os.replace(out + ".tmp", out)
+    return 0 if res["ok"] else 1
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--copy")
+    ap.add_argument("--job", help="the DLL's bake job file (JSON); no door, no reload")
+    ap.add_argument("--no-reload", action="store_true")
+    ap.add_argument("--slope", type=float, default=50.0)
+    ap.add_argument("--agent", default="construct-bake", help="door agent name (a scenario passes its own)")
+    a = ap.parse_args()
+    if a.job:
+        sys.exit(run_job(a.job))
+    if not a.copy:
+        sys.exit("--copy <copy> (door mode) or --job <file> (the DLL's)")
+    door = Door(a.copy, a.agent)
+    native = os.path.join(ROOT, "game", a.copy, "nativePC")
+    st = door("construct", "status")
+    if not st.get("ok"):
+        sys.exit("construct status: %s" % st.get("error"))
+    mp = st["map"]
+    tables = [t for t in (st.get("tables") or "").split(";") if t and not t.lower().replace("/", "\\").split("\\")[-1].startswith("construct_bake_")]
+    if not tables:
+        sys.exit("map '%s' loads through no redirect table: the bake needs a converted map (dev room, Epitaph, LP1)" % mp)
+    items = [i for i in door("construct", "list")["items"] if i["type"] == "piece"]
+    print("bake %s: %d pieces, tables %s" % (mp, len(items), ";".join(tables)))
+    try:
+        r = compute(native, mp, tables, items, a.slope)
+    except RuntimeError as e:
+        sys.exit(str(e))
+    stem, hk, table = r["stem"], r["hkx"], r["table"]
+    if a.no_reload:
+        return
+    w = door("warp", "table", ";".join([table] + tables))
+    if not w.get("ok"):
+        sys.exit("warp table: %s" % w.get("error"))
+    sys.path.insert(0, os.path.join(WORK, "door"))
+    import door as D
+    w = D.wait_load(timeout=120, instance=a.copy, agent=a.agent)
+    print("  reload: %s" % ({k: w.get(k) for k in ("ok", "warp", "scene", "elapsed_s")}))
+    time.sleep(1.5)
+    w = door("construct", "play", "nobake")
+    print("  play: %s" % (w.get("new") or w.get("error")))
+    if hk:
+        time.sleep(0.5)
+        w = door("construct", "hkx", stem)
+        print("  havok: %s" % (w.get("new") or w.get("error")))
+    delete_older(native, mp, stem)
 
 
 if __name__ == "__main__":
