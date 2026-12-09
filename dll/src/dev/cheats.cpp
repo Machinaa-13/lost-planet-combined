@@ -31,6 +31,7 @@
 #include "liveunit.h"
 #include "cheats.h"
 #include "photo.h"
+#include <intrin.h>  // Regress1: _ReturnAddress
 #include <cstring>  // Ghost 2026-11-06: memcpy (notarget)
 #include "../ui/ui_ingame.h"  // Atrium 2026-11-02: StatsLifeChanged
 #include "../ui/ui.h"  // Vista 2026-11-02: UiHudLifeChanged (HUD damage numbers)
@@ -59,7 +60,16 @@ volatile bool g_dev;       // dev tools on (cheats usable); the hook may also be
 volatile bool g_statsLife; // Atrium 2026-11-02: [UI] NewPause: damage dealt per player (ui_stats.cpp)
 volatile bool g_hudLife;   // Vista 2026-11-02: [UI] NewHud + DamageNumbers: tell the HUD about life changes
 
+// Regress1 2026-12-08 (s111-FL03): who sets life 0 on a unit leaving by its group's delete request (uCharacterBase
+// mIsDeleteUnitReq +0x1938): the first 6 such calls are logged with their caller.
+long g_leaveZero;
 void __fastcall hkSetLife(BYTE* s, void* edx, float v) {
+    if (v <= 0.f && g_leaveZero < 6) {
+        __try {
+            if (s[0x1938] && GetLife(s) > 0.f)
+                Log("cheats: setLife 0 on a leaving unit %p (type %08X) from %p (n %ld)", s, *(DWORD*)(s + 0x1C), _ReturnAddress(), ++g_leaveZero);
+        } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
     float before = -1.f;
     if ((g_god && Mine(s)) || g_hudLife || g_statsLife) {
         __try {

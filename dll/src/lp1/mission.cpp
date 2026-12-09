@@ -525,7 +525,34 @@ void Spawn(int g, const char* who, float floorY = NAN) {
     }
 }
 // Match 2026-11-07: a woken unit leaves the LP1 way (see Despawn): no death mark, LP2's own delete request
+// Regress1 2026-12-08 (s111-FL03): LP2's flagGroupUnitsDeleted also marks each unit's id (+0x115E, < 0x100) in
+// sGameManager's (0x018520C0) dead-id bitset +0x5D00 (FUN_007E0F90, time +0x54F8; test FUN_007E1000). Every enemy controller update
+// (uCtrlEnemy::vfunc_16 0x008F8880, worker threads) then kills a unit whose id is marked and whose mStatus (+0xCC0)
+// lacks bit 1: FUN_00916C20 sets life 0 (mUCharFlag2 +0xD84 bit 20) and applies a cHitUniqueID hit. So our quiet
+// units died a few frames after the delete anyway: life 0, lp1_unitsfx's Akrid dying / dead SEs (60 at s111's kill
+// zone s2), the stats' "enemy died". LP1 (requestGroupDelete) marks nothing: the mark is taken back for the units
+// that leave quietly. [LP1Test] SilentDeleteIdMark=1 (0 = leave LP2's mark).
+static int g_quietIdMark = -1;
+static long g_quietIdsCleared;
+static void QuietIdUnmark(u8* u) {
+    u8* pm = Ptr(kGameManager);   // FUN_007E0F90's this (uCtrlEnemy::vfunc_16 0x008F8938)
+    unsigned short id = 0;
+    if (!pm || !Rd(u + 0x115E, &id) || id == 0 || id >= 0x100) return;
+    __try {
+        const bool locked = *(char*)(pm + 0x1C) != 0 || *(char*)0x018DE3A5 != 0;   // as FUN_007E0F90
+        if (locked) EnterCriticalSection((LPCRITICAL_SECTION)(pm + 4));
+        u8* b = pm + 0x5D00 + (id >> 3);
+        const u8 bit = (u8)(1u << (id & 7));
+        if (*b & bit) { *b = (u8)(*b & ~bit); g_quietIdsCleared++; }
+        if (locked) LeaveCriticalSection((LPCRITICAL_SECTION)(pm + 4));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+static bool QuietIdMarkOn() {   // no __try here: the ini path is a std::wstring
+    if (g_quietIdMark < 0) g_quietIdMark = GetPrivateProfileIntW(L"LP1Test", L"SilentDeleteIdMark", 1, (g_gameDir + L"\\LPC.ini").c_str());
+    return g_quietIdMark > 0;
+}
 static bool QuietDelete(u8* u) {
+    if (QuietIdMarkOn()) QuietIdUnmark(u);
     __try {
         *(unsigned*)(u + 0xCC4) &= ~0x800u;   // LP2's "deleted by its group" death mark (flagGroupUnitsDeleted)
         *(u8*)(u + 0x1939) = 0;               // uCharacterBase mDeleteUnitRno
@@ -566,8 +593,10 @@ void Despawn(int g, int ctrl, const char* who) {
     if (!already) Event("%s: group %d deleted (LP2 0x007D8EA0)%s", who, g, ctrl == 2 ? ", re-armed" : "");
     if (!quiet.empty()) {
         int n = 0;
+        const long ids0 = g_quietIdsCleared;
         for (u8* u : quiet) if (QuietDelete(u)) n++;
-        Event("%s: group %d: %d unit(s) leave silently (LP1's delete request, LP2 mIsDeleteUnitReq; no deaths)", who, g, n);
+        Event("%s: group %d: %d unit(s) leave silently (LP1's delete request, LP2 mIsDeleteUnitReq; no deaths; %ld id mark(s) taken back)",
+              who, g, n, g_quietIdsCleared - ids0);
     }
     g_deleted.insert(g);
     if (ctrl == 2) { g_spawned.erase(g); g_rearm.insert(g); }

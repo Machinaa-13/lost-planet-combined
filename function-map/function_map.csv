@@ -8703,8 +8703,8 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x007e0e80,21,FUN_007e0e80,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x007e0ea0,154,FUN_007e0ea0,,DEFAULT,0,1,2,0,,,game,default (no library evidence),,
 0x007e0f40,73,FUN_007e0f40,,DEFAULT,0,1,2,0,,,game,default (no library evidence),,
-0x007e0f90,111,FUN_007e0f90,,DEFAULT,0,4,2,0,,,game,default (no library evidence),,
-0x007e1000,59,FUN_007e1000,,DEFAULT,0,3,0,0,,,game,default (no library evidence),,
+0x007e0f90,111,markDeadUnitId,sGameManager,USER_DEFINED,0,4,2,0,,,game,default (no library evidence),,
+0x007e1000,59,isDeadUnitId,sGameManager,USER_DEFINED,0,3,0,0,,,game,default (no library evidence),,
 0x007e1040,98,FUN_007e1040,,DEFAULT,0,4,2,0,,,game,default (no library evidence),,
 0x007e10b0,59,FUN_007e10b0,,DEFAULT,0,4,0,0,,,game,default (no library evidence),,
 0x007e10f0,98,FUN_007e10f0,,DEFAULT,0,1,2,0,,,game,default (no library evidence),,
@@ -13767,7 +13767,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00916290,1715,vfunc_31,cThink,USER_DEFINED,0,1,46,723,Info:LPC MT DTI,,game,MT vtable cThink slot 31,AI,class cThink
 0x00916a40,372,vfunc_07,cThink,USER_DEFINED,0,4,4,1,Info:LPC MT DTI,,game,MT vtable cThink slot 7,AI,class cThink
 0x00916bc0,82,dieFromLastHit,cThink,USER_DEFINED,0,4,1,0,,,game,default (no library evidence),,
-0x00916c20,107,FUN_00916c20,,DEFAULT,0,1,3,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
+0x00916c20,107,killUnitByDeadId,,USER_DEFINED,0,1,3,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00916c90,22,FUN_00916c90,,DEFAULT,0,5,0,0,,,game,default (no library evidence),,
 0x00916cb0,16,FUN_00916cb0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x00916cc0,22,FUN_00916cc0,,DEFAULT,0,6,0,0,,,game,default (no library evidence),,
@@ -17519,7 +17519,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x009a82a0,156,FUN_009a82a0,,DEFAULT,0,6,3,0,,,game,default (no library evidence),,
 0x009a8350,39,FUN_009a8350,,DEFAULT,0,6,1,0,,,game,default (no library evidence),,
 0x009a8380,27,FUN_009a8380,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
-0x009a83a0,69,FUN_009a83a0,,DEFAULT,0,71,0,0,,,game,default (no library evidence),,
+0x009a83a0,69,getUnitId,uCharacter,USER_DEFINED,0,71,0,0,,,game,default (no library evidence),,
 0x009a8400,24,FUN_009a8400,,DEFAULT,0,3,1,0,,,game,default (no library evidence),,
 0x009a8420,41,vfunc_45,uCharacter,USER_DEFINED,0,1,3,884,Info:LPC MT DTI,,game,MT vtable uEventModel slot 45,Player,all 1 callers are Player
 0x009a8450,217,FUN_009a8450,,DEFAULT,0,1,5,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
