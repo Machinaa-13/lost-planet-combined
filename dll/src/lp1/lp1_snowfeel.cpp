@@ -507,6 +507,18 @@ void IkSpawnFrame() {   // main thread: the confirmed edges -> LP1's plant (2) /
     q.swap(g_ikQ);
     ReleaseSRWLockExclusive(&g_ikLock);
     double now = door::Now();
+    bool still = false;   // you have stood at the same height for 0.1 s (LP2's collision holds you: on the floor)
+    if (u8* me = (u8*)Lp1MissionPlayer()) {
+        float u[3];
+        if (Pos(me, u)) {
+            static std::vector<std::pair<double, float>> ys;
+            ys.push_back({now, u[1]});
+            while (ys.size() > 2 && now - ys[1].first > 0.1) ys.erase(ys.begin());
+            float lo = u[1], hi = u[1];
+            for (auto& e : ys) { lo = (std::min)(lo, e.second); hi = (std::max)(hi, e.second); }
+            still = now - ys.front().first >= 0.1 && hi - lo < 1.f;
+        }
+    }
     for (IkOut& o : g_ikPend) {   // a plant that came while you were still dropping: the foot rides with you
         float u[3];
         if ((void*)o.unit != Lp1MissionPlayer() || !Pos((u8*)o.unit, u)) continue;
@@ -524,6 +536,11 @@ void IkSpawnFrame() {   // main thread: the confirmed edges -> LP1's plant (2) /
         Ground g;
         if (g_floor.nx) {
             g.raw = FloorAt(o.pos[0], o.pos[1], o.pos[2], &h, &ny, 50.f, down);
+            // the floor file can sit well under LP2's floor (s104 mound: 75-90 cm): while you stand (height held 0.1 s)
+            // and the foot is at your feet, hkFoot's longer ray (60 up / 115 down) decides
+            float u[3];
+            if (g.raw < 0 && !o.lift && still && Pos(self, u) && o.pos[1] - u[1] < 25.f)
+                g.raw = FloorAt(o.pos[0], o.pos[1], o.pos[2], &h, &ny, 60.f, 115.f);
             g.variant = MaterialVariant(g.raw); g.y = h; g.ny = ny;
             switch (g.variant) { case 0: case 100: case 1: case 2: case 4: case 9: case 10: case 11: case 12: break; default: g.variant = -1; }
         } else {
