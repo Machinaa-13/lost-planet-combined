@@ -102948,3 +102948,7 @@ address,kind,namespace,name,confidence,evidence
 0x007e1000,function,sGameManager,isDeadUnitId,high,tests bit id in +0x5D00; notes\engine\lp1.md group delete (Regress1)
 0x00916c20,function,,killUnitByDeadId,high,"setLife 0 when mUCharFlag2 bit 20, then cHitUniqueID hit via 0x009136C0; only caller uCtrlEnemy::vfunc_16; seen zeroing deleted units' life (Regress1)"
 0x009a83a0,function,uCharacter,getUnitId,high,"returns +0x115E (| 0x2000 weapons, | 0x1000 objects when arg != 0); notes\engine\lp1.md (Regress1)"
+0x00f506e0,function,uPlanet2SeGenerator,wallFactor,medium,"Sound13 2026-12-09: thiscall (const float* sourcePos, u8* sideOut) -> volume % in st(0): WALL seg shut-out zones crossed by listener (vtable +0x74) -> source, (100 - SHUTOUT VOLUME) x edge 0x00F4E4D0 per SHUTOUT ID"
+0x0082d270,function,sPlanet2Sound,applyWallToVoice,medium,"Sound13 2026-12-09: SegUnit_Wall factor 0x00F506E0 x 0.01 onto the SE voice (0x00578340 / 0x00578400); side byte -> 0x005775C0"
+0x0082d360,function,sPlanet2Sound,seVoiceWallCallback,medium,"Sound13 2026-12-09: SE voice update callback (voice +0x188; global 0x01852898 while walls are on): request kind +0x64 % 10 in 0/1 -> 0x0082D270"
+0x00833bf0,function,sPlanet2Sound,setSeVoiceWallCallbacks,medium,"Sound13 2026-12-09: stamps 0x0082D360 (or 0) into every live SE voice +0x188 and the global 0x01852898; from vfunc_06 0x00834660"

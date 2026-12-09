@@ -209,6 +209,53 @@ def build_ambience(stage, out, man, zones):
            ["rSoundPackage\t%s\t%s" % (a["package"], a["package"]) for a in amb], reqno
 
 
+def wall_seg(zones, tpl):
+    """Sound13 2026-12-09: LP1's shut-out volume zones (CHECK bit 1, SUCCESS 0; s223's 6 at 45 / 45 / 45 / 50 / 30 / 30)
+    -> LP2's WALL seg (Sound/seg/WALL/<area>_wall, sPlanet2Sound SegUnit Wall; 1-08's own is empty).
+    LP1 (sSeGenerator set-up 0x00698490, factor 0x00697EC0, per voice 0x0068C7C0): the shut-out zones are paired in
+    order (an odd last one alone) under one bounding box each; a sound whose line to the listener crosses a zone's box
+    is played at volume x SHUTOUT VOLUME / 100, once per zone crossed. LP2 (0x00F506E0, from 0x0082D270 for every
+    positional SE) is the same: big boxes (count, 2 zone numbers, AABB) over the zones, (100 - SHUTOUT VOLUME) % off
+    once per SHUTOUT ID crossed. LP2's own walls soften the cut within 150 cm of a box edge (0x00F4E4D0) unless both
+    SHUTOUT SIDE bits of the crossing are set: ours sets all four (0x0F = LP1's hard cut) and the side flag at +0x2A5 off
+    (LP2's own walls: 1, a muffle pass LP1 doesn't have). Returns the SEG bytes or None."""
+    wz = [z for z in zones if z["CHECK"] & 2]
+    if not wz:
+        return None
+    recs, boxes = [], []
+    for i, z in enumerate(wz):
+        r = bytearray(seg_record(tpl, z, 0))
+        struct.pack_into("<I", r, 4 * 1, i)                                   # SHUTOUT ID: one per zone
+        struct.pack_into("<f", r, 0x2A0, float(z["SUCCESS SHUTOUT VOLUME"]))  # SUCCESS SHUTOUT VOLUME (LP1 u32 %)
+        struct.pack_into("<BBxx", r, 0x2A4, 0x0F, 0)                          # SHUTOUT SIDE bits / side flag
+        struct.pack_into("<f", r, 0x2A8, 0.0)
+        struct.pack_into("<I", r, 0x2AC, i)                                   # UNIQUE ID
+        recs.append(bytes(r))
+
+    def bounds(z):
+        xs = [z["p->mSetPos%d" % k][0] for k in range(4)]
+        zs = [z["p->mSetPos%d" % k][2] for k in range(4)]
+        y0 = z["p->mPosY"]
+        return [min(xs), y0, min(zs)], [max(xs), y0 + z["p->mHeight"], max(zs)]
+    for i in range(0, len(wz), 2):
+        pair = [i] + ([i + 1] if i + 1 < len(wz) else [])
+        lo, hi = [1e30] * 3, [-1e30] * 3
+        for j in pair:
+            a, c = bounds(wz[j])
+            lo = [min(u, v) for u, v in zip(lo, a)]
+            hi = [max(u, v) for u, v in zip(hi, c)]
+        bx = bytearray(F.SEG_BOX)
+        struct.pack_into("<Bxhh", bx, 0, len(pair), pair[0], pair[1] if len(pair) > 1 else -1)
+        struct.pack_into("<3f", bx, 0x10, *lo)
+        struct.pack_into("<3f", bx, 0x20, *hi)
+        boxes.append(bytes(bx))
+    g = F.Seg()
+    g.records, g.boxes = recs, boxes
+    d = g.save()
+    assert F.Seg(d).save() == d
+    return d
+
+
 def build_segs(stage, out, man, zones, amb_req, music_req):
     t = templates()
     table = seq_table()
@@ -253,6 +300,11 @@ def build_segs(stage, out, man, zones, amb_req, music_req):
         assert F.Seg(gd).save() == gd
         write(os.path.join(out, "%s.seg" % kind), gd)
         lines.append("rSoundSeGenerator\t%s\tlpc\\%s\\sound\\%s" % (lp2, stage, kind))
+    wd = wall_seg(zones, t["seg_se"])              # Sound13 2026-12-09: LP1's shut-out volume zones
+    if wd:
+        write(os.path.join(out, "wall.seg"), wd)
+        lines.append("rSoundSeGenerator\tSound\\seg\\WALL\\%s_wall\tlpc\\%s\\sound\\wall" % (AREA, stage))
+    man["wall_zones"] = sum(1 for z in zones if z["CHECK"] & 2)
     man["zones"] = dict(lp1=len(zones), ambience=len(se_recs), music_start=len(bgm_recs),
                         not_converted=dict(skipped))
     return lines

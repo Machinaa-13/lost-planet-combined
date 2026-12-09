@@ -1249,3 +1249,6 @@ address,kind,namespace,name,confidence,evidence
 0x00CAF678,label,,g_uWp01ParamRow,high,"Loadout1 2026-12-08: LP1 MG parameter row: start 300, magazine 50, maximum 999 (online row +0x4C: 300 / 40); pushed by uWp01 newInstance at 0x0084D992"
 0x00CB0440,label,,g_uWp08HGrenadeParamRow,high,"Loadout1 2026-12-08: uWp08 variant 4 'H-Grenade' row: start 10, magazine 20, maximum 20 (Mission 1's 10 hand grenades)"
 0x00CB0188,label,,g_uWp08ParamRow,medium,"Loadout1 2026-12-08: uWp08 variant 0 row: start 10, magazine 10, maximum 20"
+0x00698490,function,sSeGenerator,setupShutout,medium,"Sound13 2026-12-09: builds the shut-out boxes (CHECK bit 1 zones, +0xD0, 0x1B0 each) and their pair boxes (+0xD4, 0x30 each, count +0xD8 = ceil(n/2))"
+0x00697EC0,function,sSeGenerator,shutoutFactor,medium,"Sound13 2026-12-09: (sourcePos): volume factor; listener +0xE0 -> source segment vs each pair box, x SHUTOUT VOLUME (rSoundSeg +0x148) / 100 per zone crossed; from 0x0068C7C0"
+0x0079CEB0,function,uAk15,actRoar,medium,"Sound13 2026-12-09: act (1, 0x40) from uAk15::vfunc_60 0x007A3210: motion 0x50 at step 0, effect 0x5000081, quake 0x007041B0 at event +1000 & 0x100"
