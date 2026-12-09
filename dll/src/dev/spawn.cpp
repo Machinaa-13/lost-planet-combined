@@ -519,6 +519,18 @@ bool SpawnUnitInUse(void* unit) {
     return used;
 }
 
+std::vector<SpawnHuman> SpawnHumans() {
+    std::vector<SpawnHuman> v;
+    EachUnit([&](u8* u, int line) {
+        BYTE cat = 0;
+        SpawnHuman h{u, line, 0, {}};
+        if (Rd(u + 0x1F, &cat) && cat == 1 && Rd(u + 0x1C, &h.typeId) && Rd(u + 0x30, &h.pos[0]) && Rd(u + 0x34, &h.pos[1]) && Rd(u + 0x38, &h.pos[2]))
+            v.push_back(h);
+        return v.size() < 64;
+    });
+    return v;
+}
+
 void SpawnFrame() {
     if (!g_on && !g_construct) return;
     if (!rb::CameraIfFresh()) return;  // gameplay only

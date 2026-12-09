@@ -102923,3 +102923,5 @@ address,kind,namespace,name,confidence,evidence
 0x004bcc00,function,sCollision,unregisterSlot,medium,"notes\engine\collision.md Runtime collision (Forge1): disable now, queue the id, freed in sCollision::vfunc_06, RET 4"
 0x004c0840,function,sCollision,setPartActive,medium,"notes\engine\collision.md Runtime collision (Forge1): (id, part, bool) Parts +4, RET 0xC"
 0x004c0800,function,sCollision,getPartActive,medium,"notes\engine\collision.md Runtime collision (Forge1): (id, part) Parts +4, RET 8"
+0x004c0ab0,function,sCollision,enableEntry,high,"Forge2 2026-12-08: (id, bool) sets entry +0x51 (active), returns the old value; RET 8. loadCollisionSlot 0x0083F290 calls it with 1 (notesngine\collision.md)"
+0x0083f180,function,sPlanetCollision,unlinkSlot,medium,"Forge2 2026-12-08: removes entry id from the 256-row link table at +0xB4EC (16 bytes: id, unit, link, used); if the linked unit is alive (+4 & 7 = 1/2) calls 0x0083EFD0 on the link. Objects call it before unregisterSlot 0x004BCC00"
