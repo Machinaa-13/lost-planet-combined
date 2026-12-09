@@ -175,6 +175,7 @@ bool g_loaded;                   // g_st is the stage now playing
 std::string g_stageName;         // stage the tables say is loaded
 unsigned g_loadExits = ~0u;
 double g_loadedAt;
+int g_loadKind;                  // Loadout1 2026-12-08: how the stage loaded (Lp1MissionLoadKind, mission.h)
 int g_missionNo = -1;
 Flags g_flags;
 std::set<int> g_spawned, g_deleted, g_rearm;
@@ -863,6 +864,7 @@ void OnStageLoaded(const std::string& stage, unsigned exits, double now) {
     if (stage.empty()) return;
     if (!LoadStage(stage, &s, &why)) { Event("%s", why.c_str()); return; }
     bool arriving = g_jump.active && g_jump.stage == stage;   // a stage jump or a checkpoint restart carries the flags
+    g_loadKind = retry ? 3 : arriving ? 2 : 4;   // Loadout1 2026-12-08 (retry = a reload or a restart from the checkpoint)
     if (s.mission != g_missionNo || (s.firstOfMission && !arriving)) {
         g_missionNo = s.mission;
         for (auto& w : g_flags.mission) w = 0;
@@ -880,6 +882,7 @@ void OnStageLoaded(const std::string& stage, unsigned exits, double now) {
         int gauge = 0;
         g_gaugeStart = (im && Rd(im + kBattleGauge, &gauge) && gauge > 0) ? gauge : 2500;
         retry = true;   // Flow3 2026-11-25: a mission start rebuilds your character too (T-ENG below)
+        g_loadKind = 1;   // Loadout1 2026-12-08: a mission start
     }
     // Flow3 2026-11-25: LP1 makes your character anew at a mission start and at a continue (Retry): T-ENG 1000
     if (retry) Lp1TengStartValue(g_jump.active ? "retry" : "mission start");
@@ -1024,6 +1027,7 @@ void Lp1MissionInstall() {
     { void Lp1DoorSfxInstall(); Lp1DoorSfxInstall(); }   // Gait 2026-11-08: LP1 door sounds OM_8317 / OM_8318 (lp1_doorsfx.cpp), [LP1Test] DoorSfx
     { void Lp1SquadDropInstall(); Lp1SquadDropInstall(); }   // VsModel 2026-11-25 / Drops 2026-11-26: what a dead squad soldier leaves (lp1_squaddrop.cpp), host rule [Rules] SquadDrops On (pickups) / LP1
     { void Lp1Wp03Install(); Lp1Wp03Install(); }   // Wp03 2026-12-02: LP1's energy gun as LP2's own uWp03 (lp1_wp03.cpp), [LP1Test] EnergyGun
+    { void Lp1LoadoutInstall(); Lp1LoadoutInstall(); }   // Loadout1 2026-12-08: LP1's start loadout at a mission start / Retry, carried across stages (lp1_loadout.cpp), [Rules] Loadout
     { void Lp1PickupsInstall(); Lp1PickupsInstall(); }   // Pickup 2026-11-26: LP1 stages: finite MG rounds, LP1's same-weapon pickup rule, uWp08 pickups as uWp15 (lp1_pickups.cpp)
     { void Lp1BaseMapsInstall(); Lp1BaseMapsInstall(); }   // SnowCover 2026-11-28: LP1's per-placement base maps (snowy wrecks, drums, target marks) + ground pickups lit as objects (lp1_basemaps.cpp), [LP1Test] BaseMaps / PickupLight
     { void Lp1PickupLookInstall(); Lp1PickupLookInstall(); }   // SnowCover2 2026-11-28: ground weapons / target marks solid near the camera (lp1_pickuplook.cpp), [LP1Test] PickupSolid
@@ -1545,6 +1549,7 @@ bool Lp1MissionRestartNow(std::string* why) {
 // mission's flow rows again) and the pause menu's RESTART MISSION on LP1 stages. The mission's first stage, with the
 // checkpoint forgotten, so the load counts as a mission start (flags, checkpoint and gauge reset) and not as a retry
 // (a reload of the same stage used to go back to the checkpoint, e.g. s223 past h31).
+int Lp1MissionLoadKind() { std::lock_guard<std::recursive_mutex> l(g_lock); return g_loaded ? g_loadKind : 0; }   // Loadout1 2026-12-08
 double Lp1MissionLoadedAt() { std::lock_guard<std::recursive_mutex> l(g_lock); return g_loaded ? g_loadedAt : 0.0; }   // Continue 2026-11-25
 
 bool Lp1MissionRestartMissionNow(std::string* why) {
