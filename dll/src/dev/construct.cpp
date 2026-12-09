@@ -238,6 +238,27 @@ bool UnitPos(u8* u, float p[3]) { return Rd(u + 0x30, &p[0]) && Rd(u + 0x34, &p[
 
 bool WantsLive(const Item& i) { return i.type == T::Weapon || i.type == T::Vs || i.type == T::Object || (i.type == T::Spawner && g_mode == Mode::Play); }
 
+// units a character was working when we wanted them gone (SpawnUnitInUse): killed once it lets go
+struct Later { LiveUnit unit, ctrl; unsigned id; std::string cls; int frames; };
+std::vector<Later> g_later;
+void KillLater() {
+    for (size_t k = 0; k < g_later.size();) {
+        Later& l = g_later[k];
+        u8* u = l.unit.get();
+        if (u && SpawnUnitInUse(u)) {   // never forced: a kill while it is used crashed the user's brain (see Despawn)
+            if (++l.frames % (60 * 30) == 0) Log("construct: #%u %s still in use by a character (%d frames)", l.id, l.cls.c_str(), l.frames);
+            k++;
+            continue;
+        }
+        if (u) {
+            std::string why;
+            if (!SpawnKillNow(u, l.ctrl.get(), &why)) Log("construct: #%u %s: kill (later): %s", l.id, l.cls.c_str(), why.c_str());
+            else Log("construct: #%u %s removed after a character let go (%d frames)", l.id, l.cls.c_str(), l.frames);
+        }
+        g_later.erase(g_later.begin() + k);
+    }
+}
+
 void Despawn(Item& i) {
     u8* u = i.unit.get();
     u8* c = i.ctrl.get();
@@ -248,6 +269,17 @@ void Despawn(Item& i) {
     if (i.type == T::Weapon) {                     // picked up and carried away: it's yours now
         float p[3];
         if (UnitPos(u, p) && fabsf(p[0] - i.pos[0]) + fabsf(p[2] - i.pos[2]) > 300.f) return;
+    }
+    if (SpawnUnitInUse(u)) {                        // a character works it (data post...): killing it now crashes its brain
+        Later l;
+        l.unit.set(u);
+        l.ctrl.set(c);
+        l.id = i.id;
+        l.cls = i.cls;
+        l.frames = 0;
+        g_later.push_back(l);
+        Log("construct: #%u %s is in use by a character: removed when it lets go", i.id, i.cls.c_str());
+        return;
     }
     std::string why;
     if (!SpawnKillNow(u, c, &why)) Log("construct: #%u %s: kill: %s", i.id, i.cls.c_str(), why.c_str());
@@ -434,13 +466,25 @@ void UpdateCursor() {
 }
 
 // ---------------------------------------------------------------- palette
+// readable names for the classes we know (notes\engine\weapons.md); others show their class
+std::string FriendlyName(const std::string& cls) {
+    static const struct { const char* cls; const char* name; } k[] = {
+        {"uWp30", "Machine gun"}, {"uWp31", "Shotgun"}, {"uWp32", "Rifle"}, {"uWp33", "Rocket launcher"},
+        {"uWp34", "Plasma gun"}, {"uWp03", "Energy gun"}, {"uWp08", "Grenades"}, {"uWp0A", "T-ENG supplier"},
+        {"uWp15", "Hand grenade"}, {"uWp41", "VS gatling gun"}, {"uWp01", "Machine gun (LP1)"},
+    };
+    for (auto& e : k) if (cls == e.cls) return e.name;
+    return cls;
+}
+std::string Friendly(const std::string& cls) { std::string n = FriendlyName(cls); return n == cls ? cls : n + "  " + cls; }
+
 void RefreshPalette() {
     std::vector<Pal> v;
     v.push_back({T::Spawn, "", "Player spawn"});
     auto ch = SpawnChoices();
     for (T t : {T::Weapon, T::Vs, T::Object, T::Spawner})
         for (auto& c : ch)
-            if (TypeFromKind(c.kind) == t) v.push_back({t, c.cls, c.cls});
+            if (TypeFromKind(c.kind) == t) v.push_back({t, c.cls, Friendly(c.cls)});
     bool same = v.size() == g_palette.size();
     for (size_t k = 0; same && k < v.size(); k++) same = v[k].cls == g_palette[k].cls && v[k].type == g_palette[k].type;
     if (!same) {
@@ -741,7 +785,8 @@ void BuildView() {
     ConstructView v;
     v.mode = (int)g_mode;
     for (auto& i : g_items)
-        v.items.push_back({i.id, (int)i.type, i.cls, {i.pos[0], i.pos[1], i.pos[2]}, i.yaw, i.unit.getQuick() != nullptr, !i.why.empty(), i.locked});
+        v.items.push_back({i.id, (int)i.type, i.cls, {i.pos[0], i.pos[1], i.pos[2]}, i.yaw, i.unit.getQuick() != nullptr, !i.why.empty(), i.locked,
+                           i.type == T::Spawn ? std::string("Player spawn") : FriendlyName(i.cls)});
     v.hit = g_cur.hit;
     memcpy(v.place, g_cur.place, 12);
     memcpy(v.eye, g_cur.eye, 12);
@@ -804,7 +849,6 @@ const char* ConstructTypeLabel(int t) { return t >= 0 && t < (int)T::Count ? kTy
 void ConstructInstall() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_enabled = GetPrivateProfileIntW(L"Construct", L"Enabled", 0, ini.c_str()) != 0;
-    if (!g_enabled) return;
     g_keyVk = GetPrivateProfileIntW(L"Controls", L"ConstructKey", VK_OEM_3, ini.c_str());
     g_keyDik = (int)MapVirtualKeyW((UINT)g_keyVk, MAPVK_VK_TO_VSC);
     g_maxItems = GetPrivateProfileIntW(L"Construct", L"MaxItems", 200, ini.c_str());
@@ -812,17 +856,20 @@ void ConstructInstall() {
     g_maxSpawners = GetPrivateProfileIntW(L"Construct", L"MaxSpawners", 32, ini.c_str());
     g_reach = 100.f * GetPrivateProfileIntW(L"Construct", L"ReachMetres", 300, ini.c_str());
     g_autoLoad = GetPrivateProfileIntW(L"Construct", L"AutoLoad", 0, ini.c_str()) != 0;
-    SpawnAllowConstruct();
     QueryPerformanceFrequency(&g_qf);
+    if (!g_enabled) return;   // the settings are read anyway: door "construct enable" (dev builds) turns it on later
+    SpawnAllowConstruct();
     Log("construct: ready (key %#x / DIK %#x, max %d items, %d VS, %d spawners, reach %.0f m, autoload %d; layouts in nativePC\\lpc\\construct)",
         g_keyVk, g_keyDik, g_maxItems, g_maxVs, g_maxSpawners, g_reach / 100.f, (int)g_autoLoad);
 }
 
 namespace {
 __declspec(noinline) void FrameWork() {
+            if (!g_later.empty()) KillLater();
             unsigned ex = AreaExitCount();
             if (ex != g_mapExits) {       // a new area instance: its own map key; the old one's units are gone
                 g_mapExits = ex;
+                g_later.clear();
                 std::string key = MapKey();
                 if (key != g_map || g_mode != Mode::Off) {
                     if (g_dirty && !g_items.empty() && !g_map.empty()) {
@@ -887,7 +934,14 @@ bool ConstructOverlayWanted() {
 bool ConstructLibraryOpen() { return g_libOpen && ConstructCapturing(); }
 void ConstructLibraryClose() { g_libOpen = false; }
 void ConstructPick(int k) { Push(Act::PalSet, k); }
-void ConstructLibraryTake(ConstructLibInput* in) { *in = g_lib; g_lib = ConstructLibInput(); }
+static std::mutex g_presetLock;
+static std::string g_libPreset;   // door "library on <text>": typed into the search once (tests, screenshots)
+void ConstructLibraryTake(ConstructLibInput* in) {
+    *in = g_lib;
+    g_lib = ConstructLibInput();
+    std::lock_guard<std::mutex> l(g_presetLock);
+    if (!g_libPreset.empty()) { in->typed += g_libPreset; g_libPreset.clear(); }
+}
 
 void ConstructDeviceState(int dev, void* data, unsigned size) {
     if (!g_enabled || !data) return;
@@ -1042,7 +1096,36 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
     auto arg = [&](size_t i) { return i < args.size() ? args[i] : std::string(); };
     auto num = [&](size_t i) { return (float)atof(arg(i).c_str()); };
     std::string sub = Lower(arg(0));
-    if (!g_enabled) return CErr("Construct is off ([Construct] Enabled=1 in LPC.ini, then restart)");
+    if (sub == "enable" && !g_enabled) {   // tests: on for this session without an ini change (the door is dev-only)
+        Job j;
+        j.agent = agent;
+        j.kind = "construct";
+        j.area = "construct";
+        j.target = "enable";
+        j.apply = [](Applied& out, std::string*) -> Step {
+            out.oldv = "off";
+            SpawnAllowConstruct();
+            g_enabled = true;
+            Log("construct: enabled for this session (door)");
+            out.newv = "on";
+            out.watchSeconds = 0;
+            return Step::Done;
+        };
+        return Submit(j);
+    }
+    if (!g_enabled) return CErr("Construct is off ([Construct] Enabled=1 in LPC.ini, or door 'construct enable')");
+    if (sub == "enable") { Json j = COk(); j["already"] = true; return j; }
+    if (sub == "library") {   // the library panel (UI only, no layout change): library on [search text] | off
+        bool on = Lower(arg(1)) != "off";
+        if (on && g_modeAtomic != (int)Mode::Edit) return CErr("not in edit mode (construct edit)");
+        std::string text;
+        for (size_t i = 2; i < args.size(); i++) text += (text.empty() ? "" : " ") + Lower(args[i]);
+        { std::lock_guard<std::mutex> l(g_presetLock); g_libPreset = on ? text : ""; }
+        g_libOpen = on;
+        Json j = COk();
+        j["library"] = on;
+        return j;
+    }
     if (sub.empty() || sub == "status" || sub == "help") {
         std::lock_guard<std::mutex> l(g_mx);
         const ConstructView& s = g_view;

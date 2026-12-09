@@ -25,7 +25,7 @@ void ConstructPanel();           // F11 overlay section (debug readout)
 
 // ---- what the UI draws (Present thread)
 enum ConstructType { kConSpawn, kConWeapon, kConVs, kConObject, kConSpawner, kConTypes };
-struct ConstructItemView { unsigned id; int type; std::string cls; float pos[3]; float yaw; bool live, failed, locked; };
+struct ConstructItemView { unsigned id; int type; std::string cls; float pos[3]; float yaw; bool live, failed, locked; std::string label; };
 struct ConstructPalView { int type; std::string cls, label; };
 struct ConstructView {
     int mode = 0;                // 0 off, 1 edit, 2 play

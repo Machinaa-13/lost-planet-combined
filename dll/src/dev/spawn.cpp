@@ -504,6 +504,21 @@ bool SpawnKillNow(void* unitV, void* ctrlV, std::string* why) {
     return true;
 }
 
+// Forge1 2026-12-08: is a character working this unit right now (uHuman mpActionObjectTarget +0x17A4, e.g. a data
+// post being activated)? Killing it then crashes that character's brain: cThinkHuman::vfunc_05_taskStep 0x00924BC5
+// reads the nulled target in task 9 sub 1 (LP2d dev room, a partner on a Construct-placed uOm7100).
+bool SpawnUnitInUse(void* unit) {
+    if (!unit) return false;
+    bool used = false;
+    EachUnit([&](u8* u, int) {
+        BYTE cat = 0;
+        u8* t = nullptr;
+        if (Rd(u + 0x1F, &cat) && cat == 1 && Rd(u + 0x17A4, &t) && t == (u8*)unit) { used = true; return false; }
+        return true;
+    });
+    return used;
+}
+
 void SpawnFrame() {
     if (!g_on && !g_construct) return;
     if (!rb::CameraIfFresh()) return;  // gameplay only

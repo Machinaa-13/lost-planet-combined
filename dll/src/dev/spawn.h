@@ -16,6 +16,7 @@ bool SpawnUnitAhead(const char* cls, float metres);               // same, `metr
 void SpawnInstall();        // after DevInstall; does nothing unless [Dev] Enabled=1 (main.cpp)
 void SpawnFrame();          // game thread, start of the sPlanetArea update (dev\warp.cpp hkAreaMove)
 bool SpawnAvailable();      // dev tools on
+bool SpawnUnitInUse(void* unit);  // Forge1 2026-12-08: a character has it as its action target (+0x17A4): do not kill it now
 void SpawnAllowConstruct(); // Forge1 2026-12-08: Construct may place units (SpawnUnitNow, SpawnChoices) without [Dev] Enabled
 
 // ---- direct calls for the door (game thread, at the safe point only)

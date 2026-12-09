@@ -69,7 +69,7 @@ void Line3(ImDrawList* dl, const View& v, const float a[3], const float b[3], Im
     if (Project(v, a, &pa) && Project(v, b, &pb)) dl->AddLine(pa, pb, c, th);
 }
 
-void Marker(ImDrawList* dl, const View& v, float H, int t, const std::string& cls, unsigned id, const float pos[3], float yaw,
+void Marker(ImDrawList* dl, const View& v, float H, int t, const std::string& label, unsigned id, const float pos[3], float yaw,
             bool hover, bool ghost, bool live, bool failed, bool locked) {
     ImU32 c = KindCol(t, locked);
     if (ghost) c = Alpha(c, 0.5f);
@@ -105,7 +105,8 @@ void Marker(ImDrawList* dl, const View& v, float H, int t, const std::string& cl
     if (hover) dl->AddCircle(sp, s * 1.9f, col::Orange, 0, th * 1.5f);
     if (depth < 9000.f || hover) {
         char b[96];
-        _snprintf_s(b, _TRUNCATE, "%s %u%s%s", t == kConSpawn ? "SPAWN" : cls.c_str(), id, locked ? "  LOCKED" : "", failed ? "  NOT SPAWNED" : "");
+        if (id) _snprintf_s(b, _TRUNCATE, "%s  #%u%s%s", label.c_str(), id, locked ? "  LOCKED" : "", failed ? "  NOT SPAWNED" : "");
+        else _snprintf_s(b, _TRUNCATE, "%s", label.c_str());
         float fs = FontSize(Font::Small);
         Text(dl, Font::Small, ImVec2(sp.x + s + fs * 0.3f, sp.y - fs * 0.55f), hover ? col::OrangeText : (failed ? col::DangerText : c), b);
     }
@@ -275,19 +276,19 @@ void ConstructUiDraw() {
         counts[i.type]++;
         if (i.id == v.hover) hov = &i;
         if (i.id == v.grab) {
-            Marker(dl, view, H, i.type, i.cls, i.id, i.pos, i.yaw, false, true, i.live, i.failed, i.locked);
-            Marker(dl, view, H, i.type, i.cls, i.id, v.ghost, v.ghostYaw, true, false, true, false, false);
+            Marker(dl, view, H, i.type, i.label, i.id, i.pos, i.yaw, false, true, i.live, i.failed, i.locked);
+            Marker(dl, view, H, i.type, i.label, i.id, v.ghost, v.ghostYaw, true, false, true, false, false);
             float a[3] = {i.pos[0], i.pos[1] + 30.f, i.pos[2]}, b[3] = {v.ghost[0], v.ghost[1] + 30.f, v.ghost[2]};
             Line3(dl, view, a, b, Alpha(col::Orange, 0.6f), 1.5f);
         } else {
-            Marker(dl, view, H, i.type, i.cls, i.id, i.pos, i.yaw, i.id == v.hover, false, i.live, i.failed, i.locked);
+            Marker(dl, view, H, i.type, i.label, i.id, i.pos, i.yaw, i.id == v.hover, false, i.live, i.failed, i.locked);
         }
     }
     const ConstructPalView* placing = v.palette.empty() ? nullptr : &v.palette[(std::min)(v.pal, (int)v.palette.size() - 1)];
     if (!v.grab && !v.hover && placing) {   // what a click would place, where
         float yaw = atan2f(v.fwd[0], v.fwd[2]) / kDeg + (placing->type == kConSpawn ? 0.f : 180.f);
         if (v.rot > 0 && !v.noSnap) yaw = floorf(yaw / v.rot + 0.5f) * v.rot;
-        Marker(dl, view, H, placing->type, placing->cls, 0, v.place, yaw, false, true, true, false, false);
+        Marker(dl, view, H, placing->type, placing->type == kConSpawn ? std::string("Player spawn") : placing->label, 0, v.place, yaw, false, true, true, false, false);
     }
     ImVec2 c(W * 0.5f, H * 0.5f);   // reticle
     float cl = H * 0.010f, ct = fmaxf(1.f, H * 0.0018f);
@@ -299,7 +300,7 @@ void ConstructUiDraw() {
     char top[200] = {};
     if (toast) strncpy_s(top, v.toast.c_str(), _TRUNCATE);
     else if (v.grab) _snprintf_s(top, _TRUNCATE, "Moving %u", v.grab);
-    else if (hov) _snprintf_s(top, _TRUNCATE, "%s %u%s", hov->type == kConSpawn ? "Player spawn" : hov->cls.c_str(), hov->id, hov->locked ? "  (locked)" : "");
+    else if (hov) _snprintf_s(top, _TRUNCATE, "%s  #%u%s", hov->label.c_str(), hov->id, hov->locked ? "  (locked)" : "");
     if (top[0]) banner(top, H * 0.09f, 1.f);
 
     // status panel: right side band at 32:9, top right of the view otherwise
@@ -307,7 +308,7 @@ void ConstructUiDraw() {
     float px0 = W - cx1 >= pw + H * 0.06f ? cx1 + H * 0.03f : W - pw - H * 0.03f;
     float py0 = H * 0.10f;
     float lineH = sm * 1.45f;
-    float py1 = py0 + pad * 2.f + sm * 2.2f + lineH * 9.f;
+    float py1 = py0 + pad * 2.f + sm * 2.2f + lineH * 10.f;
     Panel(dl, ImVec2(px0, py0), ImVec2(px0 + pw, py1), 1.f);
     float y = py0 + pad, x = px0 + pad;
     Text(dl, Font::Small, ImVec2(x, y), col::Heading, "CONSTRUCT", sm * 0.12f);
@@ -318,7 +319,7 @@ void ConstructUiDraw() {
     y += sm * 0.8f;
     auto row = [&](const char* k, const std::string& val, ImU32 vc) {
         Text(dl, Font::Small, ImVec2(x, y), col::IceDim, k);
-        Text(dl, Font::Small, ImVec2(x + pw * 0.36f, y), vc, val.c_str());
+        Text(dl, Font::Small, ImVec2(x + pw * 0.40f, y), vc, val.c_str());
         y += lineH;
     };
     auto count = [&](int n, int max) { char b[32]; if (max > 0) _snprintf_s(b, _TRUNCATE, "%d / %d", n, max); else _snprintf_s(b, _TRUNCATE, "%d", n); return std::string(b); };
@@ -333,8 +334,9 @@ void ConstructUiDraw() {
     row("ITEMS", count(total, v.maxItems), total >= v.maxItems ? col::DangerText : col::Ice);
     row("VITAL SUITS", count(counts[kConVs], v.maxVs), counts[kConVs] >= v.maxVs ? col::DangerText : col::Ice);
     row("SPAWNERS", count(counts[kConSpawner], v.maxSpawners), counts[kConSpawner] >= v.maxSpawners ? col::DangerText : col::Ice);
-    row("SPAWNS", count(counts[kConSpawn], 0) + (counts[kConSpawn] ? "" : "  (play starts at the cursor)"), counts[kConSpawn] ? col::Ice : col::Muted);
-    row("WEAPONS / OBJ", count(counts[kConWeapon], 0) + "  /  " + count(counts[kConObject], 0), col::Ice);
+    row("SPAWNS", count(counts[kConSpawn], 0) + (counts[kConSpawn] ? "" : "  (play: at the cursor)"), counts[kConSpawn] ? col::Ice : col::Muted);
+    row("WEAPONS", count(counts[kConWeapon], 0), col::Ice);
+    row("OBJECTS", count(counts[kConObject], 0), col::Ice);
 
     // key hints along the bottom of the centre 16:9
     float hy = H - H * 0.05f, hx = cx0 + H * 0.04f;
