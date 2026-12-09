@@ -92,9 +92,16 @@ def run(s):
                 lum[v] = s.ok("interior").get("exposure_lum")
         s.number("%s_luma" % v, m["luma"])
         s.number("%s_lp1_luma" % v, r["luma"])
+    # Lumen20 2026-12-08: a paired fit (fitpair.py: identity curves + LP1's adapt line, inside_fit method "paired") and
+    # its preds (predchk.py: stage-start identity shots, adaptation on) are made WITH the per-view exposure: check them
+    # against the shots with it on. The older CDF fits were made at the fixed exposure (Lumen8).
+    paired = (fit.get("inside_fit") or {}).get("method") == "paired"
+    if paired:
+        fixed = got
     pred_ok = [v for v in fixed if abs(fixed[v]["luma"] - ref[v]["pred_luma"]) <= max(8.0, 0.15 * ref[v]["pred_luma"])]
     lp1_ok = [v for v in got if abs(got[v]["luma"] - ref[v]["luma"]) <= max(10.0, 0.20 * ref[v]["luma"])]
-    s.check(">= 4 of 5 views at the fit's prediction (+-15 % / 8), fixed exposure", len(pred_ok) >= 4,
+    s.check(">= 4 of 5 views at the fit's prediction (+-15 %% / 8), %s" % ("per-view exposure (paired fit)" if paired
+            else "fixed exposure"), len(pred_ok) >= 4,
             off=[v for v in fixed if v not in pred_ok], luma={v: fixed[v]["luma"] for v in fixed},
             pred={v: ref[v]["pred_luma"] for v in got})
     s.check(">= 4 of 5 views within 20 % / 10 of real LP1 (per-view exposure on)", len(lp1_ok) >= 4,
