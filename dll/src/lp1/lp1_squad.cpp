@@ -291,7 +291,7 @@ double WallNow() { return LpcTestNow(); }   // Turbo 2026-11-29: QPC seconds; ga
 // goals at once; fight / advance windows ran out under the page too. [LP1Test] SquadGameClock=1 (0 = wall time).
 double g_sqClock = 1000.0;   // never 0: several fields use 0 = unset
 bool g_sqGameClock = true;
-int g_turnMotion = 1;        // Squad7 2026-12-09: [LP1Test] SquadTurnMotion (Lp1SquadTurn plays LP2's turn act)
+int g_turnMotion = 0;        // Squad7 2026-12-09: [LP1Test] SquadTurnMotion (Lp1SquadTurn plays LP2's turn act; WIP, off)
 unsigned g_turnMotions = 0, g_turnMotionEnds = 0;
 int g_footWait = 16;         // Squad7 2026-12-08: [LP1Test] SquadFootWait (GaitFrame; round 3: default 16, was 0)
 unsigned g_footCaps = 0;
@@ -1550,11 +1550,10 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
     // next leg starts right at the arrival (Lp1SquadTurn)
     if (m.turnAct) {   // Squad7 2026-12-09: LP2's turn act (Lp1SquadTurn): over when its motion ends, a new act came or late
         unsigned short act = 0;
-        DWORD st = 0;
         Rd(m.unit + 0xB78, &act);
-        Rd(m.unit + 0xCC0, &st);
         bool started = now - m.turnActAt > 0.15;
-        if (now > m.turnActUntil || m.mode != kLp1SquadHold || (started && (((act >> 8) & 0xFF) != 0x11 || !(st & 0x100)))) {
+        // (+0xCC0 0x100 is not this act's busy bit on uHm41: it read clear at once; LP2's step stays 0x11 until replaced)
+        if (now > m.turnActUntil || m.mode != kLp1SquadHold || (started && ((act >> 8) & 0xFF) != 0x11)) {
             m.turnAct = false;
             g_turnMotionEnds++;
             if (((act >> 8) & 0xFF) == 0x11 && m.driving) SafeReq(m.unit, 0, 0);   // back to stand
@@ -1581,7 +1580,7 @@ void ReadLiveSettings() {   // the brain / side / drive keys apply from the next
     g_doorHold = GetPrivateProfileIntW(L"LP1Test", L"SquadDoorHold", 1, ini.c_str());   // Map223 2026-12-02
     g_sqGameClock = GetPrivateProfileIntW(L"LP1Test", L"SquadGameClock", 1, ini.c_str()) != 0;   // Squad6 2026-11-26
     g_footWait = GetPrivateProfileIntW(L"LP1Test", L"SquadFootWait", 16, ini.c_str());   // Squad7 2026-12-08 (GaitFrame)
-    g_turnMotion = GetPrivateProfileIntW(L"LP1Test", L"SquadTurnMotion", 1, ini.c_str());   // Squad7 2026-12-09
+    g_turnMotion = GetPrivateProfileIntW(L"LP1Test", L"SquadTurnMotion", 0, ini.c_str());   // Squad7 2026-12-09
     g_sqIkOn = GetPrivateProfileIntW(L"LP1Test", L"SquadIkFeet", 1, ini.c_str()) != 0;   // Squad7 2026-12-09 (SqIkFrame)
     { wchar_t b[32] = {}; GetPrivateProfileStringW(L"LP1Test", L"SquadIkStand", L"30", b, 32, ini.c_str()); g_sqIkStand = (float)_wtof(b); }
     g_nav = GetPrivateProfileIntW(L"LP1Test", L"SquadNav", g_nav, ini.c_str());   // Squad3 2026-11-24
@@ -2069,6 +2068,10 @@ bool Lp1SquadTurn(int h, float yawDeg, float seconds, const char* who) {
     // mTargetPos[0] (+0x1480) with LP2's motions 0 / 1 (small, left / right) or 2 / 3 (large), sets busy (+0xCC0 0x100)
     // until the motion ends. Ours set the heading (TurnToward): a body that rotated on the spot without a step. Now a
     // driven member plays that act ([LP1Test] SquadTurnMotion=1); TurnActFrame ends it and TurnToward does the rest.
+    // WIP (off by default), probe 2026-12-09 (door "mission squad turn", LP2f): the act applies (act 0x1100 held for
+    // LP1's time) but with the brain paused the body does not turn to mTargetPos (+0x1480): no change for a 90 deg
+    // turn, the wrong way for -40 deg; 1-2 IK down edges per act. uHuman::vfunc_354's turn (0x009AAF00 gate,
+    // 0x009B5B70 rotate) needs the LP2 Ghidra project to read.
     float p[3];
     if (g_turnMotion && m->driving && !m->turnAct && fabsf(e) >= 5.f && Pos(m->unit, p)) {
         float r = yawDeg * 3.14159265f / 180.f, t[4] = {p[0] + sinf(r) * 1000.f, p[1], p[2] + cosf(r) * 1000.f, 0.f};
@@ -2076,7 +2079,7 @@ bool Lp1SquadTurn(int h, float yawDeg, float seconds, const char* who) {
         if (SafeReq(m->unit, 0, 0x11)) {
             m->turnAct = true;
             m->turnActAt = Now();
-            m->turnActUntil = m->turnActAt + (seconds > 0.4f ? seconds : 0.4f) + 0.8;
+            m->turnActUntil = m->turnActAt + (seconds > 0.5f ? seconds : 0.5f);   // LP1's act time (NpcTurnAct)
             g_turnMotions++;
         }
     }
@@ -2339,7 +2342,7 @@ Json Lp1SquadJson() {
     o["drive"] = g_drive;
     o["brainsHandedOut"] = (int)g_subs;
     o["nav"] = Lp1SquadNavStatus();   // Squad3 2026-11-24
-    o["teleportsOurs"] = (int)g_tpFallback; o["jumps"] = (int)g_jumps; o["turnActs"] = (int)g_turnActs; o["turnMotions"] = (int)g_turnMotions; o["turnMotionEnds"] = (int)g_turnMotionEnds; o["paths"] = (int)g_paths;
+    o["teleportsOurs"] = (int)g_tpFallback; o["jumps"] = (int)g_jumps; o["turnActs"] = (int)g_turnActs; o["turnMotions"] = (int)g_turnMotions; o["turnMotionEnds"] = (int)g_turnMotionEnds; o["ik"]["on"] = g_sqIkOn; o["ik"]["stand"] = (double)g_sqIkStand; o["ik"]["calls"] = (int)g_sqIkCalls; o["ik"]["edges"] = (int)g_sqIkEdges; o["ik"]["plants"] = (int)g_sqIkPlants; o["ik"]["moving"] = (int)g_sqIkMoving; o["ik"]["air"] = (int)g_sqIkAir; o["ik"]["fail"] = (int)g_sqIkFail; o["paths"] = (int)g_paths;
     o["stuckTeleport"] = g_stuckTp; o["damageScale"] = g_dmgScale; o["damageLp1"] = g_dmgLp1; o["lp1Rounds"] = (int)g_lp1Rounds; o["fallbacks"] = (int)g_fallbacks; o["stompBraces"] = (int)g_braces;   // Squad12 2026-12-02
     o["stompBracesVs"] = (int)g_vsBraces;   // End9 2026-12-08
     o["fireCycle"] = g_fireCycle; o["vsRange"] = g_vsRange; o["vsHolds"] = (int)g_vsHolds; o["vsReleases"] = (int)g_vsReleases;   // Squad7 2026-11-28
@@ -2490,6 +2493,14 @@ bool Lp1SquadCommandNow(const std::string& line, std::string* what, std::string*
             }
         }
         else if (a[0] == "wake") r = Lp1SquadWake(h, "door");
+        else if (a[0] == "turn") {   // Squad7 2026-12-09 (test): "turn <who> <deg> <secs>": hold (brain paused) and turn as ACT 0x1100
+            {
+                std::lock_guard<std::recursive_mutex> l(g_lock);
+                Member* m = At(h);
+                if (m && Present(*m)) { float q[3]; if (Pos(m->unit, q)) memcpy(m->goal, q, sizeof(q)); m->mode = kLp1SquadHold; PauseBrain(*m); m->settleUntil = Now() + 3.0; }
+            }
+            r = Lp1SquadTurn(h, f(2), f(3), "door");
+        }
         else if (a[0] == "gesture") {   // Leader 2026-11-26 (test): "gesture <who> <step>|end": LP1's leader act (2, step)
             if (a.size() > 2 && a[2] == "end") { Lp1LeaderGestureEnd(h, "door"); r = true; }
             else r = Lp1LeaderGesture(h, (int)f(2), nullptr, "door");
