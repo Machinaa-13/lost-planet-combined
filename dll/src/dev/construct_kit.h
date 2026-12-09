@@ -1,4 +1,4 @@
-// Construct building blocks (Forge2, 2026-12-08): pieces from work\construct\kit.py placed at run time with LP2's
+// Construct building blocks (Forge2, 2026-12-08): pieces from work\lp1-port\construct_kit.py placed at run time with LP2's
 // own object-collision path (walk + bullet) and a world-space model on a runtime scenery uScr. notes\construct.md.
 // Game thread only (the Construct safe point / door jobs).
 #pragma once

@@ -1,6 +1,6 @@
 r"""Construct's building-block kit (Forge2, 2026-12-08; notes\construct.md "Building blocks").
 
-python construct\kit.py --out <game>\nativePC\lpc        (default: game\LP2\nativePC\lpc)
+python lp1-port\construct_kit.py --out <game>\nativePC\lpc        (default: game\LP2\nativePC\lpc)
 
 Our own geometry, nothing of Capcom's: simple concrete / metal pieces that players stand on and are blocked by.
 Every piece is written in MODEL space (origin = the middle of its footprint on the ground, +z = its front / the way a
@@ -242,7 +242,7 @@ def main():
     for n, d in texs.items():
         put(T + n + ".tex", d)
     tex_paths = [T + n for n in ("flat_NM", "shade_LM", "area_CM", "black_MM", "white_MM", "concrete_BM", "metal_BM")]
-    lines = ["# Construct building-block kit (work\\construct\\kit.py, Forge2 2026-12-08). Read by dev\\construct_kit.cpp.",
+    lines = ["# Construct building-block kit (work\\lp1-port\\construct_kit.py, Forge2 2026-12-08). Read by dev\\construct_kit.cpp.",
              "# piece <name> <kind> <sx> <sy> <sz> <vb offset> <vertex count> <stride> <mesh box offset> <group offset> <label>",
              "# tex <path> (load before the model: the model asks cache-only)"]
     for t in tex_paths:

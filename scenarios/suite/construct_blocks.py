@@ -1,10 +1,10 @@
 """Forge2 (2026-12-08): Construct building blocks (notes/construct.md "Building blocks"). In the dev room, door only:
 a ramp up onto a 12 x 16 m deck of 1 m platforms with a wall across it; you stand on a platform, walk up the ramp and are
 stopped by the wall (LP2's own object collision, sPlanetCollision); before the play-test bake the Havok ray goes through
-the deck, after it (work/construct/bake.py: nav mesh rebuilt with the floor under the pieces cut out, Havok body, area
+the deck, after it (work/lp1-port/construct_bake.py: nav mesh rebuilt with the floor under the pieces cut out, Havok body, area
 reloaded) the ray hits it and an AI partner follows you up the ramp and round the wall onto the deck. The layout saves and
 loads back the same.
-Needs the kit in the copy (python work\\construct\\kit.py --out game\\<copy>\\nativePC\\lpc, then a copy restart).
+Needs the kit in the copy (python work\\lp1-port\\construct_kit.py --out game\\<copy>\\nativePC\\lpc, then a copy restart).
 Construct is off by default: the scenario turns it on for the session and saves to its own file (deleted at the end)."""
 import os
 import subprocess
@@ -60,7 +60,7 @@ def run(s):
     s.ok("construct", "enable")
     st = s.ok("construct", "status")
     s.check("kit installed", not str(st.get("kit", "")).startswith("0 pieces"), kit=st.get("kit"),
-            fix="python work\\construct\\kit.py --out game\\<copy>\\nativePC\\lpc, then restart the copy")
+            fix="python work\\lp1-port\\construct_kit.py --out game\\<copy>\\nativePC\\lpc, then restart the copy")
     if str(st.get("kit", "")).startswith("0 pieces"):
         return
     side = W.Ours(s.copy, s.agent)
@@ -101,7 +101,7 @@ def run(s):
     s.check("before the bake the Havok ray goes through the deck to the floor", h0 is not None and abs(h0[1]) < 10, hit=h0)
 
     # the play-test bake: nav mesh + Havok body, area reloaded, back in Play
-    r = subprocess.run([sys.executable, os.path.join(WORK, "construct", "bake.py"), "--copy", s.copy, "--agent", s.agent],
+    r = subprocess.run([sys.executable, os.path.join(WORK, "lp1-port", "construct_bake.py"), "--copy", s.copy, "--agent", s.agent],
                        capture_output=True, text=True, timeout=300)
     s.log(r.stdout.strip())
     s.check("bake ran", r.returncode == 0 and "reload" in r.stdout, err=r.stderr.strip()[-400:])

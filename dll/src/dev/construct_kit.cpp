@@ -229,7 +229,7 @@ std::string KitHavokStatus() {
 
 bool KitLoad(std::string* why) {
     std::vector<u8> txt;
-    if (!ReadFile(Native("lpc\\construct\\kit\\kit.txt"), &txt)) { if (why) *why = "no lpc\\construct\\kit\\kit.txt (run work\\construct\\kit.py)"; return false; }
+    if (!ReadFile(Native("lpc\\construct\\kit\\kit.txt"), &txt)) { if (why) *why = "no lpc\\construct\\kit\\kit.txt (run work\\lp1-port\\construct_kit.py)"; return false; }
     g_infos.clear();
     for (auto& kv : g_pieces) if (kv.second.colRes) Release(kv.second.colRes);
     g_pieces.clear();

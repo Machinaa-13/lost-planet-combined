@@ -338,7 +338,7 @@ void DespawnAll() { for (auto& i : g_items) Despawn(i); }
 bool Budget(const Item& it, std::string* why) {
     if ((int)g_items.size() >= g_maxItems) { *why = "budget: " + std::to_string(g_maxItems) + " items ([Construct] MaxItems)"; return false; }
     if (it.type == T::Vs && CountType(T::Vs) >= g_maxVs) { *why = "budget: " + std::to_string(g_maxVs) + " Vital Suits ([Construct] MaxVs)"; return false; }
-    if (it.type == T::Piece && !KitFind(it.cls)) { *why = "no building block '" + it.cls + "' (kit not installed: work\\construct\\kit.py)"; return false; }
+    if (it.type == T::Piece && !KitFind(it.cls)) { *why = "no building block '" + it.cls + "' (kit not installed: work\\lp1-port\\construct_kit.py)"; return false; }
     if (it.type == T::Piece && CountType(T::Piece) >= g_maxPieces) { *why = "budget: " + std::to_string(g_maxPieces) + " building blocks ([Construct] MaxPieces)"; return false; }
     if (it.type == T::Spawner && CountType(T::Spawner) >= g_maxSpawners) { *why = "budget: " + std::to_string(g_maxSpawners) + " spawners ([Construct] MaxSpawners)"; return false; }
     return true;
@@ -1293,7 +1293,7 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
             res = b;
             ap.watchSeconds = 0;
         }
-        else if (sub == "hkx") {   // the play-test bake's Havok body (work\construct\bake.py): hkx <path without .hkx> | hkx off
+        else if (sub == "hkx") {   // the play-test bake's Havok body (work\lp1-port\construct_bake.py): hkx <path without .hkx> | hkx off
             std::string p = Lower(arg(1)) == "off" ? std::string() : arg(1);
             ok = KitHavokLoad(p, why);
             res = "havok " + KitHavokStatus();
