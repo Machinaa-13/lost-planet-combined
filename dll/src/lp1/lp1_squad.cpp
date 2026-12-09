@@ -1295,6 +1295,7 @@ bool VsHoldFrame(Member& m) {
 }
 
 bool BraceFrame(Member& m, double now);   // Squad12 2026-12-02 (below)
+bool VsBraceFrame(Member& m, double now);   // End9 2026-12-08 (below)
 void MemberFrame(Member& m, u8* me, float dt, double now) {
     if (!Present(m)) { m.driving = false; m.pausedThink = nullptr; return; }
     if (m.vs && VsHoldFrame(m)) return;   // Squad7 2026-11-28: LP1's 200 m set-up rule
@@ -1312,6 +1313,7 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
     }
     float life = 1.f;
     if (LifeOf(m, &life) && life <= 0.f) { ResumeBrain(m); return; }
+    if (m.vs && VsBraceFrame(m, now)) return;   // End9 2026-12-08: the stomp's brace plays (LP1 3.0 s)
     if (m.vs) { if (Awake(m)) VsFrame(m, dt, now); return; }   // Squad3 2026-11-24: the squad VS's LP1 route, else its brain
     if (!Awake(m)) return;
     if (m.driving) WeaponTick(m.unit);   // Squad3 2026-11-24: the paused brain's weapon tick
@@ -1533,6 +1535,47 @@ void ReadLiveSettings() {   // the brain / side / drive keys apply from the next
 // [LP1Test] SquadStompBrace=1 (0 = off).
 int g_stompBrace = -1;
 unsigned g_stompSeen = 0, g_braces = 0;
+// End9 2026-12-08 (parity s223-EN08): the same stomp reaches LP1's squad VSs. LP1 refs (missiondiff lp1ref s223, 4 of 4):
+// the group-100 landing's volume (uShellEffectA3, data 0x00CA4188, 0 damage) hits uVs04 and uVs08 140 m away on the
+// upper bay in the same frame as the troops; both go into act (3, 0x0D) for 3.0 s (LP1 uVitalSuit::vfunc_488
+// 0x007C0160: flags 0x8100, 90 LP1 frames, then idle). LP2's twin is uVitalSuit::vfunc_636 0x00B1DDE0 = VS act
+// (3, 0x13) (uVitalSuit::vfunc_95 0x00B1C3D0 case 0x13). Ours skipped VS members (the troop brace only), so neither VS
+// ever entered mode 3. Here: every awake, set-up (not held by LP1's 200 m rule) squad VS within the volume's 300 m gets
+// LP2's (3, 0x13); its route / fight waits; ended at LP1's 3.0 s if LP2's own timer runs longer.
+// [LP1Test] SquadStompBraceVs=1 (0 = troops only), SquadStompBraceVsSeconds=3.0.
+int g_stompBraceVs = -1;
+unsigned g_vsBraces = 0;
+float IniF(const wchar_t* key, float def);   // below
+bool VsBrace(Member& m, const float sp[3], double now) {
+    if (g_stompBraceVs < 0) g_stompBraceVs = GetPrivateProfileIntW(L"LP1Test", L"SquadStompBraceVs", 1, (g_gameDir + L"\\LPC.ini").c_str());
+    if (!g_stompBraceVs || !Present(m) || !Awake(m) || m.vsHeld || m.bracing || now < m.knockUntil) return false;
+    float life = 1.f, p[3] = {};
+    if ((LifeOf(m, &life) && life <= 0.f) || !Pos(m.unit, p)) return false;
+    float dx = p[0] - sp[0], dy = p[1] - sp[1], dz = p[2] - sp[2];
+    if (dx * dx + dy * dy + dz * dz > 30000.f * 30000.f) return false;   // LP1 data +0x2C
+    if (!SafeReq(m.unit, 3, 0x13)) return false;
+    m.bracing = true;
+    m.braceAt = now;   // a route leg under way is not driven meanwhile and goes on after it (VsFrame)
+    g_vsBraces++;
+    Event("VS #%d (LP1 %s) braces from the Green Eye's stomp %.0f m away (LP1 act (3, 0x0D) = LP2 (3, 0x13))", m.recordId,
+          m.recordId == 5 ? "uVs08" : "uVs04", sqrtf(dx * dx + dy * dy + dz * dz) / 100.f);
+    return true;
+}
+// true while a squad VS's stomp brace runs: no route, no fight program
+bool VsBraceFrame(Member& m, double now) {
+    if (!m.bracing) return false;
+    unsigned short act = 0;
+    Rd(m.unit + 0xB78, &act);
+    bool in = act == 0x1303;
+    static float sec = IniF(L"SquadStompBraceVsSeconds", 3.0f);
+    if (in && now - m.braceAt >= sec) { SafeReq(m.unit, 0, 0); in = false; }
+    if ((!in && now - m.braceAt > 0.3) || now - m.braceAt > 8.0) {
+        m.bracing = false;
+        Event("VS #%d brace over after %.2f s", m.recordId, now - m.braceAt);
+        return false;
+    }
+    return true;
+}
 void StompBrace(double now) {
     if (g_stompBrace < 0) g_stompBrace = GetPrivateProfileIntW(L"LP1Test", L"SquadStompBrace", 1, (g_gameDir + L"\\LPC.ini").c_str());
     unsigned seq = 0;
@@ -1541,7 +1584,8 @@ void StompBrace(double now) {
     g_stompSeen = seq;
     if (!g_stompBrace) return;
     for (auto& m : g_m) {
-        if (m.vs || !Present(m) || !Awake(m) || m.anchoring || m.bracing) continue;
+        if (m.vs) { VsBrace(m, sp, now); continue; }   // End9 2026-12-08
+        if (!Present(m) || !Awake(m) || m.anchoring || m.bracing) continue;
         float life = 1.f, p[3] = {};
         if ((LifeOf(m, &life) && life <= 0.f) || !Pos(m.unit, p)) continue;
         float dx = p[0] - sp[0], dy = p[1] - sp[1], dz = p[2] - sp[2];
@@ -2036,6 +2080,7 @@ Json Lp1SquadJson() {
     o["nav"] = Lp1SquadNavStatus();   // Squad3 2026-11-24
     o["teleportsOurs"] = (int)g_tpFallback; o["jumps"] = (int)g_jumps; o["paths"] = (int)g_paths;
     o["stuckTeleport"] = g_stuckTp; o["damageScale"] = g_dmgScale; o["damageLp1"] = g_dmgLp1; o["lp1Rounds"] = (int)g_lp1Rounds; o["fallbacks"] = (int)g_fallbacks; o["stompBraces"] = (int)g_braces;   // Squad12 2026-12-02
+    o["stompBracesVs"] = (int)g_vsBraces;   // End9 2026-12-08
     o["fireCycle"] = g_fireCycle; o["vsRange"] = g_vsRange; o["vsHolds"] = (int)g_vsHolds; o["vsReleases"] = (int)g_vsReleases;   // Squad7 2026-11-28
     o["demoWait"] = g_demoWait; o["demoFrames"] = (int)g_demoFrames;
     Json arr = Json::Array();
