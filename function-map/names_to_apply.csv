@@ -102925,3 +102925,11 @@ address,kind,namespace,name,confidence,evidence
 0x004bcc00,function,sCollision,unregisterSlot,medium,"notes\engine\collision.md Runtime collision (Forge1): disable now, queue the id, freed in sCollision::vfunc_06, RET 4"
 0x004c0840,function,sCollision,setPartActive,medium,"notes\engine\collision.md Runtime collision (Forge1): (id, part, bool) Parts +4, RET 0xC"
 0x004c0800,function,sCollision,getPartActive,medium,"notes\engine\collision.md Runtime collision (Forge1): (id, part) Parts +4, RET 8"
+0x00cf75a0,function,uOm7000,stateFall,high,"Steps3 2026-12-08: rno2 0 of uOm7000::vfunc_92: falls by +0x2090 velocity; on ground (vfunc +0x1D8) requests (0,1) with no resize (LP1 0x008758D0 starts a 7-frame resize on landing = one more om700005); ray -500 for magma / kill floor -> (4,0)"
+0x00cf7800,function,uOm7000,stateWait,high,"Steps3 2026-12-08: rno2 1 of uOm7000::vfunc_92: entry sets mIsGetEnable / mIsStickEnable / +0x20E3, then the scale animation FUN_00cf5ae0"
+0x00cf8350,function,uOm7000,stateMerge,high,"Steps3 2026-12-08: rno2 2 of uOm7000::vfunc_92: FUN_00cf7cf0 merge move; done -> vfunc +0xE0 (absorbed: dies, rno 0x00000102) or back to (0,1)"
+0x00cf7cf0,function,uOm7000,mergeMoveStep,medium,Steps3 2026-12-08: per frame move of a pickup flying into another (merge); true when arrived
+0x00cf5ae0,function,uOm7000,scaleAnimStep,high,Steps3 2026-12-08: +0x20B8 timer toward +0x20B4: lerps scale +0x20BC.. -> +0x20C4.. times +0x2180; on the frame it ends sets +0x1120 |= 2 (uOm7000::vfunc_53 then asks Ewaiting = om700005 twin)
+0x00cf7ae0,function,uOm7000,mergeStart,medium,"Steps3 2026-12-08: called by cThinkOm7000::vfunc_07 (speed 3.0) when two pickups are closer than 240 x +0x2180 x scale + 90 each: request (0,2)"
+0x00cf5910,function,uOm7000,take,medium,"Steps3 2026-12-08: called by cThinkOm7000::vfunc_07 for the nearest player / eater in reach (320 x +0x2180 x scale + 100 + radius; y window -160; LP1 160 / 50 / -80): rno (1,4)"
+0x00cf5a10,function,uOm7000,startScaleAnim,medium,"Steps3 2026-12-08: (frames, sx, sy, ...): starts the scale animation FUN_00cf5ae0 runs; used by the life expiry in uOm7000::vfunc_92 (10 frames to 0.01)"
