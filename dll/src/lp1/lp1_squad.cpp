@@ -175,8 +175,6 @@ struct Member {
     float faceYaw = 0.f;
     bool facing = false;
     float faceRate = 360.f;    // Squad9 2026-11-29: deg/s of the facing turn (Lp1SquadTurn: LP1's act 0x1100 time)
-    bool turnAct = false;      // Squad7 2026-12-09: LP2's own turn act (0, 0x11) plays the turn (TurnActFrame)
-    double turnActAt = 0, turnActUntil = 0;
     bool sided = false, logged = false;
     double lastProgress = 0, busyUntil = 0, lastCatchUp = 0;
     int stuckCount = 0, slot = 0;
@@ -258,6 +256,11 @@ struct Member {
     // Squad7 round 3 (2026-12-08): LP1's patrol gaits (2, 5) / (2, 6) at their own speed: mBaseMotSpd (+0xD4C) while
     // this move lasts (Lp1SquadMotionScale; StartMove resets it, MotFrame writes it)
     float motSpd = 1.f, motNow = 1.f;
+    std::vector<std::pair<double, int>> footQ;   // Squad7 2026-12-09: act-table plants due (time, foot 0 / 1)
+    int footAlt = 0;
+    bool wasAir = false;
+    double actPlantAt = -9.0;
+    float arriveOnce = 0.f;   // Squad7 2026-12-09: this move's arrival radius (Lp1SquadArriveWithin; 0 = g_arrive)
     // Squad7 2026-12-09: horizontal speed for the squad's IK foot rule (SqIkFrame: plants only while standing)
     float ikPos[3] = {}; double ikT = 0; float ikSpeed = 0.f;
 };
@@ -291,11 +294,14 @@ double WallNow() { return LpcTestNow(); }   // Turbo 2026-11-29: QPC seconds; ga
 // goals at once; fight / advance windows ran out under the page too. [LP1Test] SquadGameClock=1 (0 = wall time).
 double g_sqClock = 1000.0;   // never 0: several fields use 0 = unset
 bool g_sqGameClock = true;
-int g_turnMotion = 0;        // Squad7 2026-12-09: [LP1Test] SquadTurnMotion (Lp1SquadTurn plays LP2's turn act; WIP, off)
-unsigned g_turnMotions = 0, g_turnMotionEnds = 0;
+int g_turnMotion = 1;        // Squad7 2026-12-09: [LP1Test] SquadTurnMotion (Lp1SquadTurn plays LP1's turn act, lp1_leadermot.cpp)
+unsigned g_turnMotions = 0, g_turnSmall = 0;   // turns at most 4 deg: no act (LP1 cond 9)
 int g_footWait = 16;         // Squad7 2026-12-08: [LP1Test] SquadFootWait (GaitFrame; round 3: default 16, was 0)
 unsigned g_footCaps = 0;
-bool g_sqIkOn = true;     // Squad7 2026-12-09: [LP1Test] SquadIkFeet (SqIkFrame)
+bool g_sqIkOn = false;    // Squad7 2026-12-09: [LP1Test] SquadIkFeet (SqIkFrame); off since the act table (SquadActPlants)
+bool g_sqActOn = true;    // Squad7 2026-12-09: [LP1Test] SquadActPlants (Lp1SquadActPlants: LP1's act-entry plants)
+unsigned g_sqActPlants = 0, g_sqActFail = 0, g_sqIkWould = 0, g_sqIkDup = 0;
+unsigned g_sqActKind[16] = {};
 float g_sqIkStand = 30.f; // Squad7 2026-12-09: [LP1Test] SquadIkStand (cm/s)
 unsigned g_sqIkCalls = 0, g_sqIkEdges = 0, g_sqIkPlants = 0, g_sqIkMoving = 0, g_sqIkAir = 0, g_sqIkFail = 0;
 double Now() { return g_sqGameClock ? g_sqClock : WallNow(); }
@@ -568,7 +574,7 @@ int DriveStep(Member& m, float dt, double now) {
     float d = Dist2(p, g);
     if (corner) {}
     else if (g[1] - p[1] > 250.f) { if (d <= 300.f) return 2; }   // within 3 m of a goal on a higher floor: blocked (grapple)
-    else if (d <= (m.arriveR > 0.f ? m.arriveR : g_arrive)) return m.hasSpot ? 3 : 1;   // Squad2 2026-11-08: at a spot's foot = 3 (Squad7: leg radius)
+    else if (d <= (m.arriveR > 0.f ? m.arriveR : m.arriveOnce > 0.f ? m.arriveOnce : g_arrive)) return m.hasSpot ? 3 : 1;   // Squad2 2026-11-08: at a spot's foot = 3 (Squad7: leg radius)
     float yaw = atan2f(g[0] - p[0], g[2] - p[2]) * 180.f / kPi;
     if (!g_drive) {   // slide: move the position, keep the brain
         float sp = (m.run ? 376.f : 150.f) * dt, f = sp < d ? sp / d : 1.f;
@@ -1257,6 +1263,7 @@ bool CatchUpSpot(const float mp[3], double now, int skip, float out[3]) {
     return false;
 }
 void StartMove(Member& m, const float goal[3], bool run) {
+    m.arriveOnce = 0.f;   // Squad7 2026-12-09
     m.motSpd = 1.f;   // Squad7 round 3: a new move plays at LP2's speed unless Lp1SquadMotionScale says otherwise
     m.fightTgt = nullptr;   // Squad3 2026-11-24: a scripted move ends a fight (LP1's fight loops end before their moves)
     m.lp1Shot = false;      // Squad8 2026-11-28
@@ -1465,7 +1472,6 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
     }
     case kLp1SquadHold: {
         if (m.driving && now < m.settleUntil) break;   // Squad3 2026-11-24: settling after a move
-        if (m.turnAct) break;   // Squad7 2026-12-09: LP2's turn act is playing (TurnActFrame)
         if (m.holdAfterJump) {   // Squad9 2026-11-29: a script jump (LP1 ACTW 0x400) from here: no drive back to the
             if (now < m.jumpUntil) break;   // take-off while in the air; then this is the hold point
             m.holdAfterJump = false;
@@ -1548,18 +1554,7 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
     }
     // Squad9 2026-11-29: also while still driving in Hold (the 0.6 s settle after an arrival): LP1's turn before the
     // next leg starts right at the arrival (Lp1SquadTurn)
-    if (m.turnAct) {   // Squad7 2026-12-09: LP2's turn act (Lp1SquadTurn): over when its motion ends, a new act came or late
-        unsigned short act = 0;
-        Rd(m.unit + 0xB78, &act);
-        bool started = now - m.turnActAt > 0.15;
-        // (+0xCC0 0x100 is not this act's busy bit on uHm41: it read clear at once; LP2's step stays 0x11 until replaced)
-        if (now > m.turnActUntil || m.mode != kLp1SquadHold || (started && ((act >> 8) & 0xFF) != 0x11)) {
-            m.turnAct = false;
-            g_turnMotionEnds++;
-            if (((act >> 8) & 0xFF) == 0x11 && m.driving) SafeReq(m.unit, 0, 0);   // back to stand
-        }
-    }
-    if (m.facing && !m.turnAct && (!m.driving || m.mode == kLp1SquadHold)) {
+    if (m.facing && (!m.driving || m.mode == kLp1SquadHold)) {
         TurnToward(m, m.faceYaw, dt, m.faceRate);
         float d = m.faceYaw - YawOf(m.unit);
         while (d > 180.f) d -= 360.f;
@@ -1580,8 +1575,9 @@ void ReadLiveSettings() {   // the brain / side / drive keys apply from the next
     g_doorHold = GetPrivateProfileIntW(L"LP1Test", L"SquadDoorHold", 1, ini.c_str());   // Map223 2026-12-02
     g_sqGameClock = GetPrivateProfileIntW(L"LP1Test", L"SquadGameClock", 1, ini.c_str()) != 0;   // Squad6 2026-11-26
     g_footWait = GetPrivateProfileIntW(L"LP1Test", L"SquadFootWait", 16, ini.c_str());   // Squad7 2026-12-08 (GaitFrame)
-    g_turnMotion = GetPrivateProfileIntW(L"LP1Test", L"SquadTurnMotion", 0, ini.c_str());   // Squad7 2026-12-09
-    g_sqIkOn = GetPrivateProfileIntW(L"LP1Test", L"SquadIkFeet", 1, ini.c_str()) != 0;   // Squad7 2026-12-09 (SqIkFrame)
+    g_turnMotion = GetPrivateProfileIntW(L"LP1Test", L"SquadTurnMotion", 1, ini.c_str());   // Squad7 2026-12-09
+    g_sqIkOn = GetPrivateProfileIntW(L"LP1Test", L"SquadIkFeet", 0, ini.c_str()) != 0;   // Squad7 2026-12-09 (SqIkFrame)
+    g_sqActOn = GetPrivateProfileIntW(L"LP1Test", L"SquadActPlants", 1, ini.c_str()) != 0;   // Squad7 2026-12-09 (Lp1SquadActPlants)
     { wchar_t b[32] = {}; GetPrivateProfileStringW(L"LP1Test", L"SquadIkStand", L"30", b, 32, ini.c_str()); g_sqIkStand = (float)_wtof(b); }
     g_nav = GetPrivateProfileIntW(L"LP1Test", L"SquadNav", g_nav, ini.c_str());   // Squad3 2026-11-24
     g_vsRoute = GetPrivateProfileIntW(L"LP1Test", L"SquadVsRoute", g_vsRoute, ini.c_str());   // Squad3 2026-11-24
@@ -1743,7 +1739,7 @@ void __fastcall hkSq236(u8* self, void* edx) {
     Rd(self, &vt);
     SqV236_t orig = vt == kSqVtHm41 ? g_sqOrig236[0] : vt == kSqVtHm04 ? g_sqOrig236[1] : nullptr;
     bool ours = false;
-    if (g_sqIkOn) for (u8* u : g_sqIkUnits) if (u && u == self) { ours = true; break; }
+    if (g_sqIkOn || g_sqActOn) for (u8* u : g_sqIkUnits) if (u && u == self) { ours = true; break; }
     if (ours) {
         int jump = 0;
         bool air = Rd(self + 0x17C0, &jump) && (jump == 2 || jump == 4);   // LP1 0x00715A80: not while airborne
@@ -1792,6 +1788,74 @@ void SqIkPatch(u8* u) {
     VirtualProtect(slot, 4, old, &old);
     Event("IK foot rule: vtable %08X slot 236 chained (was %p)", vt, (void*)cur);
 }
+// Squad7 2026-12-09 (parity s223-SQ24): LP1's squad plants in acts that don't travel, from LP1's own frames. LP1's turn
+// and hand-signal motions keep both ankles on the ground (IK goals 8-12 cm up through 0xC..0xF and 0x310..0x31D,
+// lp1_leadermot.py / work\scratch\squad7\footfall.py): LP1 makes these plants when the act STARTS (the feet of the
+// move before come down under the blend), not inside the motion. Fx5's live s223 trace (every IK event of every frame,
+// work\scratch\squad7\lp1_actplants.py) per act entry, by the act before, at LP1 frames (1/30 s) from the act's start:
+// (0, 0) after the patrol run (2, 6) 8 of 8 at 0, after the patrol walk (2, 5) 6 of 6 at 0 (right foot), after a walk
+// (0, 0x72) 3 of 8; (0, 0x11) after a run leg (0, 0x14) 5 of 18 at 0, after a jump (0, 4) 3 of 4 at 6 (right), after
+// a walk 2 of 3; (2, 0x10) after a run leg 3 of 7 at 0, (2, 0x13) 2 (both feet); the leader's (2, 1) at 4 (right),
+// (2, 3) left at 0 + right at 4; (0, 0x0A) the fall off h22's ledge: both feet at 0, right at 18 (7 of 7). Rates under
+// 1 go by a running sum per kind (deterministic: 5 of 18 = every 3.6th). The plant is the unit's slot 332 at that
+// ankle (snowfeel's hkFoot: LP1 snow + step sound), positions from the IK event list (hkSq236).
+struct SqActRule { float rate; int n; int frame[3]; int foot[3]; };   // foot 0 left, 1 right, -1 the other one each time
+const SqActRule kSqActRules[kSqActKinds] = {
+    {1.f, 1, {0}, {-1}},            // kSqActStopRun
+    {1.f, 1, {0}, {1}},             // kSqActStopWalk
+    {3.f / 8.f, 1, {0}, {-1}},      // kSqActStopWalkTo
+    {5.f / 18.f, 1, {0}, {-1}},     // kSqActTurnFromRun
+    {2.f / 3.f, 1, {0}, {0}},       // kSqActTurnFromWalk
+    {3.f / 4.f, 1, {6}, {1}},       // kSqActTurnFromJump
+    {3.f / 7.f, 1, {0}, {-1}},      // kSqActSignalFromRun
+    {1.f, 2, {0, 0}, {0, 1}},       // kSqActSignal13FromRun
+    {1.f, 1, {4}, {1}},             // kSqActKneel
+    {1.f, 2, {0, 4}, {0, 1}},       // kSqActStandUp
+    {1.f, 3, {0, 0, 18}, {0, 1, 1}},// kSqActFall
+};
+float g_sqActAcc[kSqActKinds] = {};
+bool SqActStart(Member* m, int kind);
+bool SqActStart(Member* m, int kind) {
+    if (!g_sqActOn || kind < 0 || kind >= kSqActKinds || !m || !Present(*m) || m->vs || !Awake(*m)) return false;
+    const SqActRule& r = kSqActRules[kind];
+    g_sqActAcc[kind] += r.rate;
+    if (g_sqActAcc[kind] < 1.f) return false;
+    g_sqActAcc[kind] -= 1.f;
+    g_sqActKind[kind]++;
+    double t = Now();
+    for (int i = 0; i < r.n; i++) {
+        int foot = r.foot[i] >= 0 ? r.foot[i] : (m->footAlt++ & 1);
+        m->footQ.push_back({t + r.frame[i] / 30.0, foot});
+    }
+    return true;
+}
+void SqActFrame() {
+    double t = Now();
+    for (auto& m : g_m) {
+        if (m.footQ.empty()) continue;
+        if (!m.unit || m.vs || !Awake(m)) { m.footQ.clear(); continue; }
+        for (size_t i = 0; i < m.footQ.size();) {
+            if (m.footQ[i].first > t) { i++; continue; }
+            int foot = m.footQ[i].second;
+            m.footQ.erase(m.footQ.begin() + i);
+            // the ankles from the IK event list (lower joint id = left)
+            float pos[2][3] = {};
+            int joint[2] = {-1, -1}, n = 0;
+            AcquireSRWLockExclusive(&g_sqIkLock);
+            for (auto& kv : g_sqIk) {
+                if ((u8*)(uintptr_t)(kv.first >> 8) != m.unit || n >= 2) continue;
+                joint[n] = (int)(kv.first & 0xFF);
+                memcpy(pos[n], kv.second.pos, sizeof(pos[n]));
+                n++;
+            }
+            ReleaseSRWLockExclusive(&g_sqIkLock);
+            if (n == 2 && joint[0] > joint[1]) { std::swap(joint[0], joint[1]); float tmp[3]; memcpy(tmp, pos[0], 12); memcpy(pos[0], pos[1], 12); memcpy(pos[1], tmp, 12); }
+            int k = n == 2 ? foot : 0;
+            if (n == 0) { g_sqActFail++; continue; }
+            if (SqFootCall(m.unit, pos[k], joint[k])) { g_sqActPlants++; m.actPlantAt = t; } else g_sqActFail++;
+        }
+    }
+}
 void SqIkFrame() {
     double t = WallNow();
     u8* units[16] = {};
@@ -1809,7 +1873,13 @@ void SqIkFrame() {
             memcpy(m.ikPos, p, sizeof(p));
             m.ikT = t;
         }
-        if (g_sqIkOn) SqIkPatch(m.unit);
+        if (g_sqIkOn || g_sqActOn) SqIkPatch(m.unit);
+        {   // Squad7 2026-12-09: a fall (airborne without our jump / grapple) = LP1's act (0, 0x0A): kSqActFall
+            int js = 0;
+            bool air = Rd(m.unit + 0x17C0, &js) && (js == 2 || js == 4);
+            if (air && !m.wasAir && Now() >= m.jumpUntil && !m.anchoring && !m.gesture) SqActStart(&m, kSqActFall);
+            m.wasAir = air;
+        }
         units[n++] = m.unit;
     }
     struct Plant { u8* u; float pos[3]; int joint; };
@@ -1835,10 +1905,15 @@ void SqIkFrame() {
     ReleaseSRWLockExclusive(&g_sqIkLock);
     for (auto& pl : todo) {
         float speed = 999.f;
-        for (auto& m : g_m) if (m.unit == pl.u) speed = m.ikSpeed;
+        double lastAct = -9.0;
+        for (auto& m : g_m) if (m.unit == pl.u) { speed = m.ikSpeed; lastAct = m.actPlantAt; }
         if (speed >= g_sqIkStand) { g_sqIkMoving++; continue; }   // moving: LP2's own contacts plant
+        g_sqIkWould++;   // the rule would plant here; within 0.4 s of an act-table plant on the same body = a double
+        if (fabs(Now() - lastAct) < 0.4) g_sqIkDup++;
+        if (!g_sqIkOn) continue;
         if (SqFootCall(pl.u, pl.pos, pl.joint)) g_sqIkPlants++; else g_sqIkFail++;
     }
+    SqActFrame();
 }
 
 // Squad7 round 3 (2026-12-08): the member's motion speed while a scaled move lasts (LP1's patrol run (2, 6) goes
@@ -1866,8 +1941,11 @@ void OnLoad(const char* stage) {
     Lp1SquadNavLoad(g_nav ? g_stage.c_str() : "");   // Squad3 2026-11-24
     g_trailCount = g_trailHead = g_steady = 0;
     g_tgtLife.clear();   // Squad3 2026-11-24
-    g_tpFallback = g_jumps = g_paths = g_fallbacks = g_turnActs = g_turnMotions = g_turnMotionEnds = 0;
+    g_tpFallback = g_jumps = g_paths = g_fallbacks = g_turnActs = g_turnMotions = g_turnSmall = 0;
     g_sqIkCalls = g_sqIkEdges = g_sqIkPlants = g_sqIkMoving = g_sqIkAir = g_sqIkFail = 0;   // Squad7 2026-12-09
+    g_sqActPlants = g_sqActFail = g_sqIkWould = g_sqIkDup = 0;
+    for (auto& a : g_sqActAcc) a = 0.f;
+    for (auto& a : g_sqActKind) a = 0;
     AcquireSRWLockExclusive(&g_sqIkLock); g_sqIk.clear(); memset(g_sqIkUnits, 0, sizeof(g_sqIkUnits)); ReleaseSRWLockExclusive(&g_sqIkLock);
     Lp1Ak10LastStomp(&g_stompSeen, nullptr);   // Squad12 2026-12-02: only stomps of this load
     // Squad7 2026-11-28: the squad VS's 200 m hold starts at the load (before the opening cut-scenes freeze the world and
@@ -1973,6 +2051,21 @@ bool Lp1SquadMoveTo(int h, const float pos[3], bool run, const char* who) {
     return true;
 }
 // Squad7 round 3 (2026-12-08): the motion speed of the move just started (MotFrame; 1 = LP2's)
+// Squad7 2026-12-09: LP1's plants at an act's start (kSqActRules above)
+bool Lp1SquadActPlants(int h, int kind, const char* who) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    (void)who;
+    return SqActStart(g_active ? At(h) : nullptr, kind);
+}
+// Squad7 2026-12-09: the current move ends within `cm` of its goal (g_arrive's 90 cm left the s223 leader 60-90 cm short
+// of LP1's glass-hatch spot: he knelt there short of the hatch)
+bool Lp1SquadArriveWithin(int h, float cm) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    Member* m = g_active ? At(h) : nullptr;
+    if (!m || m->vs || m->mode != kLp1SquadMove || !(cm > 5.f)) return false;
+    m->arriveOnce = cm;
+    return true;
+}
 bool Lp1SquadMotionScale(int h, float scale) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     Member* m = g_active ? At(h) : nullptr;
@@ -2063,27 +2156,20 @@ bool Lp1SquadTurn(int h, float yawDeg, float seconds, const char* who) {
     m->faceYaw = yawDeg;
     m->facing = true;
     m->faceRate = seconds > 0.05f ? (fabsf(e) / (seconds * 0.8f) > 90.f ? fabsf(e) / (seconds * 0.8f) : 90.f) : 720.f;   // done a little before the time
-    // Squad7 2026-12-09: LP1's ACT 0x1100 is uHuman's turn act (LP1 0x00830F20: motions 0xC / 0xD up to 0x500 of 0x10000
-    // of a turn, else 0xE / 0xF, feet stepping); LP2 kept it as act (0, 0x11) = uHuman::vfunc_354 0x00C44740: it turns to
-    // mTargetPos[0] (+0x1480) with LP2's motions 0 / 1 (small, left / right) or 2 / 3 (large), sets busy (+0xCC0 0x100)
-    // until the motion ends. Ours set the heading (TurnToward): a body that rotated on the spot without a step. Now a
-    // driven member plays that act ([LP1Test] SquadTurnMotion=1); TurnActFrame ends it and TurnToward does the rest.
-    // WIP (off by default), probe 2026-12-09 (door "mission squad turn", LP2f): the act applies (act 0x1100 held for
-    // LP1's time) but with the brain paused the body does not turn to mTargetPos (+0x1480): no change for a 90 deg
-    // turn, the wrong way for -40 deg; 1-2 IK down edges per act. uHuman::vfunc_354's turn (0x009AAF00 gate,
-    // 0x009B5B70 rotate) needs the LP2 Ghidra project to read.
+    // Squad7 2026-12-09: LP1's ACT 0x1100 is uHuman's turn act (0, 0x11), LP1 0x00830F20: motion 0xC / 0xD (90 deg, 17
+    // frames) up to 112.5 deg, else 0xE / 0xF (180 deg, 25 frames), the unit pulled toward the move target. Ours set the
+    // heading (TurnToward above): a body that rotated on the spot without its turn motion. Now LP1's act plays
+    // (lp1_leadermot.cpp Lp1SquadTurnMotion: LP1's motions, the unit turned along them, ends on its own) and the heading
+    // is left to it ([LP1Test] SquadTurnMotion=1; 0 = TurnToward as before). LP2's own port of the act (0, 0x11) did not
+    // turn a brain-paused body (probe 2026-12-09).
     float p[3];
-    if (g_turnMotion && m->driving && !m->turnAct && fabsf(e) >= 5.f && Pos(m->unit, p)) {
-        float r = yawDeg * 3.14159265f / 180.f, t[4] = {p[0] + sinf(r) * 1000.f, p[1], p[2] + cosf(r) * 1000.f, 0.f};
-        for (int i = 0; i < 4; i++) Wr(m->unit + 0x1480 + 4 * i, t[i]);
-        if (SafeReq(m->unit, 0, 0x11)) {
-            m->turnAct = true;
-            m->turnActAt = Now();
-            m->turnActUntil = m->turnActAt + (seconds > 0.5f ? seconds : 0.5f);   // LP1's act time (NpcTurnAct)
-            g_turnMotions++;
-        }
+    bool motion = false;
+    if (g_turnMotion && fabsf(e) <= 3.96f) g_turnSmall++;
+    if (g_turnMotion && fabsf(e) > 3.96f && Pos(m->unit, p)) {   // LP1 asks for the act beyond 0x2D of 4096 (cond 9)
+        float r = yawDeg * kPi / 180.f, aim[3] = {p[0] + sinf(r) * 1000.f, p[1], p[2] + cosf(r) * 1000.f};
+        if (Lp1SquadTurnMotion(h, yawDeg, aim, who) > 0.f) { m->facing = false; motion = true; g_turnMotions++; }
     }
-    Event("%s: member #%d turns %.0f deg to %.0f in %.2f s (LP1 act 0x1100%s)", Who(who), m->recordId, e, yawDeg, seconds, m->turnAct ? ", LP2 turn motion" : "");
+    Event("%s: member #%d turns %.0f deg to %.0f in %.2f s (LP1 act 0x1100%s)", Who(who), m->recordId, e, yawDeg, seconds, motion ? ", LP1 turn motion" : "");
     g_turnActs++;   // Squad7 round 3: door "mission squad" turnActs
     return true;
 }
@@ -2342,7 +2428,7 @@ Json Lp1SquadJson() {
     o["drive"] = g_drive;
     o["brainsHandedOut"] = (int)g_subs;
     o["nav"] = Lp1SquadNavStatus();   // Squad3 2026-11-24
-    o["teleportsOurs"] = (int)g_tpFallback; o["jumps"] = (int)g_jumps; o["turnActs"] = (int)g_turnActs; o["turnMotions"] = (int)g_turnMotions; o["turnMotionEnds"] = (int)g_turnMotionEnds; o["ik"]["on"] = g_sqIkOn; o["ik"]["stand"] = (double)g_sqIkStand; o["ik"]["calls"] = (int)g_sqIkCalls; o["ik"]["edges"] = (int)g_sqIkEdges; o["ik"]["plants"] = (int)g_sqIkPlants; o["ik"]["moving"] = (int)g_sqIkMoving; o["ik"]["air"] = (int)g_sqIkAir; o["ik"]["fail"] = (int)g_sqIkFail; o["paths"] = (int)g_paths;
+    o["teleportsOurs"] = (int)g_tpFallback; o["jumps"] = (int)g_jumps; o["turnActs"] = (int)g_turnActs; o["turnMotions"] = (int)g_turnMotions; o["turnSmall"] = (int)g_turnSmall; { unsigned a = 0, b = 0, c = 0, d = 0; Lp1SquadTurnCounters(&a, &b, &c, &d); o["turnMotionEnds"] = (int)b; o["turnMotionLate"] = (int)c; o["turnMotionCut"] = (int)d; } o["ik"]["on"] = g_sqIkOn; o["ik"]["stand"] = (double)g_sqIkStand; o["ik"]["calls"] = (int)g_sqIkCalls; o["ik"]["edges"] = (int)g_sqIkEdges; o["ik"]["plants"] = (int)g_sqIkPlants; o["ik"]["moving"] = (int)g_sqIkMoving; o["ik"]["air"] = (int)g_sqIkAir; o["ik"]["fail"] = (int)g_sqIkFail; o["ik"]["would"] = (int)g_sqIkWould; o["ik"]["dup"] = (int)g_sqIkDup; o["act"]["on"] = g_sqActOn; o["act"]["plants"] = (int)g_sqActPlants; o["act"]["fail"] = (int)g_sqActFail; for (int k = 0; k < kSqActKinds; k++) o["act"]["kinds"][std::to_string(k)] = (int)g_sqActKind[k]; o["paths"] = (int)g_paths;
     o["stuckTeleport"] = g_stuckTp; o["damageScale"] = g_dmgScale; o["damageLp1"] = g_dmgLp1; o["lp1Rounds"] = (int)g_lp1Rounds; o["fallbacks"] = (int)g_fallbacks; o["stompBraces"] = (int)g_braces;   // Squad12 2026-12-02
     o["stompBracesVs"] = (int)g_vsBraces;   // End9 2026-12-08
     o["fireCycle"] = g_fireCycle; o["vsRange"] = g_vsRange; o["vsHolds"] = (int)g_vsHolds; o["vsReleases"] = (int)g_vsReleases;   // Squad7 2026-11-28
