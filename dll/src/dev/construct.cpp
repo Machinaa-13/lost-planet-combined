@@ -22,6 +22,7 @@
 #define DIRECTINPUT_VERSION 0x0800
 #include <dinput.h>
 #include "construct.h"
+#include "construct_kit.h"
 #include "freecam.h"
 #include "spawn.h"
 #include "shotcam.h"
@@ -52,16 +53,16 @@ constexpr float kPi = 3.14159265f, kDeg = kPi / 180.f;
 bool g_enabled;
 int g_keyVk = VK_OEM_3;        // [Controls] ConstructKey: backtick (` ~ on US keyboards); free in LP2 and ours
 int g_keyDik = DIK_GRAVE;
-int g_maxItems = 200, g_maxVs = 12, g_maxSpawners = 32;
+int g_maxItems = 200, g_maxVs = 12, g_maxSpawners = 32, g_maxPieces = 120;
 float g_reach = 30000.f;      // ray length, cm
 bool g_autoLoad;
 
 // ---------------------------------------------------------------- the layout
-enum class T { Spawn, Weapon, Vs, Object, Spawner, Count };
-const char* kTypeName[] = {"spawn", "weapon", "vs", "object", "spawner"};
-const char* kTypeLabel[] = {"Player spawns", "Weapons", "Vital Suits", "Objects", "Enemy spawners"};
-const float kPickRadius[] = {90.f, 90.f, 320.f, 160.f, 110.f};
-const float kCentreUp[] = {90.f, 25.f, 220.f, 100.f, 90.f};
+enum class T { Spawn, Weapon, Vs, Object, Spawner, Piece, Count };
+const char* kTypeName[] = {"spawn", "weapon", "vs", "object", "spawner", "piece"};
+const char* kTypeLabel[] = {"Player spawns", "Weapons", "Vital Suits", "Objects", "Enemy spawners", "Building blocks"};
+const float kPickRadius[] = {90.f, 90.f, 320.f, 160.f, 110.f, 80.f};
+const float kCentreUp[] = {90.f, 25.f, 220.f, 100.f, 90.f, 40.f};   // pieces: above their top (PieceTop)
 
 struct Item {
     unsigned id = 0;
@@ -72,6 +73,7 @@ struct Item {
     int team = 0;               // spawns / spawners: team (0 = any); kept for versus / co-op rules later
     bool locked = false;        // can't be moved, rotated or deleted until unlocked (L)
     LiveUnit unit, ctrl;        // live unit (weapons / VS / objects; spawners in Play)
+    KitPlaced kit;              // building blocks: the collision entry and the uScr that draws it (construct_kit.cpp)
     std::string why;            // last spawn failure
 };
 
@@ -137,6 +139,12 @@ float RotSetting() { return kRot[g_rotIdx]; }
 float SnapF(float v, float g) { return g > 0.f ? floorf(v / g + 0.5f) * g : v; }
 float WrapYaw(float y) { y = fmodf(y, 360.f); if (y < 0) y += 360.f; return y; }
 
+// building blocks: the piece's size (cm) and whether its collision is in this area instance
+const float* PieceSize(const Item& i) { static const float z[3] = {100.f, 100.f, 100.f}; const KitPieceInfo* k = KitFind(i.cls); return k ? k->size : z; }
+float PieceTop(const Item& i) { return i.pos[1] + PieceSize(i)[1]; }
+bool PieceLive(const Item& i) { return i.kit.col > 0 && i.kit.exits == AreaExitCount(); }
+bool IsLive(const Item& i) { return i.type == T::Piece ? PieceLive(i) : i.unit.getQuick() != nullptr; }
+
 Item* Find(unsigned id) { for (auto& i : g_items) if (i.id == id) return &i; return nullptr; }
 int CountType(T t) { int n = 0; for (auto& i : g_items) if (i.type == t) n++; return n; }
 
@@ -187,7 +195,7 @@ door::Json ItemJson(const Item& i, bool live) {
     if (i.team) j["team"] = i.team;
     if (i.locked) j["locked"] = true;
     if (live) {
-        j["live"] = i.unit.getQuick() != nullptr;
+        j["live"] = IsLive(i);
         if (!i.why.empty()) j["why"] = i.why;
     }
     return j;
@@ -236,7 +244,7 @@ u8* Me() { return (u8*)door::PlayerUnit(); }
 
 bool UnitPos(u8* u, float p[3]) { return Rd(u + 0x30, &p[0]) && Rd(u + 0x34, &p[1]) && Rd(u + 0x38, &p[2]); }
 
-bool WantsLive(const Item& i) { return i.type == T::Weapon || i.type == T::Vs || i.type == T::Object || (i.type == T::Spawner && g_mode == Mode::Play); }
+bool WantsLive(const Item& i) { return i.type == T::Weapon || i.type == T::Vs || i.type == T::Object || i.type == T::Piece || (i.type == T::Spawner && g_mode == Mode::Play); }
 
 // units a character was working when we wanted them gone (SpawnUnitInUse): killed once it lets go
 struct Later { LiveUnit unit, ctrl; unsigned id; std::string cls; int frames; };
@@ -260,6 +268,7 @@ void KillLater() {
 }
 
 void Despawn(Item& i) {
+    if (i.type == T::Piece) { KitRemove(&i.kit); return; }
     u8* u = i.unit.get();
     u8* c = i.ctrl.get();
     i.unit.clear();
@@ -286,6 +295,15 @@ void Despawn(Item& i) {
 }
 
 void SpawnLive(Item& i) {
+    if (i.type == T::Piece) {   // building block: collision + look, no unit of LP2's own
+        if (PieceLive(i)) return;
+        if (!Me()) { i.why = "not in gameplay"; return; }
+        KitRemove(&i.kit);       // what is left of an earlier area instance (files)
+        std::string why;
+        if (KitPlace(i.cls, i.pos, i.yaw, &i.kit, &why)) i.why = why.empty() ? "" : "look: " + why;
+        else { i.why = why; Log("construct: #%u piece %s not placed: %s", i.id, i.cls.c_str(), why.c_str()); }
+        return;
+    }
     if (!WantsLive(i) || i.unit.getQuick()) return;
     if (!Me()) { i.why = "not in gameplay"; return; }
     void *u = nullptr, *c = nullptr;
@@ -320,6 +338,8 @@ void DespawnAll() { for (auto& i : g_items) Despawn(i); }
 bool Budget(const Item& it, std::string* why) {
     if ((int)g_items.size() >= g_maxItems) { *why = "budget: " + std::to_string(g_maxItems) + " items ([Construct] MaxItems)"; return false; }
     if (it.type == T::Vs && CountType(T::Vs) >= g_maxVs) { *why = "budget: " + std::to_string(g_maxVs) + " Vital Suits ([Construct] MaxVs)"; return false; }
+    if (it.type == T::Piece && !KitFind(it.cls)) { *why = "no building block '" + it.cls + "' (kit not installed: work\\lp1-port\\construct_kit.py)"; return false; }
+    if (it.type == T::Piece && CountType(T::Piece) >= g_maxPieces) { *why = "budget: " + std::to_string(g_maxPieces) + " building blocks ([Construct] MaxPieces)"; return false; }
     if (it.type == T::Spawner && CountType(T::Spawner) >= g_maxSpawners) { *why = "budget: " + std::to_string(g_maxSpawners) + " spawners ([Construct] MaxSpawners)"; return false; }
     return true;
 }
@@ -428,6 +448,27 @@ bool RayHit(const float from[3], const float to[3], float out[4]) {
     __except (Lp2LockFault(GetExceptionCode(), snap, "construct.cpp:RayHit")) { return false; }
 }
 
+// ray (unit direction d) against a piece's turned box; t = distance to the entry point
+bool PieceRay(const Item& i, const float o[3], const float d[3], float maxT, float* t) {
+    const float* s = PieceSize(i);
+    float c = cosf(i.yaw * kDeg), sn = sinf(i.yaw * kDeg);
+    float ro[3] = {o[0] - i.pos[0], o[1] - i.pos[1], o[2] - i.pos[2]};
+    float lo[3] = {ro[0] * c - ro[2] * sn, ro[1], ro[0] * sn + ro[2] * c};   // into the piece's frame (inverse turn)
+    float ld[3] = {d[0] * c - d[2] * sn, d[1], d[0] * sn + d[2] * c};
+    float mn[3] = {-s[0] * 0.5f, 0.f, -s[2] * 0.5f}, mx[3] = {s[0] * 0.5f, s[1], s[2] * 0.5f};
+    float t0 = 0.f, t1 = maxT;
+    for (int k = 0; k < 3; k++) {
+        if (fabsf(ld[k]) < 1e-6f) { if (lo[k] < mn[k] || lo[k] > mx[k]) return false; continue; }
+        float a = (mn[k] - lo[k]) / ld[k], b = (mx[k] - lo[k]) / ld[k];
+        if (a > b) std::swap(a, b);
+        t0 = (std::max)(t0, a);
+        t1 = (std::min)(t1, b);
+        if (t0 > t1) return false;
+    }
+    *t = t0;
+    return t0 > 0.f;
+}
+
 void UpdateCursor() {
     FreeCamPose p = FreeCamGetPose();
     float f[3] = {p.target[0] - p.pos[0], p.target[1] - p.pos[1], p.target[2] - p.pos[2]};
@@ -437,6 +478,14 @@ void UpdateCursor() {
     float from[3], to[3], out[4] = {};
     for (int k = 0; k < 3; k++) { from[k] = p.pos[k] + f[k] * 30.f; to[k] = p.pos[k] + f[k] * g_reach; }
     g_cur.hit = !g_free && RayHit(from, to, out);
+    if (!g_free) {   // building blocks: their own boxes (sCollision only: LP2's Havok ray doesn't see them)
+        float best = g_cur.hit ? sqrtf((out[0] - from[0]) * (out[0] - from[0]) + (out[1] - from[1]) * (out[1] - from[1]) + (out[2] - from[2]) * (out[2] - from[2])) : g_reach;
+        for (auto& i : g_items) {
+            if (i.type != T::Piece || i.id == g_grab) continue;
+            float t;
+            if (PieceRay(i, from, f, best, &t)) { best = t; g_cur.hit = true; for (int k = 0; k < 3; k++) out[k] = from[k] + f[k] * t; }
+        }
+    }
     if (g_cur.hit) {
         memcpy(g_cur.hitPos, out, 12);
         g_cur.dist = sqrtf((out[0] - p.pos[0]) * (out[0] - p.pos[0]) + (out[1] - p.pos[1]) * (out[1] - p.pos[1]) + (out[2] - p.pos[2]) * (out[2] - p.pos[2]));
@@ -453,7 +502,7 @@ void UpdateCursor() {
     for (auto& i : g_items) {
         if (i.id == g_grab) continue;
         int t = (int)i.type;
-        float c[3] = {i.pos[0], i.pos[1] + kCentreUp[t], i.pos[2]};
+        float c[3] = {i.pos[0], (i.type == T::Piece ? PieceTop(i) : i.pos[1]) + kCentreUp[t], i.pos[2]};
         float v[3] = {c[0] - p.pos[0], c[1] - p.pos[1], c[2] - p.pos[2]};
         float along = v[0] * f[0] + v[1] * f[1] + v[2] * f[2];
         if (along < 0 || (g_cur.hit && along > g_cur.dist + kPickRadius[t] * 2.f)) continue;
@@ -485,6 +534,7 @@ void RefreshPalette() {
     for (T t : {T::Weapon, T::Vs, T::Object, T::Spawner})
         for (auto& c : ch)
             if (TypeFromKind(c.kind) == t) v.push_back({t, c.cls, Friendly(c.cls)});
+    for (auto& k : KitPieces()) v.push_back({T::Piece, k.name, k.label});
     bool same = v.size() == g_palette.size();
     for (size_t k = 0; same && k < v.size(); k++) same = v[k].cls == g_palette[k].cls && v[k].type == g_palette[k].type;
     if (!same) {
@@ -615,8 +665,8 @@ float FacingYaw() {   // the way the camera looks, snapped
 bool Place(std::string* why, unsigned* id) {
     if (g_palette.empty()) { *why = "empty palette"; return false; }
     Item it = PaletteItem(g_cur.place, 0);
-    // spawns face the way you look; things face you
-    it.yaw = WrapYaw(it.type == T::Spawn ? FacingYaw() : FacingYaw() + 180.f);
+    // spawns face the way you look (and ramps / stairs rise away from you); things face you
+    it.yaw = WrapYaw(it.type == T::Spawn || it.type == T::Piece ? FacingYaw() : FacingYaw() + 180.f);
     Edit e;
     e.op = Edit::Add;
     e.item = it;
@@ -784,9 +834,13 @@ ConstructView g_view;            // under g_mx
 void BuildView() {
     ConstructView v;
     v.mode = (int)g_mode;
-    for (auto& i : g_items)
-        v.items.push_back({i.id, (int)i.type, i.cls, {i.pos[0], i.pos[1], i.pos[2]}, i.yaw, i.unit.getQuick() != nullptr, !i.why.empty(), i.locked,
-                           i.type == T::Spawn ? std::string("Player spawn") : FriendlyName(i.cls)});
+    for (auto& i : g_items) {
+        const KitPieceInfo* k = i.type == T::Piece ? KitFind(i.cls) : nullptr;
+        ConstructItemView iv{i.id, (int)i.type, i.cls, {i.pos[0], i.pos[1], i.pos[2]}, i.yaw, IsLive(i), !IsLive(i) && !i.why.empty(), i.locked,
+                             i.type == T::Spawn ? std::string("Player spawn") : k ? k->label : FriendlyName(i.cls)};
+        if (k) memcpy(iv.size, k->size, 12);
+        v.items.push_back(iv);
+    }
     v.hit = g_cur.hit;
     memcpy(v.place, g_cur.place, 12);
     memcpy(v.eye, g_cur.eye, 12);
@@ -806,12 +860,17 @@ void BuildView() {
     v.dirty = g_dirty;
     v.noSnap = g_noSnap;
     v.pal = g_pal;
-    for (auto& p : g_palette) v.palette.push_back({(int)p.type, p.cls, p.label});
+    for (auto& p : g_palette) {
+        ConstructPalView pv{(int)p.type, p.cls, p.label};
+        if (const KitPieceInfo* k = p.type == T::Piece ? KitFind(p.cls) : nullptr) memcpy(pv.size, k->size, 12);
+        v.palette.push_back(pv);
+    }
     v.undo = (int)g_undo.size();
     v.redo = (int)g_redo.size();
     v.maxItems = g_maxItems;
     v.maxVs = g_maxVs;
     v.maxSpawners = g_maxSpawners;
+    v.maxPieces = g_maxPieces;
     v.keyVk = g_keyVk;
     g_view = std::move(v);
 }
@@ -854,10 +913,12 @@ void ConstructInstall() {
     g_maxItems = GetPrivateProfileIntW(L"Construct", L"MaxItems", 200, ini.c_str());
     g_maxVs = GetPrivateProfileIntW(L"Construct", L"MaxVs", 12, ini.c_str());
     g_maxSpawners = GetPrivateProfileIntW(L"Construct", L"MaxSpawners", 32, ini.c_str());
+    g_maxPieces = GetPrivateProfileIntW(L"Construct", L"MaxPieces", 120, ini.c_str());
     g_reach = 100.f * GetPrivateProfileIntW(L"Construct", L"ReachMetres", 300, ini.c_str());
     g_autoLoad = GetPrivateProfileIntW(L"Construct", L"AutoLoad", 0, ini.c_str()) != 0;
     QueryPerformanceFrequency(&g_qf);
     if (!g_enabled) return;   // the settings are read anyway: door "construct enable" (dev builds) turns it on later
+    ConstructKitInit();
     SpawnAllowConstruct();
     Log("construct: ready (key %#x / DIK %#x, max %d items, %d VS, %d spawners, reach %.0f m, autoload %d; layouts in nativePC\\lpc\\construct)",
         g_keyVk, g_keyDik, g_maxItems, g_maxVs, g_maxSpawners, g_reach / 100.f, (int)g_autoLoad);
@@ -879,7 +940,7 @@ __declspec(noinline) void FrameWork() {
                     if (g_mode == Mode::Edit) LeaveEditCamera();
                     g_mode = Mode::Off;
                     if (key != g_map) { g_items.clear(); g_undo.clear(); g_redo.clear(); g_nextId = 1; g_dirty = false; }
-                    for (auto& i : g_items) { i.unit.clear(); i.ctrl.clear(); }
+                    for (auto& i : g_items) { i.unit.clear(); i.ctrl.clear(); KitRemove(&i.kit); }   // the area took its collision
                     g_hover = g_grab = 0;
                     g_map = key;
                     Log("construct: map '%s'", g_map.c_str());
@@ -1105,6 +1166,7 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
         j.apply = [](Applied& out, std::string*) -> Step {
             out.oldv = "off";
             SpawnAllowConstruct();
+            ConstructKitInit();
             g_enabled = true;
             Log("construct: enabled for this session (door)");
             out.newv = "on";
@@ -1156,7 +1218,10 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
         j["no_snap"] = s.noSnap;
         j["key"] = s.keyVk;
         Json b = Json::Object();
-        b["items"] = g_maxItems; b["vs"] = g_maxVs; b["spawners"] = g_maxSpawners;
+        b["items"] = g_maxItems; b["vs"] = g_maxVs; b["spawners"] = g_maxSpawners; b["pieces"] = g_maxPieces;
+        j["kit"] = KitStatus();
+        j["havok"] = KitHavokStatus();
+        j["tables"] = Lp1CurrentTable();
         j["budget"] = b;
         j["toast"] = s.toast;
         if (sub == "help")
@@ -1164,6 +1229,22 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
                             "move <id> x y z [yaw] | rotate [id] <deg> | yaw [id] <deg> | nudge [id] fwd|back|left|right|up|down | lock|unlock [id] | "
                             "delete [id] | dup [id] | undo | redo | grid <cm> | rotstep <deg> | carry on|off [m] | "
                             "save [name] | load [name] | new | cam x y z yaw pitch [fov] | apply <edit json>";
+        return j;
+    }
+    if (sub == "humans") {   // tests: every human character and where it is (partners following onto pieces)
+        Json j = COk(), a = Json::Array();
+        void* me = door::PlayerUnit();
+        for (auto& h : SpawnHumans()) {
+            Json e = Json::Object();
+            e["line"] = h.line;
+            char b[16];
+            _snprintf_s(b, _TRUNCATE, "%08X", h.typeId);
+            e["type"] = std::string(b);
+            e["me"] = h.unit == me;
+            e["pos"] = V3(h.pos);
+            a.push(e);
+        }
+        j["humans"] = a;
         return j;
     }
     if (sub == "list") {
@@ -1204,6 +1285,19 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
         if (sub == "edit") { ok = g_mode == Mode::Edit || EnterEdit(why); res = "edit"; }
         else if (sub == "play") { std::string where; ok = EnterPlay(uid(1), why, &where); res = "play at " + where; }
         else if (sub == "off") { TurnOff(); res = "off"; }
+        else if (sub == "ray") {   // tests: LP2's own Havok ray only (not the building-block boxes): ray x0 y0 z0 x1 y1 z1
+            float f[3] = {num(1), num(2), num(3)}, t[3] = {num(4), num(5), num(6)}, out[4] = {};
+            char b[96];
+            if (RayHit(f, t, out)) _snprintf_s(b, _TRUNCATE, "hit %.1f %.1f %.1f", out[0], out[1], out[2]);
+            else _snprintf_s(b, _TRUNCATE, "miss");
+            res = b;
+            ap.watchSeconds = 0;
+        }
+        else if (sub == "hkx") {   // the play-test bake's Havok body (work\lp1-port\construct_bake.py): hkx <path without .hkx> | hkx off
+            std::string p = Lower(arg(1)) == "off" ? std::string() : arg(1);
+            ok = KitHavokLoad(p, why);
+            res = "havok " + KitHavokStatus();
+        }
         else if (sub == "pick") {
             RefreshPalette();
             int k = PalFind(arg(1));

@@ -102948,3 +102948,5 @@ address,kind,namespace,name,confidence,evidence
 0x007e1000,function,sGameManager,isDeadUnitId,high,tests bit id in +0x5D00; notes\engine\lp1.md group delete (Regress1)
 0x00916c20,function,,killUnitByDeadId,high,"setLife 0 when mUCharFlag2 bit 20, then cHitUniqueID hit via 0x009136C0; only caller uCtrlEnemy::vfunc_16; seen zeroing deleted units' life (Regress1)"
 0x009a83a0,function,uCharacter,getUnitId,high,"returns +0x115E (| 0x2000 weapons, | 0x1000 objects when arg != 0); notes\engine\lp1.md (Regress1)"
+0x004c0ab0,function,sCollision,enableEntry,high,"Forge2 2026-12-08: (id, bool) sets entry +0x51 (active), returns the old value; RET 8. loadCollisionSlot 0x0083F290 calls it with 1 (notesngine\collision.md)"
+0x0083f180,function,sPlanetCollision,unlinkSlot,medium,"Forge2 2026-12-08: removes entry id from the 256-row link table at +0xB4EC (16 bytes: id, unit, link, used); if the linked unit is alive (+4 & 7 = 1/2) calls 0x0083EFD0 on the link. Objects call it before unregisterSlot 0x004BCC00"

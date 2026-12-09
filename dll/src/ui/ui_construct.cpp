@@ -19,7 +19,7 @@ namespace {
 using namespace ui;
 
 constexpr float kPi = 3.14159265f, kDeg = kPi / 180.f;
-const float kCentreUp[] = {90.f, 25.f, 220.f, 100.f, 90.f};
+const float kCentreUp[] = {90.f, 25.f, 220.f, 100.f, 90.f, 40.f};
 
 ImU32 KindCol(int t, bool locked) {
     if (locked) return col::ConLocked;
@@ -28,6 +28,7 @@ ImU32 KindCol(int t, bool locked) {
     case kConWeapon: return col::ConWeapon;
     case kConVs: return col::ConVs;
     case kConObject: return col::ConObject;
+    case kConPiece: return col::ConPiece;
     default: return col::ConSpawner;
     }
 }
@@ -110,6 +111,28 @@ void Marker(ImDrawList* dl, const View& v, float H, int t, const std::string& la
         float fs = FontSize(Font::Small);
         Text(dl, Font::Small, ImVec2(sp.x + s + fs * 0.3f, sp.y - fs * 0.55f), hover ? col::OrangeText : (failed ? col::DangerText : c), b);
     }
+}
+
+// a building block's outline: its box turned by yaw (size: x width, y height, z depth; origin at the bottom centre)
+void PieceBox(ImDrawList* dl, const View& v, float H, const float pos[3], float yaw, const float size[3], ImU32 c) {
+    float cs = cosf(yaw * kDeg), sn = sinf(yaw * kDeg), th = fmaxf(1.f, H * 0.0012f);
+    float q[8][3];
+    for (int k = 0; k < 8; k++) {
+        float lx = (k & 1 ? 0.5f : -0.5f) * size[0], ly = k & 2 ? size[1] : 0.f, lz = (k & 4 ? 0.5f : -0.5f) * size[2];
+        q[k][0] = pos[0] + lx * cs + lz * sn;
+        q[k][1] = pos[1] + ly;
+        q[k][2] = pos[2] - lx * sn + lz * cs;
+    }
+    static const int e[12][2] = {{0, 1}, {2, 3}, {4, 5}, {6, 7}, {0, 2}, {1, 3}, {4, 6}, {5, 7}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+    for (auto& p : e) Line3(dl, v, q[p[0]], q[p[1]], c, th);
+}
+// pieces: the box, then the usual marker standing on its top
+void PieceMarker(ImDrawList* dl, const View& v, float H, const std::string& label, unsigned id, const float pos[3], float yaw, const float size[3],
+                 bool hover, bool ghost, bool live, bool failed, bool locked) {
+    ImU32 c = hover ? col::Orange : KindCol(kConPiece, locked);
+    PieceBox(dl, v, H, pos, yaw, size, ghost ? Alpha(c, 0.5f) : Alpha(c, live ? 0.55f : 1.f));
+    float top[3] = {pos[0], pos[1] + size[1], pos[2]};
+    Marker(dl, v, H, kConPiece, label, id, top, yaw, hover, ghost, live, failed, locked);
 }
 
 // key hint: a keycap with its key, then what it does; returns the advance
@@ -275,7 +298,14 @@ void ConstructUiDraw() {
     for (auto& i : v.items) {
         counts[i.type]++;
         if (i.id == v.hover) hov = &i;
-        if (i.id == v.grab) {
+        if (i.type == kConPiece) {
+            if (i.id == v.grab) {
+                PieceMarker(dl, view, H, i.label, i.id, i.pos, i.yaw, i.size, false, true, i.live, i.failed, i.locked);
+                PieceMarker(dl, view, H, i.label, i.id, v.ghost, v.ghostYaw, i.size, true, false, true, false, false);
+            } else {
+                PieceMarker(dl, view, H, i.label, i.id, i.pos, i.yaw, i.size, i.id == v.hover, false, i.live, i.failed, i.locked);
+            }
+        } else if (i.id == v.grab) {
             Marker(dl, view, H, i.type, i.label, i.id, i.pos, i.yaw, false, true, i.live, i.failed, i.locked);
             Marker(dl, view, H, i.type, i.label, i.id, v.ghost, v.ghostYaw, true, false, true, false, false);
             float a[3] = {i.pos[0], i.pos[1] + 30.f, i.pos[2]}, b[3] = {v.ghost[0], v.ghost[1] + 30.f, v.ghost[2]};
@@ -286,9 +316,10 @@ void ConstructUiDraw() {
     }
     const ConstructPalView* placing = v.palette.empty() ? nullptr : &v.palette[(std::min)(v.pal, (int)v.palette.size() - 1)];
     if (!v.grab && !v.hover && placing) {   // what a click would place, where
-        float yaw = atan2f(v.fwd[0], v.fwd[2]) / kDeg + (placing->type == kConSpawn ? 0.f : 180.f);
+        float yaw = atan2f(v.fwd[0], v.fwd[2]) / kDeg + (placing->type == kConSpawn || placing->type == kConPiece ? 0.f : 180.f);
         if (v.rot > 0 && !v.noSnap) yaw = floorf(yaw / v.rot + 0.5f) * v.rot;
-        Marker(dl, view, H, placing->type, placing->type == kConSpawn ? std::string("Player spawn") : placing->label, 0, v.place, yaw, false, true, true, false, false);
+        if (placing->type == kConPiece) PieceMarker(dl, view, H, placing->label, 0, v.place, yaw, placing->size, false, true, true, false, false);
+        else Marker(dl, view, H, placing->type, placing->type == kConSpawn ? std::string("Player spawn") : placing->label, 0, v.place, yaw, false, true, true, false, false);
     }
     ImVec2 c(W * 0.5f, H * 0.5f);   // reticle
     float cl = H * 0.010f, ct = fmaxf(1.f, H * 0.0018f);
@@ -308,7 +339,7 @@ void ConstructUiDraw() {
     float px0 = W - cx1 >= pw + H * 0.06f ? cx1 + H * 0.03f : W - pw - H * 0.03f;
     float py0 = H * 0.10f;
     float lineH = sm * 1.45f;
-    float py1 = py0 + pad * 2.f + sm * 2.2f + lineH * 10.f;
+    float py1 = py0 + pad * 2.f + sm * 2.2f + lineH * 11.f;
     Panel(dl, ImVec2(px0, py0), ImVec2(px0 + pw, py1), 1.f);
     float y = py0 + pad, x = px0 + pad;
     Text(dl, Font::Small, ImVec2(x, y), col::Heading, "CONSTRUCT", sm * 0.12f);
@@ -337,6 +368,7 @@ void ConstructUiDraw() {
     row("SPAWNS", count(counts[kConSpawn], 0) + (counts[kConSpawn] ? "" : "  (play: at the cursor)"), counts[kConSpawn] ? col::Ice : col::Muted);
     row("WEAPONS", count(counts[kConWeapon], 0), col::Ice);
     row("OBJECTS", count(counts[kConObject], 0), col::Ice);
+    row("BLOCKS", count(counts[kConPiece], v.maxPieces), counts[kConPiece] >= v.maxPieces ? col::DangerText : col::Ice);
 
     // key hints along the bottom of the centre 16:9
     float hy = H - H * 0.05f, hx = cx0 + H * 0.04f;

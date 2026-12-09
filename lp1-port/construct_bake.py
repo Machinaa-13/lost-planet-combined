@@ -1,0 +1,281 @@
+r"""Construct's play-test bake (Forge2, 2026-12-08; notes\construct.md "Building blocks").
+
+python lp1-port\construct_bake.py --copy LP2d [--no-reload] [--slope 50]
+
+Reads the running copy's layout through the door (construct status / list), then writes under
+<copy>\nativePC\lpc\construct\bake\:
+  <map>_<n>.lnv          the map's nav mesh rebuilt with lp1_lnv: the area's own walk collision (the rCollision
+                         'atari' files its redirect tables name) with the floor under every piece cut out, plus the
+                         pieces' own walkable tops / ramps / steps, linked across small steps. Partners and enemies
+                         path over and around the pieces.
+  <map>_<n>.hkx          one fixed Havok body of every piece (lp1_hkx), world space: grenades, debris and the editor's
+                         cursor ray hit them (door: construct hkx <path>)
+and lpc\construct_bake_<map>.txt: rAINavigationMeshList <the area's nav path> -> <map>_<n>, loaded in front of the map's
+  own tables, so its line wins. It sits in lpc\ itself because Warp's ad-hoc table sets keep only file names (lpc\<name>);
+  it isn't called redirect_*.txt so the level list doesn't show it.
+then reloads the area with that table first (door: warp table ...), enters Play (pieces come back) and loads the Havok
+body. New file names every bake: LP2 caches resources by path. Older bake files of the map are deleted.
+Needs a map that loads through redirect tables (the dev room, Epitaph, LP1 stages): a plain LP2 chapter's nav and
+collision live in Capcom's archives, and we don't write those.
+"""
+import argparse, json, math, os, subprocess, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+WORK = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(WORK, "lp1-port"))
+sys.path.insert(0, HERE)
+import mtlib, lp1_lnv, lp1_sbc, lp1_hkx, stage_mod   # noqa: E402
+import construct_kit as kit   # noqa: E402
+
+ROOT = mtlib.ROOT
+BAKE = "lpc\\construct\\bake"
+
+
+class Door:
+    def __init__(self, copy, agent):
+        self.copy, self.agent = copy, agent
+
+    def __call__(self, *a):
+        r = subprocess.run([sys.executable, os.path.join(WORK, "door", "door.py"), "--instance", self.copy,
+                            "--agent", self.agent] + [str(x) for x in a], capture_output=True, text=True)
+        try:
+            return json.loads(r.stdout)
+        except ValueError:
+            return {"ok": False, "error": (r.stdout + r.stderr).strip()[:300]}
+
+
+# ------------------------------------------------------------------ redirect tables of the running map
+def read_tables(native, tables):
+    """[(cls, orig, new, scope)] in load order (first line of a key wins in the DLL)"""
+    out = []
+    for t in tables:
+        p = os.path.join(native, t)
+        if not os.path.exists(p):
+            print("  table %s missing" % t)
+            continue
+        for line in open(p, encoding="latin1").read().splitlines():
+            if not line.strip() or line.startswith("#"):
+                continue
+            c = line.split("\t")
+            if len(c) >= 3:
+                out.append((c[0], c[1], c[2], c[3] if len(c) > 3 else None))
+    return out
+
+
+# ------------------------------------------------------------------ pieces in world space
+def turn(p, yaw):
+    c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+    return (p[0] * c + p[2] * s, p[1], -p[0] * s + p[2] * c)
+
+
+def piece_world(item):
+    label, mat, spec = kit.PIECES[item["class"]]
+    m = kit.build_piece(spec, mat)
+    pos, yaw = item["pos"], item["yaw"]
+    tris = [[tuple(a + b for a, b in zip(turn(p, yaw), pos)) for p in ps] for (ps, _, _, _, _) in m.tris]
+    # footprint: the box's 4 ground corners, counter-clockwise in (x, z); y span
+    sx = max(abs(p[0]) for ps, *_ in m.tris for p in ps)
+    sz = max(abs(p[2]) for ps, *_ in m.tris for p in ps)
+    top = max(p[1] for ps, *_ in m.tris for p in ps)
+    quad = [tuple(a + b for a, b in zip(turn((x, 0, z), yaw), pos)) for x, z in ((-sx, -sz), (sx, -sz), (sx, sz), (-sx, sz))]
+    if area2(quad) < 0:
+        quad.reverse()
+    return dict(id=item["id"], name=item["class"], tris=tris, quad=[(q[0], q[2]) for q in quad],
+                y0=pos[1], y1=pos[1] + top)
+
+
+def area2(q):
+    pts = [(p[0], p[-1]) for p in q]
+    return sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1] for i in range(len(pts)))
+
+
+# ------------------------------------------------------------------ the floor cut
+def side(a, b, p):
+    return (b[0] - a[0]) * (p[2] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+
+
+def clip(poly, a, b, keep_inside):
+    """poly: 3D points (planar); keep the part left of a->b in (x, z) (inside a CCW quad) or right of it"""
+    out = []
+    n = len(poly)
+    for i in range(n):
+        p, q = poly[i], poly[(i + 1) % n]
+        sp, sq = side(a, b, p), side(a, b, q)
+        if not keep_inside:
+            sp, sq = -sp, -sq
+        if sp >= 0:
+            out.append(p)
+        if (sp >= 0) != (sq >= 0):
+            t = sp / (sp - sq)
+            out.append(tuple(p[k] + (q[k] - p[k]) * t for k in range(3)))
+    return out
+
+
+def subtract(poly, quad):
+    """poly minus a convex CCW quad: a list of convex polygons"""
+    parts, rest = [], poly
+    for i in range(4):
+        a, b = quad[i], quad[(i + 1) % 4]
+        out = clip(rest, a, b, False)
+        if len(out) >= 3 and abs(area_xz(out)) > 1.0:
+            parts.append(out)
+        rest = clip(rest, a, b, True)
+        if len(rest) < 3:
+            break
+    return parts
+
+
+def area_xz(poly):
+    return 0.5 * sum(poly[i][0] * poly[(i + 1) % len(poly)][2] - poly[(i + 1) % len(poly)][0] * poly[i][2] for i in range(len(poly)))
+
+
+def overlaps(poly, quad):
+    xs, zs = [p[0] for p in poly], [p[2] for p in poly]
+    qx, qz = [q[0] for q in quad], [q[1] for q in quad]
+    return min(xs) < max(qx) and max(xs) > min(qx) and min(zs) < max(qz) and max(zs) > min(qz)
+
+
+def cut(polys, pieces, own=None):
+    """drop the parts of walkable polygons covered by a piece standing over them (floor under a platform, the
+    platform's top under a wall); a piece doesn't cut its own surfaces"""
+    for pc in pieces:
+        if pc["id"] == own:
+            continue
+        nxt = []
+        for poly in polys:
+            ys = [p[1] for p in poly]
+            if max(ys) < pc["y1"] - 5.0 and min(ys) > pc["y0"] - 50.0 and overlaps(poly, pc["quad"]):
+                nxt += subtract(poly, pc["quad"])
+            else:
+                nxt.append(poly)
+        polys = nxt
+    return polys
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--copy", required=True)
+    ap.add_argument("--no-reload", action="store_true")
+    ap.add_argument("--slope", type=float, default=50.0)
+    ap.add_argument("--agent", default="construct-bake", help="door agent name (a scenario passes its own)")
+    a = ap.parse_args()
+    door = Door(a.copy, a.agent)
+    native = os.path.join(ROOT, "game", a.copy, "nativePC")
+    st = door("construct", "status")
+    if not st.get("ok"):
+        sys.exit("construct status: %s" % st.get("error"))
+    mp = st["map"]
+    tables = [t for t in (st.get("tables") or "").split(";") if t and not t.lower().replace("/", "\\").split("\\")[-1].startswith("construct_bake_")]
+    if not tables:
+        sys.exit("map '%s' loads through no redirect table: the bake needs a converted map (dev room, Epitaph, LP1)" % mp)
+    items = [i for i in door("construct", "list")["items"] if i["type"] == "piece"]
+    print("bake %s: %d pieces, tables %s" % (mp, len(items), ";".join(tables)))
+    lines = read_tables(native, tables)
+    navs, seen = [], set()
+    for cls, orig, new, scope in lines:
+        if cls.lower() == "rainavigationmeshlist" and orig.lower() not in seen:
+            seen.add(orig.lower())
+            navs.append((orig, new, scope))
+    cols = [new for cls, orig, new, scope in lines if cls.lower() == "rcollision"]
+    walk = [c for c in cols if "atari" in c.lower()] or [c for c in cols if "tama" not in c.lower()]
+    if not navs or not walk:
+        sys.exit("no rAINavigationMeshList / rCollision lines in the map's tables")
+    walk = list(dict.fromkeys(walk))
+    tpl = lp1_lnv.read(open(os.path.join(native, navs[0][1] + ".lnv"), "rb").read())[0]
+
+    pieces = [piece_world(i) for i in items if i["class"] in kit.PIECES]
+    lim = math.cos(math.radians(a.slope))
+    polys = []
+    for w in walk:
+        v, t = lp1_lnv.walkable_one(open(os.path.join(native, w + ".sbc"), "rb").read(), a.slope)
+        polys += [[v[i] for i in tri] for tri in t]
+    n_area = len(polys)
+    polys = cut(polys, pieces)
+    n_cut = len(polys)
+    for pc in pieces:
+        up = [tri for tri in pc["tris"] if lp1_sbc.normal(*tri)[1] >= lim]
+        polys += cut(up, pieces, own=pc["id"])
+    weld, verts, tris = {}, [], []
+    for poly in polys:
+        ids = []
+        for p in poly:
+            k = tuple(round(x * 10) for x in p)
+            if k not in weld:
+                weld[k] = len(verts)
+                verts.append(tuple(lp1_lnv.f32(x) for x in p))
+            ids.append(weld[k])
+        for j in range(1, len(ids) - 1):   # fan: convex pieces
+            t = (ids[0], ids[j], ids[j + 1])
+            if len(set(t)) == 3:
+                tris.append(t)
+    mesh = lp1_lnv.build(verts, tris, tpl, steps=True)
+    lnv = lp1_lnv.write([mesh])
+    cl = lp1_lnv.components(mesh)
+    comp_of = {pi: k for k, c in enumerate(cl) for pi in c}
+    comps = [len(c) for c in cl[:6]]
+    print("  nav: area %d walkable triangles -> %d pieces after the floor cut; + pieces -> %d polygons, components %s"
+          % (n_area, n_cut, len(tris), comps))
+    for pc in pieces:   # which nav component each piece's walkable top joined (0 = the biggest: the map's floor)
+        c = (sum(q[0] for q in pc["quad"]) / 4, pc["y1"], sum(q[1] for q in pc["quad"]) / 4)
+        best = min(range(len(tris)), key=lambda i: sum((sum(verts[v][k] for v in tris[i]) / 3 - c[k]) ** 2 for k in range(3)))
+        print("    #%d %-9s top %.0f cm: nav component %d (%d polygons)" % (pc["id"], pc["name"], pc["y1"], comp_of[best],
+                                                                         len(cl[comp_of[best]])))
+
+    seq = time.strftime("%H%M%S")
+    stem = "%s\\%s_%s" % (BAKE, mp, seq)
+    put = lambda rel, d: stage_mod.write(os.path.join(native, rel), d)
+    put(stem + ".lnv", lnv)
+    hk = None
+    if pieces:
+        hv, ht, hw = [], [], {}
+        for pc in pieces:
+            for tri in pc["tris"]:
+                ids = []
+                for p in tri:
+                    k = tuple(round(x * 10) for x in p)
+                    if k not in hw:
+                        hw[k] = len(hv)
+                        hv.append(p)
+                    ids.append(hw[k])
+                if len(set(ids)) == 3:
+                    ht.append(tuple(ids))
+        hkx, _ = lp1_hkx.build(ht, hv)
+        lp1_hkx.check(hkx)   # raises on a broken object graph
+        put(stem + ".hkx", hkx)
+        hk = stem
+        print("  havok: %d triangles" % len(ht))
+    tab = ["# Construct play-test bake of %s (work\\lp1-port\\construct_bake.py, %s): %d pieces" % (mp, seq, len(pieces))]
+    for orig, new, scope in navs:
+        tab.append("rAINavigationMeshList\t%s\t%s%s" % (orig, stem, "\t" + scope if scope else ""))
+    table = "lpc\\construct_bake_%s.txt" % mp
+    put(table, ("\r\n".join(tab) + "\r\n").encode())
+    print("  wrote %s.lnv%s, %s" % (stem, " / .hkx" if hk else "", table))
+    if a.no_reload:
+        return
+    r = door("warp", "table", ";".join([table] + tables))
+    if not r.get("ok"):
+        sys.exit("warp table: %s" % r.get("error"))
+    sys.path.insert(0, os.path.join(WORK, "door"))
+    import door as D
+    w = D.wait_load(timeout=120, instance=a.copy, agent=a.agent)
+    print("  reload: %s" % ({k: w.get(k) for k in ("ok", "warp", "scene", "elapsed_s")}))
+    time.sleep(1.5)
+    r = door("construct", "play")
+    print("  play: %s" % (r.get("new") or r.get("error")))
+    if hk:
+        time.sleep(0.5)
+        r = door("construct", "hkx", hk)
+        print("  havok: %s" % (r.get("new") or r.get("error")))
+    # older bakes of this map: only now, with the area running on the new files. The running area opens its nav file
+    # again later (crash 2026-12-08: a bake that deleted the loaded .lnv first -> "Failed open file", fatal)
+    bdir = os.path.join(native, BAKE)
+    for f in os.listdir(bdir):
+        if f.startswith(mp + "_") and f.rsplit(".", 1)[-1] in ("lnv", "hkx") and not f.startswith(os.path.basename(stem) + "."):
+            try:
+                os.remove(os.path.join(bdir, f))
+            except OSError:
+                pass
+
+
+if __name__ == "__main__":
+    main()
