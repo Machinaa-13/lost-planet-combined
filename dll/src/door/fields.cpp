@@ -15,6 +15,7 @@ namespace ui { bool ThemeDoorGet(const char* name, double* v); bool ThemeDoorSet
 #include "../ui/ui_custom.h"  // Tailor 2026-11-02: loadout screen fields (custom.*)
 #include "../ui/ui_keys.h"    // Keys 2026-11-02: settings pages / keybinds fields (keys.*)
 #include "../dev/bgcopy.h"   // Gate 2026-11-06: background copies (input.*)
+#include "../lp1/lp1_difficulty.h"  // Diff1 2026-12-09: lp1.diff* fields
 #include "../lp1/lp1_hints.h"  // Hint 2026-11-24: lp1.hint*
 #include "../ui/ui.h"          // Hint 2026-11-24: ui.capturing
 #include "../ui/ui_intermission.h"  // Flow 2026-11-24: LP1's InterMission screen (ui.intermission*)
@@ -202,6 +203,13 @@ bool GetHudHandCount(double* v) { return ui::HudAmmoDoorGet("handCount", v); }
 bool GetLp1FlowBusy(double* v) { *v = Lp1FlowBusy() ? 1 : 0; return true; }
 bool NoSet(double) { return false; }
 // Hint 2026-11-24: LP1's hint screens (lp1\lp1_hints.cpp); writes run at the safe point (game thread)
+// Diff1 2026-12-09: difficulty now (LP2's value) and LP1's per-level enemy senses (lp1\lp1_difficulty.cpp)
+bool GetGameDifficulty(double* v) { int d = WarpDifficultyNow(); *v = d; return d >= 0; }
+bool SetGameDifficulty(double v) { return WarpApplyDifficulty((int)v); }
+bool GetLp1DiffLevel(double* v) { return Lp1DifficultyDoorGet("level", v); }
+bool GetLp1DiffFactor(double* v) { return Lp1DifficultyDoorGet("factor", v); }
+bool GetLp1DiffScaled(double* v) { return Lp1DifficultyDoorGet("scaled", v); }
+bool GetLp1DiffForced(double* v) { return Lp1DifficultyDoorGet("forced", v); }
 bool GetLp1Hint(double* v) { return Lp1HintDoorGet("page", v); }
 bool SetLp1Hint(double v) { return Lp1HintDoorSet("page", v); }
 bool GetLp1HintState(double* v) { return Lp1HintDoorGet("state", v); }
@@ -545,6 +553,12 @@ const Field kFields[] = {
     {"ui.lp1rank", nullptr, 0, T::Fn, -1, 4, false, "ui", "the LP1 report's rank (ours; 0 S .. 4 D), -1 none", GetUiLp1Rank, NoSet},
     {"ui.marks", nullptr, 0, T::Fn, 0, 65535, false, "ui", "LP1 target marks found in the run the report shows (bit n = letter n of the mission's word)", GetUiMarks, NoSet},
     {"lp1.marks", nullptr, 0, T::Fn, 0, 65535, false, "lp1", "LP1 target marks found in this mission run so far (bit n = letter n)", GetUiMarksNow, NoSet},
+    // Diff1 2026-12-09: difficulty (takes effect for what the game reads from now on; LP1 sets come at the next stage load)
+    {"game.difficulty", nullptr, 0, T::Fn, 0, 3, true, "rules", "LP2 difficulty: 3 Easy, 0 Normal, 1 Hard, 2 Extreme (write = all three copies, as a title start)", GetGameDifficulty, SetGameDifficulty},
+    {"lp1.diffLevel", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 level from LP2's difficulty (0 Easy .. 3 Extreme)", GetLp1DiffLevel, NoSet},
+    {"lp1.diffSenseFactor", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 enemy sight / hearing reach factor at this level (0.8 / 1 / 2 / 2)", GetLp1DiffFactor, NoSet},
+    {"lp1.diffSenseScaled", nullptr, 0, T::Fn, 0, 0, false, "lp1", "enemy sense ranges / angles scaled by LP1's level so far", GetLp1DiffScaled, NoSet},
+    {"lp1.diffSenseForced", nullptr, 0, T::Fn, 0, 0, false, "lp1", "Extreme: enemy senses answered yes outright so far (LP1 0x0099F3C0 / F570 / F640)", GetLp1DiffForced, NoSet},
     // Hint 2026-11-24: LP1's hint screens
     {"lp1.hint", nullptr, 0, T::Fn, 1, 9, true, "lp1", "LP1 hint page on screen (-1 none); write N = show page N (test, no flags; shows when the game may stop)", GetLp1Hint, SetLp1Hint},
     {"lp1.hintClose", nullptr, 0, T::Fn, 1, 1, true, "lp1", "write 1 = close the LP1 hint page (as A / Enter)", GetLp1HintClose, SetLp1HintClose},
