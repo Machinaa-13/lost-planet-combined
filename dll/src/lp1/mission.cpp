@@ -175,6 +175,7 @@ bool g_loaded;                   // g_st is the stage now playing
 std::string g_stageName;         // stage the tables say is loaded
 unsigned g_loadExits = ~0u;
 double g_loadedAt;
+int g_loadKind;                  // Loadout1 2026-12-08: how the stage loaded (Lp1MissionLoadKind, mission.h)
 int g_missionNo = -1;
 Flags g_flags;
 std::set<int> g_spawned, g_deleted, g_rearm;
@@ -525,7 +526,34 @@ void Spawn(int g, const char* who, float floorY = NAN) {
     }
 }
 // Match 2026-11-07: a woken unit leaves the LP1 way (see Despawn): no death mark, LP2's own delete request
+// Regress1 2026-12-08 (s111-FL03): LP2's flagGroupUnitsDeleted also marks each unit's id (+0x115E, < 0x100) in
+// sGameManager's (0x018520C0) dead-id bitset +0x5D00 (FUN_007E0F90, time +0x54F8; test FUN_007E1000). Every enemy controller update
+// (uCtrlEnemy::vfunc_16 0x008F8880, worker threads) then kills a unit whose id is marked and whose mStatus (+0xCC0)
+// lacks bit 1: FUN_00916C20 sets life 0 (mUCharFlag2 +0xD84 bit 20) and applies a cHitUniqueID hit. So our quiet
+// units died a few frames after the delete anyway: life 0, lp1_unitsfx's Akrid dying / dead SEs (60 at s111's kill
+// zone s2), the stats' "enemy died". LP1 (requestGroupDelete) marks nothing: the mark is taken back for the units
+// that leave quietly. [LP1Test] SilentDeleteIdMark=1 (0 = leave LP2's mark).
+static int g_quietIdMark = -1;
+static long g_quietIdsCleared;
+static void QuietIdUnmark(u8* u) {
+    u8* pm = Ptr(kGameManager);   // FUN_007E0F90's this (uCtrlEnemy::vfunc_16 0x008F8938)
+    unsigned short id = 0;
+    if (!pm || !Rd(u + 0x115E, &id) || id == 0 || id >= 0x100) return;
+    __try {
+        const bool locked = *(char*)(pm + 0x1C) != 0 || *(char*)0x018DE3A5 != 0;   // as FUN_007E0F90
+        if (locked) EnterCriticalSection((LPCRITICAL_SECTION)(pm + 4));
+        u8* b = pm + 0x5D00 + (id >> 3);
+        const u8 bit = (u8)(1u << (id & 7));
+        if (*b & bit) { *b = (u8)(*b & ~bit); g_quietIdsCleared++; }
+        if (locked) LeaveCriticalSection((LPCRITICAL_SECTION)(pm + 4));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+static bool QuietIdMarkOn() {   // no __try here: the ini path is a std::wstring
+    if (g_quietIdMark < 0) g_quietIdMark = GetPrivateProfileIntW(L"LP1Test", L"SilentDeleteIdMark", 1, (g_gameDir + L"\\LPC.ini").c_str());
+    return g_quietIdMark > 0;
+}
 static bool QuietDelete(u8* u) {
+    if (QuietIdMarkOn()) QuietIdUnmark(u);
     __try {
         *(unsigned*)(u + 0xCC4) &= ~0x800u;   // LP2's "deleted by its group" death mark (flagGroupUnitsDeleted)
         *(u8*)(u + 0x1939) = 0;               // uCharacterBase mDeleteUnitRno
@@ -566,8 +594,10 @@ void Despawn(int g, int ctrl, const char* who) {
     if (!already) Event("%s: group %d deleted (LP2 0x007D8EA0)%s", who, g, ctrl == 2 ? ", re-armed" : "");
     if (!quiet.empty()) {
         int n = 0;
+        const long ids0 = g_quietIdsCleared;
         for (u8* u : quiet) if (QuietDelete(u)) n++;
-        Event("%s: group %d: %d unit(s) leave silently (LP1's delete request, LP2 mIsDeleteUnitReq; no deaths)", who, g, n);
+        Event("%s: group %d: %d unit(s) leave silently (LP1's delete request, LP2 mIsDeleteUnitReq; no deaths; %ld id mark(s) taken back)",
+              who, g, n, g_quietIdsCleared - ids0);
     }
     g_deleted.insert(g);
     if (ctrl == 2) { g_spawned.erase(g); g_rearm.insert(g); }
@@ -863,6 +893,7 @@ void OnStageLoaded(const std::string& stage, unsigned exits, double now) {
     if (stage.empty()) return;
     if (!LoadStage(stage, &s, &why)) { Event("%s", why.c_str()); return; }
     bool arriving = g_jump.active && g_jump.stage == stage;   // a stage jump or a checkpoint restart carries the flags
+    g_loadKind = retry ? 3 : arriving ? 2 : 4;   // Loadout1 2026-12-08 (retry = a reload or a restart from the checkpoint)
     if (s.mission != g_missionNo || (s.firstOfMission && !arriving)) {
         g_missionNo = s.mission;
         for (auto& w : g_flags.mission) w = 0;
@@ -880,6 +911,7 @@ void OnStageLoaded(const std::string& stage, unsigned exits, double now) {
         int gauge = 0;
         g_gaugeStart = (im && Rd(im + kBattleGauge, &gauge) && gauge > 0) ? gauge : 2500;
         retry = true;   // Flow3 2026-11-25: a mission start rebuilds your character too (T-ENG below)
+        g_loadKind = 1;   // Loadout1 2026-12-08: a mission start
     }
     // Flow3 2026-11-25: LP1 makes your character anew at a mission start and at a continue (Retry): T-ENG 1000
     if (retry) Lp1TengStartValue(g_jump.active ? "retry" : "mission start");
@@ -1004,6 +1036,7 @@ void Lp1MissionInstall() {
     { void Lp1ZoneColorInstall(); Lp1ZoneColorInstall(); }   // Geo 2026-11-26: LP1 SceneBox effect colour per zone (lp1_zonecolor.cpp), [LP1Test] ZoneEffectColor
     { void Lp1SnowFeelInstall(); Lp1SnowFeelInstall(); }   // SnowFeel 2026-11-28: snow on Wayne + kicked-up snow (lp1_snowfeel.cpp), [LP1Test] SnowFeel
     { void Lp1FxTwinInstall(); Lp1FxTwinInstall(); }   // Fx3 2026-12-02: LP1 unit / weapon effect sets at LP2's effect requests (lp1_fxtwin.cpp), [LP1Test] FxTwin
+    { void Lp1TengLandInstall(); Lp1TengLandInstall(); }   // Steps3 2026-12-08: LP1 T-ENG pickup landing resize (lp1_tengland.cpp), [LP1Test] TengLanding
     ProbeLp1Install();     // Probe 2026-11-06: door event ring hook (door/probe.cpp)
     Lp1AuditInstall();     // Audit 2026-11-06: s104 roof Akrid SE / effects / flags (lp1_audit.cpp), [LP1Test] Entrances
     Lp1MatchInstall();     // Match 2026-11-07: LP1 difficulty sets userData[15] (lp1_match.cpp), [LP1Test] DifficultySets
@@ -1024,6 +1057,7 @@ void Lp1MissionInstall() {
     { void Lp1DoorSfxInstall(); Lp1DoorSfxInstall(); }   // Gait 2026-11-08: LP1 door sounds OM_8317 / OM_8318 (lp1_doorsfx.cpp), [LP1Test] DoorSfx
     { void Lp1SquadDropInstall(); Lp1SquadDropInstall(); }   // VsModel 2026-11-25 / Drops 2026-11-26: what a dead squad soldier leaves (lp1_squaddrop.cpp), host rule [Rules] SquadDrops On (pickups) / LP1
     { void Lp1Wp03Install(); Lp1Wp03Install(); }   // Wp03 2026-12-02: LP1's energy gun as LP2's own uWp03 (lp1_wp03.cpp), [LP1Test] EnergyGun
+    { void Lp1LoadoutInstall(); Lp1LoadoutInstall(); }   // Loadout1 2026-12-08: LP1's start loadout at a mission start / Retry, carried across stages (lp1_loadout.cpp), [Rules] Loadout
     { void Lp1PickupsInstall(); Lp1PickupsInstall(); }   // Pickup 2026-11-26: LP1 stages: finite MG rounds, LP1's same-weapon pickup rule, uWp08 pickups as uWp15 (lp1_pickups.cpp)
     { void Lp1BaseMapsInstall(); Lp1BaseMapsInstall(); }   // SnowCover 2026-11-28: LP1's per-placement base maps (snowy wrecks, drums, target marks) + ground pickups lit as objects (lp1_basemaps.cpp), [LP1Test] BaseMaps / PickupLight
     { void Lp1PickupLookInstall(); Lp1PickupLookInstall(); }   // SnowCover2 2026-11-28: ground weapons / target marks solid near the camera (lp1_pickuplook.cpp), [LP1Test] PickupSolid
@@ -1546,6 +1580,7 @@ bool Lp1MissionRestartNow(std::string* why) {
 // mission's flow rows again) and the pause menu's RESTART MISSION on LP1 stages. The mission's first stage, with the
 // checkpoint forgotten, so the load counts as a mission start (flags, checkpoint and gauge reset) and not as a retry
 // (a reload of the same stage used to go back to the checkpoint, e.g. s223 past h31).
+int Lp1MissionLoadKind() { std::lock_guard<std::recursive_mutex> l(g_lock); return g_loaded ? g_loadKind : 0; }   // Loadout1 2026-12-08
 double Lp1MissionLoadedAt() { std::lock_guard<std::recursive_mutex> l(g_lock); return g_loaded ? g_loadedAt : 0.0; }   // Continue 2026-11-25
 
 bool Lp1MissionRestartMissionNow(std::string* why) {

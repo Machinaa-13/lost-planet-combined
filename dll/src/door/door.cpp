@@ -12,6 +12,7 @@
 #include "../dev/frametimes.h"  // Smooth 2026-11-06: read frametimes / frametimes reset
 #include "../dev/rdoc.h"  // Rig 2026-11-24: rdoc status|capture
 #include "../dev/debugkit.h"  // DebugKit 2026-11-29: memory / faults / spikes / netlog
+#include "../dev/construct.h"  // Forge1 2026-12-08: Construct (map editing mode)
 #include <cmath>
 #include "../rebuild/rebuild.h"
 #include <sddl.h>
@@ -337,6 +338,7 @@ Json Handle(const Json& req) {
     if (cmd == "cloth") return ClothCommand(args, agent);  // Cine9 2026-12-02: LP1 cut-scene cloth (src\lp1\lp1_cloth.cpp)
     if (cmd == "interior") return InteriorCommand(args, agent);  // Lumen3 2026-11-06: LP1 filter inside (src\lp1\lp1_interior.cpp)
     if (cmd == "mission") return MissionCommand(args, agent);  // Forge 2026-11-02: LP1 mission runtime (src\lp1\mission_door.cpp)
+    if (cmd == "construct") return ConstructCommand(args, agent);  // Forge1 2026-12-08: src/dev/construct.cpp
     if (cmd == "dev" || cmd == "party") return DevRoomCommand(cmd, args, agent);  // Lab 2026-11-03: src\dev\devroom.cpp
     if (ProbeWants(cmd, args, req)) return ProbeCommand(cmd, args, req, agent);  // Probe 2026-11-06: units filters, events, fields-of
     if (cmd == "units") { Json j = Ok(); j["units"] = ShotListUnits(); return j; }  // Lens 2026-11-02 (read-only)

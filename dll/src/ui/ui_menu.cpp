@@ -109,6 +109,13 @@ const RuleDef kRules[] = {
      "Every spawn and respawn starts with your loadout (Loadout > WEAPONS: primary, secondary, grenades). Found: only "
      "weapons you have picked up somewhere (each player brings their own). All: every weapon. Off: the level's own "
      "spawn weapons, as in LP2 / LP1."},
+    // Loadout1 2026-12-08 (Chris: LP1 missions start with what LP1 gives; a loadout modifier may change it later): read
+    // at every LP1 stage load by lp1\lp1_loadout.cpp (through HostRule: a guest gets the host's)
+    {L"Loadout", "MISSION LOADOUT", {"Game", "Custom"}, 2, true,
+     "Lost Planet missions. Game: every mission starts with what LP1 gives (Mission 1: machine gun with 300 rounds and "
+     "10 hand grenades; Mission 0: no grenades), a Retry starts you with that set again, and the next stage of a mission "
+     "keeps what you carry, as in LP1. Custom: LP2's spawn weapons and your LOADOUTS picks instead. Lost Planet 2 "
+     "chapters are not changed."},
     // Hybrid1 2026-12-08: live now (lp1_knock.cpp knock-downs, lp1_move.cpp slopes / wire, lp1_vsmove.cpp VS)
     {L"Movement", "MOVEMENT", {"Hybrid", "LP2", "LP1"}, 3, true,
      "Hybrid: LP2 mobility with LP1-style fewer knockdowns. LP2 or LP1: that game's feel."},

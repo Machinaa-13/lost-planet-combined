@@ -196,7 +196,19 @@ double NowS() { return LpcTestNow(); }   // Turbo 2026-11-29: QPC seconds; game 
 // keeps the dying boss "present" (Lp1BossDying) so the clear doesn't come 1 s after life 0 any more.
 int g_deathMode = 2;
 float g_landAfter = 0.3f, g_deathMax = 45.f;
-struct Dying { BYTE* unit; double since, stepSince; BYTE rno; bool forced, landed; };
+// Regress1 2026-12-08 (s111-FL06 / m01-FL01: Mission 1 cleared 49 s after a kill at the wake, LP1 23.6 s).
+// The death act's flight: step 4 (0x00A721C0 case 4) counts +0x23A0 from 270 (9 s) while mHitFlag (+0xEB8) & 0xC is 0,
+// else counts +0x2450 (8) and moves on with +0x23A0 left over; step 5 (turn to mTargetPos +0x1480, fly) ends on
+// mHitFlag bit 0 (a feet contact) or +0x23A0 <= 0 - and nothing counts +0x23A0 in step 5. LP1 0x007A19E0 is the
+// same code, but LP1's flight registers no contact (LP1q quick kill, work\scratch\regress1\lp1\quickkill_q02.json:
+// +0xFF8 = 0 for the whole 9 s step 4, which ends on its timer; step 5 ends at once; (4, 'A') 19.27 s, clear 23.58 s).
+// Ours touches our s111 collision 0.8 s into step 4 (bit 2), and step 5 then hung pinned at y ~2500 with bit 2 set
+// and never bit 0 (4 of 5 kills at the wake; a kill after the drop flies elsewhere and lands). Fix: in step 5, the
+// step-4 timer goes on counting, so steps 4 + 5 never take longer than LP1's full flight; a feet contact still ends
+// step 5 sooner, as in LP1. [LP1Test] BossFlightTimer=0 = LP2's code (then only BossDeathMax ends a hung step 5).
+bool g_flightTimer = true;
+volatile LONG g_flightOuts;
+struct Dying { BYTE* unit; double since, stepSince; BYTE rno; bool forced, landed, flightOut; };
 Dying g_dying[4];
 volatile LONG g_clearWanted, g_landAssists;
 using KillCount_t = void(__fastcall*)(BYTE* info, void* edx);
@@ -244,6 +256,23 @@ bool DeathActAssist(BYTE* self, bool* lent) {
                 now - d->since, p[0], p[1], p[2]);
         }
         if (act == '@' && rno == 2 && now - d->stepSince >= g_landAfter) lend = true;
+        // Regress1 2026-12-08: step 5 keeps counting step 4's flight timer (+0x23A0); see g_flightTimer
+        if (act == '@' && rno == 5 && g_flightTimer) {
+            __try {
+                float* t = (float*)(self + 0x23A0);
+                const float dt = *(const float*)(self + 0x14);
+                if (*t > 0.f && dt > 0.f && dt < 30.f) {
+                    *t -= dt;
+                    if (*t <= 0.f && !d->flightOut) {
+                        d->flightOut = true;
+                        InterlockedIncrement(&g_flightOuts);
+                        Log("lp1 boss: uAk40 %p death act (4, '@') step 5: no feet contact (mHitFlag bit 0) before step 4's "
+                            "flight timer ran out (%.1f s after step 5 began): step 5 ends as after a full step-4 flight (LP1)",
+                            self, now - d->stepSince);
+                    }
+                }
+            } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        }
         if (act == '@' && !d->forced && now - d->since >= g_deathMax) { d->forced = true; force = true; }
     }
     ReleaseSRWLockExclusive(&g_deadLock);
@@ -500,6 +529,11 @@ void BossFrame(const char* stage, double now, float) {
     if (InterlockedExchange(&g_clearWanted, 0))
         Lp1MissionRequestClear("hive2: uAk40 actDie 0x00A6E290 step 1 (LP1 requestMissionClear 4 s after the carcass)");
     if (stage) HideAsleepBoss(stage, now);
+    {   // Regress1 2026-12-08: step 5 ended by step 4's flight timer (scenarios read the mission log)
+        static LONG seenOut;
+        LONG o = g_flightOuts;
+        if (o != seenOut) { seenOut = o; Lp1MissionLog("regress1: uAk40 death step 5 ended by step 4's flight timer (no feet contact; LP1's flight has none), %ld so far", o); }
+    }
     {   // Hive2: the drop assist runs on a worker thread; its count goes to the mission log here (scenarios read it)
         static LONG seen;
         LONG d = g_drops;
@@ -605,6 +639,7 @@ void Lp1BossInstall() {
     if (!(g_landAfter >= 0.f && g_landAfter < 30.f)) g_landAfter = 8.f;
     // Foes 2026-12-02: 8 s = a fallback only. The "landing bit" is motion layer 0's "finished" state (LP1 +0x328 bit 0):
     // with lp1_ak40.cpp keeping the death motion running, step 2 ends when motion 0x90 ends (LP1: 3.64 s), as LP1.
+    g_flightTimer = GetPrivateProfileIntW(L"LP1Test", L"BossFlightTimer", 1, ini.c_str()) != 0;   // Regress1 2026-12-08
     GetPrivateProfileStringW(L"LP1Test", L"BossDeathMax", L"45", w, 32, ini.c_str());
     g_deathMax = (float)_wtof(w);
     if (!(g_deathMax > 1.f && g_deathMax < 600.f)) g_deathMax = 45.f;

@@ -142,6 +142,7 @@ static void Init() {
     ShotInstall();     // F12 screenshot (drawn from the overlay's Present hook)
     BugReportInstall();  // Report 2026-11-29: [Dev] ReportKey (F9) bug report -> reports\ (dev\bugreport.cpp)
     UiInstall();       // LPC UI: our front-end menus over the title scene, [UI] NewMenus (src/ui)
+    { void ConstructInstall(); ConstructInstall(); }  // Forge1 2026-12-08: [Construct] Enabled=1, map editing mode (src/dev/construct.cpp)
     ExposureInstall();  // Expo 2026-11-07: [Display] Exposure / Gamma, Settings > DISPLAY (src/exposure.cpp)
 #ifndef LPC_SPLIT_HOST
     rb::InstallAll();  // rebuilt game functions (LPC.ini [Rebuild])

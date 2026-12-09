@@ -246,6 +246,13 @@ struct Member {
     bool bracing = false, braceFaced = false; // Squad12 2026-12-02: the brace from the Green Eye's stomp (StompBrace)
     double braceAt = 0;
     float braceYaw = 0.f;
+    // Squad7 2026-12-08 (parity s223-SQ24): time / ground / LP2 foot contacts per body act (GaitFrame; door "gait")
+    struct Gait { double s = 0; double cm = 0; unsigned steps = 0; };
+    std::map<unsigned short, Gait> gait;
+    float gaitPos[3] = {};
+    bool gaitSet = false;
+    float footT[2] = {};                     // LP2 uHuman foot timers last frame (+0x2528, GaitFrame)
+    unsigned feet[2] = {};                   // contacts per foot
 };
 std::recursive_mutex g_lock;
 std::vector<Member> g_m;
@@ -277,6 +284,8 @@ double WallNow() { return LpcTestNow(); }   // Turbo 2026-11-29: QPC seconds; ga
 // goals at once; fight / advance windows ran out under the page too. [LP1Test] SquadGameClock=1 (0 = wall time).
 double g_sqClock = 1000.0;   // never 0: several fields use 0 = unset
 bool g_sqGameClock = true;
+int g_footWait = 0;          // Squad7 2026-12-08: [LP1Test] SquadFootWait (GaitFrame)
+unsigned g_footCaps = 0;
 double Now() { return g_sqGameClock ? g_sqClock : WallNow(); }
 
 // ---------------------------------------------------------------- the brain
@@ -1545,6 +1554,7 @@ void ReadLiveSettings() {   // the brain / side / drive keys apply from the next
     g_stuckTp = GetPrivateProfileIntW(L"LP1Test", L"SquadStuckTeleport", g_stuckTp, ini.c_str());
     g_doorHold = GetPrivateProfileIntW(L"LP1Test", L"SquadDoorHold", 1, ini.c_str());   // Map223 2026-12-02
     g_sqGameClock = GetPrivateProfileIntW(L"LP1Test", L"SquadGameClock", 1, ini.c_str()) != 0;   // Squad6 2026-11-26
+    g_footWait = GetPrivateProfileIntW(L"LP1Test", L"SquadFootWait", 0, ini.c_str());   // Squad7 2026-12-08 (GaitFrame)
     g_nav = GetPrivateProfileIntW(L"LP1Test", L"SquadNav", g_nav, ini.c_str());   // Squad3 2026-11-24
     g_vsRoute = GetPrivateProfileIntW(L"LP1Test", L"SquadVsRoute", g_vsRoute, ini.c_str());   // Squad3 2026-11-24
     g_anchor = GetPrivateProfileIntW(L"LP1Test", L"SquadGrapple", g_anchor, ini.c_str());
@@ -1651,6 +1661,36 @@ bool BraceFrame(Member& m, double now) {
     }
     return true;
 }
+// Squad7 2026-12-08 (parity s223-SQ24 / s104-VI19): the squad's foot contacts. LP2's human foot test (uHuman::vfunc_236
+// 0x00C76760) runs a per-foot state (human +0x2530 / +0x2531: 0 wait, 1 lifted, 2 contact) with a timer per foot
+// (+0x2528 / +0x252C, LP2 ticks, 30 / s): after a contact the foot waits 24 ticks (action category +0x13C8 = 2) or 15
+// (else) before it can land again. GaitFrame counts the contacts (the timer jumps back up) and the time / ground covered
+// per body act for the door ("mission squad" members[].gait). [LP1Test] SquadFootWait (ticks, 0 = LP2's) caps that wait
+// for the squad (below).
+void GaitFrame(Member& m, float dt) {
+    if (m.vs || !Awake(m) || dt <= 0.f || dt > 0.5f) { m.gaitSet = false; return; }
+    float p[3];
+    if (!Pos(m.unit, p)) return;
+    unsigned short act = 0;
+    Rd(m.unit + 0xB78, &act);
+    Member::Gait& g = m.gait[act];
+    g.s += dt;
+    if (m.gaitSet) {
+        float d = Dist2(p, m.gaitPos);
+        if (d < 200.f) g.cm += d;   // not a teleport
+    }
+    memcpy(m.gaitPos, p, sizeof(p));
+    m.gaitSet = true;
+    for (int i = 0; i < 2; i++) {
+        float t = 0.f;
+        u8 st = 0;
+        if (!Rd(m.unit + 0x2528 + 4 * i, &t) || !Rd(m.unit + 0x2530 + i, &st)) continue;
+        if (st == 0 && t > m.footT[i] + 4.f) { g.steps++; m.feet[i]++; }   // a contact this frame: the wait starts again (15 / 24)
+        if (g_footWait > 0 && st == 0 && t > (float)g_footWait) { Wr(m.unit + 0x2528 + 4 * i, (float)g_footWait); t = (float)g_footWait; g_footCaps++; }
+        m.footT[i] = t;
+    }
+}
+
 void OnLoad(const char* stage) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     for (auto& m : g_m) m.driving = false;
@@ -1700,7 +1740,7 @@ void OnFrame(const char*, double now, float dt) {
     u8* me = Me();
     if (me) SampleTrail(me, now);
     StompBrace(now);   // Squad12 2026-12-02
-    for (auto& m : g_m) MemberFrame(m, me, dt, now);
+    for (auto& m : g_m) { MemberFrame(m, me, dt, now); GaitFrame(m, dt); }
     FightDamage(now);   // Squad3 2026-11-24
 }
 void OnUnload(const char*) {
@@ -2115,6 +2155,7 @@ Json Lp1SquadJson() {
     o["stompBracesVs"] = (int)g_vsBraces;   // End9 2026-12-08
     o["fireCycle"] = g_fireCycle; o["vsRange"] = g_vsRange; o["vsHolds"] = (int)g_vsHolds; o["vsReleases"] = (int)g_vsReleases;   // Squad7 2026-11-28
     o["demoWait"] = g_demoWait; o["demoFrames"] = (int)g_demoFrames;
+    o["footWait"] = g_footWait; o["footCaps"] = (double)g_footCaps;   // Squad7 2026-12-08
     Json arr = Json::Array();
     for (int i = 0; i < (int)g_m.size(); i++) {
         Member& m = g_m[i];
@@ -2153,6 +2194,17 @@ Json Lp1SquadJson() {
         }
         if (m.mode == kLp1SquadMove || m.mode == kLp1SquadHold) {
             Json g = Json::Array(); for (float v : m.goal) g.a.push_back(Json((double)(int)v)); r["goal"] = g;
+        }
+        if (!m.gait.empty()) {   // Squad7 2026-12-08: per body act (LP2 +0xB78): seconds, cm, foot contacts
+            Json gj = Json::Object();
+            for (auto& kv : m.gait) {
+                Json e = Json::Array();
+                e.a.push_back(Json((double)(int)(kv.second.s * 100) / 100.0)); e.a.push_back(Json((double)(int)kv.second.cm)); e.a.push_back(Json((double)kv.second.steps));
+                _snprintf_s(b, _TRUNCATE, "0x%04X", kv.first);
+                gj[b] = e;
+            }
+            r["gait"] = gj;
+            Json fj = Json::Array(); fj.a.push_back(Json((double)m.feet[0])); fj.a.push_back(Json((double)m.feet[1])); r["feet"] = fj;
         }
         arr.a.push_back(r);
     }

@@ -65,6 +65,10 @@ typedef unsigned char u8;
 constexpr DWORD kPlanetUnit = 0x018D0CD0;   // sPlanetUnit: move lines at +0x20, 0x18 each, first unit +0xC, next +0xC
 constexpr DWORD kMain = 0x018D08AC;         // g_sMain: +0x68 mDeltaTime (ticks), +0x38 mFps
 constexpr DWORD kVtHm41 = 0x01514690;       // uHm41::vftable (the squad)
+// Squad7 2026-12-08 (parity s223-SQ24): s223's squad leader is an LP2 uHm04 (record 0, group 50). LP1 kicks up hm__50
+// at his plants too (real LP1 s223 tour, Fx5's lp1_tour223.jsonl: the leader, LP1 vtable 0xBA37D8, 123 plants / 76 of
+// them in his run act 0x78; the six walking members 81-115 each). Ours chained only uHm41: the leader made no snow.
+constexpr DWORD kVtHm04 = 0x014DDE88;       // uHm04::vftable (s223's squad leader)
 constexpr int kLineParty = 13, kLineChar = 23, kLineParts = 34;
 constexpr int kSlotFoot = 0x530;            // vtable slot 332: uCharacterBase::vfunc_332 0x009B7C40 (thiscall pos, joint, material; RET 0xC)
 constexpr unsigned kLayerBits = 0xFE000;    // groups 45..51 in the second parts word
@@ -97,8 +101,13 @@ bool g_on = true, g_coverOn = true, g_kickOn = true;
 int g_stepSpawns = 0;          // 0 = LP1's rule
 bool g_printsOn = true;        // SnowFeel2: LP1's footprints ([LP1Test] SnowPrints)
 bool g_printsSwap = false;     // SnowFeel2: left / right prints swapped ([LP1Test] SnowPrintsSwap)
+bool g_leaderSteps = true;     // Squad7 2026-12-08: s223's leader (uHm04) kicks up hm__50 too ([LP1Test] SnowLeaderSteps)
+bool g_countEmpty = true;     // Squad7 2026-12-08: census counts LP1's empty-variant creates ([LP1Test] SnowCountEmpty; SpawnAt)
 float g_rate = 10.f;           // LP1: one counter step per 10 ticks
 int g_forceCover = -1;         // door: fixed counter (-1 = LP1's rule)
+bool g_ikOn = true;            // Steps3: LP1's IK foot rule for your steps ([LP1Test] SnowIkFeet)
+float g_ikSettle = 0.03f;       // Steps3: an IK edge counts after holding this long ([LP1Test] SnowIkSettle, s)
+float g_ikLate = 0.6f;          // Steps3: a plant whose ray misses waits this long for the floor ([LP1Test] SnowIkLate, s)
 std::string g_stage;
 int g_stageNo = 0;             // 0x104 for s104
 bool g_loaded = false;
@@ -114,11 +123,21 @@ void ReadIni() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_on = GetPrivateProfileIntW(L"LP1Test", L"SnowFeel", 1, ini.c_str()) != 0;
     g_coverOn = GetPrivateProfileIntW(L"LP1Test", L"SnowCover", 1, ini.c_str()) != 0;
+    g_leaderSteps = GetPrivateProfileIntW(L"LP1Test", L"SnowLeaderSteps", 1, ini.c_str()) != 0;   // Squad7 2026-12-08
+    g_countEmpty = GetPrivateProfileIntW(L"LP1Test", L"SnowCountEmpty", 1, ini.c_str()) != 0;   // Squad7 2026-12-08 (SpawnAt)
     g_kickOn = GetPrivateProfileIntW(L"LP1Test", L"SnowKick", 1, ini.c_str()) != 0;
     g_stepSpawns = GetPrivateProfileIntW(L"LP1Test", L"SnowStepSpawns", 0, ini.c_str());
     g_printsOn = GetPrivateProfileIntW(L"LP1Test", L"SnowPrints", 1, ini.c_str()) != 0;
     g_printsSwap = GetPrivateProfileIntW(L"LP1Test", L"SnowPrintsSwap", 0, ini.c_str()) != 0;
     if (g_stepSpawns < 0 || g_stepSpawns > 8) g_stepSpawns = 0;
+    g_ikOn = GetPrivateProfileIntW(L"LP1Test", L"SnowIkFeet", 1, ini.c_str()) != 0;   // Steps3: LP1's IK foot rule for you
+    wchar_t sb[32];
+    GetPrivateProfileStringW(L"LP1Test", L"SnowIkSettle", L"0.03", sb, 32, ini.c_str());
+    g_ikSettle = (float)_wtof(sb);
+    if (!(g_ikSettle >= 0.f && g_ikSettle < 2.f)) g_ikSettle = 0.03f;
+    GetPrivateProfileStringW(L"LP1Test", L"SnowIkLate", L"0.6", sb, 32, ini.c_str());
+    g_ikLate = (float)_wtof(sb);
+    if (!(g_ikLate >= 0.f && g_ikLate < 5.f)) g_ikLate = 0.6f;
 }
 
 bool Pos(u8* u, float p[3]) { return Rd(u + 0x30, &p[0]) && Rd(u + 0x34, &p[1]) && Rd(u + 0x38, &p[2]); }
@@ -130,7 +149,7 @@ float Yaw(u8* u) {   // facing from the unit's quaternion (+0x40 x y z w)
 bool IsHuman(u8* u, bool* squad) {   // a party human (line 13) or the squad (uHm41)
     DWORD vt = 0;
     if (!Rd(u, &vt)) return false;
-    *squad = vt == kVtHm41;
+    *squad = vt == kVtHm41 || (vt == kVtHm04 && g_leaderSteps);   // Squad7 2026-12-08: the leader too
     if (*squad) return true;
     bool found = false;
     EachOnLine(kLineParty, [&](u8* p) { if (p == u) found = true; });
@@ -248,13 +267,13 @@ bool LoadFloor(const std::string& stage) {
     if (!ok) g_floor = Floor();
     return ok;
 }
-int FloorAt(float x, float y, float z, float* height, float* ny = nullptr) {   // LP1 Havok material byte (-1 = none), floor height
+int FloorAt(float x, float y, float z, float* height, float* ny = nullptr, float up = 60.f, float down = 115.f) {   // LP1 Havok material byte (-1 = none), floor height
     const Floor& F = g_floor;
     if (!F.nx) return -1;
     int gx = (int)floorf((x - F.x0) / F.cell), gz = (int)floorf((z - F.z0) / F.cell);
     if (gx < 0 || gz < 0 || gx >= (int)F.nx || gz >= (int)F.nz) return -1;
     size_t k = (size_t)gz * F.nx + gx;
-    float top = y + 60.f, bot = y - 115.f, best = -1e30f;
+    float top = y + up, bot = y - down, best = -1e30f;   // Steps3: up / down = LP1's foot ray (0x0070FB00) for the IK rule
     int mat = -1;
     float bestNy = 1.f;
     for (uint32_t i = F.start[k]; i < F.start[k + 1]; i++) {
@@ -296,17 +315,19 @@ int MaterialVariant(int m) {   // LP1 sPlanetEffect::materialVariant(m, 1) 0x006
     return 1;
 }
 // the floor under p: LP1 raw material (-1 none), effect variant (-1 = LP1 spawns nothing), height
-struct Ground { int raw = -1, variant = -1; float y = 0, ny = 1.f; };
+struct Ground { int raw = -1, variant = -1, lp1v = -1; float y = 0, ny = 1.f; };   // lp1v: LP1's variant before the "set has it" test
 Ground GroundAt(const float p[3]) {
     Ground g;
     g.y = p[1];
     if (g_floor.nx) {
         g.raw = FloorAt(p[0], p[1], p[2], &g.y, &g.ny);
         g.variant = MaterialVariant(g.raw);
+        g.lp1v = g.variant;
     } else {
         int m = Lp1FxSnowAt(p);   // no floor file: snow.bin (0 snow, 1 deep)
         g.raw = m;
         g.variant = m < 0 ? -1 : m == 1 ? 100 : 0;
+        g.lp1v = g.variant;
     }
     switch (g.variant) { case 0: case 100: case 1: case 2: case 4: case 9: case 10: case 11: case 12: break; default: g.variant = -1; }
     return g;
@@ -321,6 +342,8 @@ unsigned g_prints = 0, g_downs = 0, g_otherFloor = 0;
 unsigned g_sqSteps = 0, g_sqFx = 0;   // Fx5: the squad's (not your) steps and their effects (door snowfeel status)
 std::map<int, unsigned> g_rawSeen;   // LP1 raw floor material per step (door status)
 std::map<void*, unsigned> g_sqUnit;   // Fx5: squad steps per unit (door status "squad_units")
+std::map<std::pair<void*, int>, unsigned> g_sqJoint;   // Squad7 2026-12-08: per unit and foot joint ("squad_joints")
+std::map<std::pair<int, int>, unsigned> g_matPair;   // Squad7 2026-12-08: (floormat raw, LP2 contact material) per step ("step_mat_pairs")
 std::map<std::string, unsigned> g_sets;   // Fx5: effects made per LP1 set name (door status "sets"; MissionDiff census)
 const char* Lp1SetOf(const char* kind) {   // our kind -> LP1's set (lp1_effects.py SnowFeel table)
     static const char* m[][2] = {{"foot", "hm__00"}, {"squad", "hm__50"}, {"jump", "hm__01"}, {"land", "hm__02"},
@@ -328,8 +351,17 @@ const char* Lp1SetOf(const char* kind) {   // our kind -> LP1's set (lp1_effects
     for (auto& e : m) if (!strcmp(kind, e[0])) return e[1];
     return kind;
 }
-void SpawnAt(const char* kind, int variant, const float p[3], float yaw, int n) {
-    if (variant < 0) return;
+// Squad7 2026-12-08: LP1 still creates the set on a floor whose variant the set has no instance for (s223's raw 3, variant 3:
+// sPlanetEffect::create 0x0067B140 returns an effect that shows nothing). LP1's census (MissionDiff's Frida tracer on create)
+// counts those: real LP1 s223 tour (Fx5's plants + the 20261208-132044 reference, same run): 170 of 719 squad plants on raw
+// 3 (floormat = the material LP1's foot ray passes to footPlant 0x007025B0: 87 of 90 squad plants in LP1s, 2026-12-08), each with
+// hm__50 creates. Ours counts them too ("sets", "empty_creates"; nothing is spawned): [LP1Test] SnowCountEmpty=1.
+unsigned g_emptyFx = 0, g_sqEmpty = 0;
+void SpawnAt(const char* kind, int variant, const float p[3], float yaw, int n, int lp1v = -1) {
+    if (variant < 0) {
+        if (lp1v >= 0 && g_countEmpty) { g_sets[Lp1SetOf(kind)] += n; g_emptyFx += n; }
+        return;
+    }
     char efl[96], vb[8];
     _snprintf_s(efl, _TRUNCATE, "lpc\\fx\\unit\\%s_%s", kind, VariantName(variant, vb, sizeof vb));
     for (int k = 0; k < n; k++) {
@@ -337,10 +369,40 @@ void SpawnAt(const char* kind, int variant, const float p[3], float yaw, int n) 
         else g_spawnFail++;
     }
 }
+// ---- Steps3 2026-12-08: LP1's foot rule for your own steps (hm__00). LP1 uCharacter::footContacts 0x00715A80 plants
+// a foot on its IK "down" bit edge (joint +4 bit 2: up -> down = 0x007025B0 + uHuman::vfunc_221, 2 x hm__00 where the
+// ray 0x0070FB00 hits: 50 up, 15 + heel x 1.25 + 1 down; down -> up on raw material 0 = 0x00702660, 1 x hm__00), with
+// no movement needed: a foot lands after any drop, a turn in place, the stage start. LP2's human contacts
+// (uHuman::vfunc_236 0x00C76760) are a per-foot timer that runs only while the action category != 0 and the unit moved
+// >= 1 cm that frame (15 / 24 ticks per foot), so ours made no step when you land or turn in place (s223 tour: LP1
+// 12-15 hm__00, all from the tour's 26 cm teleport drops + the start; ours 0). LP2 keeps the same IK event list for
+// humans (count +0x19EC, joints +0x19F0, joint array +0x254 / id map +0x258, 0x90 each, flags +4, world pos +0x80;
+// Fx5's hkH236 count), so your class's slot 236 (vtable +0x3B0) is chained here: the IK edges, held [LP1Test]
+// SnowIkSettle s (0.03, measured 12-08: 0.1 drops every other step of a walk; LP2's waist plane flickers, Fx5), make your plants; LP2's slot-332 contacts keep the footstep
+// sound but make no effect for you. Airborne (mJump +0x17BC state +0x17C0 = 2 / 4) the bits are not read (LP1's gate).
+// [LP1Test] SnowIkFeet=1 (0 = LP2's contacts as before). A plant whose ray misses (LP2 sets the down bit while you
+// still drop) rides down with you up to SnowIkLate s (0.6). Door: snowfeel ik on|off | settle <s> | late <s> | reset.
+constexpr int kSlot236 = 0x3B0;
+using V236_t = void(__fastcall*)(u8* self, void* edx);
+std::map<DWORD, V236_t> g_vt236;   // your class's vtable -> original slot 236
+struct IkFoot { bool S = false, raw = false; double rawT = 0; float pos[3] = {}; };
+std::map<uint64_t, IkFoot> g_ik;   // (unit << 8) | joint
+struct IkOut { void* unit; bool lift; float pos[3]; double due = 0; float off = 0; };   // due/off: a plant waiting for the floor
+std::vector<IkOut> g_ikPend;   // main thread: plants whose ray missed (still falling), retried until due
+std::vector<std::string> g_ikLast;   // door status ik_last (main thread only)
+std::vector<IkOut> g_ikQ;   // confirmed edges, spawned on the main thread (OnFrame)
+SRWLOCK g_ikLock = SRWLOCK_INIT;
+unsigned g_ikCalls = 0, g_ikRaw = 0, g_ikPlants = 0, g_ikLifts = 0, g_ikMiss = 0, g_ikNot0 = 0, g_youLp2 = 0;
+thread_local bool t_ikYou = false;   // inside your slot-236 call under the IK rule: hkFoot makes no effect for you
 void __fastcall hkFoot(u8* self, void* edx, const float* pos, int joint, int material) {
     DWORD vt = 0;
     FootSe_t orig = nullptr;
     if (Rd(self, &vt)) { auto it = g_vtOrig.find(vt); if (it != g_vtOrig.end()) orig = it->second; }
+    if (t_ikYou) {   // Steps3: your plants come from the IK rule; LP2's contact keeps its footstep sound
+        g_youLp2++;
+        if (orig) orig(self, edx, pos, joint, material);
+        return;
+    }
     if (g_on && g_kickOn && g_loaded && pos) {
         bool squad = false;
         float p[3], u[3];
@@ -348,6 +410,7 @@ void __fastcall hkFoot(u8* self, void* edx, const float* pos, int joint, int mat
             if (fabsf(u[1] - p[1]) < 200.f) p[1] = u[1];   // LP2's contact can sit under the floor (Sound5)
             Ground g = GroundAt(p);
             g_steps++;
+            g_matPair[std::make_pair(g.raw, material)]++;   // Squad7 2026-12-08: floormat raw vs LP2 ray material
             g_rawSeen[g.raw]++;
             if (g.variant >= 0) {
                 bool you = (void*)self == Lp1MissionPlayer();
@@ -356,7 +419,7 @@ void __fastcall hkFoot(u8* self, void* edx, const float* pos, int joint, int mat
                 int n = g_stepSpawns ? g_stepSpawns : (g.raw == 0 ? 3 : 2);
                 unsigned before = g_stepFx;
                 SpawnAt(you ? "foot" : "squad", g.variant, p, yaw, n);
-                if (!you) { g_sqSteps++; g_sqFx += g_stepFx - before; g_sqUnit[(void*)self]++; }
+                if (!you) { g_sqSteps++; g_sqFx += g_stepFx - before; g_sqUnit[(void*)self]++; g_sqJoint[std::make_pair((void*)self, joint)]++; }
                 if (g.variant != 0 && g.variant != 100) g_otherFloor++;
                 // createFootMark 0x0067D9E0 -> uPlanetEffectMark (hm__10 / hm__51): materialVariant(material, 1); the sets
                 // only have variant 0 (ordinary snow). Real LP1 (LP1r, s104 start, deep snow): no prints, only the lumps.
@@ -372,6 +435,10 @@ void __fastcall hkFoot(u8* self, void* edx, const float* pos, int joint, int mat
                     _snprintf_s(efl, _TRUNCATE, "lpc\\fx\\unit\\%s_%s", you ? "print" : "printsq", (right != g_printsSwap) ? "r" : "l");
                     if (Lp1FxSpawnUnit(efl, q, yaw)) { g_prints++; g_sets[you ? "hm__10" : "hm__51"]++; } else g_spawnFail++;
                 }
+            } else if (g.lp1v >= 0 && g_countEmpty) {   // Squad7 2026-12-08: LP1 creates the set, nothing shows (SpawnAt)
+                bool you = (void*)self == Lp1MissionPlayer();
+                SpawnAt(you ? "foot" : "squad", -1, p, 0.f, g_stepSpawns ? g_stepSpawns : 2, g.lp1v);
+                if (!you) g_sqEmpty++;
             }
         }
     }
@@ -390,6 +457,167 @@ void PatchVtable(u8* u) {
     VirtualProtect(slot, 4, old, &old);
     Log("lp1 snowfeel: foot contact of vtable %08X chained (slot 332 was %p)", vt, (void*)cur);
 }
+// ---- Steps3: the IK rule (see hkFoot)
+bool IkFor(u8* self) { return g_on && g_kickOn && g_loaded && g_ikOn && (void*)self == Lp1MissionPlayer(); }
+void __fastcall hkYou236(u8* self, void* edx) {
+    DWORD vt = 0;
+    V236_t orig = nullptr;
+    if (Rd(self, &vt)) { auto it = g_vt236.find(vt); if (it != g_vt236.end()) orig = it->second; }
+    bool rule = IkFor(self);
+    struct Ev { uint32_t j; bool now; float pos[3]; };
+    Ev ev[6];
+    uint32_t n = 0;
+    int jump = 0;
+    if (rule && Rd(self + 0x17C0, &jump) && jump != 2 && jump != 4) {   // LP1 0x00715A80: not while airborne
+        uint32_t c = 0; u8* remap = nullptr; u8* J = nullptr;
+        if (Rd(self + 0x19EC, &c) && c > 0 && c <= 6 && Rd(self + 0x258, &remap) && Rd(self + 0x254, &J) && remap && J)
+            for (uint32_t i = 0; i < c; i++) {
+                uint32_t j = 0; u8 idx = 0xFF, f = 0;
+                if (!Rd(self + 0x19F0 + 4 * i, &j) || !Rd(remap + (j & 0xFF), &idx) || idx == 0xFF || !Rd(J + idx * 0x90 + 4, &f)) continue;
+                Ev& e = ev[n];
+                e.j = j & 0xFF; e.now = (f & 2) != 0;
+                if (!Rd(J + idx * 0x90 + 0x80, &e.pos[0]) || !Rd(J + idx * 0x90 + 0x84, &e.pos[1]) || !Rd(J + idx * 0x90 + 0x88, &e.pos[2])) continue;
+                n++;
+            }
+    }
+    t_ikYou = rule;
+    if (orig) orig(self, edx);
+    t_ikYou = false;
+    if (!rule) return;
+    double t = door::Now();
+    uint64_t base = (uint64_t)(uintptr_t)self << 8;
+    AcquireSRWLockExclusive(&g_ikLock);
+    for (uint32_t i = 0; i < n; i++) {
+        auto ins = g_ik.try_emplace(base | ev[i].j);
+        IkFoot& r = ins.first->second;
+        if (ins.second) { r.S = r.raw = ev[i].now; r.rawT = t; }
+        if (ev[i].now != r.raw) { r.raw = ev[i].now; r.rawT = t; g_ikRaw++; }
+        for (int k = 0; k < 3; k++) r.pos[k] = ev[i].pos[k];   // a landing plants where the foot is when it has held
+    }
+    g_ikCalls++;
+    ReleaseSRWLockExclusive(&g_ikLock);
+}
+// every frame (main thread): an edge counts once its state has held g_ikSettle s (LP2 calls slot 236 only on frames
+// with IK events, so the hold can't be checked there)
+void IkConfirm(u8* self) {
+    double t = door::Now();
+    uint64_t base = (uint64_t)(uintptr_t)self << 8;
+    AcquireSRWLockExclusive(&g_ikLock);
+    for (auto it = g_ik.begin(); it != g_ik.end();)   // other units' (a previous character of yours) entries
+        it = (it->first >> 8) != (uint64_t)(uintptr_t)self ? g_ik.erase(it) : std::next(it);
+    for (auto it = g_ik.lower_bound(base); it != g_ik.end() && (it->first >> 8) == (uint64_t)(uintptr_t)self; ++it) {
+        IkFoot& r = it->second;
+        if (r.raw == r.S || t - r.rawT < g_ikSettle) continue;
+        r.S = r.raw;
+        if (g_ikQ.size() < 64) g_ikQ.push_back({self, !r.S, {r.pos[0], r.pos[1], r.pos[2]}});
+    }
+    ReleaseSRWLockExclusive(&g_ikLock);
+}
+void PatchYou236(u8* u) {
+    DWORD vt = 0;
+    if (!Rd(u, &vt) || !vt || g_vt236.count(vt)) return;
+    V236_t* slot = (V236_t*)(vt + kSlot236);
+    V236_t cur = nullptr;
+    if (!Rd(slot, &cur) || !cur || cur == hkYou236) return;
+    DWORD old = 0;
+    if (!VirtualProtect(slot, 4, PAGE_EXECUTE_READWRITE, &old)) return;
+    g_vt236[vt] = cur;
+    *slot = hkYou236;
+    VirtualProtect(slot, 4, old, &old);
+    Log("lp1 snowfeel: your foot contacts (vtable %08X slot 236, was %p) under LP1's IK foot rule (Steps3)", vt, (void*)cur);
+}
+void IkSpawnFrame() {   // main thread: the confirmed edges -> LP1's plant (2) / lift (1 on raw material 0) + footprint
+    if (g_ikOn) { if (u8* me = (u8*)Lp1MissionPlayer()) IkConfirm(me); }
+    std::vector<IkOut> q;
+    AcquireSRWLockExclusive(&g_ikLock);
+    q.swap(g_ikQ);
+    ReleaseSRWLockExclusive(&g_ikLock);
+    double now = door::Now();
+    bool still = false;   // you have stood at the same height for 0.1 s (LP2's collision holds you: on the floor)
+    if (u8* me = (u8*)Lp1MissionPlayer()) {
+        float u[3];
+        if (Pos(me, u)) {
+            static std::vector<std::pair<double, float>> ys;
+            ys.push_back({now, u[1]});
+            while (ys.size() > 2 && now - ys[1].first > 0.1) ys.erase(ys.begin());
+            float lo = u[1], hi = u[1];
+            for (auto& e : ys) { lo = (std::min)(lo, e.second); hi = (std::max)(hi, e.second); }
+            still = now - ys.front().first >= 0.1 && hi - lo < 1.f;
+        }
+    }
+    for (IkOut& o : g_ikPend) {   // a plant that came while you were still dropping: the foot rides with you
+        float u[3];
+        if ((void*)o.unit != Lp1MissionPlayer() || !Pos((u8*)o.unit, u)) continue;
+        if (now > o.due) { g_ikMiss++; continue; }
+        o.pos[1] = u[1] + o.off;
+        q.push_back(o);
+    }
+    g_ikPend.clear();
+    for (IkOut& o : q) {
+        u8* self = (u8*)o.unit;
+        if ((void*)self != Lp1MissionPlayer()) continue;   // gone / not you any more
+        float heel = 0;
+        Rd(self + 0x28C, &heel);   // uModel mHeelHeight (LP1 +0x30C)
+        float down = 15.f + heel * 1.25f + 1.f, h = o.pos[1], ny = 1.f;
+        Ground g;
+        if (g_floor.nx) {
+            g.raw = FloorAt(o.pos[0], o.pos[1], o.pos[2], &h, &ny, 50.f, down);
+            // the floor file can sit well under LP2's floor (s104 mound: 75-90 cm): while you stand (height held 0.1 s)
+            // and the foot is at your feet, hkFoot's longer ray (60 up / 115 down) decides
+            float u[3];
+            if (g.raw < 0 && !o.lift && still && Pos(self, u) && o.pos[1] - u[1] < 25.f)
+                g.raw = FloorAt(o.pos[0], o.pos[1], o.pos[2], &h, &ny, 60.f, 115.f);
+            g.variant = MaterialVariant(g.raw); g.y = h; g.ny = ny;
+            switch (g.variant) { case 0: case 100: case 1: case 2: case 4: case 9: case 10: case 11: case 12: break; default: g.variant = -1; }
+        } else {
+            g = GroundAt(o.pos);
+        }
+        if (o.due == 0 || g.raw >= 0) {   // door status ik_last: what the edge saw (foot height over the unit, the floor under it)
+            float u[3] = {0, 0, 0}, fh = -1e9f; Pos(self, u);
+            int fm = g_floor.nx ? FloorAt(o.pos[0], o.pos[1], o.pos[2], &fh, nullptr, 300.f, 1000.f) : -2;
+            char b[160];
+            _snprintf_s(b, _TRUNCATE, "%.2f %s%s foot-unit %.1f foot-floor %.1f mat %d hit %d", now, o.lift ? "lift" : "land", o.due ? " (late)" : "", o.pos[1] - u[1], fm >= 0 ? o.pos[1] - fh : 9999.f, fm, g.raw);
+            AcquireSRWLockExclusive(&g_ikLock);
+            g_ikLast.push_back(b);
+            if (g_ikLast.size() > 24) g_ikLast.erase(g_ikLast.begin());
+            ReleaseSRWLockExclusive(&g_ikLock);
+        }
+        if (g.raw < 0 && !o.lift && g_ikLate > 0.f) {   // LP2 sets the down bit while you still drop (tour teleports
+            float u[3];                                    // 26 cm up: foot 30-40 cm over the floor); LP1's bit comes
+            if (Pos(self, u)) {                            // on touch-down: wait for the floor (LP1 plants +0.3..0.5 s)
+                IkOut w = o;
+                if (!w.due) { w.due = now + g_ikLate; w.off = o.pos[1] - u[1]; }
+                g_ikPend.push_back(w);
+                continue;
+            }
+        }
+        if (g.raw < 0) { g_ikMiss++; continue; }   // LP1: no plant / lift when the ray misses
+        float p[3] = {o.pos[0], g.y, o.pos[2]};
+        float yaw = Yaw(self);
+        if (o.lift) {
+            if (g.raw != 0) { g_ikNot0++; continue; }   // LP1 0x00702660: raw material 0 only
+            g_ikLifts++;
+            SpawnAt("foot", g.variant, p, yaw, 1);
+            continue;
+        }
+        g_ikPlants++;
+        g_steps++;
+        g_rawSeen[g.raw]++;
+        SpawnAt("foot", g.variant, p, yaw, g_stepSpawns ? g_stepSpawns : 2);
+        if (g.variant != 0 && g.variant != 100) g_otherFloor++;
+        if (g.variant == 0 && g_printsOn) {   // as hkFoot: the print by the foot's side of the body
+            float u[3];
+            if (!Pos(self, u)) continue;
+            float rx = -cosf(yaw), rz = sinf(yaw);
+            bool right = (p[0] - u[0]) * rx + (p[2] - u[2]) * rz > 0.f;
+            float gny = (std::max)(g.ny, 0.5f), lift = 18.f * sqrtf(1.f - gny * gny) / gny;
+            float q2[3] = {p[0], (std::max)(g.y, u[1] - 5.f) + 1.f + lift, p[2]};
+            char efl[64];
+            _snprintf_s(efl, _TRUNCATE, "lpc\\fx\\unit\\print_%s", (right != g_printsSwap) ? "r" : "l");
+            if (Lp1FxSpawnUnit(efl, q2, yaw)) { g_prints++; g_sets["hm__10"]++; } else g_spawnFail++;
+        }
+    }
+}
 bool Airborne(unsigned short act) { unsigned mode = act & 0xFF, step = act >> 8; return mode == 0 && (step == 3 || step == 4 || step == 0x0A); }
 void KickUnit(u8* u, double now) {
     unsigned short act = 0;
@@ -404,11 +632,11 @@ void KickUnit(u8* u, double now) {
     if (act != k.act) {
         if (mode == 0 && (step == 3 || step == 4) && !(pmode == 0 && (pstep == 3 || pstep == 4))) {   // take-off
             g_jumps++;
-            SpawnAt("jump", g.variant, p, yaw, 1);
+            SpawnAt("jump", g.variant, p, yaw, 1, g.lp1v);
         }
         if (Airborne(k.act) && !Airborne(act)) {   // landing (LP1: jump act step 2, on the ground)
             g_lands++;
-            SpawnAt("land", g.variant, p, yaw, 1);
+            SpawnAt("land", g.variant, p, yaw, 1, g.lp1v);
         }
         if (mode == 0 && (step == 0x0D || step == 0x51) && !(pmode == 0 && pstep == step)) k.rollAt = now + 15.0 / 30.0 * 41.0 / 44.0;
         // any damage act (mode 3; LP2's knock-down is (3, 0x11), Ak10's lunge): armed until the act ends
@@ -419,7 +647,7 @@ void KickUnit(u8* u, double now) {
     if (k.rollAt && now >= k.rollAt) {   // LP1 roll motion 0x2A, event 0x10 at frame 15: the body meets the ground
         k.rollAt = 0;
         g_rolls++;
-        SpawnAt("roll", g.variant, p, yaw, 1);
+        SpawnAt("roll", g.variant, p, yaw, 1, g.lp1v);
     }
     // SnowFeel2 2026-11-28: knock-down. LP2 damage acts (mode 3; a plain (3, 0x11) request is a stagger on the spot,
     // the blow's own push makes it a flight); LP1 0x0083C310: flight motion 0x70 / 0x71, then the landing
@@ -431,17 +659,21 @@ void KickUnit(u8* u, double now) {
         else if (k.downAir && above < 15.f) {
             k.down = k.downAir = false;
             g_downs++;
-            SpawnAt("down", g.variant, p, yaw, 1);
+            SpawnAt("down", g.variant, p, yaw, 1, g.lp1v);
             k.downAt = now + 20.0 / 30.0;
         }
     }
-    if (k.downAt && now >= k.downAt) { k.downAt = 0; SpawnAt("down", g.variant, p, yaw, 1); }
+    if (k.downAt && now >= k.downAt) { k.downAt = 0; SpawnAt("down", g.variant, p, yaw, 1, g.lp1v); }
 }
 void KickFrame(double now) {
+    if (g_ikOn) { if (u8* me = (u8*)Lp1MissionPlayer()) PatchYou236(me); }   // Steps3: your IK foot rule
+    IkSpawnFrame();
     EachOnLine(kLineParty, [&](u8* u) { PatchVtable(u); KickUnit(u, now); });
     EachOnLine(kLineChar, [&](u8* u) { DWORD vt = 0; if (Rd(u, &vt) && vt == kVtHm41) { PatchVtable(u); KickUnit(u, now); } });
     if (g_kick.size() > 64)
         for (auto it = g_kick.begin(); it != g_kick.end();) it = now - it->second.seen > 5.0 ? g_kick.erase(it) : std::next(it);
+    // Squad7 2026-12-08 (parity s223-SQ24): s223's leader is an LP2 uHm04 (kVtHm04); LP1 kicks up snow at his plants too
+    if (g_leaderSteps) EachOnLine(kLineChar, [&](u8* u) { DWORD vt = 0; if (Rd(u, &vt) && vt == kVtHm04) { PatchVtable(u); KickUnit(u, now); } });
 }
 
 void OnLoad(const char* stage) {
@@ -449,10 +681,15 @@ void OnLoad(const char* stage) {
     g_stage = stage ? stage : "";
     g_stageNo = (g_stage.size() == 4 && g_stage[0] == 's') ? (int)strtoul(g_stage.c_str() + 1, nullptr, 16) : 0;
     g_cover.clear(); g_kick.clear();
+    g_emptyFx = g_sqEmpty = 0; g_sqJoint.clear(); g_matPair.clear();   // Squad7 2026-12-08
     g_steps = g_stepFx = g_jumps = g_lands = g_rolls = g_spawnFail = g_layerWrites = 0;
     g_sqSteps = g_sqFx = 0;
     g_prints = g_downs = g_otherFloor = 0;
     g_rawSeen.clear(); g_sets.clear(); g_sqUnit.clear();
+    AcquireSRWLockExclusive(&g_ikLock);   // Steps3
+    g_ik.clear(); g_ikQ.clear(); g_ikPend.clear();
+    g_ikCalls = g_ikRaw = g_ikPlants = g_ikLifts = g_ikMiss = g_ikNot0 = g_youLp2 = 0;
+    ReleaseSRWLockExclusive(&g_ikLock);
     bool fl = LoadFloor(g_stage);   // SnowFeel2: LP1 floor materials (else snow.bin)
     Log("lp1 snowfeel: %s floor materials: %s", g_stage.c_str(), fl ? "floormat.bin" : "none (snow.bin only)");
     g_loaded = g_on;
@@ -506,8 +743,20 @@ Json SnowFeelCommand(const std::vector<std::string>& args, const std::string& ag
         j["requested"] = me && ReqAct(me, (int)strtol(args[1].c_str(), nullptr, 0), (int)strtol(args[2].c_str(), nullptr, 0));
     } else if (sub == "reload") {
         ReadIni();
+    } else if (sub == "ik" && args.size() > 1) {   // Steps3: LP1's IK foot rule for your steps
+        std::string v = door::Lower(args[1]);
+        if (v == "on" || v == "1") g_ikOn = true;
+        else if (v == "off" || v == "0") g_ikOn = false;
+        else if (v == "settle" && args.size() > 2) { float s = (float)atof(args[2].c_str()); if (s >= 0.f && s < 2.f) g_ikSettle = s; }
+        else if (v == "late" && args.size() > 2) { float s = (float)atof(args[2].c_str()); if (s >= 0.f && s < 5.f) g_ikLate = s; }
+        else if (v == "reset") {
+            AcquireSRWLockExclusive(&g_ikLock);
+            g_ikCalls = g_ikRaw = g_ikPlants = g_ikLifts = g_ikMiss = g_ikNot0 = g_youLp2 = 0;
+            ReleaseSRWLockExclusive(&g_ikLock);
+            g_steps = g_stepFx = g_jumps = g_lands = g_rolls = g_prints = g_downs = 0; g_sets.clear();
+        }
     } else if (sub != "status") {
-        j["ok"] = false; j["error"] = "snowfeel [status] | cover <0..255|auto> | rate <ticks> | act <mode> <step> | reload"; return j;
+        j["ok"] = false; j["error"] = "snowfeel [status] | cover <0..255|auto> | rate <ticks> | act <mode> <step> | ik on|off|settle <s>|late <s>|reset | reload"; return j;
     }
     j["enabled"] = g_on; j["cover_on"] = g_coverOn; j["kick_on"] = g_kickOn; j["loaded"] = g_loaded;
     j["stage"] = Json(g_stage); j["stage_rule"] = StageRule(g_stageNo);
@@ -523,12 +772,22 @@ Json SnowFeelCommand(const std::vector<std::string>& args, const std::string& ag
     j["steps"] = (double)g_steps; j["step_effects"] = (double)g_stepFx; j["spawn_failed"] = (double)g_spawnFail;
     j["jumps"] = (double)g_jumps; j["landings"] = (double)g_lands; j["rolls"] = (double)g_rolls;
     j["squad_steps"] = (double)g_sqSteps; j["squad_step_effects"] = (double)g_sqFx;
+    j["empty_creates"] = (double)g_emptyFx; j["squad_empty_steps"] = (double)g_sqEmpty; j["count_empty"] = g_countEmpty;   // Squad7 2026-12-08
+    { Json sj = Json::Object(); for (auto& kv : g_sqJoint) { char b[32]; _snprintf_s(b, _TRUNCATE, "%p:%d", kv.first.first, kv.first.second); sj[b] = (double)kv.second; } j["squad_joints"] = sj; }
+    { Json mp = Json::Object(); for (auto& kv : g_matPair) { char k[32]; _snprintf_s(k, _TRUNCATE, "%d/%d", kv.first.first, kv.first.second); mp[k] = (double)kv.second; } j["step_mat_pairs"] = mp; }   // Squad7 2026-12-08
     j["prints"] = (double)g_prints; j["knockdowns"] = (double)g_downs; j["other_floor_steps"] = (double)g_otherFloor;
     { Json fm = Json::Object(); for (auto& kv : g_rawSeen) { char b[16]; _snprintf_s(b, _TRUNCATE, "%d", kv.first); fm[b] = (double)kv.second; } j["step_floor_materials"] = fm; }
     { Json ss = Json::Object(); for (auto& kv : g_sets) ss[kv.first.c_str()] = (double)kv.second; j["sets"] = ss; }
     { Json su = Json::Object(); for (auto& kv : g_sqUnit) { char b[24]; _snprintf_s(b, _TRUNCATE, "%p", kv.first); su[b] = (double)kv.second; } j["squad_units"] = su; }
     j["floor_file"] = g_floor.nx != 0; j["prints_on"] = g_printsOn;
     j["layer_writes"] = (double)g_layerWrites; j["vtables"] = (double)g_vtOrig.size();
+    // Steps3: your IK foot rule (ik_raw = IK edges seen, plants / lifts = confirmed and spawned, lp2_contacts_you = LP2's
+    // timer contacts for you while the rule runs: sound only)
+    j["ik_on"] = g_ikOn; j["ik_settle"] = (double)g_ikSettle; j["ik_late"] = (double)g_ikLate; j["ik_vtables"] = (double)g_vt236.size();
+    j["ik_calls"] = (double)g_ikCalls; j["ik_raw"] = (double)g_ikRaw; j["ik_plants"] = (double)g_ikPlants; j["ik_lifts"] = (double)g_ikLifts;
+    j["ik_miss"] = (double)g_ikMiss; j["ik_lift_not0"] = (double)g_ikNot0; j["lp2_contacts_you"] = (double)g_youLp2;
+    { Json Lp1TengLandStatus(); j["teng_landing"] = Lp1TengLandStatus(); }   // Steps3: lp1_tengland.cpp (T-ENG pickup landings)
+    { Json il = Json::Array(); AcquireSRWLockExclusive(&g_ikLock); for (auto& s : g_ikLast) il.push(Json(s)); ReleaseSRWLockExclusive(&g_ikLock); j["ik_last"] = il; }
     return j;
 }
 }  // namespace door

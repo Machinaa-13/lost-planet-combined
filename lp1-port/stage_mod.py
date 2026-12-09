@@ -696,6 +696,71 @@ def mirror_floor_materials(mdl, rep, stage, root):
         done.append((i, rt, cube))
     return done
 
+
+# Lumen20 2026-12-08: LP1's scenery reflection, measured in real LP1 (LP1t, s223, lp1_matscan.py + lp1door poke of every
+# cMaterialStandard's env power +0x8C to 0): XfMaterialStandard adds
+#   cube x mask x AO x _SM x fEnvPower x (1 - saturate((1 - N.V)^5 x F.x + F.y)),  F / power = LP1 material +0x40 / +0x44 / +0x4C
+# and a material WITHOUT a _CM samples LP1's default cube system\texture\XfEnvCube (engine\lp1.md) -- it is not "no
+# reflection" (job 06's assumption). On s223 that term is 15-20 % of the picture: env power 0 took the stairwell s7
+# 53.5 -> 45.8 luma, s6 53.1 -> 44.0, v04 54.4 -> 47.4, v05 62.8 -> 54.8, v06 35.3 -> 30.2, v07 26.8 -> 24.4, and the
+# bright end most (s7 p90 91 -> 72): ours (black cube) looked like LP1 without it. LP2's scenery shader has the same term
+# (cube / a x fEnvMapPower x lightmap.g x fresnel x mask.g; fFresnelFactor / fFresnelBias / fEnvMapPower = material +0x40 /
+# +0x44 / +0x4C, Gloss), so:
+# - LP1_ENV_CUBE_STAGES {stage: gain}: materials without an LP1 _CM get a neutral cube (flat_cube_tex, LP1_ENV_CUBE_RGB;
+#   LP1's XfEnvCube acts like neutral white on the s104 VS, VsModel2) instead of the black one, LP1's F / bias, and
+#   fEnvMapPower = LP1's +0x4C x gain (the gain stands for LP2's lightmap.g factor against LP1's AO x _SM; fitted).
+# - LP1_FRESNEL_STAGES: materials WITH an LP1 _CM (s111: RoomHDRcm_2_CM / cube_CM) get LP1's F / bias. lp1_mod keeps
+#   a601's template words (F 0, bias 0 = factor 1 at every angle), so s111's floors reflected at full strength where LP1's
+#   term is 0 (both shaders take V from the eye: looking down at a floor 1 - N.V ~ 2, 0.1 x 32 - 0.25 > 1): the nests'
+#   floor / bridge +21..+32 (s111-VI06). fEnvMapPower stays the template's 0.8 unless LPC_FRESNEL_POWER says otherwise
+#   ("lp1" = LP1's +0x4C, or a number). Measured (1600x900, same poses as real LP1, lp1_look_fit s111 refitted on paired
+#   pixels for it): mean |luma| over 14 views 7.5 -> 5.0, nests a / n / z +11.4 / +9.5 / +7.0 -> -3.1 / -4.0 / -3.6.
+# - s223 at gain 0.3 (lp1_look_fit s223 refitted for it): the stairwell s7 47.5 -> 55.0 (LP1 53.5), v04..v07 within
+#   0.3-1.5 of LP1 (v05 55 vs 63 stays); route |dY| 13.3 -> 11.9. Gain 1.0 was twice LP1's reflection share.
+# Mirror-floor materials (their own captured cube) are left alone. LPC_ENV_CUBE_STAGES="" / LPC_FRESNEL_STAGES="" = off.
+LP1_ENV_CUBE_STAGES = {k: float(v) for k, v in (x.split(":") for x in
+                       os.environ.get("LPC_ENV_CUBE_STAGES", "s223:0.3").split(",") if x)}
+LP1_ENV_CUBE_RGB = tuple(float(x) for x in os.environ.get("LPC_ENV_CUBE_RGB", "1,1,1").split(","))
+LP1_FRESNEL_STAGES = set(s for s in os.environ.get("LPC_FRESNEL_STAGES", "s111").split(",") if s)
+LP1_FRESNEL_POWER = os.environ.get("LPC_FRESNEL_POWER", "")
+
+
+def lp1_fresnel_materials(mdl, lp1_data, power=None, env_cube=None, env_gain=1.0, black_cm=None):
+    """Copy LP1's fresnel words (+0x40 / +0x44, optionally +0x4C) into the converted model's materials whose LP1
+    material has a cube (_CM); with env_cube (a texture path), materials without an LP1 _CM whose cube slot is the
+    stage's black cube (black_cm) get env_cube, LP1's fresnel words and fEnvMapPower = LP1 +0x4C x env_gain.
+    LP2 material i = LP1 material i (lp1_mod.convert keeps the order). Returns [(i, F, bias, power, own cube)] changed."""
+    m1 = lp1_mod.lp1_geo.Lp1Model(lp1_data)
+    mats1 = lp1_mod.lp1_materials(m1)
+    if len(mats1) != len(mdl.materials):
+        raise ValueError("material count LP1 %d vs LP2 %d" % (len(mats1), len(mdl.materials)))
+    f32 = lambda u: struct.unpack("<f", struct.pack("<I", u))[0]
+    u32 = lambda x: struct.unpack("<I", struct.pack("<f", x))[0]
+    done = []
+    for i, (w, m) in enumerate(zip(mdl.materials, mats1)):
+        names = lp1_mod.fix_slots([m1.textures[k - 1] if k else None for k in m["slots"]])
+        ci = w[3 + lp1_mod.SLOT_CM]
+        if not ci:
+            continue
+        raw = m["raw"]
+        if names[lp1_mod.SLOT_CM]:
+            if power is None and env_cube:
+                continue
+            w[16], w[17] = raw[0x40 // 4], raw[0x44 // 4]
+            if power == "lp1":
+                w[19] = raw[0x4C // 4]
+            elif power:
+                w[19] = u32(float(power))
+            done.append((i, round(f32(w[16]), 3), round(f32(w[17]), 3), round(f32(w[19]), 3), True))
+        elif env_cube and black_cm and mdl.textures[ci - 1].lower() == black_cm.lower():
+            if env_cube not in mdl.textures:
+                mdl.textures.append(env_cube)
+            w[3 + lp1_mod.SLOT_CM] = mdl.textures.index(env_cube) + 1
+            w[16], w[17] = raw[0x40 // 4], raw[0x44 // 4]
+            w[19] = u32(f32(raw[0x4C // 4]) * env_gain)
+            done.append((i, round(f32(w[16]), 3), round(f32(w[17]), 3), round(f32(w[19]), 3), False))
+    return done
+
 # Lumen2 2026-11-04: stages whose LP1 OceanWater becomes the unlit, wave-textured bright sea (step 1b); --flat-ocean
 # keeps the old flat lightmap plane (which draws black in game)
 OCEAN_LOOK_STAGES = {"s104"}
@@ -775,6 +840,22 @@ def noreflect_cube_tex(cube):
     first = struct.unpack_from("<I", cube, tbl)[0]
     bc1 = h["format"] in (19, 20, 25, 26, 30, 41)
     blk = bytes(8) if bc1 else b"\xff\xff" + bytes(14)
+    n = (len(cube) - first) // len(blk)
+    return cube[:first] + blk * n + cube[first + n * len(blk):]
+
+
+def flat_cube_tex(cube, rgb):
+    """Lumen20 2026-12-08: the area cube with every face texel one colour (rgb 0..1, BC3 / BC1 565) and its SH block
+    untouched (the scenery ambient, see noreflect_cube_tex): LP1's default env cube for materials without a _CM."""
+    import lp1_tex
+    h = lp1_tex.parse_lp2(cube)
+    tbl = 0x14 + (0x6C if h["type"] == 6 else 0)
+    first = struct.unpack_from("<I", cube, tbl)[0]
+    bc1 = h["format"] in (19, 20, 25, 26, 30, 41)
+    r, g, b = [max(0, min(1, x)) for x in rgb]
+    c = (int(round(r * 31)) << 11) | (int(round(g * 63)) << 5) | int(round(b * 31))
+    col = struct.pack("<HHI", c, c, 0)
+    blk = col if bc1 else b"\xff\xff" + bytes(6) + col
     n = (len(cube) - first) // len(blk)
     return cube[:first] + blk * n + cube[first + n * len(blk):]
 
@@ -1354,6 +1435,11 @@ def main():
         cube = noreflect_cube_tex(cube)
         cube_src = (cube_src or "") + " (faces black, SH kept: no environment reflection, as LP1 without _CM)"
     write(os.path.join(root, black_cm + ".tex"), cube)
+    env_cm = None
+    if a.stage.lower() in LP1_ENV_CUBE_STAGES:   # Lumen20 2026-12-08: LP1's default env cube (see LP1_ENV_CUBE_STAGES)
+        env_cm = stage_dir + "\\lpc_lp1env_CM"
+        write(os.path.join(root, env_cm + ".tex"), flat_cube_tex(area_cube_tex(scr2)[0], LP1_ENV_CUBE_RGB))
+        man["files"].append(env_cm + ".tex")
     # A/B (job 06): the borrowed area's cube as it is, for redirect_env_full_cubereflect_<stage>.txt (env_mod.py)
     write(os.path.join(root, black_cm + "_reflect.tex"), area_cube_tex(scr2)[0])
     man["cube"] = black_cm
@@ -1411,6 +1497,18 @@ def main():
                 data = mdl.encode()
                 man.setdefault("mirror_floors", {})[e.name] = [dict(material=i, lp1_target=rt, cube=c)
                                                                for i, rt, c in mf]
+        st_l = a.stage.lower()
+        if st_l in LP1_FRESNEL_STAGES or st_l in LP1_ENV_CUBE_STAGES:   # Lumen20 2026-12-08 (see LP1_ENV_CUBE_STAGES)
+            fr = []
+            if st_l in LP1_FRESNEL_STAGES:
+                fr += lp1_fresnel_materials(mdl, e.data, LP1_FRESNEL_POWER or None)
+            if st_l in LP1_ENV_CUBE_STAGES:
+                fr += lp1_fresnel_materials(mdl, e.data, None, env_cube=env_cm, env_gain=LP1_ENV_CUBE_STAGES[st_l],
+                                            black_cm=black_cm)
+            if fr:
+                mdl.tex_raw = None
+                data = mdl.encode()
+                man.setdefault("lp1_fresnel", {})[e.name] = fr
         # LP2's texture loader treats a path containing "_BM" as a colour map (format 19 -> its colour twin 20).
         # LP1 sky textures are named after the model (s211sky): give the sky material's base map a "_BM" copy.
         if sky and e.name.lower() == sky.lower() and SKY_BASEMAP.get(a.stage.lower()):

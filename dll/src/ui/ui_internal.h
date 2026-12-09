@@ -66,6 +66,12 @@ inline const ImU32& SelText = g_tok[TokSelText];  // the selected row's label
 inline const ImU32& Heading = g_tok[TokHeading];  // section headings in lists (Lost Planet: the second accent)
 inline const ImU32& HeadingDim = g_tok[TokHeadingDim];
 inline const ImU32& Acc2 = g_tok[TokAcc2];
+inline const ImU32& ConSpawn = g_tok[TokConSpawn];      // Construct markers (Forge1 2026-12-08)
+inline const ImU32& ConWeapon = g_tok[TokConWeapon];
+inline const ImU32& ConVs = g_tok[TokConVs];
+inline const ImU32& ConObject = g_tok[TokConObject];
+inline const ImU32& ConSpawner = g_tok[TokConSpawner];
+inline const ImU32& ConLocked = g_tok[TokConLocked];
 }  // namespace col
 // the gameplay HUD keeps its look in every theme (Chris 2026-12-03: menus + menu-like overlays only)
 namespace colHud {

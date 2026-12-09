@@ -26,8 +26,12 @@ def run(s):
     # so wait up to 40 s; the < 2 s report check below is timed from the clear, not from the kill.
     t_kill = time.time()
     c = s.wait_event("lp1_clear", since=seq, timeout=40)
-    s.number("kill_to_clear_s", time.time() - t_kill, " s")
+    kc = time.time() - t_kill
+    s.number("kill_to_clear_s", kc, " s")
     s.check("Mission 1 cleared (the boss died)", c.get("ok"))
+    # Regress1 2026-12-08 (s111-FL06): with the kill right at the wake the clear came 49 s after it (uAk40's death
+    # step 5 waited for a floor contact; lp1_boss.cpp BossFlightTimer). LP1 23.3-23.6 s; ours 23.5 s (18.5 s later kills).
+    s.check("the clear comes within 30 s of the kill (LP1 23.3-23.6 s; was 49 s)", c.get("ok") and kc <= 30.0, s=round(kc, 1))
     t0 = time.time()
     w = s.wait("ui.report", "==", 1, timeout=10)
     took = time.time() - t0

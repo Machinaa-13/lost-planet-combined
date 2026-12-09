@@ -23,15 +23,32 @@ def run(s):
     s.ok("party", "off")
     s.ok("give", "mg")
     s.teleport(1849.3, -17447.2, 7403.8, settle=1.5)
+    # Regress1 2026-12-08 (m01-PF14, "the rate drops in long sessions"): the old checks timed the cases by wall clock.
+    # LP2 cuts a frame's step to 2 frames (mFakeDeltaTimeMax, 15 fps), so a hitch or a starved copy late in a train
+    # runs game time slower than the wall: fewer cases in 3 wall seconds (24) and longer wall gaps (0.13 s) while the
+    # gun's own rate was unchanged (measured 3.31-3.40 time units per shot at steps 0.25-1.0). Now: the gap in game
+    # time units from lp1_tough.cpp (door `mission tough throw` mg_gap_units, mgreset), the shots LP2 fired, the
+    # cases by game seconds (event gt) and one case per shot.
+    s.call("mission", "tough", "throw", "mgreset")
+    st0 = s.call("mission", "tough", "throw")
     seq = s.event_seq()
     s.ok("write", "dev.fire", "1")
     s.sleep(3.0)
     s.ok("write", "dev.fire", "0")
     s.sleep(1.0)
-    t = [e["t"] for e in s.events(seq, "unit_spawned") if e.get("class") == "uOm8201"]
+    st = s.call("mission", "tough", "throw")
+    ev = [e for e in s.events(seq, "unit_spawned") if e.get("class") == "uOm8201"]
+    t = [e.get("gt", e["t"]) for e in ev]
     g = [b - a for a, b in zip(t, t[1:])]
     mean = sum(g) / len(g) if g else -1
+    units = st.get("mg_gap_units") or 0
+    shots = (st.get("mg_shots") or 0) - (st0.get("mg_shots") or 0)
     s.number("cases_3s", len(t))
+    s.number("shots", shots)
     s.number("mean_gap_s", mean, "s")
-    s.check("3 s of fire: 26..30 cases (LP1 28; LP2's rate 23)", 26 <= len(t) <= 30, n=len(t))
-    s.check("one shot every 0.10..0.12 s (LP1 0.109; LP2 0.133)", 0.10 <= mean <= 0.12, mean=round(mean, 4))
+    s.number("gap_units", units)
+    s.check("3 s of fire: >= 20 cases (LP1 28 in 3.00 s held)", len(t) >= 20, n=len(t))
+    s.check("one case per shot (LP1)", shots > 0 and abs(len(t) - shots) <= 2, cases=len(t), shots=shots)
+    s.check("the gun's gap: 3.1..3.45 time units (LP1 3.27 = 0.109 s; LP2 4.0 = 0.133 s)", 3.1 <= units <= 3.45,
+            units=round(units, 3), s=round(units / 30.0, 4))
+    s.check("cases 0.10..0.12 game s apart (LP1 0.109; LP2 0.133)", 0.10 <= mean <= 0.12, mean=round(mean, 4))

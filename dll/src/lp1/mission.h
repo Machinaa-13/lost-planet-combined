@@ -40,6 +40,7 @@ bool Lp1MissionReloadNow(std::string* what, std::string* why);   // re-read miss
 bool Lp1MissionDieNow(std::string* why);                    // your character's life to 0 (test deaths)
 bool Lp1MissionRestartNow(std::string* why);                // back to the last checkpoint (flag snapshot + warp)
 double Lp1MissionLoadedAt();                                 // Continue 2026-11-25: when the current stage loaded (0 = none): a new load = a new value
+int Lp1MissionLoadKind();        // Loadout1 2026-12-08: the current stage's load: 1 mission start, 2 arrival from another stage of the mission, 3 retry (checkpoint restart / reload), 4 other; 0 none
 bool Lp1MissionRestartMissionNow(std::string* why);         // Continue 2026-11-25: the mission from its first stage (flags reset)
 void Lp1MissionForget();   // Flow4 2026-11-26: test setup: checkpoint + mission forgotten, the next LP1 load is a mission start
 bool Lp1MissionNextNow(std::string* why);                   // clear panel: on to the next mission's first stage
