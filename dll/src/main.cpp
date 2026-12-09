@@ -133,6 +133,7 @@ static void Init() {
     FeelInstall();     // mouse/camera feel: raw mouse, locked reticle, blur off, quick-turn (src/feel)
     DevInstall();      // before rb::InstallAll, which hooks the camera update the dev tools run in
 #endif
+    { void ConstructInstall(); ConstructInstall(); }  // Forge1 2026-12-08: [Construct] Enabled=1, map editing mode (src/dev/construct.cpp)
     SpawnInstall();    // Armory 2026-11-02: [Dev] spawn weapons / VS / enemies (src/dev/spawn.cpp)
     CheatsInstall();   // [Dev] God / InfiniteEnergy, same camera update (src/dev/cheats.cpp)
     PhotoInstall();    // F11 Photo / [Dev] PhotoKey: free camera, hide HUD / weather / squad (src/dev/photo.cpp)

@@ -1,0 +1,1248 @@
+// Construct (Forge1, 2026-12-08): our in-game map editing mode (Chris: "make a forge like mode"; named Construct by
+// Chris the same day). Our own design and code; notes\construct.md has the design, the controls and the how-to.
+//
+// Pieces:
+//   * modes: Off (normal game) -> Edit (free camera, markers, palette; the game gets no keyboard / mouse) <-> Play
+//     (your character at a placed player spawn, enemy spawners live). [Construct] Key (default P) switches Edit <-> Play,
+//     and Off -> Edit when [Construct] Enabled=1.
+//   * the layout: a list of items (player spawn, weapon pickup, Vital Suit, object, enemy spawner) with class, position
+//     (cm) and yaw (degrees). Weapons / VS / objects are live units in both modes, spawned through dev\spawn.cpp's
+//     SpawnUnitNow (the game's own ObjSet spawners with a template record); spawners are markers in Edit and live units
+//     in Play; player spawns are markers only.
+//   * every change is an Edit message (add / set / del) applied by ApplyEdit on the game thread: the input, the F11
+//     panel and the door all make the same messages, undo / redo are inverse messages, and co-op editing later sends
+//     them to the host (host authority) instead of applying them locally.
+//   * cursor: a Havok ray from the camera along its view (sHavok::castRayHit 0x00808F90, the area's static Havok mesh
+//     plus bodies), snapped to the grid; the item nearest the view ray is "hovered".
+//   * save / load: nativePC\lpc\construct\<map>.json (data only), <map> from the loaded table (dev room "dev", Epitaph
+//     "custom_h3_epitaph", LP1 stages "s104") or LP2's area class.
+// Threads: DirectInput hooks + Present (overlay.cpp) only read input, fly the camera and queue actions; everything
+// that touches the layout or LP2 runs in ConstructFrame / door jobs on the game thread (start of the sPlanetArea update).
+#include "../lpc.h"
+#define DIRECTINPUT_VERSION 0x0800
+#include <dinput.h>
+#include "construct.h"
+#include "freecam.h"
+#include "spawn.h"
+#include "shotcam.h"
+#include "../door/door_internal.h"
+#include "../liveunit.h"
+#include "../lp2_locks.h"
+#include "imgui.h"
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <deque>
+#include <fstream>
+#include <mutex>
+#include <sstream>
+
+namespace {
+
+typedef unsigned char u8;
+
+constexpr DWORD kHavokG = 0x01852190;        // g_sPlanetHavok (sHavok)
+constexpr DWORD kCastRayHit = 0x00808F90;    // sHavok::castRayHit(out[4], from[3], to[3]) thiscall, RET 0xC, cm
+using CastRayHit_t = char(__fastcall*)(void* havok, void* edx, float* out, const float* from, const float* to);
+constexpr float kPi = 3.14159265f, kDeg = kPi / 180.f;
+
+// ---------------------------------------------------------------- settings
+bool g_enabled;
+int g_keyVk = VK_OEM_3;        // [Controls] ConstructKey: backtick (` ~ on US keyboards); free in LP2 and ours
+int g_keyDik = DIK_GRAVE;
+int g_maxItems = 200, g_maxVs = 12, g_maxSpawners = 32;
+float g_reach = 30000.f;      // ray length, cm
+bool g_autoLoad;
+
+// ---------------------------------------------------------------- the layout
+enum class T { Spawn, Weapon, Vs, Object, Spawner, Count };
+const char* kTypeName[] = {"spawn", "weapon", "vs", "object", "spawner"};
+const char* kTypeLabel[] = {"Player spawns", "Weapons", "Vital Suits", "Objects", "Enemy spawners"};
+const float kPickRadius[] = {90.f, 90.f, 320.f, 160.f, 110.f};
+const float kCentreUp[] = {90.f, 25.f, 220.f, 100.f, 90.f};
+
+struct Item {
+    unsigned id = 0;
+    T type = T::Object;
+    std::string cls;            // unit class ("" for a player spawn)
+    float pos[3] = {};          // cm, where it stands (ground point)
+    float yaw = 0;              // degrees
+    int team = 0;               // spawns / spawners: team (0 = any); kept for versus / co-op rules later
+    bool locked = false;        // can't be moved, rotated or deleted until unlocked (L)
+    LiveUnit unit, ctrl;        // live unit (weapons / VS / objects; spawners in Play)
+    std::string why;            // last spawn failure
+};
+
+struct Edit {
+    enum Op { Add, Set, Del } op = Add;
+    unsigned id = 0;
+    Item item;                  // Add / Set: the new data (live fields unused)
+};
+
+enum class Mode { Off, Edit, Play };
+
+std::mutex g_mx;                // layout, mode, cursor, snapshot (game thread writes; pipe / Present threads read)
+std::vector<Item> g_items;
+unsigned g_nextId = 1;
+Mode g_mode = Mode::Off;
+std::string g_map;              // map key of the loaded area
+unsigned g_mapExits = ~0u;
+bool g_dirty;
+std::deque<std::vector<Edit>> g_undo, g_redo;   // each entry: the messages that undo / redo one user action
+double g_autoLoadAt;            // pending auto-load (QPC seconds)
+
+// cursor and editing state (game thread)
+struct Cursor { bool hit = false; float hitPos[3] = {}; float place[3] = {}; float eye[3] = {}; float fwd[3] = {0, 0, 1}; float dist = 0; };
+Cursor g_cur;
+unsigned g_hover, g_grab;
+float g_ghost[3], g_ghostYaw;
+int g_pal;                      // palette index
+int g_gridIdx = 3, g_rotIdx = 1;
+const float kGrid[] = {0.f, 10.f, 25.f, 50.f, 100.f, 200.f, 500.f};
+const float kRot[] = {5.f, 15.f, 45.f, 90.f};
+bool g_free;                    // carry: placement at the hold distance instead of on the surface (G)
+std::atomic<bool> g_noSnap;     // Alt held: no grid / rotation snap
+float g_hold = 800.f;           // cm
+uint8_t g_hudWas;
+bool g_hudSaved;
+std::string g_toast;
+double g_toastAt;
+
+// palette (game thread builds it from SpawnChoices)
+struct Pal { T type; std::string cls; std::string label; };
+std::vector<Pal> g_palette;
+
+double Now() { static LARGE_INTEGER f; LARGE_INTEGER c; if (!f.QuadPart) QueryPerformanceFrequency(&f); QueryPerformanceCounter(&c); return (double)c.QuadPart / f.QuadPart; }
+
+void Toast(const char* fmt, ...) {
+    char b[256];
+    va_list a;
+    va_start(a, fmt);
+    _vsnprintf_s(b, _TRUNCATE, fmt, a);
+    va_end(a);
+    g_toast = b;
+    g_toastAt = Now();
+    Log("construct: %s", b);
+}
+
+template <class T2> bool Rd(const void* p, T2* out) { __try { *out = *(const T2*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+template <class T2> bool Wr(void* p, const T2& v) { __try { *(T2*)p = v; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+
+float Grid() { return g_noSnap ? 0.f : kGrid[g_gridIdx]; }
+float RotStep() { return g_noSnap ? 1.f : kRot[g_rotIdx]; }
+float GridSetting() { return kGrid[g_gridIdx]; }
+float RotSetting() { return kRot[g_rotIdx]; }
+float SnapF(float v, float g) { return g > 0.f ? floorf(v / g + 0.5f) * g : v; }
+float WrapYaw(float y) { y = fmodf(y, 360.f); if (y < 0) y += 360.f; return y; }
+
+Item* Find(unsigned id) { for (auto& i : g_items) if (i.id == id) return &i; return nullptr; }
+int CountType(T t) { int n = 0; for (auto& i : g_items) if (i.type == t) n++; return n; }
+
+bool TypeFromName(const std::string& s, T* t) {
+    for (int i = 0; i < (int)T::Count; i++) if (s == kTypeName[i]) { *t = (T)i; return true; }
+    return false;
+}
+T TypeFromKind(char k) {
+    switch (k) { case 'W': return T::Weapon; case 'V': return T::Vs; case 'O': return T::Object; default: return T::Spawner; }
+}
+
+// ---------------------------------------------------------------- map key and files
+std::string Sanitize(std::string s) {
+    std::string o;
+    for (char c : s) if (isalnum((u8)c) || c == '_' || c == '-') o += c;
+    return o.empty() ? "unknown" : o;
+}
+std::string MapKey() {
+    std::string t = Lp1CurrentTable();
+    if (!t.empty()) {
+        for (size_t p = t.find("_s"); p != std::string::npos; p = t.find("_s", p + 1))
+            if (p + 5 <= t.size() && isdigit((u8)t[p + 2]) && isdigit((u8)t[p + 3]) && isdigit((u8)t[p + 4]) && (p + 5 == t.size() || !isdigit((u8)t[p + 5])))
+                return "s" + t.substr(p + 2, 3);
+        size_t sc = t.rfind(';');
+        std::string last = sc == std::string::npos ? t : t.substr(sc + 1);
+        size_t sl = last.find_last_of("\\/");
+        if (sl != std::string::npos) last = last.substr(sl + 1);
+        if (last.rfind("redirect_", 0) == 0) last = last.substr(9);
+        if (last.size() > 4 && last.substr(last.size() - 4) == ".txt") last.resize(last.size() - 4);
+        return Sanitize(last);
+    }
+    const char* sc = CurrentScene();
+    return Sanitize(sc ? sc : "");
+}
+std::wstring Dir() { return g_gameDir + L"\\nativePC\\lpc\\construct"; }
+std::wstring FileOf(const std::string& name) { return Dir() + L"\\" + std::wstring(name.begin(), name.end()) + L".json"; }
+std::string Narrow(const std::wstring& w) { char b[MAX_PATH * 2]; WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, b, sizeof(b), nullptr, nullptr); return b; }
+
+door::Json ItemJson(const Item& i, bool live) {
+    door::Json j = door::Json::Object();
+    j["id"] = i.id;
+    j["type"] = kTypeName[(int)i.type];
+    if (!i.cls.empty()) j["class"] = i.cls;
+    door::Json p = door::Json::Array();
+    for (int k = 0; k < 3; k++) p.push(door::Json((double)roundf(i.pos[k] * 10.f) / 10.0));
+    j["pos"] = p;
+    j["yaw"] = (double)roundf(i.yaw * 100.f) / 100.0;
+    if (i.team) j["team"] = i.team;
+    if (i.locked) j["locked"] = true;
+    if (live) {
+        j["live"] = i.unit.getQuick() != nullptr;
+        if (!i.why.empty()) j["why"] = i.why;
+    }
+    return j;
+}
+bool ItemFromJson(const door::Json& j, Item* it, std::string* why) {
+    if (j.type != door::Json::Obj) { *why = "item is not an object"; return false; }
+    if (!TypeFromName(j.str("type"), &it->type)) { *why = "unknown item type '" + j.str("type") + "'"; return false; }
+    it->id = (unsigned)j.num("id", 0);
+    it->cls = j.str("class");
+    if (it->type != T::Spawn && it->cls.empty()) { *why = "item without a class"; return false; }
+    const door::Json* p = j.get("pos");
+    if (!p || p->type != door::Json::Arr || p->a.size() < 3) { *why = "item without pos [x,y,z]"; return false; }
+    for (int k = 0; k < 3; k++) {
+        it->pos[k] = (float)p->a[k].n;
+        if (!_finite(it->pos[k]) || fabsf(it->pos[k]) > 1e7f) { *why = "position out of range"; return false; }
+    }
+    it->yaw = WrapYaw((float)j.num("yaw", 0));
+    it->team = (int)j.num("team", 0);
+    it->locked = j.flag("locked", false);
+    return true;
+}
+
+bool SaveFile(const std::string& name, std::string* why) {
+    CreateDirectoryW(Dir().c_str(), nullptr);
+    std::ostringstream o;
+    o << "{\n  \"format\": \"lpc-construct\",\n  \"version\": 1,\n  \"map\": \"" << g_map << "\",\n";
+    o << "  \"tables\": " << door::Json(Lp1CurrentTable()).dump() << ",\n";
+    o << "  \"units\": \"centimetres, y up; yaw in degrees\",\n";
+    o << "  \"grid\": " << GridSetting() << ",\n  \"rotStep\": " << RotSetting() << ",\n  \"items\": [";
+    for (size_t k = 0; k < g_items.size(); k++) o << (k ? ",\n    " : "\n    ") << ItemJson(g_items[k], false).dump();
+    o << (g_items.empty() ? "]\n}\n" : "\n  ]\n}\n");
+    std::wstring path = FileOf(name), tmp = path + L".tmp";
+    {
+        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
+        if (!f) { *why = "can't write " + Narrow(tmp); return false; }
+        f << o.str();
+        if (!f.good()) { *why = "write failed"; return false; }
+    }
+    // a new directory entry, never a write through an existing one (copies share files as hard links)
+    if (!MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) { *why = "rename failed"; DeleteFileW(tmp.c_str()); return false; }
+    return true;
+}
+
+// ---------------------------------------------------------------- live units
+u8* Me() { return (u8*)door::PlayerUnit(); }
+
+bool UnitPos(u8* u, float p[3]) { return Rd(u + 0x30, &p[0]) && Rd(u + 0x34, &p[1]) && Rd(u + 0x38, &p[2]); }
+
+bool WantsLive(const Item& i) { return i.type == T::Weapon || i.type == T::Vs || i.type == T::Object || (i.type == T::Spawner && g_mode == Mode::Play); }
+
+void Despawn(Item& i) {
+    u8* u = i.unit.get();
+    u8* c = i.ctrl.get();
+    i.unit.clear();
+    i.ctrl.clear();
+    if (!u) return;
+    if (u == Me()) return;                          // you are driving it: leave it
+    if (i.type == T::Weapon) {                     // picked up and carried away: it's yours now
+        float p[3];
+        if (UnitPos(u, p) && fabsf(p[0] - i.pos[0]) + fabsf(p[2] - i.pos[2]) > 300.f) return;
+    }
+    std::string why;
+    if (!SpawnKillNow(u, c, &why)) Log("construct: #%u %s: kill: %s", i.id, i.cls.c_str(), why.c_str());
+}
+
+void SpawnLive(Item& i) {
+    if (!WantsLive(i) || i.unit.getQuick()) return;
+    if (!Me()) { i.why = "not in gameplay"; return; }
+    void *u = nullptr, *c = nullptr;
+    std::string why, what;
+    float y = i.pos[1] + (i.type == T::Weapon ? 30.f : i.type == T::Vs ? 20.f : 0.f);
+    if (SpawnUnitNow(i.cls.c_str(), i.pos[0], y, i.pos[2], i.yaw, 0, &why, &u, &c, &what)) {
+        i.unit.set(u);
+        if (c) i.ctrl.set(c);
+        i.why.clear();
+    } else {
+        i.why = why;
+        Log("construct: #%u %s not spawned: %s", i.id, i.cls.c_str(), why.c_str());
+    }
+}
+
+// Edit entry / any time: every item that should be live and isn't (picked up, destroyed, driven away) comes back
+void Resync(bool killSpawners) {
+    for (auto& i : g_items) {
+        if (i.type == T::Spawner && killSpawners) { Despawn(i); continue; }
+        u8* u = i.unit.get();
+        if (u && i.type != T::Spawn) {
+            float p[3];
+            bool moved = UnitPos(u, p) && (fabsf(p[0] - i.pos[0]) + fabsf(p[2] - i.pos[2]) > 300.f || fabsf(p[1] - i.pos[1]) > 600.f);
+            if (moved) Despawn(i);
+        }
+        SpawnLive(i);
+    }
+}
+void DespawnAll() { for (auto& i : g_items) Despawn(i); }
+
+// ---------------------------------------------------------------- edits
+bool Budget(const Item& it, std::string* why) {
+    if ((int)g_items.size() >= g_maxItems) { *why = "budget: " + std::to_string(g_maxItems) + " items ([Construct] MaxItems)"; return false; }
+    if (it.type == T::Vs && CountType(T::Vs) >= g_maxVs) { *why = "budget: " + std::to_string(g_maxVs) + " Vital Suits ([Construct] MaxVs)"; return false; }
+    if (it.type == T::Spawner && CountType(T::Spawner) >= g_maxSpawners) { *why = "budget: " + std::to_string(g_maxSpawners) + " spawners ([Construct] MaxSpawners)"; return false; }
+    return true;
+}
+
+Item Data(const Item& i) { Item d; d.id = i.id; d.type = i.type; d.cls = i.cls; memcpy(d.pos, i.pos, sizeof(d.pos)); d.yaw = i.yaw; d.team = i.team; d.locked = i.locked; return d; }
+
+// the one place the layout changes. inverse (optional) receives the message that undoes this one
+bool ApplyEdit(const Edit& e, std::string* why, Edit* inverse) {
+    if (e.op == Edit::Add) {
+        Item it = Data(e.item);
+        if (!Budget(it, why)) return false;
+        if (it.id == 0 || Find(it.id)) it.id = g_nextId;
+        g_nextId = (std::max)(g_nextId, it.id + 1);
+        g_items.push_back(it);
+        SpawnLive(g_items.back());
+        if (inverse) { inverse->op = Edit::Del; inverse->id = it.id; }
+    } else if (e.op == Edit::Set) {
+        Item* it = Find(e.id);
+        if (!it) { *why = "no item #" + std::to_string(e.id); return false; }
+        if (inverse) { inverse->op = Edit::Set; inverse->id = e.id; inverse->item = Data(*it); }
+        bool respawn = it->cls != e.item.cls || it->type != e.item.type || memcmp(it->pos, e.item.pos, sizeof(it->pos)) || it->yaw != e.item.yaw;
+        if (respawn) Despawn(*it);
+        it->type = e.item.type; it->cls = e.item.cls; memcpy(it->pos, e.item.pos, sizeof(it->pos)); it->yaw = WrapYaw(e.item.yaw); it->team = e.item.team; it->locked = e.item.locked;
+        SpawnLive(*it);
+    } else {
+        auto f = std::find_if(g_items.begin(), g_items.end(), [&](const Item& i) { return i.id == e.id; });
+        if (f == g_items.end()) { *why = "no item #" + std::to_string(e.id); return false; }
+        if (inverse) { inverse->op = Edit::Add; inverse->item = Data(*f); inverse->id = f->id; }
+        Despawn(*f);
+        if (g_hover == e.id) g_hover = 0;
+        if (g_grab == e.id) g_grab = 0;
+        g_items.erase(f);
+    }
+    g_dirty = true;
+    return true;
+}
+
+// one user action = a group of messages; recorded for undo
+bool Do(const std::vector<Edit>& group, std::string* why) {
+    std::vector<Edit> inv;
+    for (auto& e : group) {
+        Edit i;
+        if (!ApplyEdit(e, why, &i)) { if (inv.empty()) return false; break; }
+        inv.insert(inv.begin(), i);
+    }
+    g_undo.push_back(inv);
+    if (g_undo.size() > 200) g_undo.pop_front();
+    g_redo.clear();
+    return true;
+}
+bool UndoRedo(bool undo, std::string* why) {
+    auto& from = undo ? g_undo : g_redo;
+    auto& to = undo ? g_redo : g_undo;
+    if (from.empty()) { *why = undo ? "nothing to undo" : "nothing to redo"; return false; }
+    std::vector<Edit> group = from.back(), inv;
+    from.pop_back();
+    for (auto& e : group) { Edit i; if (ApplyEdit(e, why, &i)) inv.insert(inv.begin(), i); }
+    to.push_back(inv);
+    return true;
+}
+
+bool LoadFile(const std::string& name, std::string* why) {
+    std::ifstream f(FileOf(name), std::ios::binary);
+    if (!f) { *why = "no layout " + Narrow(FileOf(name)); return false; }
+    std::stringstream ss;
+    ss << f.rdbuf();
+    door::Json j;
+    if (!door::Json::parse(ss.str(), j) || j.str("format") != "lpc-construct") { *why = "not a Construct layout (format lpc-construct)"; return false; }
+    if (j.num("version", 0) > 1) { *why = "layout version " + j.str("version") + " is newer than this build"; return false; }
+    const door::Json* items = j.get("items");
+    std::vector<Item> v;
+    if (items && items->type == door::Json::Arr)
+        for (auto& e : items->a) {
+            Item it;
+            std::string w;
+            if (!ItemFromJson(e, &it, &w)) { *why = "item " + std::to_string(v.size()) + ": " + w; return false; }
+            v.push_back(it);
+        }
+    DespawnAll();
+    g_items.clear();
+    g_undo.clear();
+    g_redo.clear();
+    g_hover = g_grab = 0;
+    g_nextId = 1;
+    int skipped = 0;
+    for (auto& it : v) {
+        Edit e;
+        e.op = Edit::Add;
+        e.item = it;
+        std::string w;
+        if (!ApplyEdit(e, &w, nullptr)) { skipped++; Log("construct: load: item skipped: %s", w.c_str()); }
+    }
+    for (int k = 0; k < (int)(sizeof(kGrid) / sizeof(kGrid[0])); k++) if (kGrid[k] == (float)j.num("grid", -1)) g_gridIdx = k;
+    for (int k = 0; k < 4; k++) if (kRot[k] == (float)j.num("rotStep", -1)) g_rotIdx = k;
+    g_dirty = false;
+    if (skipped) Log("construct: load: %d item(s) over budget skipped", skipped);
+    return true;
+}
+
+// ---------------------------------------------------------------- cursor
+bool RayHit(const float from[3], const float to[3], float out[4]) {
+    u8* hv = nullptr;
+    if (!Rd((void*)kHavokG, &hv) || !hv) return false;
+    Lp2LockSnap snap;
+    __try { return ((CastRayHit_t)kCastRayHit)(hv, nullptr, out, from, to) != 0; }
+    __except (Lp2LockFault(GetExceptionCode(), snap, "construct.cpp:RayHit")) { return false; }
+}
+
+void UpdateCursor() {
+    FreeCamPose p = FreeCamGetPose();
+    float f[3] = {p.target[0] - p.pos[0], p.target[1] - p.pos[1], p.target[2] - p.pos[2]};
+    float l = sqrtf(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
+    if (l < 1e-3f) return;
+    for (int k = 0; k < 3; k++) { f[k] /= l; g_cur.fwd[k] = f[k]; g_cur.eye[k] = p.pos[k]; }
+    float from[3], to[3], out[4] = {};
+    for (int k = 0; k < 3; k++) { from[k] = p.pos[k] + f[k] * 30.f; to[k] = p.pos[k] + f[k] * g_reach; }
+    g_cur.hit = !g_free && RayHit(from, to, out);
+    if (g_cur.hit) {
+        memcpy(g_cur.hitPos, out, 12);
+        g_cur.dist = sqrtf((out[0] - p.pos[0]) * (out[0] - p.pos[0]) + (out[1] - p.pos[1]) * (out[1] - p.pos[1]) + (out[2] - p.pos[2]) * (out[2] - p.pos[2]));
+        g_cur.place[0] = SnapF(out[0], Grid());
+        g_cur.place[1] = out[1];
+        g_cur.place[2] = SnapF(out[2], Grid());
+    } else {
+        g_cur.dist = g_hold;
+        for (int k = 0; k < 3; k++) { g_cur.hitPos[k] = p.pos[k] + f[k] * g_hold; g_cur.place[k] = SnapF(g_cur.hitPos[k], Grid()); }
+    }
+    // hovered item: nearest to the view ray, not behind what the ray hit
+    g_hover = 0;
+    float best = 1e30f;
+    for (auto& i : g_items) {
+        if (i.id == g_grab) continue;
+        int t = (int)i.type;
+        float c[3] = {i.pos[0], i.pos[1] + kCentreUp[t], i.pos[2]};
+        float v[3] = {c[0] - p.pos[0], c[1] - p.pos[1], c[2] - p.pos[2]};
+        float along = v[0] * f[0] + v[1] * f[1] + v[2] * f[2];
+        if (along < 0 || (g_cur.hit && along > g_cur.dist + kPickRadius[t] * 2.f)) continue;
+        float d[3] = {v[0] - f[0] * along, v[1] - f[1] * along, v[2] - f[2] * along};
+        float perp = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        float r = kPickRadius[t] * (1.f + along / 6000.f);   // a little wider far away
+        if (perp < r && along < best) { best = along; g_hover = i.id; }
+    }
+    if (g_grab) { memcpy(g_ghost, g_cur.place, sizeof(g_ghost)); }
+}
+
+// ---------------------------------------------------------------- palette
+void RefreshPalette() {
+    std::vector<Pal> v;
+    v.push_back({T::Spawn, "", "Player spawn"});
+    auto ch = SpawnChoices();
+    for (T t : {T::Weapon, T::Vs, T::Object, T::Spawner})
+        for (auto& c : ch)
+            if (TypeFromKind(c.kind) == t) v.push_back({t, c.cls, c.cls});
+    bool same = v.size() == g_palette.size();
+    for (size_t k = 0; same && k < v.size(); k++) same = v[k].cls == g_palette[k].cls && v[k].type == g_palette[k].type;
+    if (!same) {
+        std::string keep = g_pal >= 0 && g_pal < (int)g_palette.size() ? g_palette[g_pal].label : "";
+        g_palette = v;
+        g_pal = 0;
+        for (int k = 0; k < (int)v.size(); k++) if (v[k].label == keep) g_pal = k;
+    }
+}
+int PalFind(const std::string& s) {
+    std::string l = door::Lower(s);
+    if (l == "spawn" || l == "player" || l == "playerspawn") return 0;
+    for (int k = 0; k < (int)g_palette.size(); k++) if (door::Lower(g_palette[k].cls) == l || door::Lower(g_palette[k].cls) == "u" + l) return k;
+    return -1;
+}
+
+// ---------------------------------------------------------------- modes
+struct CamReq { bool set = false; float pos[3]; float yaw, pitch, fov; };
+std::mutex g_camLock;
+CamReq g_camReq;               // game thread / door -> Present thread (it owns the flight state)
+
+void RequestCam(const float pos[3], float yaw, float pitch, float fov) {
+    std::lock_guard<std::mutex> l(g_camLock);
+    g_camReq.set = true;
+    memcpy(g_camReq.pos, pos, 12);
+    g_camReq.yaw = yaw;
+    g_camReq.pitch = pitch;
+    g_camReq.fov = fov;
+}
+
+bool EnterEdit(std::string* why) {
+    if (!Me()) { *why = "not in gameplay"; return false; }
+    if (!FreeCamOn()) {
+        if (!FreeCamSeedFromGame()) { *why = "no game camera to start from"; return false; }
+        FreeCamPose p = FreeCamGetPose();
+        float d[3] = {p.target[0] - p.pos[0], p.target[1] - p.pos[1], p.target[2] - p.pos[2]};
+        float len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        if (len < 1.f) { d[0] = 0; d[1] = 0; d[2] = 1; len = 1; }
+        float fov = p.fov > 0.f ? p.fov : (g_cfg.fov > 0.f ? g_cfg.fov : 45.f);
+        // start a little above and behind the game camera, looking slightly down
+        RequestCam(p.pos, atan2f(d[0], d[2]), asinf(fmaxf(-1.f, fminf(1.f, d[1] / len))), fov);
+        FreeCamSet(true);
+    }
+    if (!g_hudSaved) { g_hudWas = g_shotCam.hideHud; g_hudSaved = true; }
+    g_shotCam.hideHud = 1;
+    g_mode = Mode::Edit;
+    Resync(true);
+    return true;
+}
+
+void LeaveEditCamera() {
+    FreeCamSet(false);
+    if (g_hudSaved) { g_shotCam.hideHud = g_hudWas; g_hudSaved = false; }
+    g_grab = 0;
+}
+
+void TeleportMe(const float pos[3], float yaw) {
+    u8* me = Me();
+    if (!me) return;
+    float p[3] = {pos[0], pos[1] + 20.f, pos[2]};
+    Wr(me + 0x30, p[0]); Wr(me + 0x34, p[1]); Wr(me + 0x38, p[2]);
+    float h = yaw * kDeg * 0.5f;
+    float q[4] = {0.f, sinf(h), 0.f, cosf(h)};
+    u8 cat = 0;
+    if (Rd(me + 0x1F, &cat) && cat == 1) for (int k = 0; k < 4; k++) Wr(me + 0x40 + k * 4, q[k]);
+    DevTeleported(p);
+}
+
+bool EnterPlay(unsigned spawnId, std::string* why, std::string* where) {
+    if (!Me()) { *why = "not in gameplay"; return false; }
+    // where you start: the given spawn, else the player spawn nearest the camera's cursor, else the cursor itself
+    const Item* s = nullptr;
+    if (spawnId) { s = Find(spawnId); if (!s || s->type != T::Spawn) { *why = "#" + std::to_string(spawnId) + " is not a player spawn"; return false; } }
+    if (!s && g_mode == Mode::Edit) {
+        float best = 1e30f;
+        for (auto& i : g_items) {
+            if (i.type != T::Spawn) continue;
+            float d = (i.pos[0] - g_cur.place[0]) * (i.pos[0] - g_cur.place[0]) + (i.pos[2] - g_cur.place[2]) * (i.pos[2] - g_cur.place[2]);
+            if (d < best) { best = d; s = &i; }
+        }
+    }
+    bool fromEdit = g_mode == Mode::Edit;
+    LeaveEditCamera();
+    g_mode = Mode::Play;
+    char b[128];
+    if (s) {
+        TeleportMe(s->pos, s->yaw);
+        _snprintf_s(b, _TRUNCATE, "player spawn #%u", s->id);
+    } else if (fromEdit && g_cur.hit) {
+        TeleportMe(g_cur.place, atan2f(g_cur.fwd[0], g_cur.fwd[2]) / kDeg);
+        _snprintf_s(b, _TRUNCATE, "the cursor (no player spawn placed)");
+    } else {
+        _snprintf_s(b, _TRUNCATE, "where you stood");
+    }
+    *where = b;
+    Resync(false);   // spawners come alive now
+    return true;
+}
+
+void TurnOff() {
+    DespawnAll();
+    if (g_mode == Mode::Edit) LeaveEditCamera();
+    g_mode = Mode::Off;
+}
+
+// ---------------------------------------------------------------- actions (input -> game thread)
+enum class Act { Toggle, Primary, Secondary, Rotate, RotReset, Delete, Dup, Undo, Redo, GridUp, GridDown, RotUp, RotDown,
+                 Carry, Save, Load, PalNext, PalPrev, PalSet, Hold, Nudge, Lock };
+struct Action { Act a; int arg; };
+std::mutex g_actLock;
+std::deque<Action> g_acts;
+void Push(Act a, int arg = 0) { std::lock_guard<std::mutex> l(g_actLock); if (g_acts.size() < 64) g_acts.push_back({a, arg}); }
+
+Item PaletteItem(const float pos[3], float yaw) {
+    Item it;
+    const Pal& p = g_palette[(std::min)(g_pal, (int)g_palette.size() - 1)];
+    it.type = p.type;
+    it.cls = p.cls;
+    memcpy(it.pos, pos, 12);
+    it.yaw = yaw;
+    return it;
+}
+float FacingYaw() {   // the way the camera looks, snapped
+    float y = atan2f(g_cur.fwd[0], g_cur.fwd[2]) / kDeg;
+    return SnapF(y, RotStep());
+}
+
+bool Place(std::string* why, unsigned* id) {
+    if (g_palette.empty()) { *why = "empty palette"; return false; }
+    Item it = PaletteItem(g_cur.place, 0);
+    // spawns face the way you look; things face you
+    it.yaw = WrapYaw(it.type == T::Spawn ? FacingYaw() : FacingYaw() + 180.f);
+    Edit e;
+    e.op = Edit::Add;
+    e.item = it;
+    if (!Do({e}, why)) return false;
+    if (id) *id = g_items.back().id;
+    return true;
+}
+
+bool Locked(const Item* it, std::string* why) {
+    if (it && it->locked) { *why = "#" + std::to_string(it->id) + " is locked (L unlocks)"; return true; }
+    return false;
+}
+
+bool Drop(std::string* why) {
+    Item* it = Find(g_grab);
+    if (!it) { g_grab = 0; *why = "nothing held"; return false; }
+    Edit e;
+    e.op = Edit::Set;
+    e.id = it->id;
+    e.item = Data(*it);
+    memcpy(e.item.pos, g_ghost, 12);
+    e.item.yaw = g_ghostYaw;
+    g_grab = 0;
+    return Do({e}, why);
+}
+
+bool SetYaw(unsigned id, float yaw, bool relative, std::string* why) {
+    if (g_grab && (id == 0 || id == g_grab)) { g_ghostYaw = WrapYaw(relative ? g_ghostYaw + yaw : yaw); return true; }
+    Item* it = Find(id ? id : g_hover);
+    if (!it) { *why = "nothing to rotate (aim at an item)"; return false; }
+    if (Locked(it, why)) return false;
+    Edit e;
+    e.op = Edit::Set;
+    e.id = it->id;
+    e.item = Data(*it);
+    e.item.yaw = WrapYaw(relative ? it->yaw + yaw : yaw);
+    return Do({e}, why);
+}
+
+bool Delete(unsigned id, std::string* why) {
+    unsigned t = id ? id : (g_grab ? g_grab : g_hover);
+    if (!t) { *why = "nothing to delete (aim at an item)"; return false; }
+    if (Locked(Find(t), why)) return false;
+    Edit e;
+    e.op = Edit::Del;
+    e.id = t;
+    return Do({e}, why);
+}
+
+bool Dup(unsigned id, bool grab, std::string* why, unsigned* out) {
+    Item* it = Find(id ? id : g_hover);
+    if (!it) { *why = "nothing to duplicate (aim at an item)"; return false; }
+    Edit e;
+    e.op = Edit::Add;
+    e.item = Data(*it);
+    e.item.id = 0;
+    e.item.locked = false;
+    float step = GridSetting() > 0 ? (std::max)(GridSetting(), 100.f) : 100.f;
+    e.item.pos[0] += step;
+    if (!Do({e}, why)) return false;
+    unsigned nid = g_items.back().id;
+    if (out) *out = nid;
+    if (grab) { g_grab = nid; g_ghostYaw = e.item.yaw; memcpy(g_ghost, e.item.pos, 12); }
+    return true;
+}
+
+// arrows / PgUp / PgDn: one grid step (1 cm with Alt), camera-relative on the ground plane. dir: 0 fwd 1 back 2 left
+// 3 right 4 up 5 down
+bool Nudge(unsigned id, int dir, std::string* why) {
+    float step = g_noSnap ? 1.f : (GridSetting() > 0 ? GridSetting() : 10.f);
+    float f[2] = {g_cur.fwd[0], g_cur.fwd[2]};   // the camera's dominant ground axis
+    if (fabsf(f[0]) > fabsf(f[1])) { f[0] = f[0] > 0 ? 1.f : -1.f; f[1] = 0; } else { f[1] = f[1] > 0 ? 1.f : -1.f; f[0] = 0; }
+    float r[2] = {-f[1], f[0]};                   // right = (-f.z, f.x)
+    float d[3] = {};
+    switch (dir) {
+    case 0: d[0] = f[0]; d[2] = f[1]; break;
+    case 1: d[0] = -f[0]; d[2] = -f[1]; break;
+    case 2: d[0] = -r[0]; d[2] = -r[1]; break;
+    case 3: d[0] = r[0]; d[2] = r[1]; break;
+    case 4: d[1] = 1; break;
+    default: d[1] = -1; break;
+    }
+    if (g_grab && (id == 0 || id == g_grab)) { for (int k = 0; k < 3; k++) g_ghost[k] += d[k] * step; return true; }
+    Item* it = Find(id ? id : g_hover);
+    if (!it) { *why = "nothing to nudge (aim at an item)"; return false; }
+    if (Locked(it, why)) return false;
+    Edit e;
+    e.op = Edit::Set;
+    e.id = it->id;
+    e.item = Data(*it);
+    for (int k = 0; k < 3; k++) e.item.pos[k] += d[k] * step;
+    return Do({e}, why);
+}
+
+bool Lock(unsigned id, int set, std::string* why, bool* now) {   // set: -1 toggle, 0 unlock, 1 lock
+    Item* it = Find(id ? id : g_hover);
+    if (!it) { *why = "nothing to lock (aim at an item)"; return false; }
+    Edit e;
+    e.op = Edit::Set;
+    e.id = it->id;
+    e.item = Data(*it);
+    e.item.locked = set < 0 ? !it->locked : set != 0;
+    if (now) *now = e.item.locked;
+    return Do({e}, why);
+}
+
+bool Grab(unsigned id, std::string* why) {
+    Item* it = Find(id ? id : g_hover);
+    if (!it) { *why = "nothing to grab"; return false; }
+    if (Locked(it, why)) return false;
+    g_grab = it->id;
+    g_ghostYaw = it->yaw;
+    memcpy(g_ghost, it->pos, 12);
+    return true;
+}
+
+const int kGridN = (int)(sizeof(kGrid) / sizeof(kGrid[0]));
+
+void RunAction(const Action& a) {
+    std::string why;
+    bool ok = true;
+    switch (a.a) {
+    case Act::Toggle:
+        if (g_mode == Mode::Edit) { std::string where; ok = EnterPlay(0, &why, &where); if (ok) Toast("Play: you start at %s", where.c_str()); }
+        else { ok = EnterEdit(&why); if (ok) Toast("Edit: %s (%u items)", g_map.c_str(), (unsigned)g_items.size()); }
+        break;
+    case Act::Primary:
+        if (g_mode != Mode::Edit) return;
+        if (g_grab) ok = Drop(&why);
+        else if (g_hover) ok = Grab(g_hover, &why);
+        else ok = Place(&why, nullptr);
+        break;
+    case Act::Secondary: if (g_grab) { g_grab = 0; Toast("Move cancelled"); } return;
+    case Act::Rotate: if (g_mode == Mode::Edit) ok = SetYaw(0, a.arg * RotStep(), true, &why); break;
+    case Act::RotReset: if (g_mode == Mode::Edit) ok = SetYaw(0, 0.f, false, &why); break;
+    case Act::Delete: if (g_mode == Mode::Edit) ok = Delete(0, &why); break;
+    case Act::Dup: if (g_mode == Mode::Edit) ok = Dup(0, true, &why, nullptr); break;
+    case Act::Nudge: if (g_mode == Mode::Edit) ok = Nudge(0, a.arg, &why); break;
+    case Act::Lock: if (g_mode == Mode::Edit) { bool now = false; ok = Lock(0, -1, &why, &now); if (ok) Toast(now ? "Locked" : "Unlocked"); } break;
+    case Act::Undo: ok = UndoRedo(true, &why); if (ok) Toast("Undone"); break;
+    case Act::Redo: ok = UndoRedo(false, &why); if (ok) Toast("Redone"); break;
+    case Act::GridUp: case Act::GridDown:
+        g_gridIdx = (std::max)(0, (std::min)(kGridN - 1, g_gridIdx + (a.a == Act::GridUp ? 1 : -1)));
+        Toast(GridSetting() > 0 ? "Grid %.0f cm" : "Grid off", GridSetting());
+        return;
+    case Act::RotUp: case Act::RotDown:
+        g_rotIdx = (std::max)(0, (std::min)(3, g_rotIdx + (a.a == Act::RotUp ? 1 : -1)));
+        Toast("Rotation step %.0f degrees", RotSetting());
+        return;
+    case Act::Carry: g_free = !g_free; Toast(g_free ? "Carry: %.0f m ahead (wheel = distance)" : "Placing on surfaces", g_hold / 100.f); return;
+    case Act::Hold: g_hold = (std::max)(150.f, (std::min)(g_reach, g_hold + a.arg * 100.f)); return;
+    case Act::Save: ok = SaveFile(g_map, &why); if (ok) { g_dirty = false; Toast("Saved %s (%u items)", g_map.c_str(), (unsigned)g_items.size()); } break;
+    case Act::Load: ok = LoadFile(g_map, &why); if (ok) { if (g_mode == Mode::Edit) Resync(true); Toast("Loaded %s (%u items)", g_map.c_str(), (unsigned)g_items.size()); } break;
+    case Act::PalNext: case Act::PalPrev:
+        if (!g_palette.empty()) { int n = (int)g_palette.size(); g_pal = ((g_pal + (a.a == Act::PalNext ? 1 : -1)) % n + n) % n; }
+        return;
+    case Act::PalSet: if (a.arg >= 0 && a.arg < (int)g_palette.size()) g_pal = a.arg; return;
+    }
+    if (!ok) Toast("%s", why.c_str());
+}
+
+// ---------------------------------------------------------------- the view for the UI (built on the game thread)
+ConstructView g_view;            // under g_mx
+
+void BuildView() {
+    ConstructView v;
+    v.mode = (int)g_mode;
+    for (auto& i : g_items)
+        v.items.push_back({i.id, (int)i.type, i.cls, {i.pos[0], i.pos[1], i.pos[2]}, i.yaw, i.unit.getQuick() != nullptr, !i.why.empty(), i.locked});
+    v.hit = g_cur.hit;
+    memcpy(v.place, g_cur.place, 12);
+    memcpy(v.eye, g_cur.eye, 12);
+    memcpy(v.fwd, g_cur.fwd, 12);
+    v.dist = g_cur.dist;
+    v.hover = g_hover;
+    v.grab = g_grab;
+    memcpy(v.ghost, g_ghost, 12);
+    v.ghostYaw = g_ghostYaw;
+    v.map = g_map;
+    v.toast = g_toast;
+    v.toastAge = g_toastAt > 0 ? Now() - g_toastAt : 1e9;
+    v.grid = GridSetting();
+    v.rot = RotSetting();
+    v.hold = g_hold;
+    v.free = g_free;
+    v.dirty = g_dirty;
+    v.noSnap = g_noSnap;
+    v.pal = g_pal;
+    for (auto& p : g_palette) v.palette.push_back({(int)p.type, p.cls, p.label});
+    v.undo = (int)g_undo.size();
+    v.redo = (int)g_redo.size();
+    v.maxItems = g_maxItems;
+    v.maxVs = g_maxVs;
+    v.maxSpawners = g_maxSpawners;
+    v.keyVk = g_keyVk;
+    g_view = std::move(v);
+}
+
+// ---------------------------------------------------------------- input state (DirectInput hook threads / Present)
+std::mutex g_inLock;
+BYTE g_kb[256], g_kbPrev[256];
+std::atomic<long> g_mdx, g_mdy, g_mdz;
+std::atomic<unsigned> g_mbtn;
+std::atomic<bool> g_libOpen;
+float g_mouseCur[2] = {-1, -1};
+unsigned g_mbtnPrev;
+LARGE_INTEGER g_qf, g_last;
+ConstructLibInput g_lib;         // Present thread: the library's input of this frame
+// flight state (Present thread)
+float g_camPos[3], g_yaw, g_pitch, g_fov = 45.f;
+bool g_camValid;
+std::atomic<int> g_modeAtomic{0};   // Mode for the input threads
+std::atomic<double> g_toastSeen{0};
+
+char DikChar(int dik) {   // letters / digits / space for the library search
+    UINT vk = MapVirtualKeyW((UINT)dik, MAPVK_VSC_TO_VK);
+    if (vk >= 'A' && vk <= 'Z') return (char)(vk - 'A' + 'a');
+    if (vk >= '0' && vk <= '9') return (char)vk;
+    if (dik == DIK_SPACE) return ' ';
+    return 0;
+}
+
+}  // namespace
+
+// ================================================================ public
+bool ConstructEnabled() { return g_enabled; }
+const char* ConstructTypeLabel(int t) { return t >= 0 && t < (int)T::Count ? kTypeLabel[t] : "?"; }
+
+void ConstructInstall() {
+    std::wstring ini = g_gameDir + L"\\LPC.ini";
+    g_enabled = GetPrivateProfileIntW(L"Construct", L"Enabled", 0, ini.c_str()) != 0;
+    if (!g_enabled) return;
+    g_keyVk = GetPrivateProfileIntW(L"Controls", L"ConstructKey", VK_OEM_3, ini.c_str());
+    g_keyDik = (int)MapVirtualKeyW((UINT)g_keyVk, MAPVK_VK_TO_VSC);
+    g_maxItems = GetPrivateProfileIntW(L"Construct", L"MaxItems", 200, ini.c_str());
+    g_maxVs = GetPrivateProfileIntW(L"Construct", L"MaxVs", 12, ini.c_str());
+    g_maxSpawners = GetPrivateProfileIntW(L"Construct", L"MaxSpawners", 32, ini.c_str());
+    g_reach = 100.f * GetPrivateProfileIntW(L"Construct", L"ReachMetres", 300, ini.c_str());
+    g_autoLoad = GetPrivateProfileIntW(L"Construct", L"AutoLoad", 0, ini.c_str()) != 0;
+    SpawnAllowConstruct();
+    QueryPerformanceFrequency(&g_qf);
+    Log("construct: ready (key %#x / DIK %#x, max %d items, %d VS, %d spawners, reach %.0f m, autoload %d; layouts in nativePC\\lpc\\construct)",
+        g_keyVk, g_keyDik, g_maxItems, g_maxVs, g_maxSpawners, g_reach / 100.f, (int)g_autoLoad);
+}
+
+namespace {
+__declspec(noinline) void FrameWork() {
+            unsigned ex = AreaExitCount();
+            if (ex != g_mapExits) {       // a new area instance: its own map key; the old one's units are gone
+                g_mapExits = ex;
+                std::string key = MapKey();
+                if (key != g_map || g_mode != Mode::Off) {
+                    if (g_dirty && !g_items.empty() && !g_map.empty()) {
+                        std::string why;
+                        if (SaveFile(g_map + ".autosave", &why)) Log("construct: %s had unsaved changes: kept in %s.autosave.json", g_map.c_str(), g_map.c_str());
+                    }
+                    if (g_mode == Mode::Edit) LeaveEditCamera();
+                    g_mode = Mode::Off;
+                    if (key != g_map) { g_items.clear(); g_undo.clear(); g_redo.clear(); g_nextId = 1; g_dirty = false; }
+                    for (auto& i : g_items) { i.unit.clear(); i.ctrl.clear(); }
+                    g_hover = g_grab = 0;
+                    g_map = key;
+                    Log("construct: map '%s'", g_map.c_str());
+                    if (g_autoLoad && GetFileAttributesW(FileOf(g_map).c_str()) != INVALID_FILE_ATTRIBUTES) g_autoLoadAt = Now() + 2.0;
+                }
+            }
+            if (!Me()) return;
+            RefreshPalette();
+            if (g_autoLoadAt > 0 && Now() > g_autoLoadAt) {
+                g_autoLoadAt = 0;
+                std::string why;
+                if (LoadFile(g_map, &why)) { g_mode = Mode::Play; Resync(false); Toast("Layout %s loaded (%u items)", g_map.c_str(), (unsigned)g_items.size()); }
+                else Log("construct: auto-load: %s", why.c_str());
+            }
+            if (g_mode == Mode::Edit && !FreeCamOn()) {   // someone switched the free camera off (door / photo mode)
+                std::string why;
+                if (!EnterEdit(&why)) { g_mode = Mode::Off; Toast("Edit mode ended: %s", why.c_str()); }
+            }
+            std::deque<Action> acts;
+            { std::lock_guard<std::mutex> al(g_actLock); acts.swap(g_acts); }
+            for (auto& a : acts) RunAction(a);
+            if (g_mode == Mode::Edit) UpdateCursor();
+}
+bool FrameGuarded() { __try { FrameWork(); return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+}  // namespace
+
+void ConstructFrame() {
+    if (!g_enabled) return;
+    std::lock_guard<std::mutex> l(g_mx);
+    if (!FrameGuarded()) {
+        static int n;
+        if (n++ < 5) Log("construct: ERROR frame faulted (caught)");
+    }
+    g_modeAtomic = (int)g_mode;
+    BuildView();
+}
+
+void ConstructGetView(ConstructView* v) {
+    std::unique_lock<std::mutex> l(g_mx, std::try_to_lock);
+    static ConstructView last;
+    if (l.owns_lock()) last = g_view;
+    *v = last;
+}
+
+bool ConstructCapturing() { return g_enabled && g_modeAtomic == (int)Mode::Edit && !OverlayOpen(); }
+bool ConstructOverlayWanted() {
+    if (!g_enabled) return false;
+    if (g_modeAtomic == (int)Mode::Edit) return true;
+    std::unique_lock<std::mutex> l(g_mx, std::try_to_lock);
+    return l.owns_lock() ? (g_toastAt > 0 && Now() - g_toastAt < 3.5) : true;
+}
+bool ConstructLibraryOpen() { return g_libOpen && ConstructCapturing(); }
+void ConstructLibraryClose() { g_libOpen = false; }
+void ConstructPick(int k) { Push(Act::PalSet, k); }
+void ConstructLibraryTake(ConstructLibInput* in) { *in = g_lib; g_lib = ConstructLibInput(); }
+
+void ConstructDeviceState(int dev, void* data, unsigned size) {
+    if (!g_enabled || !data) return;
+    if (dev == 2 && size >= 256) {
+        std::lock_guard<std::mutex> l(g_inLock);
+        memcpy(g_kb, data, 256);
+        if (g_keyDik > 0 && g_keyDik < 256) ((BYTE*)data)[g_keyDik] = 0;   // the Construct key is ours
+    } else if (dev == 1 && size >= sizeof(DIMOUSESTATE) && ConstructCapturing()) {
+        auto* m = (DIMOUSESTATE*)data;
+        g_mdx += m->lX; g_mdy += m->lY; g_mdz += m->lZ;
+        g_mbtn = (m->rgbButtons[0] & 0x80 ? 1u : 0u) | (m->rgbButtons[1] & 0x80 ? 2u : 0u);
+    }
+}
+
+void ConstructPresent() {
+    if (!g_enabled) return;
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    float dt = g_last.QuadPart ? (float)(now.QuadPart - g_last.QuadPart) / (float)g_qf.QuadPart : 0.f;
+    g_last = now;
+    if (dt > 0.1f) dt = 0.1f;
+    BYTE kb[256], prev[256];
+    {
+        std::lock_guard<std::mutex> l(g_inLock);
+        memcpy(kb, g_kb, 256);
+        memcpy(prev, g_kbPrev, 256);
+        memcpy(g_kbPrev, g_kb, 256);
+    }
+    auto down = [&](int dik) { return (kb[dik] & 0x80) != 0; };
+    auto press = [&](int dik) { return (kb[dik] & 0x80) && !(prev[dik] & 0x80); };
+    bool ctrl = down(DIK_LCONTROL) || down(DIK_RCONTROL);
+    bool shift = down(DIK_LSHIFT) || down(DIK_RSHIFT);
+    bool alt = down(DIK_LMENU) || down(DIK_RMENU);
+    bool overlay = OverlayOpen();
+    if (!overlay && g_keyDik > 0 && press(g_keyDik)) { g_libOpen = false; Push(Act::Toggle); }
+    {   // a pose asked for by the game thread / door
+        std::lock_guard<std::mutex> l(g_camLock);
+        if (g_camReq.set) {
+            memcpy(g_camPos, g_camReq.pos, 12);
+            g_yaw = g_camReq.yaw;
+            g_pitch = g_camReq.pitch;
+            if (g_camReq.fov > 0) g_fov = g_camReq.fov;
+            g_camReq.set = false;
+            g_camValid = true;
+        }
+    }
+    long dx = g_mdx.exchange(0), dy = g_mdy.exchange(0), dz = g_mdz.exchange(0);
+    unsigned btn = g_mbtn, bprev = g_mbtnPrev;
+    g_mbtnPrev = btn;
+    if (g_modeAtomic != (int)Mode::Edit || !g_camValid || !FreeCamOn()) { g_libOpen = false; return; }
+    g_noSnap = alt && !overlay;
+    if (!overlay && !g_libOpen && (press(DIK_TAB) || press(DIK_O) || press(DIK_1))) { g_libOpen = true; g_mouseCur[0] = -1; g_lib = ConstructLibInput(); return; }
+    if (overlay || g_libOpen) {   // the mouse and keys belong to a panel; the camera holds still
+        if (g_libOpen && !overlay) {
+            ImGuiIO& io = ImGui::GetIO();
+            if (g_mouseCur[0] < 0) { g_mouseCur[0] = io.DisplaySize.x * 0.5f; g_mouseCur[1] = io.DisplaySize.y * 0.5f; }
+            g_mouseCur[0] = fmaxf(0.f, fminf(io.DisplaySize.x - 1, g_mouseCur[0] + dx));
+            g_mouseCur[1] = fmaxf(0.f, fminf(io.DisplaySize.y - 1, g_mouseCur[1] + dy));
+            g_lib.mx = g_mouseCur[0];
+            g_lib.my = g_mouseCur[1];
+            if ((btn & 1) && !(bprev & 1)) g_lib.click = true;
+            if (((btn & 2) && !(bprev & 2)) || press(DIK_ESCAPE) || press(DIK_TAB)) g_lib.back = true;
+            if (dz) g_lib.wheel += dz > 0 ? 1 : -1;
+            if (press(DIK_UP)) g_lib.up = true;
+            if (press(DIK_DOWN)) g_lib.down = true;
+            if (press(DIK_RETURN) || press(DIK_NUMPADENTER)) g_lib.enter = true;
+            if (press(DIK_BACK)) g_lib.backspace = true;
+            for (int k = 1; k < 256; k++) if (press(k) && k != DIK_TAB) { char c = DikChar(k); if (c) g_lib.typed += c; }
+        }
+        float f[3] = {sinf(g_yaw) * cosf(g_pitch), sinf(g_pitch), cosf(g_yaw) * cosf(g_pitch)}, t[3];
+        for (int i = 0; i < 3; i++) t[i] = g_camPos[i] + f[i] * 1000.f;
+        FreeCamSetPose(g_camPos, t, g_fov);
+        return;
+    }
+    const float sens = 0.12f * kDeg;   // mouse looks always (centre reticle selects)
+    g_yaw -= dx * sens;
+    g_pitch -= dy * sens;
+    g_pitch = fmaxf(-89.f * kDeg, fminf(89.f * kDeg, g_pitch));
+    float f[3] = {sinf(g_yaw) * cosf(g_pitch), sinf(g_pitch), cosf(g_yaw) * cosf(g_pitch)};
+    float r[3] = {-f[2], 0.f, f[0]};
+    float rl = sqrtf(r[0] * r[0] + r[2] * r[2]);
+    if (rl > 1e-4f) { r[0] /= rl; r[2] /= rl; }
+    // fly: W A S D, Space up, Ctrl down (not while a Ctrl shortcut is held), Shift x4, Alt x0.25
+    bool shortcut = ctrl && (down(DIK_Z) || down(DIK_Y) || down(DIK_S) || down(DIK_D) || down(DIK_O) || down(DIK_R));
+    float fw = 0, st = 0, up = 0;
+    if (!shortcut) {
+        fw = (down(DIK_W) ? 1.f : 0.f) - (down(DIK_S) ? 1.f : 0.f);
+        st = (down(DIK_D) ? 1.f : 0.f) - (down(DIK_A) ? 1.f : 0.f);
+        up = (down(DIK_SPACE) ? 1.f : 0.f) - (ctrl ? 1.f : 0.f);
+    }
+    float speed = 900.f * (shift ? 4.f : 1.f) * (alt ? 0.25f : 1.f) * dt;
+    for (int i = 0; i < 3; i++) g_camPos[i] += (f[i] * fw + r[i] * st) * speed;
+    g_camPos[1] += up * speed;
+    float t[3];
+    for (int i = 0; i < 3; i++) t[i] = g_camPos[i] + f[i] * 1000.f;
+    FreeCamSetPose(g_camPos, t, g_fov);
+    // actions
+    if ((btn & 1) && !(bprev & 1)) Push(Act::Primary);
+    if ((btn & 2) && !(bprev & 2)) Push(Act::Secondary);
+    if (dz) {
+        bool carrying;
+        { std::unique_lock<std::mutex> l(g_mx, std::try_to_lock); carrying = l.owns_lock() ? (g_grab != 0 && g_free) : false; }
+        if (carrying) Push(Act::Hold, dz > 0 ? 1 : -1);
+        else Push(dz > 0 ? Act::PalPrev : Act::PalNext);
+    }
+    if (press(DIK_R)) Push(ctrl ? Act::RotReset : Act::Rotate, shift ? -1 : 1);
+    if (press(DIK_DELETE) || press(DIK_X)) Push(Act::Delete);
+    if (ctrl && press(DIK_D)) Push(Act::Dup);
+    if (ctrl && press(DIK_Z)) Push(shift ? Act::Redo : Act::Undo);
+    if (ctrl && press(DIK_Y)) Push(Act::Redo);
+    if (ctrl && press(DIK_S)) Push(Act::Save);
+    if (ctrl && press(DIK_O)) Push(Act::Load);
+    if (press(DIK_LBRACKET)) Push(shift ? Act::RotDown : Act::GridDown);
+    if (press(DIK_RBRACKET)) Push(shift ? Act::RotUp : Act::GridUp);
+    if (!ctrl && press(DIK_G)) Push(Act::Carry);
+    if (!ctrl && press(DIK_L)) Push(Act::Lock);
+    if (press(DIK_UP)) Push(Act::Nudge, 0);
+    if (press(DIK_DOWN)) Push(Act::Nudge, 1);
+    if (press(DIK_LEFT)) Push(Act::Nudge, 2);
+    if (press(DIK_RIGHT)) Push(Act::Nudge, 3);
+    if (press(DIK_PRIOR)) Push(Act::Nudge, 4);
+    if (press(DIK_NEXT)) Push(Act::Nudge, 5);
+}
+
+void ConstructPanel() {   // F11 overlay: a debug readout + the basic switches
+    if (!g_enabled) return;
+    ImGui::SeparatorText("Construct (map editing)");
+    ConstructView s;
+    { std::lock_guard<std::mutex> l(g_mx); s = g_view; }
+    const char* m = s.mode == 1 ? "editing" : s.mode == 2 ? "playing" : "off";
+    ImGui::Text("Map %s: %s, %u items%s; cursor %s %.0f %.0f %.0f", s.map.c_str(), m, (unsigned)s.items.size(), s.dirty ? " (unsaved)" : "",
+                s.hit ? "hit" : "free", s.place[0], s.place[1], s.place[2]);
+    if (ImGui::Button(s.mode == 1 ? "Play it" : "Edit")) Push(Act::Toggle);
+    ImGui::SameLine();
+    if (ImGui::Button("Save")) Push(Act::Save);
+    ImGui::SameLine();
+    if (ImGui::Button("Load")) Push(Act::Load);
+    ImGui::SameLine();
+    ImGui::TextDisabled("close F11 to edit");
+}
+
+// ================================================================ door
+namespace door {
+
+namespace {
+Json COk() { Json j = Json::Object(); j["ok"] = true; return j; }
+Json CErr(const std::string& e) { Json j = Json::Object(); j["ok"] = false; j["error"] = e; return j; }
+Json V3(const float* v) { Json a = Json::Array(); for (int i = 0; i < 3; i++) a.push(Json((double)roundf(v[i] * 10.f) / 10.0)); return a; }
+}  // namespace
+
+Json ConstructCommand(const std::vector<std::string>& args, const std::string& agent) {
+    auto arg = [&](size_t i) { return i < args.size() ? args[i] : std::string(); };
+    auto num = [&](size_t i) { return (float)atof(arg(i).c_str()); };
+    std::string sub = Lower(arg(0));
+    if (!g_enabled) return CErr("Construct is off ([Construct] Enabled=1 in LPC.ini, then restart)");
+    if (sub.empty() || sub == "status" || sub == "help") {
+        std::lock_guard<std::mutex> l(g_mx);
+        const ConstructView& s = g_view;
+        Json j = COk();
+        j["mode"] = s.mode == 1 ? "edit" : s.mode == 2 ? "play" : "off";
+        j["map"] = s.map;
+        j["file"] = Narrow(FileOf(s.map));
+        j["file_exists"] = GetFileAttributesW(FileOf(s.map).c_str()) != INVALID_FILE_ATTRIBUTES;
+        j["items"] = (int)s.items.size();
+        j["dirty"] = s.dirty;
+        j["palette"] = s.pal < (int)s.palette.size() ? s.palette[s.pal].label : "";
+        j["palette_size"] = (int)s.palette.size();
+        Json c = Json::Object();
+        c["hit"] = s.hit;
+        c["place"] = V3(s.place);
+        c["eye"] = V3(s.eye);
+        c["fwd"] = V3(s.fwd);
+        c["dist_m"] = (double)s.dist / 100.0;
+        j["cursor"] = c;
+        j["hover"] = (int)s.hover;
+        j["grab"] = (int)s.grab;
+        if (s.grab) { j["ghost"] = V3(s.ghost); j["ghost_yaw"] = (double)s.ghostYaw; }
+        j["grid_cm"] = (double)s.grid;
+        j["rot_step"] = (double)s.rot;
+        j["free"] = s.free;
+        j["undo"] = s.undo;
+        j["redo"] = s.redo;
+        j["no_snap"] = s.noSnap;
+        j["key"] = s.keyVk;
+        Json b = Json::Object();
+        b["items"] = g_maxItems; b["vs"] = g_maxVs; b["spawners"] = g_maxSpawners;
+        j["budget"] = b;
+        j["toast"] = s.toast;
+        if (sub == "help")
+            j["commands"] = "construct status|list|palette | edit|play [spawnId]|off | pick <class|spawn> | place [class] [x y z [yaw]] | grab [id] | drop | cancel | "
+                            "move <id> x y z [yaw] | rotate [id] <deg> | yaw [id] <deg> | nudge [id] fwd|back|left|right|up|down | lock|unlock [id] | "
+                            "delete [id] | dup [id] | undo | redo | grid <cm> | rotstep <deg> | carry on|off [m] | "
+                            "save [name] | load [name] | new | cam x y z yaw pitch [fov] | apply <edit json>";
+        return j;
+    }
+    if (sub == "list") {
+        std::lock_guard<std::mutex> l(g_mx);
+        Json j = COk(), a = Json::Array();
+        for (auto& i : g_items) a.push(ItemJson(i, true));
+        j["items"] = a;
+        return j;
+    }
+    if (sub == "palette") {
+        std::lock_guard<std::mutex> l(g_mx);
+        Json j = COk(), a = Json::Array();
+        for (int k = 0; k < (int)g_palette.size(); k++) {
+            Json e = Json::Object();
+            e["i"] = k; e["type"] = kTypeName[(int)g_palette[k].type]; e["class"] = g_palette[k].cls; e["label"] = g_palette[k].label;
+            a.push(e);
+        }
+        j["palette"] = a;
+        j["selected"] = g_pal;
+        return j;
+    }
+    // every other command changes something: a job on the game thread (area "construct")
+    Job job;
+    job.agent = agent;
+    job.area = "construct";
+    job.kind = "construct";
+    job.target = sub;
+    std::vector<std::string> a(args);
+    job.apply = [a, sub](Applied& ap, std::string* why) -> Step {
+        auto arg = [&](size_t i) { return i < a.size() ? a[i] : std::string(); };
+        auto num = [&](size_t i) { return (float)atof(arg(i).c_str()); };
+        auto uid = [&](size_t i) { return (unsigned)strtoul(arg(i).c_str(), nullptr, 10); };
+        std::lock_guard<std::mutex> l(g_mx);
+        ap.watchSeconds = 3.0;
+        ap.oldv = std::to_string(g_items.size()) + " items";
+        bool ok = true;
+        std::string res;
+        if (sub == "edit") { ok = g_mode == Mode::Edit || EnterEdit(why); res = "edit"; }
+        else if (sub == "play") { std::string where; ok = EnterPlay(uid(1), why, &where); res = "play at " + where; }
+        else if (sub == "off") { TurnOff(); res = "off"; }
+        else if (sub == "pick") {
+            RefreshPalette();
+            int k = PalFind(arg(1));
+            if (k < 0) { *why = "not in the palette: " + arg(1) + " (construct palette)"; ok = false; }
+            else { g_pal = k; res = g_palette[k].label; }
+        } else if (sub == "place") {
+            RefreshPalette();
+            size_t n = 1;
+            if (a.size() >= 2 && !isdigit((u8)a[1][0]) && a[1][0] != '-') {
+                int k = PalFind(a[1]);
+                if (k < 0) { *why = "not in the palette: " + a[1]; return Step::Failed; }
+                g_pal = k;
+                n = 2;
+            }
+            if (g_mode == Mode::Edit && a.size() < n + 3) UpdateCursor();
+            if (a.size() >= n + 3) {
+                float p[3] = {num(n), num(n + 1), num(n + 2)};
+                Item it = PaletteItem(p, a.size() >= n + 4 ? num(n + 3) : 0.f);
+                Edit e;
+                e.op = Edit::Add;
+                e.item = it;
+                ok = Do({e}, why);
+            } else if (g_mode == Mode::Edit) ok = Place(why, nullptr);
+            else { *why = "place without x y z needs edit mode (the cursor)"; ok = false; }
+            if (ok) res = "#" + std::to_string(g_items.back().id) + " " + (g_items.back().cls.empty() ? "spawn" : g_items.back().cls);
+        } else if (sub == "grab") {
+            if (g_mode == Mode::Edit) UpdateCursor();
+            ok = Grab(a.size() > 1 ? uid(1) : 0, why);
+            if (ok) res = "holding #" + std::to_string(g_grab);
+        } else if (sub == "drop") { if (g_mode == Mode::Edit) UpdateCursor(); ok = Drop(why); res = "dropped"; }
+        else if (sub == "cancel") { g_grab = 0; res = "cancelled"; }
+        else if (sub == "move") {
+            Item* it = Find(uid(1));
+            if (!it || a.size() < 5) { *why = "move <id> x y z [yaw]"; ok = false; }
+            else if (Locked(it, why)) ok = false;
+            else {
+                Edit e; e.op = Edit::Set; e.id = it->id; e.item = Data(*it);
+                e.item.pos[0] = num(2); e.item.pos[1] = num(3); e.item.pos[2] = num(4);
+                if (a.size() > 5) e.item.yaw = num(5);
+                ok = Do({e}, why);
+                res = "moved #" + std::to_string(e.id);
+            }
+        } else if (sub == "rotate") {
+            unsigned id = a.size() > 2 ? uid(1) : 0;
+            float deg = a.size() > 2 ? num(2) : (a.size() > 1 ? num(1) : RotStep());
+            if (g_mode == Mode::Edit && !id) UpdateCursor();
+            ok = SetYaw(id, deg, true, why);
+            res = "rotated";
+        } else if (sub == "yaw") {
+            unsigned id = a.size() > 2 ? uid(1) : 0;
+            if (g_mode == Mode::Edit && !id) UpdateCursor();
+            ok = SetYaw(id, a.size() > 2 ? num(2) : num(1), false, why);
+            res = "yaw set";
+        } else if (sub == "nudge") {
+            static const char* dirs[] = {"fwd", "back", "left", "right", "up", "down"};
+            unsigned id = a.size() > 2 ? uid(1) : 0;
+            std::string d = Lower(a.size() > 2 ? arg(2) : arg(1));
+            int k = -1;
+            for (int i = 0; i < 6; i++) if (d == dirs[i]) k = i;
+            if (k < 0) { *why = "nudge [id] fwd|back|left|right|up|down"; return Step::Failed; }
+            if (g_mode == Mode::Edit) UpdateCursor();
+            ok = Nudge(id, k, why);
+            res = "nudged " + d;
+        } else if (sub == "lock" || sub == "unlock") {
+            if (g_mode == Mode::Edit && a.size() < 2) UpdateCursor();
+            bool now = false;
+            ok = Lock(uid(1), sub == "lock" ? 1 : 0, why, &now);
+            res = now ? "locked" : "unlocked";
+        } else if (sub == "delete") { if (g_mode == Mode::Edit) UpdateCursor(); ok = Delete(uid(1), why); res = "deleted"; }
+        else if (sub == "dup") { unsigned nid = 0; if (g_mode == Mode::Edit) UpdateCursor(); ok = Dup(uid(1), false, why, &nid); res = "#" + std::to_string(nid); }
+        else if (sub == "undo" || sub == "redo") { ok = UndoRedo(sub == "undo", why); res = sub; }
+        else if (sub == "grid") {
+            float g = num(1);
+            int k = -1;
+            for (int i = 0; i < (int)(sizeof(kGrid) / sizeof(kGrid[0])); i++) if (kGrid[i] == g) k = i;
+            if (k < 0) { *why = "grid 0|10|25|50|100|200|500"; ok = false; } else { g_gridIdx = k; res = arg(1) + " cm"; }
+        } else if (sub == "rotstep") {
+            int k = -1;
+            for (int i = 0; i < 4; i++) if (kRot[i] == num(1)) k = i;
+            if (k < 0) { *why = "rotstep 5|15|45|90"; ok = false; } else { g_rotIdx = k; res = arg(1) + " deg"; }
+        } else if (sub == "carry" || sub == "free") { g_free = Lower(arg(1)) == "on"; if (a.size() > 2) g_hold = num(2) * 100.f; res = g_free ? "carry" : "surface"; }
+        else if (sub == "save") { std::string n = a.size() > 1 ? Sanitize(arg(1)) : g_map; ok = SaveFile(n, why); if (ok) { if (n == g_map) g_dirty = false; res = Narrow(FileOf(n)); } }
+        else if (sub == "load") { std::string n = a.size() > 1 ? Sanitize(arg(1)) : g_map; ok = LoadFile(n, why); if (ok && g_mode == Mode::Edit) Resync(true); res = std::to_string(g_items.size()) + " items from " + n; }
+        else if (sub == "new") {
+            std::vector<Edit> g;
+            for (auto& i : g_items) { Edit e; e.op = Edit::Del; e.id = i.id; g.push_back(e); }
+            ok = g.empty() || Do(g, why);
+            res = "empty layout";
+        } else if (sub == "cam") {
+            if (a.size() < 6) { *why = "cam x y z yaw pitch [fov] (cm, degrees; yaw 0 = +z)"; ok = false; }
+            else {
+                float p[3] = {num(1), num(2), num(3)};
+                RequestCam(p, num(4) * kDeg, num(5) * kDeg, a.size() > 6 ? num(6) : 0.f);
+                // the Present thread picks it up; the pose is set here too so the cursor follows at once
+                float y = num(4) * kDeg, pt = num(5) * kDeg;
+                float t[3] = {p[0] + sinf(y) * cosf(pt) * 1000.f, p[1] + sinf(pt) * 1000.f, p[2] + cosf(y) * cosf(pt) * 1000.f};
+                FreeCamPose old = FreeCamGetPose();
+                FreeCamSetPose(p, t, a.size() > 6 ? num(6) : old.fov);
+                if (g_mode == Mode::Edit) UpdateCursor();
+                res = "camera set";
+            }
+        } else if (sub == "apply") {   // a raw Edit message (the co-op path): {"op":"add|set|del","id":N,"item":{...}}
+            Json j;
+            if (!Json::parse(arg(1), j)) { *why = "apply <json>: not JSON"; return Step::Failed; }
+            Edit e;
+            std::string op = j.str("op");
+            e.op = op == "add" ? Edit::Add : op == "set" ? Edit::Set : op == "del" ? Edit::Del : (Edit::Op)-1;
+            if ((int)e.op < 0) { *why = "op add|set|del"; return Step::Failed; }
+            e.id = (unsigned)j.num("id", 0);
+            if (e.op != Edit::Del) { const Json* it = j.get("item"); if (!it || !ItemFromJson(*it, &e.item, why)) { if (why->empty()) *why = "no item"; return Step::Failed; } }
+            ok = Do({e}, why);
+            res = op;
+        } else { *why = "unknown: construct help"; return Step::Failed; }
+        if (!ok) return Step::Failed;
+        if (g_mode == Mode::Edit) UpdateCursor();
+        g_modeAtomic = (int)g_mode;
+        BuildView();
+        ap.newv = res + " (" + std::to_string(g_items.size()) + " items)";
+        return Step::Done;
+    };
+    (void)num;
+    return Submit(job);
+}
+
+}  // namespace door

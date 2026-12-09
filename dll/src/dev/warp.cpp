@@ -18,6 +18,7 @@
 #include "../door/door.h"
 #include "spawn.h"  // Armory 2026-11-02
 #include "devroom.h"  // Lab 2026-11-03
+#include "construct.h"  // Forge1 2026-12-08
 #include "../lp1/mission.h"  // Forge 2026-11-02: LP1 mission runtime
 #include "debugkit.h"  // DebugKit 2026-11-29: DK_SCOPE per-frame cost scopes (spike watch)
 #include "../ui/ui_ingame.h"  // Atrium 2026-11-02: in-game pause menu
@@ -968,6 +969,7 @@ void __fastcall hkAreaMove(BYTE* self, void* edx) {
     DkGameThread();   // DebugKit 2026-11-29: the spike watch samples this thread in late frames
     { DK_SCOPE("ours: debugkit test spike (door)"); SpikeSafePoint(); }  // DebugKit 2026-11-29: door spikes test <ms>
     { DK_SCOPE("ours: SpawnFrame"); SpawnFrame(); }     // Armory 2026-11-02: queued spawn / give-weapon requests (dev\spawn.cpp)
+    { DK_SCOPE("ours: ConstructFrame"); ConstructFrame(); }   // Forge1 2026-12-08: Construct edit / play (dev/construct.cpp), [Construct] Enabled=1
     { DK_SCOPE("ours: DevRoomFrame"); DevRoomFrame(); }   // Lab 2026-11-03: dev room party off / light switch (dev\devroom.cpp)
     { DK_SCOPE("ours: door safe point (all)"); DoorSafePoint(); }  // dev door: queued changes are applied here, one per frame, before the area update
     { DK_SCOPE("ours: Lp1MissionFrame"); Lp1MissionFrame(); }  // Forge 2026-11-02: LP1 mission runtime (src\lp1\mission.cpp), [LP1Test] Mission=1

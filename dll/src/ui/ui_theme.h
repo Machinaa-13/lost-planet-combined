@@ -19,6 +19,8 @@ enum Tok : int {
     // Lost Planet skin tokens (in Halo they exist too, unused by its skin)
     TokThermalCore, TokThermalDeep, TokEmber, TokGlow, TokSteelTop, TokSteelBot, TokEdgeHi, TokAcc2Lp1, TokAcc2Lp2,
     TokOk, TokSelText, TokHeading, TokHeadingDim,
+    // Construct (Forge1 2026-12-08): in-world marker colours per item kind
+    TokConSpawn, TokConWeapon, TokConVs, TokConObject, TokConSpawner, TokConLocked,
     TokAcc2,  // resolved, not read from the file: Acc2Lp1 or Acc2Lp2 by the game the menu is on
     TokCount
 };

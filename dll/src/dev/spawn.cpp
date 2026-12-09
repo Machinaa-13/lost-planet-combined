@@ -70,6 +70,7 @@ const SpawnOm_t SpawnOm = (SpawnOm_t)0x00F82970;
 const SpawnWp_t SpawnWp = (SpawnWp_t)0x00F82BD0;
 
 bool g_on;
+bool g_construct;   // Forge1 2026-12-08: Construct ([Construct] Enabled=1) places units without the dev tools
 
 // ---------------------------------------------------------------- safe reads
 template <class T> bool Rd(const void* p, T* out) {
@@ -386,7 +387,7 @@ bool SpawnAheadPos(float metres, float xyz[3], float* yawDeg) {
 
 bool SpawnUnitNow(const char* cls, float x, float y, float z, float yawDeg, int flags, std::string* why,
                   void** unitOut, void** ctrlOut, std::string* what) {
-    if (!g_on) { *why = "dev tools off ([Dev] Enabled=1)"; return false; }
+    if (!g_on && !g_construct) { *why = "dev tools off ([Dev] Enabled=1)"; return false; }
     if (!Me()) { *why = "not in gameplay"; return false; }
     DWORD id = ClassId(cls, why);
     if (!id) return false;
@@ -504,9 +505,10 @@ bool SpawnKillNow(void* unitV, void* ctrlV, std::string* why) {
 }
 
 void SpawnFrame() {
-    if (!g_on) return;
+    if (!g_on && !g_construct) return;
     if (!rb::CameraIfFresh()) return;  // gameplay only
     RefreshChoices();
+    if (!g_on) return;  // Construct only: the choices, no queue
     Req r;
     {
         std::lock_guard<std::mutex> l(g_qLock);
@@ -533,6 +535,7 @@ bool SpawnWeaponPickup(const char* c) { return Queue({1, c ? c : ""}); }
 bool SpawnUnit(const char* c, float x, float y, float z) { return Queue({2, c ? c : "", x, y, z, false, 0.f}); }
 bool SpawnUnitAhead(const char* c, float m) { return Queue({2, c ? c : "", 0, 0, 0, true, m}); }
 bool SpawnAvailable() { return g_on; }
+void SpawnAllowConstruct() { g_construct = true; }  // Forge1 2026-12-08
 
 std::vector<SpawnChoice> SpawnChoices() {
     std::lock_guard<std::mutex> l(g_choiceLock);

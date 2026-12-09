@@ -27,6 +27,7 @@
 #include "dev/bgcopy.h"  // Gate 2026-11-06: background copies read no input
 #include "dev/frametimes.h"  // Smooth 2026-11-06: frame-time recorder
 #include "dev/bugreport.h"  // Report 2026-11-29: bug report key (F9)
+#include "dev/construct.h"  // Forge1 2026-12-08: Construct (map editing mode)
 
 static std::atomic<bool> g_open;
 static int g_overlayKey = VK_F11;  // [Dev] OverlayKey (Chris, 2026-11-01: the whole dev menu on F11)
@@ -50,6 +51,10 @@ static CreateDevice_t oCreateDevice;
 static HRESULT STDMETHODCALLTYPE hkGetDeviceState(void* dev, DWORD size, LPVOID data) {
     HRESULT hr = oGetDeviceState(dev, size, data);
     if (SUCCEEDED(hr) && data) BgCopyDeviceState(dev == g_mouseDev ? 1 : dev == g_keyboardDev ? 2 : 0, size, data);  // Gate 2026-11-06: zeroed in a background copy
+    if (SUCCEEDED(hr) && data && (dev == g_mouseDev || dev == g_keyboardDev)) {  // Forge1 2026-12-08: Construct reads keys / mouse; edit mode keeps them from the game and our other UI
+        ConstructDeviceState(dev == g_mouseDev ? 1 : 2, data, size);
+        if (!g_open && ConstructCapturing()) { memset(data, 0, size); return hr; }
+    }
     if (SUCCEEDED(hr) && data && !g_open) {  // LPC UI: our menus read first and keep the input from the game while up
         bool eat = dev == g_keyboardDev ? UiKeyboardState((BYTE*)data, size) : dev == g_mouseDev ? UiMouseState(data, size) : false;
         if (eat) memset(data, 0, size);
@@ -92,6 +97,7 @@ static HRESULT STDMETHODCALLTYPE hkGetDeviceData(void* dev, DWORD size, LPDIDEVI
         return hr;
     }
     if (SUCCEEDED(hr) && inout && !g_open && PhotoCapturing() && (dev == g_mouseDev || dev == g_keyboardDev)) { *inout = 0; return hr; }  // photo mode
+    if (SUCCEEDED(hr) && inout && !g_open && ConstructCapturing() && (dev == g_mouseDev || dev == g_keyboardDev)) { *inout = 0; return hr; }  // Forge1 2026-12-08: Construct edit mode
     if (SUCCEEDED(hr) && inout && od && (dev == g_keyboardDev || dev == g_mouseDev)) {  // Tailor 2026-11-02: drop the emote-wheel key's events
         DWORD ofs = 0xFFFFFFFF;
         if (dev == g_keyboardDev && EmoteGameKey() > 0) ofs = (DWORD)EmoteGameKey();
@@ -308,6 +314,7 @@ static void Panel() {
         SpawnPanel();  // Armory 2026-11-02: give weapon / spawn VS or enemy (dev\spawn.cpp)
     }
     PhotoPanel();  // dev\photo.cpp
+    ConstructPanel();  // Forge1 2026-12-08: dev/construct.cpp
 
     ImGui::SeparatorText("Camera");
     ImGui::SliderFloat("FOV", &g_cfg.fov, 0.f, 110.f, g_cfg.fov <= 0.f ? "game default" : "%.0f");
@@ -401,13 +408,15 @@ static void Frame(IDXGISwapChain* sc) {
     }
     g_f1Was = f1;
     PhotoPresent();  // photo mode: free-camera flight (dev\photo.cpp)
+    ConstructPresent();  // Forge1 2026-12-08: Construct camera flight + keys (dev/construct.cpp)
     static HWND clipWnd;  // mouseclip.cpp: keep the mouse inside the game window while it is in front
     if (!clipWnd) { DXGI_SWAP_CHAIN_DESC cd; if (SUCCEEDED(sc->GetDesc(&cd))) clipWnd = cd.OutputWindow; }
     MouseClipFrame(clipWnd);
     BgCopyFrame();  // Gate 2026-11-06: background copies (XInput hooks, foreground tracking)
     bool ui = UiVisible();  // LPC UI: our menus draw with the overlay closed too
     bool mission = Lp1MissionOverlayWanted();  // Forge 2026-11-02: LP1 radio subtitle / mission complete panel
-    if (!g_open && !ui && !mission) return;
+    bool construct = ConstructOverlayWanted();  // Forge1 2026-12-08: Construct screen (ui/ui_construct.cpp)
+    if (!g_open && !ui && !mission && !construct) return;
 
     ImGuiIO& io = ImGui::GetIO();
     DXGI_SWAP_CHAIN_DESC d;
@@ -438,6 +447,7 @@ static void Frame(IDXGISwapChain* sc) {
     ImGui_ImplDX11_NewFrame();
     ImGui::NewFrame();
     if (ui) UiDraw(sc);  // LPC UI
+    if (construct) ConstructUiDraw();  // Forge1 2026-12-08
     if (mission) Lp1MissionDraw();  // Forge 2026-11-02 (src\lp1\mission.cpp)
     if (g_open) Panel();
     BugNoteDraw();  // Report 2026-11-29: the bug report's note box, over everything (ui\ui_bugnote.cpp)

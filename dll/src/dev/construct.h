@@ -1,0 +1,55 @@
+// Construct (Forge1, 2026-12-08): our in-game map editing mode. Fly a free camera, place / move / rotate / delete
+// objects, weapons, Vital Suits, player spawns and enemy spawners on the loaded map, save the layout as a data file
+// (nativePC\lpc\construct\<map>.json), and switch between editing and playing it. Design + how-to: notes\construct.md.
+// Off unless LPC.ini [Construct] Enabled=1. Every change is an Edit message (add / set / del), so co-op editing can
+// later send the same messages to the host (host authority) and get them back.
+// The logic, input and door live in dev\construct.cpp; the drawing (markers, bars, library) in ui\ui_construct.cpp,
+// through our UI's theme tokens and skin.
+#pragma once
+#include <string>
+#include <vector>
+
+void ConstructInstall();         // main.cpp, after SpawnInstall
+bool ConstructEnabled();         // [Construct] Enabled=1
+// game thread, start of the sPlanetArea update (dev\warp.cpp hkAreaMove): queued input actions, cursor ray, resync
+void ConstructFrame();
+
+// ---- overlay.cpp (DirectInput hooks / Present thread)
+bool ConstructCapturing();       // edit mode: the game gets no keyboard / mouse; Construct reads them
+// raw device state (dev 1 mouse: DIMOUSESTATE(2), dev 2 keyboard: 256 DIK bytes); zeroes the toggle key for the game
+void ConstructDeviceState(int dev, void* data, unsigned size);
+void ConstructPresent();         // every Present (camera flight, key edges), before the UI frame
+bool ConstructOverlayWanted();   // something to draw this frame
+void ConstructUiDraw();          // ui\ui_construct.cpp, inside the overlay's ImGui frame
+void ConstructPanel();           // F11 overlay section (debug readout)
+
+// ---- what the UI draws (Present thread)
+enum ConstructType { kConSpawn, kConWeapon, kConVs, kConObject, kConSpawner, kConTypes };
+struct ConstructItemView { unsigned id; int type; std::string cls; float pos[3]; float yaw; bool live, failed, locked; };
+struct ConstructPalView { int type; std::string cls, label; };
+struct ConstructView {
+    int mode = 0;                // 0 off, 1 edit, 2 play
+    std::vector<ConstructItemView> items;
+    bool hit = false;
+    float place[3] = {}, eye[3] = {}, fwd[3] = {0, 0, 1}, dist = 0;
+    unsigned hover = 0, grab = 0;
+    float ghost[3] = {}, ghostYaw = 0;
+    std::string map, toast;
+    double toastAge = 1e9;       // seconds since the last message
+    float grid = 0, rot = 0, hold = 0;
+    bool free = false, dirty = false, noSnap = false;
+    int pal = 0;
+    std::vector<ConstructPalView> palette;
+    int undo = 0, redo = 0, maxItems = 0, maxVs = 0, maxSpawners = 0, keyVk = 0;
+};
+void ConstructGetView(ConstructView* v);
+const char* ConstructTypeLabel(int type);   // "Player spawns", "Weapons", ...
+
+// the library (palette) panel: open / closed and its input live on the Present thread
+struct ConstructLibInput { float mx = 0, my = 0; bool click = false; int wheel = 0; bool up = false, down = false, enter = false, back = false, backspace = false; std::string typed; };
+bool ConstructLibraryOpen();
+void ConstructLibraryTake(ConstructLibInput* in);   // this frame's input (consumed)
+void ConstructLibraryClose();
+void ConstructPick(int palIndex);                   // select a palette entry (queued to the game thread)
+
+namespace door { struct Json; Json ConstructCommand(const std::vector<std::string>& args, const std::string& agent); }
