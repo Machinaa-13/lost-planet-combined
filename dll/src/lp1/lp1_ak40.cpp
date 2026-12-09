@@ -72,6 +72,13 @@ template <class T> bool Rd(const void* p, T* out) {
 // freeze step. [LP1Test] Ak40CarcassLook=1.
 constexpr uintptr_t kOm4023Vtable = 0x01559880;
 int g_carcLook = 1;
+// Dead1 2026-12-09 (s111-EN04 still "silver" after the two values above): the freeze work's mCorrectColor (+0x70..0x78,
+// LP2 default 0.41 / 0.41 / 0.46) tints the ice grey-blue. Same-pose shots 19.5 s after the kill (LP1u c1 vs LP2b oc_*):
+// LP1 luma 188, chroma 0.352 / 0.327 / 0.321 (pale warm white); ours with LP2's colour 134, 0.336 / 0.329 / 0.336 (grey
+// silver); with LP1's mTransmit 0.8 / 0.9 / 1.0 written there 164, 0.319 / 0.335 / 0.346 (bluer); with 1 / 1 / 1 194,
+// 0.343 / 0.331 / 0.326 (pale white). The two fields don't mean the same thing; 1.0 matches. [LP1Test] Ak40CarcassWhite
+// (0 = leave LP2's).
+float g_carcWhite = 1.f;
 volatile LONG g_carcFixed;
 void CarcassLook(u8* self) {
     u8* fw = nullptr;
@@ -81,7 +88,10 @@ void CarcassLook(u8* self) {
     Rd(self + 0xCC0, &st);
     const float top = (st & 0x40) ? 1.f : 0.3f;
     float v = tm <= 0.f || tmax <= 0.f ? top : (1.f - tm / tmax) * top;
-    __try { *(float*)(fw + 0x6C) = v; *(float*)(self + 0x1EE8) = 2.8f; } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+    __try {
+        *(float*)(fw + 0x6C) = v; *(float*)(self + 0x1EE8) = 2.8f;
+        if (g_carcWhite > 0.f) { float* cc = (float*)(fw + 0x70); cc[0] = cc[1] = cc[2] = g_carcWhite; }   // Dead1 2026-12-09
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
     InterlockedIncrement(&g_carcFixed);
 }
 
@@ -196,6 +206,8 @@ void Lp1Ak40Install() {
     g_se = GetPrivateProfileIntW(L"LP1Test", L"Ak40Se", 1, ini.c_str());
     g_fx = GetPrivateProfileIntW(L"LP1Test", L"Ak40Fx", 1, ini.c_str());
     g_carcLook = GetPrivateProfileIntW(L"LP1Test", L"Ak40CarcassLook", 1, ini.c_str());   // Foes3 2026-12-04
+    { wchar_t v[32] = {}; GetPrivateProfileStringW(L"LP1Test", L"Ak40CarcassWhite", L"1.0", v, 32, ini.c_str());   // Dead1 2026-12-09
+      g_carcWhite = (float)_wtof(v); if (!(g_carcWhite >= 0.f && g_carcWhite <= 2.f)) g_carcWhite = 1.f; }
     if (g_keep > 0 || g_carcLook > 0)
         HookCode((void*)kFreezeStep, (void*)hkFreezeStep, (void**)&oFreezeStep,
                  "freeze step 0x009C9ED0 (uAk40 death act keeps its motion as LP1 0x007031B0, Foes)");
