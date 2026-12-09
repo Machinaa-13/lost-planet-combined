@@ -214,6 +214,7 @@ door::Json ItemJson(const Item& i, bool live) {
         j["live"] = IsLive(i);
         if (!i.why.empty()) j["why"] = i.why;
         if (g_mode == Mode::Edit) j["occluded"] = i.occluded;
+        if (i.type == T::Weapon && i.cls.compare(0, 3, "uWp") == 0) { u8* u = i.unit.getQuick(); short r = 0; if (u && Rd(u + 0x20FE, &r)) j["rounds"] = (int)r; }
         if (i.type == T::Spawner && g_mode == Mode::Play) { int n = i.unit.getQuick() ? 1 : 0; for (auto& m : i.more) n += m.first.getQuick() ? 1 : 0; j["alive"] = n; }
     }
     return j;
@@ -588,6 +589,60 @@ void UpdateOcclusion(const float eye[3]) {
     }
 }
 
+// Forge3: magnets for building blocks. A piece you place or carry near another piece lines up with it: its facing
+// turns to the other piece's (in 90 degree steps, within 20 degrees), and along each of the other piece's axes it
+// snaps flush (edge to edge), edge-aligned or centred when within 60 cm. Alt (no snap) turns it off. The nearest
+// magnet wins; the grid applies where no magnet does.
+float g_placeYaw;               // the yaw a click would place with (the UI's preview uses it too)
+bool g_magnet;                  // the last cursor update snapped to a piece
+bool MagnetSnap(const std::string& cls, float pos[3], float* yaw, unsigned self) {
+    if (g_noSnap) return false;
+    const KitPieceInfo* P = KitFind(cls);
+    if (!P) return false;
+    float bestMove = 1e30f, bx = 0, bz = 0, by = *yaw;
+    for (auto& q : g_items) {
+        if (q.type != T::Piece || q.id == self) continue;
+        float dx = pos[0] - q.pos[0], dz = pos[2] - q.pos[2];
+        if (fabsf(dx) + fabsf(dz) > 1500.f || fabsf(pos[1] - q.pos[1]) > 600.f) continue;
+        float rel = WrapYaw(*yaw - q.yaw);
+        int k = (int)floorf(rel / 90.f + 0.5f);
+        if (fabsf(rel - k * 90.f) > 20.f) continue;
+        const float* Q = PieceSize(q);
+        float psx = (k & 1) ? P->size[2] : P->size[0], psz = (k & 1) ? P->size[0] : P->size[2];
+        float c = cosf(q.yaw * kDeg), s = sinf(q.yaw * kDeg);
+        float lx = dx * c - dz * s, lz = dx * s + dz * c;   // into q's frame
+        if (fabsf(lx) > Q[0] * 0.5f + psx * 0.5f + 60.f || fabsf(lz) > Q[2] * 0.5f + psz * 0.5f + 60.f) continue;
+        auto snap = [](float v, float qs, float ps, bool* hit) {
+            const float cand[] = {qs * 0.5f + ps * 0.5f, -(qs * 0.5f + ps * 0.5f), qs * 0.5f - ps * 0.5f, -(qs * 0.5f - ps * 0.5f), 0.f};
+            float best = v, d = 60.f;
+            for (float t : cand) if (fabsf(v - t) < d) { d = fabsf(v - t); best = t; *hit = true; }
+            return best;
+        };
+        bool hx = false, hz = false;
+        float nx = snap(lx, Q[0], psx, &hx), nz = snap(lz, Q[2], psz, &hz);
+        if (!hx && !hz) continue;
+        float wx = q.pos[0] + nx * c + nz * s, wz = q.pos[2] - nx * s + nz * c;
+        float move = fabsf(wx - pos[0]) + fabsf(wz - pos[2]);
+        if (move < bestMove) { bestMove = move; bx = wx; bz = wz; by = WrapYaw(q.yaw + k * 90.f); }
+    }
+    if (bestMove > 1e29f) return false;
+    pos[0] = bx;
+    pos[2] = bz;
+    *yaw = by;
+    return true;
+}
+void UpdatePlacement() {   // end of UpdateCursor: what a click places / where the held piece lands
+    float y = SnapF(atan2f(g_cur.fwd[0], g_cur.fwd[2]) / kDeg, RotStep());
+    g_magnet = false;
+    if (!g_palette.empty()) {
+        const Pal& p = g_palette[(std::min)(g_pal, (int)g_palette.size() - 1)];
+        g_placeYaw = WrapYaw(p.type == T::Spawn || p.type == T::Piece ? y : y + 180.f);
+        if (!g_grab && !g_hover && p.type == T::Piece) g_magnet = MagnetSnap(p.cls, g_cur.place, &g_placeYaw, 0);
+    }
+    if (const Item* h = g_grab ? Find(g_grab) : nullptr)
+        if (h->type == T::Piece) g_magnet = MagnetSnap(h->cls, g_ghost, &g_ghostYaw, h->id);
+}
+
 void UpdateCursor() {
     FreeCamPose p = FreeCamGetPose();
     float f[3] = {p.target[0] - p.pos[0], p.target[1] - p.pos[1], p.target[2] - p.pos[2]};
@@ -631,6 +686,7 @@ void UpdateCursor() {
         if (perp < r && along < best) { best = along; g_hover = i.id; }
     }
     if (g_grab) { memcpy(g_ghost, g_cur.place, sizeof(g_ghost)); }
+    UpdatePlacement();
     UpdateOcclusion(p.pos);
 }
 
@@ -645,10 +701,11 @@ std::string FriendlyName(const std::string& cls) {
         {"uAk00", "Chryatis"}, {"uAk01", "Trilid"}, {"uAk09", "Dongo"}, {"uAk0B", "Sepia"}, {"uAk0D", "Akrid generator"},
         {"uAk0E", "Akrid nest"}, {"uAk10", "Green Eye"}, {"uAk20", "Green Eye (LP2 host)"}, {"uAk40", "Giant Dongo"},
         // soldiers
-        {"uHm41", "Snow Pirate trooper"}, {"uHm42", "NEVEC soldier"}, {"uHm43", "Pirate"}, {"uHm04", "Squad leader"},
+        {"uHm41", "Trooper"}, {"uHm42", "NEVEC soldier"}, {"uHm43", "Pirate"}, {"uHm04", "Squad leader"},
         // Vital Suits (LP1's names by class number: lp1\lp1_hints.cpp)
         {"uVs00", "PTX-140"}, {"uVs01", "GTB-22"}, {"uVs03", "GAB-25M"}, {"uVs04", "GTF-11"}, {"uVs06", "GTF-13M"},
-        {"uVs07", "L-P-9999"}, {"uVs08", "PTX-140 (LP1 boss)"},
+        {"uVs07", "L-P-9999"}, {"uVs08", "PTX-140"},
+        {"uVs05", "VS (LP1 Mission 1)"}, {"uVsE3", "VS wreck"},
         // objects
         {"uOm7100", "Data post"}, {"uOm7003", "Target mark"}, {"uOm8317", "Door"},
     };
@@ -1033,7 +1090,7 @@ bool Place(std::string* why, unsigned* id) {
     if (g_palette.empty()) { *why = "empty palette"; return false; }
     Item it = PaletteItem(g_cur.place, 0);
     // spawns face the way you look (and ramps / stairs rise away from you); things face you
-    it.yaw = WrapYaw(it.type == T::Spawn || it.type == T::Piece ? FacingYaw() : FacingYaw() + 180.f);
+    it.yaw = g_placeYaw;   // UpdatePlacement: facing (spawns, pieces: the way you look; things: toward you), magnets
     Edit e;
     e.op = Edit::Add;
     e.item = it;
@@ -1240,6 +1297,8 @@ void BuildView() {
     v.grab = g_grab;
     memcpy(v.ghost, g_ghost, 12);
     v.ghostYaw = g_ghostYaw;
+    v.placeYaw = g_placeYaw;
+    v.magnet = g_magnet;
     v.map = g_map;
     v.toast = g_toast;
     v.toastAge = g_toastAt > 0 ? Now() - g_toastAt : 1e9;
@@ -1595,6 +1654,15 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
         j["library"] = on;
         return j;
     }
+    if (sub == "props") {   // the properties panel (UI only; screenshots, tests): props <id> | off
+        bool on = Lower(arg(1)) != "off";
+        if (on && g_modeAtomic != (int)Mode::Edit) return CErr("not in edit mode (construct edit)");
+        g_libOpen = false;
+        g_propsId = on ? (unsigned)strtoul(arg(1).c_str(), nullptr, 10) : 0u;
+        Json j = COk();
+        j["props"] = (int)g_propsId;
+        return j;
+    }
     if (sub.empty() || sub == "status" || sub == "help") {
         std::lock_guard<std::mutex> l(g_mx);
         const ConstructView& s = g_view;
@@ -1646,7 +1714,7 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
         j["budget"] = b;
         j["toast"] = s.toast;
         if (sub == "help")
-            j["commands"] = "construct status|list|palette | edit|play [spawnId]|off | pick <class|spawn> | place [class] [x y z [yaw]] | grab [id] | drop | cancel | "
+            j["commands"] = "construct status|list|palette|humans | edit|play [spawnId] [nobake]|bake|off | props <id>|off | prop <id> <field> <value> | gone <id> | bakescript <path>|default | pick <class|spawn> | place [class] [x y z [yaw]] | grab [id] | drop | cancel | "
                             "move <id> x y z [yaw] | rotate [id] <deg> | yaw [id] <deg> | nudge [id] fwd|back|left|right|up|down | lock|unlock [id] | "
                             "delete [id] | dup [id] | undo | redo | grid <cm> | rotstep <deg> | carry on|off [m] | "
                             "save [name] | load [name] | new | cam x y z yaw pitch [fov] | apply <edit json>";
@@ -1711,6 +1779,12 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
             std::string where;
             ok = RequestPlay(sid, !nobake, sub == "bake", why, &where);
             res = (g_bake == Bake::Building ? std::string("") : std::string("play at ")) + where;
+        }
+        else if (sub == "gone") {   // tests: gone <id>: its live unit (a spawner: its first enemy) disappears as if taken / killed
+            Item* it = Find(uid(1));
+            if (!it || it->type == T::Spawn || it->type == T::Piece) { *why = "gone <id of a weapon / VS / object / spawner>"; return Step::Failed; }
+            DropUnit(*it, it->unit, it->ctrl);
+            res = "#" + arg(1) + " gone (respawn " + std::to_string((int)it->respawn) + " s)";
         }
         else if (sub == "bakescript") {   // tests: the bake script of the tree under test; bakescript default
             std::string p;

@@ -40,6 +40,8 @@ struct ConstructView {
     float place[3] = {}, eye[3] = {}, fwd[3] = {0, 0, 1}, dist = 0;
     unsigned hover = 0, grab = 0;
     float ghost[3] = {}, ghostYaw = 0;
+    float placeYaw = 0;          // Forge3: the yaw a click places with (magnets included)
+    bool magnet = false;         // Forge3: the placement / held piece is snapped to another piece
     std::string map, toast;
     double toastAge = 1e9;       // seconds since the last message
     float grid = 0, rot = 0, hold = 0;

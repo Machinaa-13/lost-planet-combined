@@ -470,8 +470,7 @@ void ConstructUiDraw() {
     }
     const ConstructPalView* placing = v.palette.empty() ? nullptr : &v.palette[(std::min)(v.pal, (int)v.palette.size() - 1)];
     if (!v.grab && !v.hover && placing) {   // what a click would place, where
-        float yaw = atan2f(v.fwd[0], v.fwd[2]) / kDeg + (placing->type == kConSpawn || placing->type == kConPiece ? 0.f : 180.f);
-        if (v.rot > 0 && !v.noSnap) yaw = floorf(yaw / v.rot + 0.5f) * v.rot;
+        float yaw = v.placeYaw;   // the game thread's: facing + magnets
         if (placing->type == kConPiece) PieceMarker(dl, view, H, placing->label, 0, v.place, yaw, placing->size, false, true, true, false, false);
         else Marker(dl, view, H, placing->type, placing->type == kConSpawn ? std::string("Player spawn") : placing->label, 0, v.place, yaw, false, true, true, false, false);
     }
@@ -512,7 +511,7 @@ void ConstructUiDraw() {
     row("PLACING", placing ? (placing->type == kConSpawn ? std::string("Player spawn") : placing->label) : "-", col::SelText);
     char sn[96];
     if (v.noSnap) _snprintf_s(sn, _TRUNCATE, "off (Alt)");
-    else _snprintf_s(sn, _TRUNCATE, "%s  /  %.0f deg", v.grid > 0 ? (std::to_string((int)v.grid) + " cm").c_str() : "no grid", v.rot);
+    else _snprintf_s(sn, _TRUNCATE, "%s  /  %.0f deg%s", v.grid > 0 ? (std::to_string((int)v.grid) + " cm").c_str() : "no grid", v.rot, v.magnet ? "  MAGNET" : "");
     row("SNAP", sn, col::Ice);
     row("PLACE ON", v.free ? "carry, " + std::to_string((int)(v.hold / 100.f)) + " m ahead" : "surfaces", col::Ice);
     int total = (int)v.items.size();
