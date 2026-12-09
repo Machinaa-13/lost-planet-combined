@@ -48,6 +48,7 @@ int Lp1SquadFindMember(int member, int group);                          // LP1 m
 int Lp1SquadFindUnit(const void* unit);                                 // handle of a unit, or -1
 bool Lp1SquadGet(int handle, Lp1SquadMember* out);
 bool Lp1SquadMoveTo(int handle, const float pos[3], bool run, const char* who);   // go there, then Hold
+bool Lp1SquadMotionScale(int handle, float scale);   // Squad7 round 3: motion speed of the current move (mBaseMotSpd)
 bool Lp1SquadFace(int handle, float yawDeg, const char* who);           // turn to a heading (world yaw, degrees)
 bool Lp1SquadSetMode(int handle, int mode, const char* who);            // Free / Hold (here) / Follow
 bool Lp1SquadTeleport(int handle, const float pos[3], float yawDeg, const char* who);
