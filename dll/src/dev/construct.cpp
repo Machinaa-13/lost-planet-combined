@@ -21,6 +21,7 @@
 #include "../lpc.h"
 #define DIRECTINPUT_VERSION 0x0800
 #include <dinput.h>
+#include <xinput.h>
 #include "construct.h"
 #include "construct_kit.h"
 #include "construct_bake.h"
@@ -118,6 +119,7 @@ const float kGrid[] = {0.f, 10.f, 25.f, 50.f, 100.f, 200.f, 500.f};
 const float kRot[] = {5.f, 15.f, 45.f, 90.f};
 bool g_free;                    // carry: placement at the hold distance instead of on the surface (G)
 std::atomic<bool> g_noSnap;     // Alt held: no grid / rotation snap
+std::atomic<bool> g_padUsed;    // Forge4: the last input came from the pad (hints)
 float g_hold = 800.f;           // cm
 uint8_t g_hudWas;
 bool g_hudSaved;
@@ -242,6 +244,9 @@ bool ItemFromJson(const door::Json& j, Item* it, std::string* why) {
     return true;
 }
 
+unsigned g_editSerial, g_autoSerial;   // Forge4: edits so far / at the last periodic auto-save
+double g_autoSaveEvery = 180.0, g_autoSaveAt;   // [Construct] AutoSaveMinutes (0 = off)
+std::string g_autoSaved;   // when (hh:mm:ss) and where the last periodic auto-save went
 bool SaveFile(const std::string& name, std::string* why) {
     CreateDirectoryW(Dir().c_str(), nullptr);
     std::ostringstream o;
@@ -474,6 +479,7 @@ bool ApplyEdit(const Edit& e, std::string* why, Edit* inverse) {
         g_items.erase(f);
     }
     g_dirty = true;
+    g_editSerial++;
     return true;
 }
 
@@ -1351,6 +1357,10 @@ void BuildView() {
         iv.team = i.team; iv.order = i.order; iv.ammo = i.ammo; iv.count = i.count; iv.respawn = i.respawn;
         iv.occluded = i.occluded;
         v.items.push_back(iv);
+        if (i.type != T::Piece && i.type != T::Spawn) {
+            v.liveUnits += i.unit.getQuick() ? 1 : 0;
+            for (auto& m : i.more) v.liveUnits += m.first.getQuick() ? 1 : 0;
+        }
     }
     v.bake = (int)g_bake;
     v.bakeSeconds = g_bake != Bake::Idle ? Now() - g_bakeT0 : 0.0;
@@ -1386,6 +1396,7 @@ void BuildView() {
     v.free = g_free;
     v.dirty = g_dirty;
     v.noSnap = g_noSnap;
+    v.pad = g_padUsed;
     v.pal = g_pal;
     for (auto& p : g_palette) {
         ConstructPalView pv{(int)p.type, p.cls, p.label};
@@ -1405,6 +1416,14 @@ void BuildView() {
 // ---------------------------------------------------------------- input state (DirectInput hook threads / Present)
 std::mutex g_inLock;
 BYTE g_kb[256], g_kbPrev[256];
+// Forge4: the controller (notes\construct-research.md 5.3, close to Halo MCC's layout). LP2's XInputGetState for pad 0
+// goes through ui_input.cpp, which hands each read here (ConstructPadState) and blanks it for the game while we edit.
+// L3 + R3 together toggles edit / play-test (as the Construct key). The door can drive a fake pad for tests.
+struct PadIn { WORD btn = 0; short lx = 0, ly = 0, rx = 0, ry = 0; BYTE lt = 0, rt = 0; };
+PadIn g_pad, g_padFake;
+double g_padFakeUntil, g_padReadAt;   // fake pad end; the game's last pad read
+bool g_padToggle = true;            // [Construct] PadToggle (L3 + R3)
+bool g_padNoSnap;                   // D-pad up toggles snap
 std::atomic<long> g_mdx, g_mdy, g_mdz;
 std::atomic<unsigned> g_mbtn;
 std::atomic<bool> g_libOpen;
@@ -1445,6 +1464,12 @@ void ConstructInstall() {
     g_reach = 100.f * GetPrivateProfileIntW(L"Construct", L"ReachMetres", 300, ini.c_str());
     g_autoLoad = GetPrivateProfileIntW(L"Construct", L"AutoLoad", 0, ini.c_str()) != 0;
     g_autoBake = GetPrivateProfileIntW(L"Construct", L"AutoBake", 1, ini.c_str()) != 0;
+    g_padToggle = GetPrivateProfileIntW(L"Construct", L"PadToggle", 1, ini.c_str()) != 0;
+    {
+        wchar_t b[32];
+        GetPrivateProfileStringW(L"Construct", L"AutoSaveMinutes", L"3", b, 32, ini.c_str());
+        g_autoSaveEvery = (std::max)(0.0, _wtof(b) * 60.0);
+    }
     g_gather = GetPrivateProfileIntW(L"Construct", L"GatherPartners", 1, ini.c_str()) != 0;
     QueryPerformanceFrequency(&g_qf);
     if (!g_enabled) return;   // the settings are read anyway: door "construct enable" (dev builds) turns it on later
@@ -1482,6 +1507,18 @@ __declspec(noinline) void FrameWork() {
             if (!Me()) return;
             RespawnTick();
             RefreshPalette();
+            // Forge4: unsaved edits go to <map>.autosave.json every few minutes too (not only when you leave the map)
+            if (g_autoSaveEvery > 0 && g_dirty && g_editSerial != g_autoSerial && !g_map.empty() && Now() >= g_autoSaveAt) {
+                g_autoSaveAt = Now() + g_autoSaveEvery;
+                std::string why;
+                if (SaveFile(g_map + ".autosave", &why)) {
+                    g_autoSerial = g_editSerial;
+                    SYSTEMTIME t; GetLocalTime(&t);
+                    char b[16]; _snprintf_s(b, _TRUNCATE, "%02d:%02d:%02d", t.wHour, t.wMinute, t.wSecond);
+                    g_autoSaved = b;
+                    Log("construct: auto-saved %u items to %s.autosave.json", (unsigned)g_items.size(), g_map.c_str());
+                } else Log("construct: auto-save failed: %s", why.c_str());
+            } else if (g_autoSaveAt == 0 || (!g_dirty && Now() >= g_autoSaveAt)) g_autoSaveAt = Now() + g_autoSaveEvery;
             if (g_autoLoadAt > 0 && Now() > g_autoLoadAt) {
                 g_autoLoadAt = 0;
                 std::string why;
@@ -1555,6 +1592,40 @@ void ConstructDeviceState(int dev, void* data, unsigned size) {
     }
 }
 
+bool ConstructPadState(void* gamepad) {   // game thread, every XInputGetState(0): true = blank it for the game
+    if (!g_enabled || !gamepad) return false;
+    auto* g = (XINPUT_GAMEPAD*)gamepad;
+    PadIn in;
+    in.btn = g->wButtons; in.lx = g->sThumbLX; in.ly = g->sThumbLY; in.rx = g->sThumbRX; in.ry = g->sThumbRY;
+    in.lt = g->bLeftTrigger; in.rt = g->bRightTrigger;
+    {
+        std::lock_guard<std::mutex> l(g_inLock);
+        if (Now() < g_padFakeUntil) in = g_padFake;
+        g_pad = in;
+        g_padReadAt = Now();
+    }
+    return ConstructCapturing();
+}
+void ConstructPadFake(unsigned btn, int lx, int ly, int rx, int ry, int lt, int rt, double seconds) {
+    std::lock_guard<std::mutex> l(g_inLock);
+    g_padFake.btn = (WORD)btn; g_padFake.lx = (short)lx; g_padFake.ly = (short)ly; g_padFake.rx = (short)rx; g_padFake.ry = (short)ry;
+    g_padFake.lt = (BYTE)lt; g_padFake.rt = (BYTE)rt;
+    g_padFakeUntil = Now() + seconds;
+}
+float Stick(short v, float dead) {   // -1..1 past the dead zone, squared for fine aim near the centre
+    float f = v / 32767.f, d = dead / 32767.f;
+    if (fabsf(f) < d) return 0.f;
+    f = (f - (f > 0 ? d : -d)) / (1.f - d);
+    return fmaxf(-1.f, fminf(1.f, f)) * fabsf(f);
+}
+struct Repeat { double next = 0; int dir = 0; };
+int Rep(Repeat& r, int dir, double now) {   // 0.3 s then every 0.12 s while held
+    if (!dir) { r.dir = 0; return 0; }
+    if (dir != r.dir) { r.dir = dir; r.next = now + 0.3; return dir; }
+    if (now >= r.next) { r.next = now + 0.12; return dir; }
+    return 0;
+}
+
 void ConstructPresent() {
     if (!g_enabled) return;
     LARGE_INTEGER now;
@@ -1587,11 +1658,41 @@ void ConstructPresent() {
             g_camValid = true;
         }
     }
+    PadIn pad;
+    {   // the fake pad wins while it lasts; a pad the game stopped reading (no focus) counts as let go
+        std::lock_guard<std::mutex> l(g_inLock);
+        double t = Now();
+        pad = t < g_padFakeUntil ? g_padFake : t - g_padReadAt < 0.5 ? g_pad : PadIn();
+    }
+    static WORD padPrev;
+    WORD pb = pad.btn, pp = padPrev;
+    padPrev = pb;
+    auto pdown = [&](WORD b) { return (pb & b) != 0; };
+    auto ppress = [&](WORD b) { return (pb & b) && !(pp & b); };
+    const WORD kChord = XINPUT_GAMEPAD_LEFT_THUMB | XINPUT_GAMEPAD_RIGHT_THUMB;
+    bool chord = g_padToggle && (pb & kChord) == kChord && (pp & kChord) != kChord;
+    if (!overlay && chord) { g_libOpen = false; g_propsId = 0; Push(Act::Toggle); }
+    double tnow = Now();
+    static Repeat rUD, rLR, rRot, rHold;
+    bool padAny = pb || pad.lt > 30 || pad.rt > 30 || Stick(pad.lx, 7849) || Stick(pad.ly, 7849) || Stick(pad.rx, 8689) || Stick(pad.ry, 8689);
     long dx = g_mdx.exchange(0), dy = g_mdy.exchange(0), dz = g_mdz.exchange(0);
+    if (padAny) g_padUsed = true;
+    else if (dx || dy || dz || memcmp(kb, prev, 256)) g_padUsed = false;
     unsigned btn = g_mbtn, bprev = g_mbtnPrev;
     g_mbtnPrev = btn;
     if (g_modeAtomic != (int)Mode::Edit || !g_camValid || !FreeCamOn()) { g_libOpen = false; g_propsId = 0; return; }
-    g_noSnap = alt && !overlay;
+    bool lb = pdown(XINPUT_GAMEPAD_LEFT_SHOULDER), rb = pdown(XINPUT_GAMEPAD_RIGHT_SHOULDER), combo = lb && rb;
+    if (!overlay && !g_libOpen && !g_propsId && !combo && ppress(XINPUT_GAMEPAD_DPAD_UP)) g_padNoSnap = !g_padNoSnap;
+    bool heldNow;
+    { std::unique_lock<std::mutex> l(g_mx, std::try_to_lock); heldNow = l.owns_lock() ? g_grab != 0 : false; }
+    bool precise = heldNow && pad.lt > 128;   // LT with something in hand: precision (slow, no snap)
+    g_noSnap = (alt || g_padNoSnap || precise) && !overlay;
+    if (!overlay && !g_libOpen && !g_propsId && ppress(XINPUT_GAMEPAD_X)) {   // pad X: settings of what you point at / hold, else the library
+        unsigned id = 0;
+        { std::unique_lock<std::mutex> l(g_mx, std::try_to_lock); if (l.owns_lock()) id = g_view.grab ? g_view.grab : g_view.hover; }
+        if (id) g_propsId = id; else g_libOpen = true;
+        g_mouseCur[0] = -1; g_lib = ConstructLibInput(); return;
+    }
     if (!overlay && !g_libOpen && !g_propsId && (press(DIK_TAB) || press(DIK_O) || press(DIK_1))) { g_libOpen = true; g_mouseCur[0] = -1; g_lib = ConstructLibInput(); return; }
     if (!overlay && !g_libOpen && !g_propsId && press(DIK_E)) {   // Forge3: the properties of what you point at (or hold)
         unsigned id = 0;
@@ -1616,6 +1717,18 @@ void ConstructPresent() {
             if (press(DIK_RETURN) || press(DIK_NUMPADENTER)) g_lib.enter = true;
             if (press(DIK_BACK)) g_lib.backspace = true;
             if (g_libOpen) for (int k = 1; k < 256; k++) if (press(k) && k != DIK_TAB) { char c = DikChar(k); if (c) g_lib.typed += c; }
+            // pad: D-pad / left stick move and change (repeating), A picks, B / X close, LB / RB page through the kinds
+            int ud = (pdown(XINPUT_GAMEPAD_DPAD_UP) || pad.ly > 16000) ? -1 : (pdown(XINPUT_GAMEPAD_DPAD_DOWN) || pad.ly < -16000) ? 1 : 0;
+            int lr = (pdown(XINPUT_GAMEPAD_DPAD_LEFT) || pad.lx < -16000) ? -1 : (pdown(XINPUT_GAMEPAD_DPAD_RIGHT) || pad.lx > 16000) ? 1 : 0;
+            int u = Rep(rUD, ud, tnow), h = Rep(rLR, lr, tnow);
+            if (u < 0) g_lib.up = true;
+            if (u > 0) g_lib.down = true;
+            if (h < 0) g_lib.left = true;
+            if (h > 0) g_lib.right = true;
+            if (ppress(XINPUT_GAMEPAD_A)) g_lib.enter = true;
+            if (ppress(XINPUT_GAMEPAD_B) || ppress(XINPUT_GAMEPAD_X)) g_lib.back = true;
+            if (ppress(XINPUT_GAMEPAD_LEFT_SHOULDER)) g_lib.wheel += 1;
+            if (ppress(XINPUT_GAMEPAD_RIGHT_SHOULDER)) g_lib.wheel -= 1;
         }
         float f[3] = {sinf(g_yaw) * cosf(g_pitch), sinf(g_pitch), cosf(g_yaw) * cosf(g_pitch)}, t[3];
         for (int i = 0; i < 3; i++) t[i] = g_camPos[i] + f[i] * 1000.f;
@@ -1625,6 +1738,11 @@ void ConstructPresent() {
     const float sens = 0.12f * kDeg;   // mouse looks always (centre reticle selects)
     g_yaw -= dx * sens;
     g_pitch -= dy * sens;
+    bool rt = pad.rt > 128;   // RT held: the right stick turns / pulls the held thing instead of looking
+    if (!rt) {
+        g_yaw -= Stick(pad.rx, 8689) * 160.f * kDeg * dt;
+        g_pitch += Stick(pad.ry, 8689) * 110.f * kDeg * dt;
+    }
     g_pitch = fmaxf(-89.f * kDeg, fminf(89.f * kDeg, g_pitch));
     float f[3] = {sinf(g_yaw) * cosf(g_pitch), sinf(g_pitch), cosf(g_yaw) * cosf(g_pitch)};
     float r[3] = {-f[2], 0.f, f[0]};
@@ -1638,7 +1756,11 @@ void ConstructPresent() {
         st = (down(DIK_D) ? 1.f : 0.f) - (down(DIK_A) ? 1.f : 0.f);
         up = (down(DIK_SPACE) ? 1.f : 0.f) - (ctrl ? 1.f : 0.f);
     }
-    float speed = 900.f * (shift ? 4.f : 1.f) * (alt ? 0.25f : 1.f) * dt;
+    fw += Stick(pad.ly, 7849);
+    st += Stick(pad.lx, 7849);
+    if (!combo) up += (rb ? 1.f : 0.f) - (lb ? 1.f : 0.f);
+    bool boost = pad.lt > 128 && !precise;
+    float speed = 900.f * (shift || boost ? 4.f : 1.f) * (alt || precise ? 0.25f : 1.f) * dt;
     for (int i = 0; i < 3; i++) g_camPos[i] += (f[i] * fw + r[i] * st) * speed;
     g_camPos[1] += up * speed;
     float t[3];
@@ -1670,6 +1792,28 @@ void ConstructPresent() {
     if (press(DIK_RIGHT)) Push(Act::Nudge, 3);
     if (press(DIK_PRIOR)) Push(Act::Nudge, 4);
     if (press(DIK_NEXT)) Push(Act::Nudge, 5);
+    // pad (5.3): A grab / place / drop, B cancel, Y delete, D-pad left lock, right reset rotation, down duplicate,
+    // up snap on / off; LB + RB held: D-pad left undo, right redo, up save, down carry mode; RT + right stick: turn
+    // (x) and pull nearer / farther (y) what you hold
+    if (ppress(XINPUT_GAMEPAD_A)) Push(Act::Primary);
+    if (ppress(XINPUT_GAMEPAD_B)) Push(Act::Secondary);
+    if (ppress(XINPUT_GAMEPAD_Y)) Push(Act::Delete);
+    if (combo) {
+        if (ppress(XINPUT_GAMEPAD_DPAD_LEFT)) Push(Act::Undo);
+        if (ppress(XINPUT_GAMEPAD_DPAD_RIGHT)) Push(Act::Redo);
+        if (ppress(XINPUT_GAMEPAD_DPAD_UP)) Push(Act::Save);
+        if (ppress(XINPUT_GAMEPAD_DPAD_DOWN)) Push(Act::Carry);
+    } else {
+        if (ppress(XINPUT_GAMEPAD_DPAD_LEFT)) Push(Act::Lock);
+        if (ppress(XINPUT_GAMEPAD_DPAD_RIGHT)) Push(Act::RotReset);
+        if (ppress(XINPUT_GAMEPAD_DPAD_DOWN)) Push(Act::Dup);
+    }
+    if (rt) {
+        int r = Rep(rRot, pad.rx > 16000 ? -1 : pad.rx < -16000 ? 1 : 0, tnow);
+        if (r) Push(Act::Rotate, r);
+        int h = Rep(rHold, pad.ry > 16000 ? 1 : pad.ry < -16000 ? -1 : 0, tnow);
+        if (h) Push(Act::Hold, h);
+    } else { Rep(rRot, 0, tnow); Rep(rHold, 0, tnow); }
 }
 
 void ConstructPanel() {   // F11 overlay: a debug readout + the basic switches
@@ -1733,6 +1877,43 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
         j["library"] = on;
         return j;
     }
+    if (sub == "autosave") {   // Forge4: autosave <minutes> (this session; 0 = off; ini AutoSaveMinutes)
+        if (args.size() < 2) return CErr("autosave <minutes> (0 = off)");
+        double m = atof(arg(1).c_str());
+        if (m < 0 || m > 600) return CErr("autosave: 0..600 minutes");
+        std::lock_guard<std::mutex> l(g_mx);
+        g_autoSaveEvery = m * 60.0;
+        g_autoSaveAt = Now() + g_autoSaveEvery;
+        Json j = COk();
+        j["autosave_every_s"] = g_autoSaveEvery;
+        return j;
+    }
+    if (sub == "pad") {   // Forge4 tests: a fake controller for pad 0: pad <a+b+x+y+lb+rb+l3+r3+up+down+left+right+start+back|none> [lx ly rx ry lt rt] [seconds]
+        static const struct { const char* n; WORD b; } names[] = {
+            {"a", XINPUT_GAMEPAD_A}, {"b", XINPUT_GAMEPAD_B}, {"x", XINPUT_GAMEPAD_X}, {"y", XINPUT_GAMEPAD_Y},
+            {"lb", XINPUT_GAMEPAD_LEFT_SHOULDER}, {"rb", XINPUT_GAMEPAD_RIGHT_SHOULDER}, {"l3", XINPUT_GAMEPAD_LEFT_THUMB},
+            {"r3", XINPUT_GAMEPAD_RIGHT_THUMB}, {"up", XINPUT_GAMEPAD_DPAD_UP}, {"down", XINPUT_GAMEPAD_DPAD_DOWN},
+            {"left", XINPUT_GAMEPAD_DPAD_LEFT}, {"right", XINPUT_GAMEPAD_DPAD_RIGHT}, {"start", XINPUT_GAMEPAD_START},
+            {"back", XINPUT_GAMEPAD_BACK}};
+        unsigned btn = 0;
+        std::string list = Lower(arg(1)) + "+";
+        for (size_t a0 = 0, b0; (b0 = list.find('+', a0)) != std::string::npos; a0 = b0 + 1) {
+            std::string n = list.substr(a0, b0 - a0);
+            if (n.empty() || n == "none") continue;
+            bool found = false;
+            for (auto& e : names) if (n == e.n) { btn |= e.b; found = true; }
+            if (!found) return CErr("pad: unknown button '" + n + "' (a b x y lb rb l3 r3 up down left right start back, joined by +)");
+        }
+        int v[6] = {};
+        for (int k = 0; k < 6; k++) v[k] = atoi(arg(2 + k).c_str());
+        double secs = args.size() > 8 ? atof(arg(8).c_str()) : 0.2;
+        if (secs <= 0 || secs > 30) secs = 0.2;
+        ConstructPadFake(btn, v[0], v[1], v[2], v[3], v[4], v[5], secs);
+        Json j = COk();
+        j["pad"] = (int)btn;
+        j["seconds"] = secs;
+        return j;
+    }
     if (sub == "props") {   // the properties panel (UI only; screenshots, tests): props <id> | off
         bool on = Lower(arg(1)) != "off";
         if (on && g_modeAtomic != (int)Mode::Edit) return CErr("not in edit mode (construct edit)");
@@ -1790,11 +1971,17 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
             bk["where"] = BakeWhere();
             j["bake"] = bk;
             j["gathered"] = g_gathered;   // Forge4: partners the last play-test start brought along
+            j["panel"] = g_libOpen ? std::string("library") : g_propsId ? "settings #" + std::to_string((unsigned)g_propsId) : std::string();   // Forge4
+            j["pad"] = (bool)g_padUsed;
+            j["snap"] = !g_noSnap;
+            j["live_units"] = s.liveUnits;
+            j["autosaved"] = g_autoSaved;
+            j["autosave_every_s"] = g_autoSaveEvery;
         }
         j["budget"] = b;
         j["toast"] = s.toast;
         if (sub == "help")
-            j["commands"] = "construct status|list|palette|humans | edit|play [spawnId] [nobake]|bake|off | props <id>|off | prop <id> <field> <value> | gone <id> | bakescript <path>|default | pick <class|spawn> | place [class] [x y z [yaw]] | grab [id] | drop | cancel | "
+            j["commands"] = "construct status|list|palette|humans | edit|play [spawnId] [nobake]|bake|off | props <id>|off | pad <buttons> [lx ly rx ry lt rt] [s] | autosave <min> | prop <id> <field> <value> | gone <id> | bakescript <path>|default | pick <class|spawn> | place [class] [x y z [yaw]] | grab [id] | drop | cancel | "
                             "move <id> x y z [yaw] | rotate [id] <deg> | yaw [id] <deg> | nudge [id] fwd|back|left|right|up|down | lock|unlock [id] | "
                             "delete [id] | dup [id] | undo | redo | grid <cm> | rotstep <deg> | carry on|off [m] | "
                             "save [name] | load [name] | new | cam x y z yaw pitch [fov] | apply <edit json>";

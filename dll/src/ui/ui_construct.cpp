@@ -237,8 +237,8 @@ void Library(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0
     }
     if (picks.empty()) Text(dl, Font::Body, ImVec2(x0 + pad, listTop), Alpha(col::Muted, a), "nothing matches");
     float hy = y1 - pad - sm * 1.2f, hx = x0 + pad;
-    hx += Hint(dl, hx, hy, H, "ENTER", "place this");
-    hx += Hint(dl, hx, hy, H, "ESC", "close");
+    hx += Hint(dl, hx, hy, H, v.pad ? "A" : "ENTER", "place this");
+    hx += Hint(dl, hx, hy, H, v.pad ? "B" : "ESC", "close");
     if (in.enter && g_libSel >= 0 && g_libSel < (int)rows.size() && !rows[g_libSel].head) {
         ConstructPick(rows[g_libSel].pal);
         ConstructLibraryClose();
@@ -368,7 +368,7 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
     }
     float hy = y1 - pad - sm * 1.2f, hx = x0 + pad;
     hx += Hint(dl, hx, hy, H, "< >", "change");
-    hx += Hint(dl, hx, hy, H, "ESC", "close");
+    hx += Hint(dl, hx, hy, H, v.pad ? "B" : "ESC", "close");
     if (in.back) ConstructPropsClose();
     ImVec2 m(in.mx, in.my);   // our cursor
     float cs = H * 0.016f;
@@ -492,7 +492,7 @@ void ConstructUiDraw() {
     float px0 = W - cx1 >= pw + H * 0.06f ? cx1 + H * 0.03f : W - pw - H * 0.03f;
     float py0 = H * 0.10f;
     float lineH = sm * 1.45f;
-    float py1 = py0 + pad * 2.f + sm * 2.2f + lineH * 12.f;
+    float py1 = py0 + pad * 2.f + sm * 2.2f + lineH * 14.f;   // Forge4: + BUDGET, LIVE UNITS
     Panel(dl, ImVec2(px0, py0), ImVec2(px0 + pw, py1), 1.f);
     float y = py0 + pad, x = px0 + pad;
     Text(dl, Font::Small, ImVec2(x, y), col::Heading, "CONSTRUCT", sm * 0.12f);
@@ -510,11 +510,26 @@ void ConstructUiDraw() {
     row("MAP", v.map + (v.dirty ? "  (unsaved)" : ""), v.dirty ? col::OrangeText : col::Ice);
     row("PLACING", placing ? (placing->type == kConSpawn ? std::string("Player spawn") : placing->label) : "-", col::SelText);
     char sn[96];
-    if (v.noSnap) _snprintf_s(sn, _TRUNCATE, "off (Alt)");
+    if (v.noSnap) _snprintf_s(sn, _TRUNCATE, v.pad ? "off" : "off (Alt)");
     else _snprintf_s(sn, _TRUNCATE, "%s  /  %.0f deg%s", v.grid > 0 ? (std::to_string((int)v.grid) + " cm").c_str() : "no grid", v.rot, v.magnet ? "  MAGNET" : "");
     row("SNAP", sn, col::Ice);
     row("PLACE ON", v.free ? "carry, " + std::to_string((int)(v.hold / 100.f)) + " m ahead" : "surfaces", col::Ice);
     int total = (int)v.items.size();
+    {   // Forge4: the budget meter: the fullest of the caps (items, VS, spawners, blocks), red from 90 %
+        float f = 0.f;
+        auto use = [&](int n, int max) { if (max > 0) f = (std::max)(f, (float)n / (float)max); };
+        use(total, v.maxItems); use(counts[kConVs], v.maxVs); use(counts[kConSpawner], v.maxSpawners); use(counts[kConPiece], v.maxPieces);
+        f = (std::min)(f, 1.f);
+        Text(dl, Font::Small, ImVec2(x, y), col::IceDim, "BUDGET");
+        float bx = x + pw * 0.40f, bw = pw * 0.60f - pad * 2.f - sm * 3.2f, bh = sm * 0.45f, by = y + sm * 0.35f;
+        ImU32 fc = f >= 0.9f ? col::Danger : col::Orange;
+        dl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), WithA(col::Ice, 40));
+        if (f > 0.f) dl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw * f, by + bh), fc);
+        char pc[16];
+        _snprintf_s(pc, _TRUNCATE, "%d %%", (int)(f * 100.f + 0.5f));
+        Text(dl, Font::Small, ImVec2(bx + bw + sm * 0.5f, y), f >= 0.9f ? col::DangerText : col::Ice, pc);
+        y += lineH;
+    }
     row("ITEMS", count(total, v.maxItems), total >= v.maxItems ? col::DangerText : col::Ice);
     row("VITAL SUITS", count(counts[kConVs], v.maxVs), counts[kConVs] >= v.maxVs ? col::DangerText : col::Ice);
     row("SPAWNERS", count(counts[kConSpawner], v.maxSpawners), counts[kConSpawner] >= v.maxSpawners ? col::DangerText : col::Ice);
@@ -522,36 +537,62 @@ void ConstructUiDraw() {
     row("WEAPONS", count(counts[kConWeapon], 0), col::Ice);
     row("OBJECTS", count(counts[kConObject], 0), col::Ice);
     row("BLOCKS", count(counts[kConPiece], v.maxPieces), counts[kConPiece] >= v.maxPieces ? col::DangerText : col::Ice);
+    row("LIVE UNITS", count(v.liveUnits, 0), col::Ice);
     row("AI PATHS", v.bake ? std::string("building...") : v.nav, v.nav == "rebuilt when you play" ? col::OrangeText : v.nav == "up to date" ? col::Ice : col::Muted);
 
     // key hints along the bottom of the centre 16:9
     float hy = H - H * 0.05f, hx = cx0 + H * 0.04f;
     char play[16];
     _snprintf_s(play, _TRUNCATE, "%s", v.keyVk == 0xC0 ? "`" : (v.keyVk >= 'A' && v.keyVk <= 'Z') ? std::string(1, (char)v.keyVk).c_str() : "KEY");
-    if (v.grab) {
-        hx += Hint(dl, hx, hy, H, "LMB", "drop");
-        hx += Hint(dl, hx, hy, H, "RMB", "cancel");
-        hx += Hint(dl, hx, hy, H, "R", "rotate");
-        hx += Hint(dl, hx, hy, H, "ARROWS", "nudge");
-        hx += Hint(dl, hx, hy, H, "G", v.free ? "surface" : "carry");
-        hx += Hint(dl, hx, hy, H, "ALT", "no snap");
-    } else if (hov) {
-        hx += Hint(dl, hx, hy, H, "LMB", "move");
-        hx += Hint(dl, hx, hy, H, "R", "rotate");
-        hx += Hint(dl, hx, hy, H, "CTRL+D", "duplicate");
-        hx += Hint(dl, hx, hy, H, "DEL", "delete");
-        hx += Hint(dl, hx, hy, H, "L", hov->locked ? "unlock" : "lock");
-        hx += Hint(dl, hx, hy, H, "E", "settings");
+    if (v.pad) {   // Forge4: controller hints (notes\construct.md "Pad")
+        if (v.grab) {
+            hx += Hint(dl, hx, hy, H, "A", "drop");
+            hx += Hint(dl, hx, hy, H, "B", "cancel");
+            hx += Hint(dl, hx, hy, H, "RT+RS", "turn / distance");
+            hx += Hint(dl, hx, hy, H, "LT", "precise");
+            hx += Hint(dl, hx, hy, H, "X", "settings");
+        } else if (hov) {
+            hx += Hint(dl, hx, hy, H, "A", "move");
+            hx += Hint(dl, hx, hy, H, "Y", "delete");
+            hx += Hint(dl, hx, hy, H, "DOWN", "duplicate");
+            hx += Hint(dl, hx, hy, H, "LEFT", hov->locked ? "unlock" : "lock");
+            hx += Hint(dl, hx, hy, H, "X", "settings");
+        } else {
+            hx += Hint(dl, hx, hy, H, "A", "place");
+            hx += Hint(dl, hx, hy, H, "X", "library");
+            hx += Hint(dl, hx, hy, H, "LB / RB", "down / up");
+            hx += Hint(dl, hx, hy, H, "LT", "fast");
+            hx += Hint(dl, hx, hy, H, "UP", v.noSnap ? "snap on" : "snap off");
+        }
+        hx += Hint(dl, hx, hy, H, "LB+RB+LEFT", "undo");
+        hx += Hint(dl, hx, hy, H, "LB+RB+UP", "save");
+        Hint(dl, hx, hy, H, "L3+R3", "play");
     } else {
-        hx += Hint(dl, hx, hy, H, "LMB", "place");
-        hx += Hint(dl, hx, hy, H, "TAB", "library");
-        hx += Hint(dl, hx, hy, H, "WHEEL", "next item");
-        hx += Hint(dl, hx, hy, H, "[ ]", "grid");
-        hx += Hint(dl, hx, hy, H, "G", v.free ? "surface" : "carry");
+        if (v.grab) {
+            hx += Hint(dl, hx, hy, H, "LMB", "drop");
+            hx += Hint(dl, hx, hy, H, "RMB", "cancel");
+            hx += Hint(dl, hx, hy, H, "R", "rotate");
+            hx += Hint(dl, hx, hy, H, "ARROWS", "nudge");
+            hx += Hint(dl, hx, hy, H, "G", v.free ? "surface" : "carry");
+            hx += Hint(dl, hx, hy, H, "ALT", "no snap");
+        } else if (hov) {
+            hx += Hint(dl, hx, hy, H, "LMB", "move");
+            hx += Hint(dl, hx, hy, H, "R", "rotate");
+            hx += Hint(dl, hx, hy, H, "CTRL+D", "duplicate");
+            hx += Hint(dl, hx, hy, H, "DEL", "delete");
+            hx += Hint(dl, hx, hy, H, "L", hov->locked ? "unlock" : "lock");
+            hx += Hint(dl, hx, hy, H, "E", "settings");
+        } else {
+            hx += Hint(dl, hx, hy, H, "LMB", "place");
+            hx += Hint(dl, hx, hy, H, "TAB", "library");
+            hx += Hint(dl, hx, hy, H, "WHEEL", "next item");
+            hx += Hint(dl, hx, hy, H, "[ ]", "grid");
+            hx += Hint(dl, hx, hy, H, "G", v.free ? "surface" : "carry");
+        }
+        hx += Hint(dl, hx, hy, H, "CTRL+Z", "undo");
+        hx += Hint(dl, hx, hy, H, "CTRL+S", "save");
+        Hint(dl, hx, hy, H, play, "play");
     }
-    hx += Hint(dl, hx, hy, H, "CTRL+Z", "undo");
-    hx += Hint(dl, hx, hy, H, "CTRL+S", "save");
-    Hint(dl, hx, hy, H, play, "play");
     (void)fs;
     Props(dl, v, W, H, cx0, dt);
     Library(dl, v, W, H, cx0, dt);

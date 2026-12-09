@@ -18,6 +18,8 @@ void ConstructFrame();
 bool ConstructCapturing();       // edit mode: the game gets no keyboard / mouse; Construct reads them
 // raw device state (dev 1 mouse: DIMOUSESTATE(2), dev 2 keyboard: 256 DIK bytes); zeroes the toggle key for the game
 void ConstructDeviceState(int dev, void* data, unsigned size);
+bool ConstructPadState(void* xinputGamepad);   // Forge4: pad 0's XINPUT_GAMEPAD each read (ui_input.cpp); true = blank it for the game
+void ConstructPadFake(unsigned buttons, int lx, int ly, int rx, int ry, int lt, int rt, double seconds);   // door tests
 void ConstructPresent();         // every Present (camera flight, key edges), before the UI frame
 bool ConstructOverlayWanted();   // something to draw this frame
 void ConstructUiDraw();          // ui\ui_construct.cpp, inside the overlay's ImGui frame
@@ -42,6 +44,7 @@ struct ConstructView {
     float ghost[3] = {}, ghostYaw = 0;
     float placeYaw = 0;          // Forge3: the yaw a click places with (magnets included)
     bool magnet = false;         // Forge3: the placement / held piece is snapped to another piece
+    bool pad = false;            // Forge4: the last input came from the controller (pad hints)
     std::string map, toast;
     double toastAge = 1e9;       // seconds since the last message
     float grid = 0, rot = 0, hold = 0;
@@ -49,6 +52,7 @@ struct ConstructView {
     int pal = 0;
     std::vector<ConstructPalView> palette;
     int undo = 0, redo = 0, maxItems = 0, maxVs = 0, maxSpawners = 0, maxPieces = 0, keyVk = 0;
+    int liveUnits = 0;           // Forge4: game units this layout has in the world now (VS, weapons, objects, enemies)
     int bake = 0;                // Forge3: 0 idle, 1 building the nav, 2 reloading the area with it
     double bakeSeconds = 0;      // since the bake started
     int bakePieces = 0;

@@ -6,6 +6,7 @@
 #include "ui_internal.h"
 #include "ui_ingame.h"  // Atrium 2026-11-02: TabOwnsPadBack
 #include "../dev/bgcopy.h"  // Gate 2026-11-06: background copies read no pad
+#include "../dev/construct.h"  // Forge4 2026-12-09: Construct reads the pad in edit mode
 #define DIRECTINPUT_VERSION 0x0800
 #include <dinput.h>
 #include <xinput.h>
@@ -62,6 +63,7 @@ static DWORD WINAPI hkXInputGetState(DWORD idx, XINPUT_STATE* s) {
         g_padHeld = n;
         if (TabOwnsPadBack()) s->Gamepad.wButtons &= ~XINPUT_GAMEPAD_BACK;  // Atrium 2026-11-02: hold Back = our Tab overlay
     }
+    if (idx == 0 && ConstructPadState(&s->Gamepad)) memset(&s->Gamepad, 0, sizeof(s->Gamepad));   // Forge4: edit mode owns the pad
     if (g_capture && !OverlayOpen()) memset(&s->Gamepad, 0, sizeof(s->Gamepad));
     return r;
 }
