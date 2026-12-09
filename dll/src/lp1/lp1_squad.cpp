@@ -219,7 +219,8 @@ struct Member {
     int vsLeg = 0;                           // Squad3 2026-11-24: the squad VS's LP1 route (VsFrame)
     bool vsMoving = false;
     double vsLegAt = 0;
-    float slide = 0.f;                       // Squad5 2026-11-25: walk speed (cm/s) we move it at ourselves (0 = its acts move it)
+    bool vsVia = false;                      // End9 2026-12-08: uVs04's 13/8 leg on its way to the point past the gate
+    float slide = 0.f;                      // Squad5 2026-11-25: walk speed (cm/s) we move it at ourselves (0 = its acts move it)
     // Squad12 2026-12-02: the squad VS's LP1 fight after 13/26 (VsFightFrame)
     bool vf = false;                         // started
     int vfStep = 0, vfPhase = 0, vfRounds = 0; // program step, phase in it, uVs04's strafe rounds left
@@ -784,11 +785,25 @@ struct VsLeg { float p[3]; bool run; };
 // Ours walked its nav path, which knows no way down the drop: west along the bay edge to the ramp at x ~236. Now that leg
 // is straight (no path), slid from our own last position at LP1's 150 cm/s (pt0Slide; its walk act plays, the act's
 // own step doesn't add) and ends within 10 cm of LP1's stop. The other legs are unchanged.
-struct VsRoute { int recordId; VsLeg pt0; VsLeg out[2]; float slide; float pt0Slide; float pt0Arrive; };
+// End9 2026-12-08 (parity s223-EN08): uVs04's 13/8 legs. Real LP1 (Squad12's ending tour, lp1ref views s223_end):
+// it runs from its stop (689, -53411) north through the risen gate (uOm8318 at 476, 1745, -52660), drops off the 1722
+// floor and is down at (555, 56, -51430) (snap e1), then walks straight east to its stand (3137, 77, -51476, snap e2),
+// where it is at 13/26 (LP1n end_b 3179, -51217) right in the Green Eye's lunge path (foot shape 0.33 s later). Ours took
+// the walk mesh's path: west along the gate wall to x 235, where the VS body (moved by its own acts) stuck against the
+// wall at z -52865 (13/8 + 60 s, LP2g) or, out of view, was put at point 1 by the fallback; the next leg's path then went
+// round north-east to x 5890 and the uVs04 stood 26 m east of LP1's stand at 13/26: no foot shape reached it, no hit, no
+// push. Now its 13/8 legs are straight (no path, as LP1's), the first one through a point just past the gate's middle.
+// [LP1Test] SquadVs04Straight=1 (0 = the walk mesh's paths, before).
+struct VsRoute { int recordId; VsLeg pt0; VsLeg out[2]; float slide; float pt0Slide; float pt0Arrive; bool outStraight; float via[3]; };
 const VsRoute kVsRoutes[] = {
-    {5, {{254.f, 1721.f, -53100.f}, false}, {{{1500.f, 69.f, -49606.f}, true}, {{2510.f, 63.f, -49235.f}, true}}, 470.f, 0.f, 0.f},    // uVs08
-    {7, {{689.f, 1722.f, -53411.f}, false}, {{{670.f, 67.f, -50647.f}, true}, {{3184.f, 56.f, -51500.f}, false}}, 0.f, 150.f, 10.f},  // uVs04
+    {5, {{254.f, 1721.f, -53100.f}, false}, {{{1500.f, 69.f, -49606.f}, true}, {{2510.f, 63.f, -49235.f}, true}}, 470.f, 0.f, 0.f, false, {0.f, 0.f, 0.f}},    // uVs08
+    {7, {{689.f, 1722.f, -53411.f}, false}, {{{670.f, 67.f, -50647.f}, true}, {{3184.f, 56.f, -51500.f}, false}}, 0.f, 150.f, 10.f, true, {476.f, 56.f, -52000.f}},  // uVs04 (via: past the gate, below the drop: a goal up on 1722 read as 'up a grapple')
 };
+int g_vs04Straight = -1;   // [LP1Test] SquadVs04Straight (End9)
+bool OutStraight(const VsRoute* r) {
+    if (g_vs04Straight < 0) g_vs04Straight = GetPrivateProfileIntW(L"LP1Test", L"SquadVs04Straight", 1, (g_gameDir + L"\\LPC.ini").c_str());
+    return r && r->outStraight && g_vs04Straight;
+}
 int g_vsRoute = 1;   // [LP1Test] SquadVsRoute
 // Squad12 2026-12-02 (parity s223-SQ13): the squad VS's own fight after 13/26 (LP1 work\scratch\squad3\vs_scripts.txt;
 // points: cThinkNpcVs08::vfunc_22 0x006E2930 constants; same teleport tour LP1x / ours, work\scratch\squad12\end_tour1\).
@@ -915,12 +930,19 @@ void VsFrame(Member& m, float dt, double now) {
         m.straight = m.kinematic = own;
         m.kinSet = false;
         m.arriveR = own ? r->pt0Arrive : 0.f;
-        StartMove(m, l.p, l.run);
+        // End9 2026-12-08: uVs04's 13/8 legs straight, the first through the gate's middle (see kVsRoutes)
+        m.vsVia = m.vsLeg == 2 && OutStraight(r) && (r->via[0] != 0.f || r->via[2] != 0.f);
+        // (kinematic at LP1's walk speed, x 1.8 running, as its 13/21 leg: LP2's uVs04 body runs wide loops round a goal
+        // under our steering (LP2g: orbits 10-15 m round point 1 for 40 s) and the gate wall held it 9 m short)
+        if (m.vsLeg >= 2 && OutStraight(r)) { m.straight = m.kinematic = true; m.kinSet = false; m.slide = r->pt0Slide; }
+        if (m.vsVia) m.arriveR = 250.f;
+        StartMove(m, m.vsVia ? r->via : l.p, l.run);
         m.pathTried = false;
         m.vsMoving = true;
         m.vsLegAt = now;
-        Event("VS #%d (LP1 %s) %s to %.0f %.0f %.0f (LP1 cThinkNpcVs script, %s)", m.recordId, m.recordId == 5 ? "uVs08" : "uVs04",
-              l.run ? "runs" : "walks", l.p[0], l.p[1], l.p[2], m.vsLeg == 1 ? "13/21" : "13/8: moving to intercept");
+        Event("VS #%d (LP1 %s) %s to %.0f %.0f %.0f (LP1 cThinkNpcVs script, %s)%s", m.recordId, m.recordId == 5 ? "uVs08" : "uVs04",
+              l.run ? "runs" : "walks", l.p[0], l.p[1], l.p[2], m.vsLeg == 1 ? "13/21" : "13/8: moving to intercept",
+              m.vsVia ? ", straight, through the gate first" : m.straight && m.vsLeg >= 2 ? ", straight" : "");
     }
     if (m.vsLeg >= 2 && Lp1MissionTest(13, 26) && VsFightFrame(m, dt, now)) return;   // Squad12 2026-12-02: LP1's fight after 13/26
     if (!m.vsMoving) return;
@@ -935,6 +957,16 @@ void VsFrame(Member& m, float dt, double now) {
         m.replans = 0;
         m.straight = m.kinematic = false;   // Squad7 2026-11-28: only the 13/21 leg of uVs04
         m.arriveR = 0.f;
+        if (m.vsLeg >= 2 && OutStraight(r)) { m.straight = m.kinematic = true; m.kinSet = false; m.slide = r->pt0Slide; }   // End9 2026-12-08: its 13/8 legs (kVsRoutes)
+        if (m.vsVia) {   // End9: past the gate: on to point 1
+            m.vsVia = false;
+            StartMove(m, r->out[0].p, r->out[0].run);
+            m.pathTried = false;
+            m.vsLegAt = now;
+            Event("VS #%d through the gate, %s on to %.0f %.0f %.0f", m.recordId, r->out[0].run ? "runs" : "walks", r->out[0].p[0],
+                  r->out[0].p[1], r->out[0].p[2]);
+            return;
+        }
         if (m.vsLeg == 2) {   // on to point 2
             m.vsLeg = 3;
             StartMove(m, r->out[1].p, r->out[1].run);
@@ -1295,6 +1327,7 @@ bool VsHoldFrame(Member& m) {
 }
 
 bool BraceFrame(Member& m, double now);   // Squad12 2026-12-02 (below)
+bool VsBraceFrame(Member& m, double now);   // End9 2026-12-08 (below)
 void MemberFrame(Member& m, u8* me, float dt, double now) {
     if (!Present(m)) { m.driving = false; m.pausedThink = nullptr; return; }
     if (m.vs && VsHoldFrame(m)) return;   // Squad7 2026-11-28: LP1's 200 m set-up rule
@@ -1312,6 +1345,7 @@ void MemberFrame(Member& m, u8* me, float dt, double now) {
     }
     float life = 1.f;
     if (LifeOf(m, &life) && life <= 0.f) { ResumeBrain(m); return; }
+    if (m.vs && VsBraceFrame(m, now)) return;   // End9 2026-12-08: the stomp's brace plays (LP1 3.0 s)
     if (m.vs) { if (Awake(m)) VsFrame(m, dt, now); return; }   // Squad3 2026-11-24: the squad VS's LP1 route, else its brain
     if (!Awake(m)) return;
     if (m.driving) WeaponTick(m.unit);   // Squad3 2026-11-24: the paused brain's weapon tick
@@ -1533,6 +1567,47 @@ void ReadLiveSettings() {   // the brain / side / drive keys apply from the next
 // [LP1Test] SquadStompBrace=1 (0 = off).
 int g_stompBrace = -1;
 unsigned g_stompSeen = 0, g_braces = 0;
+// End9 2026-12-08 (parity s223-EN08): the same stomp reaches LP1's squad VSs. LP1 refs (missiondiff lp1ref s223, 4 of 4):
+// the group-100 landing's volume (uShellEffectA3, data 0x00CA4188, 0 damage) hits uVs04 and uVs08 140 m away on the
+// upper bay in the same frame as the troops; both go into act (3, 0x0D) for 3.0 s (LP1 uVitalSuit::vfunc_488
+// 0x007C0160: flags 0x8100, 90 LP1 frames, then idle). LP2's twin is uVitalSuit::vfunc_636 0x00B1DDE0 = VS act
+// (3, 0x13) (uVitalSuit::vfunc_95 0x00B1C3D0 case 0x13). Ours skipped VS members (the troop brace only), so neither VS
+// ever entered mode 3. Here: every awake, set-up (not held by LP1's 200 m rule) squad VS within the volume's 300 m gets
+// LP2's (3, 0x13); its route / fight waits; ended at LP1's 3.0 s if LP2's own timer runs longer.
+// [LP1Test] SquadStompBraceVs=1 (0 = troops only), SquadStompBraceVsSeconds=3.0.
+int g_stompBraceVs = -1;
+unsigned g_vsBraces = 0;
+float IniF(const wchar_t* key, float def);   // below
+bool VsBrace(Member& m, const float sp[3], double now) {
+    if (g_stompBraceVs < 0) g_stompBraceVs = GetPrivateProfileIntW(L"LP1Test", L"SquadStompBraceVs", 1, (g_gameDir + L"\\LPC.ini").c_str());
+    if (!g_stompBraceVs || !Present(m) || !Awake(m) || m.vsHeld || m.bracing || now < m.knockUntil) return false;
+    float life = 1.f, p[3] = {};
+    if ((LifeOf(m, &life) && life <= 0.f) || !Pos(m.unit, p)) return false;
+    float dx = p[0] - sp[0], dy = p[1] - sp[1], dz = p[2] - sp[2];
+    if (dx * dx + dy * dy + dz * dz > 30000.f * 30000.f) return false;   // LP1 data +0x2C
+    if (!SafeReq(m.unit, 3, 0x13)) return false;
+    m.bracing = true;
+    m.braceAt = now;   // a route leg under way is not driven meanwhile and goes on after it (VsFrame)
+    g_vsBraces++;
+    Event("VS #%d (LP1 %s) braces from the Green Eye's stomp %.0f m away (LP1 act (3, 0x0D) = LP2 (3, 0x13))", m.recordId,
+          m.recordId == 5 ? "uVs08" : "uVs04", sqrtf(dx * dx + dy * dy + dz * dz) / 100.f);
+    return true;
+}
+// true while a squad VS's stomp brace runs: no route, no fight program
+bool VsBraceFrame(Member& m, double now) {
+    if (!m.bracing) return false;
+    unsigned short act = 0;
+    Rd(m.unit + 0xB78, &act);
+    bool in = act == 0x1303;
+    static float sec = IniF(L"SquadStompBraceVsSeconds", 3.0f);
+    if (in && now - m.braceAt >= sec) { SafeReq(m.unit, 0, 0); in = false; }
+    if ((!in && now - m.braceAt > 0.3) || now - m.braceAt > 8.0) {
+        m.bracing = false;
+        Event("VS #%d brace over after %.2f s", m.recordId, now - m.braceAt);
+        return false;
+    }
+    return true;
+}
 void StompBrace(double now) {
     if (g_stompBrace < 0) g_stompBrace = GetPrivateProfileIntW(L"LP1Test", L"SquadStompBrace", 1, (g_gameDir + L"\\LPC.ini").c_str());
     unsigned seq = 0;
@@ -1541,7 +1616,8 @@ void StompBrace(double now) {
     g_stompSeen = seq;
     if (!g_stompBrace) return;
     for (auto& m : g_m) {
-        if (m.vs || !Present(m) || !Awake(m) || m.anchoring || m.bracing) continue;
+        if (m.vs) { VsBrace(m, sp, now); continue; }   // End9 2026-12-08
+        if (!Present(m) || !Awake(m) || m.anchoring || m.bracing) continue;
         float life = 1.f, p[3] = {};
         if ((LifeOf(m, &life) && life <= 0.f) || !Pos(m.unit, p)) continue;
         float dx = p[0] - sp[0], dy = p[1] - sp[1], dz = p[2] - sp[2];
@@ -2036,6 +2112,7 @@ Json Lp1SquadJson() {
     o["nav"] = Lp1SquadNavStatus();   // Squad3 2026-11-24
     o["teleportsOurs"] = (int)g_tpFallback; o["jumps"] = (int)g_jumps; o["paths"] = (int)g_paths;
     o["stuckTeleport"] = g_stuckTp; o["damageScale"] = g_dmgScale; o["damageLp1"] = g_dmgLp1; o["lp1Rounds"] = (int)g_lp1Rounds; o["fallbacks"] = (int)g_fallbacks; o["stompBraces"] = (int)g_braces;   // Squad12 2026-12-02
+    o["stompBracesVs"] = (int)g_vsBraces;   // End9 2026-12-08
     o["fireCycle"] = g_fireCycle; o["vsRange"] = g_vsRange; o["vsHolds"] = (int)g_vsHolds; o["vsReleases"] = (int)g_vsReleases;   // Squad7 2026-11-28
     o["demoWait"] = g_demoWait; o["demoFrames"] = (int)g_demoFrames;
     Json arr = Json::Array();
