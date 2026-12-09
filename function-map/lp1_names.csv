@@ -1249,3 +1249,6 @@ address,kind,namespace,name,confidence,evidence
 0x00CAF678,label,,g_uWp01ParamRow,high,"Loadout1 2026-12-08: LP1 MG parameter row: start 300, magazine 50, maximum 999 (online row +0x4C: 300 / 40); pushed by uWp01 newInstance at 0x0084D992"
 0x00CB0440,label,,g_uWp08HGrenadeParamRow,high,"Loadout1 2026-12-08: uWp08 variant 4 'H-Grenade' row: start 10, magazine 20, maximum 20 (Mission 1's 10 hand grenades)"
 0x00CB0188,label,,g_uWp08ParamRow,medium,"Loadout1 2026-12-08: uWp08 variant 0 row: start 10, magazine 10, maximum 20"
+0x00875A60,function,uOm7000,stateMove,medium,"Steps3 2026-12-09: vfunc_59 by rno2 (+0x16): 0 stateFall 0x008758D0, 1 stateWait 0x008755D0 + 0x00874DD0, 2 0x00875800 (merge move)"
+0x008755D0,function,uOm7000,stateWait,high,"Steps3 2026-12-09: rno2 1 (vfunc_59 0x00875A60): standing timer +0xB9C; life countdown +0x18FC from vfunc_52 (+0x18F8 = short +0xB8A; kill pickups 0) -> shrinkTo 0x00871F20(10, 0.01, 0.01) + effect 0x5000090..92 by amount; LP2 twin 0x00CF7800"
+0x00871FB0,function,uOm7000,scaleAnimStep,high,"Steps3 2026-12-09: one step of the scale animation (+0x1814 frames, +0x1818 elapsed, +0x181C/+0x1820 from, +0x1824/+0x1828 to); +0x1140 |= 2 on the step that ends it; returns 1 when done. LP2 twin 0x00CF5AE0"

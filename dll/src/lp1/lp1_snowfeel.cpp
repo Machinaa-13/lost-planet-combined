@@ -111,6 +111,12 @@ int g_ikLog = 0;               // Steps3: door snowfeel ik log on|acts|off: ever
 double g_tpAt = -1e9;          // Steps3: when you last moved > 150 cm in one frame (teleport / warp)
 bool g_ikSnapOn = true;        // Steps3 round 2 ([LP1Test] SnowIkSnap): no foot edges while a teleport's ground snap settles you
 bool g_ikSnap = false;         // Steps3 round 2: you are settling after a teleport (until you stand still or an airborne act)
+double g_snapAt = 0, g_snapMin = 0;   // Steps3 round 2: when the snap began, and its shortest end (a landing: 0.8 s)
+float g_snapYaw = 0.f, g_snapY = 0.f;   // g_snapY: your height when the snap began (a drop > g_ikFall is a fall)
+float g_ikFall = 60.f;         // Steps3 round 2 ([LP1Test] SnowIkFall, cm): LP1 sinks 26-40 cm teleports with the feet on (jump
+                               // state 1) but falls (jump 3, then lands: both feet + hm__02) at 250+; LP2 often falls without an act
+unsigned g_ikDropLands = 0;    // door status ik_drop_landings         // Steps3 round 2: your yaw when the snap began (a turn ends it: LP1's turn step)
+unsigned g_ikSnapTurns = 0;    // Steps3 round 2: snaps ended by a turn in place (door status ik_snap_turns)
 double g_youLandAt = 0;        // Steps3 round 2: KickUnit saw your landing (an airborne act ended): both feet plant
 unsigned g_ikSnaps = 0, g_ikSnapEdges = 0, g_ikLandFeet = 0;   // door status ik_snaps / ik_snap_edges / ik_land_feet
 float g_hspeed = 0.f;          // Steps3: your horizontal speed over the last 0.1 s (cm/s)
@@ -146,6 +152,7 @@ void ReadIni() {
     g_ikLate = (float)_wtof(sb);
     if (!(g_ikLate >= 0.f && g_ikLate < 5.f)) g_ikLate = 0.6f;
     g_ikSnapOn = GetPrivateProfileIntW(L"LP1Test", L"SnowIkSnap", 1, ini.c_str()) != 0;   // Steps3 round 2
+    g_ikFall = (float)GetPrivateProfileIntW(L"LP1Test", L"SnowIkFall", 60, ini.c_str());
 }
 
 bool Pos(u8* u, float p[3]) { return Rd(u + 0x30, &p[0]) && Rd(u + 0x34, &p[1]) && Rd(u + 0x38, &p[2]); }
@@ -513,15 +520,17 @@ bool FootPos(u8* self, int j, float p[3]) {   // Steps3 round 2: the joint's wor
 }
 // every frame (main thread): an edge counts once its state has held g_ikSettle s (LP2 calls slot 236 only on frames
 // with IK events, so the hold can't be checked there)
-void IkConfirm(u8* self, bool snap, bool landed) {
+int IkConfirm(u8* self, bool snap, bool landed) {   // -> feet planted by a landing
     double t = door::Now();
     uint64_t base = (uint64_t)(uintptr_t)self << 8;
     AcquireSRWLockExclusive(&g_ikLock);
     for (auto it = g_ik.begin(); it != g_ik.end();)   // other units' (a previous character of yours) entries
         it = (it->first >> 8) != (uint64_t)(uintptr_t)self ? g_ik.erase(it) : std::next(it);
+    int feet = 0;
     for (auto it = g_ik.lower_bound(base); it != g_ik.end() && (it->first >> 8) == (uint64_t)(uintptr_t)self; ++it) {
         IkFoot& r = it->second;
-        if (landed) {   // Steps3 round 2: LP1's landing (rno2 0x41) brings both feet down: one plant each
+        if (landed) {
+            feet++;   // Steps3 round 2: LP1's landing (rno2 0x41) brings both feet down: one plant each
             float fp[3];
             if (FootPos(self, (int)(it->first & 0xFF), fp)) for (int k = 0; k < 3; k++) r.pos[k] = fp[k];
             r.S = true; r.raw = true; r.rawT = t;
@@ -535,6 +544,7 @@ void IkConfirm(u8* self, bool snap, bool landed) {
         if (g_ikQ.size() < 64) g_ikQ.push_back({self, !r.S, {r.pos[0], r.pos[1], r.pos[2]}});
     }
     ReleaseSRWLockExclusive(&g_ikLock);
+    return feet;
 }
 void PatchYou236(u8* u) {
     DWORD vt = 0;
@@ -567,6 +577,7 @@ void IkSpawnFrame() {   // main thread: the confirmed edges -> LP1's plant (2) /
                     if (g_ikSnapOn) {   // Steps3 round 2: a landing's feet (joint >= 0) still wait for the floor
                         if (!g_ikSnap) g_ikSnaps++;
                         g_ikSnap = true;
+                        g_snapYaw = Yaw(me); g_snapAt = now; g_snapMin = 0; g_snapY = u[1];
                         g_ikPend.erase(std::remove_if(g_ikPend.begin(), g_ikPend.end(), [](const IkOut& o) { return o.joint < 0; }), g_ikPend.end());
                     }
                 }
@@ -585,11 +596,38 @@ void IkSpawnFrame() {   // main thread: the confirmed edges -> LP1's plant (2) /
         // 0x0070ED90 sets the joint's down bit from that plane), so LP1 makes no edge there (0 plants on 3 of 4 such
         // teleports, one foot re-planting on the rest). LP2 lifts and drops both feet on every one (ours: 2 plants per
         // teleport, the overshoot). The snap ends when you stand still or an airborne act starts (then the fall rule).
+        // LP1 per frame (lp1_you2, 2026-12-09): the one-foot re-plants after a teleport all come while LP1 turns you in
+        // place (body yaw swings 30-70 deg within 0.4 s): a turn step. So a turn ends the snap and its edges count.
         unsigned short act = 0;
-        if (g_ikSnap && (still || (Rd(me + 0xB78, &act) && Airborne(act)) || now - g_tpAt > 1.5)) g_ikSnap = false;
+        if (g_ikSnap) {
+            float dy = fabsf(Yaw(me) - g_snapYaw);
+            if (dy > 3.14159265f) dy = 6.2831853f - dy;
+            bool air = Rd(me + 0xB78, &act) && Airborne(act);
+            if (dy > 0.26f) { g_ikSnap = false; g_ikSnapTurns++; }   // > 15 deg
+            else if (air) g_ikSnap = false;   // LP2's own fall: KickUnit's landing plants the feet
+            else if (now - g_snapAt > 1.5 || (still && now - g_snapAt >= g_snapMin)) {
+                g_ikSnap = false;
+                if (g_snapMin == 0 && g_snapY - u[1] > g_ikFall) {   // a fall LP2 made without an airborne act: LP1 lands
+                    Ground lg = GroundAt(u);
+                    g_lands++; g_ikDropLands++;
+                    SpawnAt("land", lg.variant, u, Yaw(me), 1, lg.lp1v);
+                    if (!g_youLandAt) g_youLandAt = now;
+                    if (g_ikLog) Lp1MissionLog("snowfeel ik: drop landing %.0f cm", g_snapY - u[1]);
+                }
+            }
+        }
+        // LP1 plants both feet when your unit starts (s223: the stage start's 2 plants, before any teleport); here:
+        // the first time a new unit of yours stands still
+        static void* s_me = nullptr;
+        static double s_startAt = 0;
+        if (me != s_me) { s_me = me; s_startAt = now; }
+        if (s_startAt && still && g_ikOn) { s_startAt = 0; if (!g_youLandAt) g_youLandAt = now; }
         bool landed = g_youLandAt > 0;
-        g_youLandAt = 0;
-        if (g_ikOn) IkConfirm(me, g_ikSnap, landed);
+        int feet = g_ikOn ? IkConfirm(me, g_ikSnap, landed) : 0;
+        if (feet && g_ikSnapOn) {   // LP1's landing motion (rno2 0x41, ~0.8 s) keeps both feet down: no more edges in it
+            g_ikSnap = true; g_snapAt = now; g_snapMin = 0.8; g_snapYaw = Yaw(me);
+        }
+        if (feet || now - g_youLandAt > 1.0) g_youLandAt = 0;   // no foot events seen yet: keep trying up to 1 s
     }
     std::vector<IkOut> q;
     AcquireSRWLockExclusive(&g_ikLock);
@@ -615,7 +653,7 @@ void IkSpawnFrame() {   // main thread: the confirmed edges -> LP1's plant (2) /
             // the floor file can sit well under LP2's floor (s104 mound: 75-90 cm): while you stand (height held 0.1 s)
             // and the foot is at your feet, hkFoot's longer ray (60 up / 115 down) decides
             float u[3];
-            if (g.raw < 0 && !o.lift && still && Pos(self, u) && o.pos[1] - u[1] < 25.f)
+            if (g.raw < 0 && !o.lift && (still || o.joint >= 0) && Pos(self, u) && o.pos[1] - u[1] < 25.f)   // a landing's foot: on the floor by definition (Steps3 round 2)
                 g.raw = FloorAt(o.pos[0], o.pos[1], o.pos[2], &h, &ny, 60.f, 115.f);
             g.variant = MaterialVariant(g.raw); g.y = h; g.ny = ny;
             switch (g.variant) { case 0: case 100: case 1: case 2: case 4: case 9: case 10: case 11: case 12: break; default: g.variant = -1; }
@@ -636,7 +674,7 @@ void IkSpawnFrame() {   // main thread: the confirmed edges -> LP1's plant (2) /
             float u[3];                                    // 26 cm up: foot 30-40 cm over the floor); LP1's bit comes
             if (Pos(self, u)) {                            // on touch-down: wait for the floor (LP1 plants +0.3..0.5 s)
                 IkOut w = o;
-                if (!w.due) { w.due = now + g_ikLate; w.off = o.pos[1] - u[1]; }
+                if (!w.due) { w.due = now + (w.joint >= 0 ? 1.5 : g_ikLate); w.off = o.pos[1] - u[1]; }   // a landing's foot: 1.5 s
                 g_ikPend.push_back(w);
                 continue;
             }
@@ -652,7 +690,7 @@ void IkSpawnFrame() {   // main thread: the confirmed edges -> LP1's plant (2) /
             continue;
         }
         g_ikPlants++;
-        if (g_ikLog) Lp1MissionLog("snowfeel ik: plant mat %d tp+%.2f speed %.0f%s%s", g.raw, now - g_tpAt, g_hspeed, o.due ? " late" : "", still ? " still" : "");
+        if (g_ikLog) Lp1MissionLog("snowfeel ik: plant mat %d tp+%.2f speed %.0f yaw %.0f%s%s%s", g.raw, now - g_tpAt, g_hspeed, Yaw(self) * 57.2958f, o.due ? " late" : "", still ? " still" : "", o.joint >= 0 ? " landing" : "");
         g_steps++;
         g_rawSeen[g.raw]++;
         SpawnAt("foot", g.variant, p, yaw, g_stepSpawns ? g_stepSpawns : 2, MaterialVariant(g.raw));   // + LP1's empty creates (Squad7)
@@ -750,7 +788,7 @@ void OnLoad(const char* stage) {
     AcquireSRWLockExclusive(&g_ikLock);   // Steps3
     g_ik.clear(); g_ikQ.clear(); g_ikPend.clear();
     g_ikCalls = g_ikRaw = g_ikPlants = g_ikLifts = g_ikMiss = g_ikNot0 = g_youLp2 = 0;
-    g_ikSnaps = g_ikSnapEdges = g_ikLandFeet = 0; g_ikSnap = false; g_youLandAt = 0;   // Steps3 round 2
+    g_ikSnaps = g_ikSnapEdges = g_ikLandFeet = g_ikSnapTurns = g_ikDropLands = 0; g_ikSnap = false; g_youLandAt = 0;   // Steps3 round 2
     ReleaseSRWLockExclusive(&g_ikLock);
     bool fl = LoadFloor(g_stage);   // SnowFeel2: LP1 floor materials (else snow.bin)
     Log("lp1 snowfeel: %s floor materials: %s", g_stage.c_str(), fl ? "floormat.bin" : "none (snow.bin only)");
@@ -816,7 +854,7 @@ Json SnowFeelCommand(const std::vector<std::string>& args, const std::string& ag
         else if (v == "reset") {
             AcquireSRWLockExclusive(&g_ikLock);
             g_ikCalls = g_ikRaw = g_ikPlants = g_ikLifts = g_ikMiss = g_ikNot0 = g_youLp2 = 0;
-            g_ikSnaps = g_ikSnapEdges = g_ikLandFeet = 0;
+            g_ikSnaps = g_ikSnapEdges = g_ikLandFeet = g_ikSnapTurns = g_ikDropLands = 0;
             ReleaseSRWLockExclusive(&g_ikLock);
             g_steps = g_stepFx = g_jumps = g_lands = g_rolls = g_prints = g_downs = 0; g_sets.clear();
         }
@@ -849,7 +887,7 @@ Json SnowFeelCommand(const std::vector<std::string>& args, const std::string& ag
     // Steps3: your IK foot rule (ik_raw = IK edges seen, plants / lifts = confirmed and spawned, lp2_contacts_you = LP2's
     // timer contacts for you while the rule runs: sound only)
     j["ik_on"] = g_ikOn; j["ik_settle"] = (double)g_ikSettle; j["ik_late"] = (double)g_ikLate; j["ik_log"] = (double)g_ikLog;
-        j["ik_snap_on"] = g_ikSnapOn; j["ik_snaps"] = (double)g_ikSnaps; j["ik_snap_edges"] = (double)g_ikSnapEdges; j["ik_land_feet"] = (double)g_ikLandFeet;   // Steps3 round 2 j["ik_vtables"] = (double)g_vt236.size();
+        j["ik_snap_on"] = g_ikSnapOn; j["ik_snaps"] = (double)g_ikSnaps; j["ik_snap_edges"] = (double)g_ikSnapEdges; j["ik_land_feet"] = (double)g_ikLandFeet; j["ik_snap_turns"] = (double)g_ikSnapTurns; j["ik_drop_landings"] = (double)g_ikDropLands; j["ik_fall_cm"] = (double)g_ikFall;   // Steps3 round 2 j["ik_vtables"] = (double)g_vt236.size();
     j["ik_calls"] = (double)g_ikCalls; j["ik_raw"] = (double)g_ikRaw; j["ik_plants"] = (double)g_ikPlants; j["ik_lifts"] = (double)g_ikLifts;
     j["ik_miss"] = (double)g_ikMiss; j["ik_lift_not0"] = (double)g_ikNot0; j["lp2_contacts_you"] = (double)g_youLp2;
     { Json Lp1TengLandStatus(); j["teng_landing"] = Lp1TengLandStatus(); }   // Steps3: lp1_tengland.cpp (T-ENG pickup landings)
