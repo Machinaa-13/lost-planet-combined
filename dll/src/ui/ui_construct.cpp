@@ -9,6 +9,7 @@
 // Notes: notes\construct.md.
 #include "ui_internal.h"
 #include "../dev/construct.h"
+#include "../dev/construct_rot.h"
 #include "../dev/freecam.h"
 #include <algorithm>
 #include <cmath>
@@ -117,25 +118,29 @@ void Marker(ImDrawList* dl, const View& v, float H, int t, const std::string& la
     }
 }
 
-// a building block's outline: its box turned by yaw (size: x width, y height, z depth; origin at the bottom centre)
-void PieceBox(ImDrawList* dl, const View& v, float H, const float pos[3], float yaw, const float size[3], ImU32 c) {
-    float cs = cosf(yaw * kDeg), sn = sinf(yaw * kDeg), th = fmaxf(1.f, H * 0.0012f);
+// a building block's outline: its box turned by yaw, pitch, roll (size: x width, y height, z depth; origin at the
+// bottom centre; Forge5: construct_rot.h, the same turn as the kit's model and collision)
+void PieceBox(ImDrawList* dl, const View& v, float H, const float pos[3], float yaw, const float size[3], ImU32 c, float pitch = 0.f, float roll = 0.f) {
+    ConRot R(yaw, pitch, roll);
+    float th = fmaxf(1.f, H * 0.0012f);
     float q[8][3];
     for (int k = 0; k < 8; k++) {
-        float lx = (k & 1 ? 0.5f : -0.5f) * size[0], ly = k & 2 ? size[1] : 0.f, lz = (k & 4 ? 0.5f : -0.5f) * size[2];
-        q[k][0] = pos[0] + lx * cs + lz * sn;
-        q[k][1] = pos[1] + ly;
-        q[k][2] = pos[2] - lx * sn + lz * cs;
+        float l[3] = {(k & 1 ? 0.5f : -0.5f) * size[0], k & 2 ? size[1] : 0.f, (k & 4 ? 0.5f : -0.5f) * size[2]}, w[3];
+        R.apply(l, w);
+        for (int j = 0; j < 3; j++) q[k][j] = pos[j] + w[j];
     }
     static const int e[12][2] = {{0, 1}, {2, 3}, {4, 5}, {6, 7}, {0, 2}, {1, 3}, {4, 6}, {5, 7}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
     for (auto& p : e) Line3(dl, v, q[p[0]], q[p[1]], c, th);
 }
 // pieces: the box, then the usual marker standing on its top
 void PieceMarker(ImDrawList* dl, const View& v, float H, const std::string& label, unsigned id, const float pos[3], float yaw, const float size[3],
-                 bool hover, bool ghost, bool live, bool failed, bool locked, bool occluded = false, int kind = kConPiece) {   // Forge4: kind (kill zones too)
+                 bool hover, bool ghost, bool live, bool failed, bool locked, bool occluded = false, int kind = kConPiece,   // Forge4: kind (kill zones too)
+                 float pitch = 0.f, float roll = 0.f) {   // Forge5: tilt
     ImU32 c = hover ? col::Orange : KindCol(kind, locked);
-    PieceBox(dl, v, H, pos, yaw, size, ghost ? Alpha(c, 0.5f) : Alpha(c, occluded && !hover ? 0.18f : live ? 0.55f : 1.f));
-    float top[3] = {pos[0], pos[1] + size[1], pos[2]};
+    PieceBox(dl, v, H, pos, yaw, size, ghost ? Alpha(c, 0.5f) : Alpha(c, occluded && !hover ? 0.18f : live ? 0.55f : 1.f), pitch, roll);
+    float up[3] = {0.f, size[1], 0.f}, top[3];
+    ConRot(yaw, pitch, roll).apply(up, top);
+    for (int j = 0; j < 3; j++) top[j] += pos[j];
     Marker(dl, v, H, kind, label, id, top, yaw, hover, ghost, live, failed, locked, occluded);
 }
 
@@ -260,6 +265,8 @@ const int kAmmoSteps[] = {0, 25, 50, 100, 150, 200, 300, 500, 999};
 int g_propSel;
 unsigned g_propItem;
 float g_propAppear;
+std::string g_propEdit;   // Forge5: a number being typed into the selected row (empty = none)
+int g_propEditField;
 
 template <class V, size_t N> int StepIndex(const V (&steps)[N], V cur) {
     int best = 0;
@@ -275,7 +282,7 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
     const ConstructItemView* it = nullptr;
     for (auto& i : v.items) if (i.id == id) it = &i;
     if (!it) { ConstructPropsClose(); return; }
-    if (g_propItem != id) { g_propItem = id; g_propSel = 0; }
+    if (g_propItem != id) { g_propItem = id; g_propSel = 0; g_propEdit.clear(); }
     g_propAppear = ReduceMotion() ? 1.f : Approach(g_propAppear, 1.f, 14.f, dt);
     float a = g_propAppear;
     // the rows of this kind: field, name, value text, and what Left / Right set
@@ -329,13 +336,52 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
     }
     default: break;
     }
-    _snprintf_s(b, _TRUNCATE, "%.0f deg", it->yaw);
-    rows.push_back({kPropYaw, "FACING", b, it->yaw - 15.f, it->yaw + 15.f, true});
+    // Forge5: exact coordinates: position in metres (one grid step, 1 cm with Alt; typed: metres), angles in degrees
+    // (one rotation step, 1 degree with Alt; typed: degrees), then reset rotation and snap to grid now
+    int firstCoord = (int)rows.size();
+    float gs = v.noSnap ? 1.f : (v.grid > 0 ? v.grid : 10.f), rs = v.noSnap ? 1.f : (v.rot > 0 ? v.rot : 15.f);
+    static const char* axn[3] = {"POSITION X", "POSITION Y (UP)", "POSITION Z"};
+    static const int axf[3] = {kPropX, kPropY, kPropZ};
+    for (int k = 0; k < 3; k++) {
+        _snprintf_s(b, _TRUNCATE, "%.2f m", it->pos[k] / 100.f);
+        rows.push_back({axf[k], axn[k], b, it->pos[k] - gs, it->pos[k] + gs, true});
+    }
+    _snprintf_s(b, _TRUNCATE, "%.1f deg", it->yaw);
+    rows.push_back({kPropYaw, it->type == kConPiece ? "YAW (FACING)" : "FACING", b, it->yaw - rs, it->yaw + rs, true});
+    bool tilts = it->type == kConPiece;
+    if (tilts) {
+        _snprintf_s(b, _TRUNCATE, "%.1f deg", it->pitch);
+        rows.push_back({kPropPitch, "PITCH (FRONT UP)", b, it->pitch - rs, it->pitch + rs, true});
+        _snprintf_s(b, _TRUNCATE, "%.1f deg", it->roll);
+        rows.push_back({kPropRoll, "ROLL (SIDE UP)", b, it->roll - rs, it->roll + rs, true});
+    }
+    rows.push_back({kPropResetRot, "RESET ROTATION", it->yaw == 0.f && it->pitch == 0.f && it->roll == 0.f ? "level" : "press to level", 0.f, 0.f, true});
+    _snprintf_s(b, _TRUNCATE, "to %.0f cm / %.0f deg", v.grid > 0 ? v.grid : 10.f, v.rot > 0 ? v.rot : 15.f);
+    rows.push_back({kPropSnapNow, "SNAP TO GRID NOW", b, 0.f, 0.f, true});
+    int lastCoord = (int)rows.size();
     rows.push_back({kPropLock, "LOCKED", it->locked ? "yes" : "no", 0.f, 1.f, true});
     int n = (int)rows.size();
+    if (in.field) for (int r = 0; r < n; r++) if (rows[r].field == in.field) { g_propSel = r; g_propEdit.clear(); }
+    if (in.up || in.down) g_propEdit.clear();
     if (in.up) g_propSel = (g_propSel + n - 1) % n;
     if (in.down) g_propSel = (g_propSel + 1) % n;
     g_propSel = (std::max)(0, (std::min)(n - 1, g_propSel));
+    // typing a number into a coordinate row: Enter sets it, Backspace edits, Esc drops the typing (a second Esc closes)
+    int selField = rows[g_propSel].field;
+    bool typable = selField == kPropX || selField == kPropY || selField == kPropZ || selField == kPropYaw || selField == kPropPitch || selField == kPropRoll;
+    if (g_propEditField != selField) g_propEdit.clear();
+    if (typable && !in.typed.empty()) { g_propEdit += in.typed; g_propEditField = selField; if (g_propEdit.size() > 10) g_propEdit.resize(10); }
+    if (in.backspace && !g_propEdit.empty()) g_propEdit.pop_back();
+    bool editing = typable && !g_propEdit.empty();
+    if (editing && in.back) { g_propEdit.clear(); in.back = false; }
+    if (in.enter) {
+        if (editing) {
+            char* end = nullptr;
+            float val = strtof(g_propEdit.c_str(), &end);
+            if (end && end != g_propEdit.c_str()) ConstructSetProp(it->id, selField, (selField == kPropX || selField == kPropY || selField == kPropZ) ? val * 100.f : val);
+            g_propEdit.clear();
+        } else if (selField == kPropResetRot || selField == kPropSnapNow) ConstructSetProp(it->id, selField, 0.f);
+    }
     // geometry: the left side band at 32:9, else over the view (as the library)
     float fs = FontSize(Font::Body), sm = FontSize(Font::Small), pad = H * 0.02f;
     float pw = H * 0.40f, rowH = fs * 1.6f;
@@ -365,18 +411,23 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
         } else if (hov) SkinRowHover(dl, p0, p1, a);
         const Row& row = rows[r];
         bool sel = r == g_propSel;
+        if (r == firstCoord || r == lastCoord) dl->AddLine(ImVec2(p0.x, p0.y - H * 0.0015f), ImVec2(p1.x, p0.y - H * 0.0015f), Alpha(col::HeadingDim, a * 0.5f), 1.f);
         float ty = p0.y + (rowH - sm) * 0.5f;
         Text(dl, Font::Small, ImVec2(p0.x + sm * 0.4f, ty), Alpha(sel ? col::SelText : col::IceDim, a), row.name, sm * 0.06f);
         ImU32 vc = !row.can ? col::Muted : sel ? col::SelText : col::Ice;
-        float vw = TextWidth(Font::Small, row.val.c_str()), mid = (vx + p1.x) * 0.5f;
-        Text(dl, Font::Small, ImVec2(mid - vw * 0.5f, ty), Alpha(vc, a), row.val.c_str());
+        std::string shown = sel && editing ? g_propEdit + "_" : row.val;   // Forge5: the number being typed
+        if (sel && editing) { ImVec2 e0(vx + sm * 1.6f, p0.y + rowH * 0.12f), e1(p1.x - sm * 1.6f, p1.y - rowH * 0.12f); ValueBox(dl, e0, e1, a, true, H); }
+        float vw = TextWidth(Font::Small, shown.c_str()), mid = (vx + p1.x) * 0.5f;
+        Text(dl, Font::Small, ImVec2(mid - vw * 0.5f, ty), Alpha(sel && editing ? col::Ice : vc, a), shown.c_str());
         if (sel && row.can) {   // chevrons
             float cy = p0.y + rowH * 0.5f, cs = sm * 0.32f;
             dl->AddTriangleFilled(ImVec2(vx + cs * 0.4f, cy), ImVec2(vx + cs * 1.4f, cy - cs), ImVec2(vx + cs * 1.4f, cy + cs), Alpha(col::Orange, a));
             dl->AddTriangleFilled(ImVec2(p1.x - cs * 0.4f, cy), ImVec2(p1.x - cs * 1.4f, cy - cs), ImVec2(p1.x - cs * 1.4f, cy + cs), Alpha(col::Orange, a));
         }
+        if (dir && row.can && (row.field == kPropResetRot || row.field == kPropSnapNow)) { ConstructSetProp(it->id, row.field, 0.f); dir = 0; }
         if (dir && row.can) {
             float nv = dir < 0 ? row.dec : row.inc;
+            g_propEdit.clear();
             if (row.field == kPropLock) nv = it->locked ? 0.f : 1.f;
             if (row.field == kPropSoft) nv = it->soft ? 0.f : 1.f;
             ConstructSetProp(it->id, row.field, nv);
@@ -384,6 +435,8 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
     }
     float hy = y1 - pad - sm * 1.2f, hx = x0 + pad;
     hx += Hint(dl, hx, hy, H, "< >", "change");
+    if (typable && !v.pad) hx += Hint(dl, hx, hy, H, "0-9", editing ? "ENTER sets" : "type a value");
+    else if (selField == kPropResetRot || selField == kPropSnapNow) hx += Hint(dl, hx, hy, H, v.pad ? "A" : "ENTER", "do it");
     hx += Hint(dl, hx, hy, H, v.pad ? "B" : "ESC", "close");
     if (in.back) ConstructPropsClose();
     ImVec2 m(in.mx, in.my);   // our cursor
@@ -471,10 +524,10 @@ void ConstructUiDraw() {
         if (i.type == kConPiece || i.type == kConZone) {
             std::string lb = i.type == kConZone ? std::string(i.soft ? "Soft kill zone" : "Kill zone") : i.label;
             if (i.id == v.grab) {
-                PieceMarker(dl, view, H, lb, i.id, i.pos, i.yaw, i.size, false, true, i.live, i.failed, i.locked, false, i.type);
-                PieceMarker(dl, view, H, lb, i.id, v.ghost, v.ghostYaw, i.size, true, false, true, false, false, false, i.type);
+                PieceMarker(dl, view, H, lb, i.id, i.pos, i.yaw, i.size, false, true, i.live, i.failed, i.locked, false, i.type, i.pitch, i.roll);
+                PieceMarker(dl, view, H, lb, i.id, v.ghost, v.ghostYaw, i.size, true, false, true, false, false, false, i.type, v.ghostPitch, v.ghostRoll);
             } else {
-                PieceMarker(dl, view, H, lb, i.id, i.pos, i.yaw, i.size, i.id == v.hover, false, i.live, i.failed, i.locked, i.occluded, i.type);
+                PieceMarker(dl, view, H, lb, i.id, i.pos, i.yaw, i.size, i.id == v.hover, false, i.live, i.failed, i.locked, i.occluded, i.type, i.pitch, i.roll);
             }
         } else if (i.id == v.grab) {
             Marker(dl, view, H, i.type, i.label, i.id, i.pos, i.yaw, false, true, i.live, i.failed, i.locked);

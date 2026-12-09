@@ -13,6 +13,7 @@
 //   releaseResource 0x0049E4A0. Textures first: the model asks for them cache-only.
 #include "../lpc.h"
 #include "construct_kit.h"
+#include "construct_rot.h"
 #include "../lp2_locks.h"
 #include <cmath>
 #include <cstdio>
@@ -83,24 +84,23 @@ void Turn(float c, float s, const float in[3], float out[3]) {
     out[2] = -in[0] * s + in[2] * c;
 }
 float* F(u8* b, size_t off) { return (float*)(b + off); }
-void TurnU8(float c, float s, u8* v) {
+void TurnU8(const ConRot& R, u8* v) {   // Forge5: full rotation
     float n[3] = {(v[0] - 127) / 127.f, (v[1] - 127) / 127.f, (v[2] - 127) / 127.f}, o[3];
-    Turn(c, s, n, o);
+    R.apply(n, o);
     for (int i = 0; i < 3; i++) { int q = (int)lroundf(o[i] * 127.f + 127.f); v[i] = (u8)(q < 0 ? 0 : q > 254 ? 254 : q); }
 }
 
 // the model-space template turned and moved into world space: vertices, bounds, sphere, the mesh box's OBB
-std::vector<u8> WorldModel(const Piece& p, const float pos[3], float yawDeg) {
+std::vector<u8> WorldModel(const Piece& p, const float pos[3], const ConRot& R) {
     std::vector<u8> m = p.mod;
-    float c = cosf(yawDeg * kDeg), s = sinf(yawDeg * kDeg);
-    auto place = [&](const float in[3], float out[3]) { Turn(c, s, in, out); for (int i = 0; i < 3; i++) out[i] += pos[i]; };
+    auto place = [&](const float in[3], float out[3]) { R.apply(in, out); for (int i = 0; i < 3; i++) out[i] += pos[i]; };
     for (unsigned i = 0; i < p.vcount; i++) {
         u8* v = m.data() + p.vb + i * p.stride;
         float w[3];
         place(F(v, 0), w);
         memcpy(v, w, 12);
-        TurnU8(c, s, v + 12);   // normal
-        TurnU8(c, s, v + 16);   // tangent
+        TurnU8(R, v + 12);   // normal
+        TurnU8(R, v + 16);   // tangent
     }
     auto sphere = [&](size_t off) { float w[3]; place(F(m.data(), off), w); memcpy(m.data() + off, w, 12); };
     auto aabb = [&](size_t mn, size_t mx) {
@@ -120,7 +120,7 @@ std::vector<u8> WorldModel(const Piece& p, const float pos[3], float yawDeg) {
     size_t b = p.box;
     sphere(b + 0x10);
     aabb(b + 0x20, b + 0x30);
-    float rows[16] = {c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1};
+    float rows[16] = {R.m[0][0], R.m[1][0], R.m[2][0], 0, R.m[0][1], R.m[1][1], R.m[2][1], 0, R.m[0][2], R.m[1][2], R.m[2][2], 0, 0, 0, 0, 1};   // row i = R * axis i
     float oc[3];
     place(F(m.data(), b + 0x70), oc);   // the OBB centre (model space in the template)
     rows[12] = oc[0]; rows[13] = oc[1]; rows[14] = oc[2];
@@ -164,9 +164,10 @@ int LoadCol(const char* path, std::string* why) {
         return ((LoadSlot_t)0x0083F290)(pc, nullptr, path, 3, 1, g_owner, nullptr, 0);
     } __except (Lp2LockFault(GetExceptionCode(), snap, "construct_kit.cpp:LoadCol")) { *why = "loadCollisionSlot faulted (caught)"; return -1; }
 }
-bool PlaceCol(int id, const float pos[3], float yawDeg) {
+bool PlaceCol(int id, const float pos[3], const ConRot& R) {
     __declspec(align(16)) float p[4] = {pos[0], pos[1], pos[2], 0.f};
-    __declspec(align(16)) float q[4] = {0.f, sinf(yawDeg * kDeg * 0.5f), 0.f, cosf(yawDeg * kDeg * 0.5f)};
+    __declspec(align(16)) float q[4];
+    R.quat(q);   // Forge5: yaw / pitch / roll
     Lp2LockSnap snap;
     __try {
         u8* pc = Ptr(kPlanetCollision);
@@ -283,7 +284,8 @@ void KitCleanFiles() {
     if (n) Log("construct kit: %d old live models deleted", n);
 }
 
-bool KitPlace(const std::string& name, const float pos[3], float yawDeg, KitPlaced* out, std::string* why) {
+bool KitPlace(const std::string& name, const float pos[3], float yawDeg, KitPlaced* out, std::string* why, float pitchDeg, float rollDeg) {
+    ConRot R(yawDeg, pitchDeg, rollDeg);
     auto it = g_pieces.find(name);
     if (it == g_pieces.end()) { *why = "no kit piece '" + name + "'"; return false; }
     Piece& p = it->second;
@@ -293,11 +295,11 @@ bool KitPlace(const std::string& name, const float pos[3], float yawDeg, KitPlac
     if (!p.colRes) { *why = "rCollision " + col + ".sbc didn't load"; return false; }
     int id = LoadCol(col.c_str(), why);
     if (id <= 0) { if (why->empty()) *why = "loadCollisionSlot(" + col + ") gave " + std::to_string(id); return false; }
-    if (!PlaceCol(id, pos, yawDeg)) { DropCol(id); *why = "placing the collision faulted (caught)"; return false; }
+    if (!PlaceCol(id, pos, R)) { DropCol(id); *why = "placing the collision faulted (caught)"; return false; }
     out->col = id;
     out->exits = AreaExitCount();
     // the look: a world-space copy of the model on a runtime uScr
-    std::vector<u8> m = WorldModel(p, pos, yawDeg);
+    std::vector<u8> m = WorldModel(p, pos, R);
     char rel[96];
     _snprintf_s(rel, _TRUNCATE, "lpc\\construct\\live\\%s_%lu_%u", name.c_str(), GetCurrentProcessId(), ++g_seq);
     std::wstring dir = Native("lpc\\construct\\live");

@@ -32,10 +32,12 @@ struct ConstructItemView {
     int team = 0, order = 0, ammo = 0, count = 1; float respawn = 0;   // Forge3: the item's settings (properties panel)
     bool occluded = false;                                            // Forge3: its marker is behind a wall / piece
     bool soft = false; int channel = 1;                               // Forge4: kill zones (size = the box), teleporters
+    float pitch = 0, roll = 0;                                        // Forge5: building blocks' tilt (degrees)
 };
 // Forge3: the properties panel's fields (ConstructSetProp)
 enum ConstructProp { kPropTeam = 1, kPropOrder, kPropRespawn, kPropAmmo, kPropCount, kPropType, kPropLock, kPropYaw,
-                     kPropWidth, kPropDepth, kPropHeight, kPropSoft, kPropChannel };   // Forge4: zones, teleporters
+                     kPropWidth, kPropDepth, kPropHeight, kPropSoft, kPropChannel,   // Forge4: zones, teleporters
+                     kPropX, kPropY, kPropZ, kPropPitch, kPropRoll, kPropResetRot, kPropSnapNow };   // Forge5: exact coordinates
 struct ConstructPalView { int type; std::string cls, label; float size[3] = {}; };   // size: building blocks (cm)
 struct ConstructView {
     int mode = 0;                // 0 off, 1 edit, 2 play
@@ -44,6 +46,8 @@ struct ConstructView {
     float place[3] = {}, eye[3] = {}, fwd[3] = {0, 0, 1}, dist = 0;
     unsigned hover = 0, grab = 0;
     float ghost[3] = {}, ghostYaw = 0;
+    float ghostPitch = 0, ghostRoll = 0;   // Forge5: the held piece's tilt
+    bool nudgeWorld = false;     // Forge5: arrows move along the world axes (N)
     float placeYaw = 0;          // Forge3: the yaw a click places with (magnets included)
     bool magnet = false;         // Forge3: the placement / held piece is snapped to another piece
     bool pad = false;            // Forge4: the last input came from the controller (pad hints)
@@ -65,7 +69,8 @@ void ConstructGetView(ConstructView* v);
 const char* ConstructTypeLabel(int type);   // "Player spawns", "Weapons", ...
 
 // the library (palette) panel: open / closed and its input live on the Present thread
-struct ConstructLibInput { float mx = 0, my = 0; bool click = false; int wheel = 0; bool up = false, down = false, left = false, right = false, enter = false, back = false, backspace = false; std::string typed; };
+struct ConstructLibInput { float mx = 0, my = 0; bool click = false; int wheel = 0; bool up = false, down = false, left = false, right = false, enter = false, back = false, backspace = false; std::string typed;
+                           int field = 0; };   // Forge5: the settings row to select (door props <id> <field> ...; 0 = none)
 bool ConstructLibraryOpen();
 void ConstructLibraryTake(ConstructLibInput* in);   // this frame's input (consumed)
 void ConstructLibraryClose();
