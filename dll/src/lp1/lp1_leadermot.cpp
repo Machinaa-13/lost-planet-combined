@@ -53,6 +53,9 @@ struct G {
     float yaw0 = 0.f, corr = 0.f, aim[3] = {};
     double turnT = 0;            // game time of the last update
     bool turnDone = false;
+    // Squad7 2026-12-10: the hatch kneel (2, 2): where 0x308's root motion left him (held there through 0x316, x / z)
+    float pin[3] = {};
+    bool pinOn = false;
 };
 std::map<u8*, G> g_g;            // per leader body
 std::map<u8*, bool> g_bank;      // bodies we hung our list on (true) / failed (false)
@@ -170,7 +173,11 @@ bool TurnStep(u8* u, G& g, u8 sub) {
     if (Pos(u, p)) {
         float dx = g.aim[0] - p[0], dz = g.aim[2] - p[2];
         if (dx * dx + dz * dz > 100.f) {
-            float err = Wrap(atan2f(dx, dz) * 180.f / 3.14159265f - (g.yaw0 + mot + g.corr)), st = kTurnPull * dt30;
+            // Squad7 2026-12-10: LP1 0x00830F20 pulls toward the target heading + the act's offset +0xB8A (0xC: 0x400 = +90,
+            // 0xD: 0xC00 = -90, 0xE / 0xF: 0x800 = 180), not toward the heading itself: LP1p at 60 Hz, s223 start, -33.5 ->
+            // -100.2 for a -90 motion with the wire at -87 (+23.3 all the way; ours ended -133 pulling toward -87)
+            float off = g.turnMot == 0xC ? 90.f : g.turnMot == 0xD ? -90.f : 180.f;
+            float err = Wrap(atan2f(dx, dz) * 180.f / 3.14159265f + off - (g.yaw0 + mot + g.corr)), st = kTurnPull * dt30;
             g.corr += err > st ? st : err < -st ? -st : err;
         }
     }
@@ -197,6 +204,7 @@ bool Step(u8* u, G& g, u8 step, u8 sub) {
             SetBusy(u);
             next(1);
             Pos(u, g.from);
+            g.pinOn = false;
             g.plays++;
             return true;
         }
@@ -213,8 +221,22 @@ bool Step(u8* u, G& g, u8 step, u8 sub) {
             }
         } else if (step == 1 && sub != 2) return true;
         if (step == 2 && sub != 1) return true;
+        if (step == 2 && !g.pinOn && Frame(u) >= 35.f && Pos(u, g.pin)) {   // 0x308 frame 35: his spot (LP1's from 0.9 s on)
+            g.pinOn = true;
+            Wr<unsigned short>(u + kL0Attr, 1);
+        }
+        if (step == 2 && g.pinOn) {
+            // Squad7 2026-12-10: LP1 (LP1p trace at the glass hatch): 0x308's root takes him 47 cm forward, back to 37, and he
+            // stays there through 0x316. Ours did the same 0x308 slide (44 -> 34 cm), then fell back 19 cm at once when 0x316
+            // began (LP2 places a root-moved body at the act's start + the new motion's root) and drifted to 3 cm of his
+            // start (the jump begins in 0x308's last frames). Now from 0x308 frame 35 on, and through 0x316, the layer's root
+            // motion is off (as LP1's lock step after its slide) and he is held where 0x308 had taken him (x / z)
+            float p[3];
+            if (Pos(u, p)) { p[0] = g.pin[0]; p[2] = g.pin[2]; SetPos(u, p); }
+        }
         if (Ended(u)) {   // 0x315 / 0x316 blend 5; LP1 starts it again each time it ends (it stays in this sub-step)
             Play(u, Mot(step == 1 ? 0x315 : 0x316), 5.f, 0.f, BaseSpd(u), 4);
+            if (step == 2) Wr<unsigned short>(u + kL0Attr, 1);
             ClearBusy(u);
             g.plays++;
         }
