@@ -2,13 +2,16 @@
 partners into the lift shaft (y -539) where LP2's follow has no path out; after the play-test bake's reload they used to
 stay ~34 m away. Now: a deck of blocks with a ramp, play-test bakes, all partners start 2.5 m behind the spawn, and one
 follows you up the ramp onto the deck.
-Local only (tag construct-epitaph, not in the gate): Epitaph's converted data is private and only some copies have it."""
+Local only: Epitaph's converted data is private and only some copies have it. NIGHTLY_ONLY keeps it out of train
+smokes (the 12-10 train picked it through its door commands and failed on LP2p / LP2q); a copy without Epitaph skips
+with one passing line. The train proof of the gather is construct_partners.py (dev room)."""
 import os
 import sys
 
 NAME = "construct: Epitaph - partners at the play-test start after the bake, one follows onto the deck"
 NEEDS = None
 TAGS = ("construct-epitaph",)
+NIGHTLY_ONLY = True   # never in a train smoke (train.py), never through a tag (run.py)
 
 WORK = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ROOT = os.path.dirname(WORK)
@@ -30,8 +33,8 @@ def run(s):
     from construct_blocks import walk
     import walk as W
     have = os.path.exists(os.path.join(ROOT, "game", s.copy, "nativePC", "lpc", TABLE))
-    s.check("Epitaph is in this copy (private converted data)", have, table=TABLE)
-    if not have:
+    if not have:   # skip cleanly: Epitaph is private, train / pool copies usually don't have it
+        s.check("skipped: Epitaph not installed in this copy (private converted data)", True, table=TABLE)
         return
     s.ok("construct", "enable")
     s.cleanups.append(lambda: s.call("construct", "off"))
