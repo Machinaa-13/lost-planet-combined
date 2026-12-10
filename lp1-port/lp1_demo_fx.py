@@ -54,6 +54,12 @@ STROBE_SETS = os.environ.get("LP1FX_STROBE_SETS", "d22x06_50_s,d22x06_51_s,d22x0
 # End9 2026-12-10: the turn (degrees x, y, z) that stands LP1's plane-0 / plane-1 quads up (quad_lp2 stand)
 QUAD_STAND = tuple(tuple(float(v) for v in p.split(",")) for p in
                    os.environ.get("LP1FX_QUAD_STAND", "90,90,0;90,0,0").split(";"))
+# End9 2026-12-10 (m01-CS06): colour alpha scale per set, "set:k,set2:k". d22x00_03b_v = ~90 additive orange
+# (255, 113, 12) sprites along the overhead lamp tubes; overlapping in LP2's HDR buffer and doubled by the demo exposure
+# they summed to lime yellow (211, 211, 34) where LP1's 8-bit buffer gives orange (248, 194, 6); 0.15 gave
+# (212, 155, 12), 0.3 (211, 194, 17). d22x02_vs00r4 is the same 89 sprites.
+SET_BRIGHT = {k.lower(): float(v) for k, v in (e.split(":") for e in
+              os.environ.get("LP1FX_SET_BRIGHT", "d22x00_03b_v:0.18,d22x02_vs00r4:0.18").split(",") if e)}
 HOLD_WORLD_SETS = [x for x in os.environ.get("LP1FX_HOLD_WORLD_SETS",
                    "d22x00_03_v,d22x02_011_v,d22x02_081_v,d22x02_181_v").lower().split(",") if x]
 
@@ -151,10 +157,17 @@ def convert_demo(demo, game, log=print, lpc_out=None):
             if (el2 and X.QUAD_ASPECT in ("demo", "all") and X.quad_ok(lq) and lq.b[lq.o + 0x14C] in (0, 1, 2, 3)
                     and el2.kinds[1] == 0):
                 el2 = X.quad_lp2(el2, lq, stand=QUAD_STAND)   # End9 2026-12-10: LP1 quads lying flat stay flat (lp1_effects QUAD_ASPECT)
-            if el2 and DEMO_BRIGHT != 1.0 and el2.kinds[1] == 0 and el2.blocks[1] and len(el2.blocks[1]) > 0x20:
+            ka = SET_BRIGHT.get(esl.split(B)[-1].lower(), 1.0)   # End9 2026-12-10 (SET_BRIGHT): colour alpha
+            if el2 and ka != 1.0 and el2.blocks[1] and len(el2.blocks[1]) > 0x50:
+                db = bytearray(el2.blocks[1])
+                for oc in (0x4B, 0x4F):
+                    db[oc] = max(0, min(255, int(round(db[oc] * ka))))
+                el2.blocks[1] = bytes(db)
+            kb = DEMO_BRIGHT
+            if el2 and kb != 1.0 and el2.kinds[1] == 0 and el2.blocks[1] and len(el2.blocks[1]) > 0x20:
                 db = bytearray(el2.blocks[1])   # Cine11 2026-12-04 (see DEMO_BRIGHT)
                 b0, b1 = struct.unpack_from("<ff", db, 0x18)
-                L.setf(db, 0x018, "ff", b0 * DEMO_BRIGHT, b1 * DEMO_BRIGHT)
+                L.setf(db, 0x018, "ff", b0 * kb, b1 * kb)
                 el2.blocks[1] = bytes(db)
             if el2:
                 blk = bytearray(el2.blocks[0]); L.setf(blk, 0, "I", 0xFFFFFFFF)
