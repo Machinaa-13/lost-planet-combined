@@ -327,6 +327,7 @@ double g_noIntroUntil = 0;          // NowS() deadline; 0 = none pending (under 
 std::vector<BYTE*> g_pending;      // references of a dropped demo, released a second later (Step)
 double g_pendingAt = 0;
 int g_debug = 0;                    // [LP1Test] DemoDebug (tests): 1 no stream stop / 4 no scheduler end, on a drop
+bool g_cutMusic = false;            // Sound13: stop the stage music when the soundtrack starts (StartScheduler)
 bool g_stale = false;               // seen outside the game scene (title, menus) while not idle: drop at the next step
 std::vector<int> g_hiddenLines;
 St g_st = St::Idle;
@@ -543,6 +544,11 @@ bool StartScheduler(std::string* why) {
     }
     g_sched.set(SafePlay(g_demo.sdl.c_str()));
     if (!g_sched.raw()) { *why = "LP2 didn't start the scheduler (" + g_demo.sdl + ")"; return false; }
+    // Sound13 2026-12-09: LP1 stops the stage track outright as the demo's soundtrack is requested (s223 d22x01: BGM00006
+    // 'fade frames 0 stop 1' 0.05 s before the d22x01 request, 3 of 3 LP1 refs). Ours faded it over 0.3 s before the
+    // preload above (0.6-0.8 s of it), so ~0.8 s of silence came before the soundtrack. Now: the stop, here, right before
+    // the soundtrack request (before it, so the stop can't take the soundtrack too).
+    if (g_cutMusic) { g_cutMusic = false; Lp1MusicFade(0.f); }
     if (!g_demo.stq.empty() && NativeFile(g_demo.stq + ".stq")) {
         g_strq = LoadRes(kDtiStrq, g_demo.stq.c_str());
         bool s = g_strq && SafeStream(g_strq, g_demo.play);
@@ -634,7 +640,7 @@ void Step(float dt) {
                 g_savedHud = g_shotCam.hideHud;
                 g_shotCam.hideHud = 1;
                 HideWorld(g_demo.hideScenery);
-                Lp1MusicFade(0.3f);
+                g_cutMusic = true;   // Sound13: was Lp1MusicFade(0.3f) here (see StartScheduler)
             } else if (g_demo.hideScenery && g_hiddenLines.size() == g_hideLines.size()) {
                 ShowWorld();                       // the chained demo needs the scenery lines hidden as well
                 HideWorld(true);
@@ -642,6 +648,7 @@ void Step(float dt) {
             g_chain = false;
             if (!StartScheduler(&why)) {
                 Note("%s not played: %s", g_demo.name.c_str(), why.c_str());
+                g_cutMusic = false;
                 g_lastWhy = why;
                 ShowWorld();
                 g_shotCam.hideHud = g_savedHud;
