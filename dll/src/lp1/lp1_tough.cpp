@@ -14,6 +14,7 @@
 // keeps its life FRACTION and gets the new max; enemies created later start at the new max. No player count limit.
 // Enemies: units with category (+0x1F) 1 human / 2 VS / 3 Akrid and control status (+0xCD0) 3 (computer side), alive.
 // [LP1Test] Toughness=1 (0 = off: LP2's class values everywhere); door `mission tough [humans N|bots N|auto]`.
+#include "lp1_difficulty.h"   // Diff1 2026-12-10: Green Eye part lives x0.8 on Easy
 #include "../lpc.h"
 #include "../door/json.h"
 #include "mission.h"
@@ -539,7 +540,7 @@ float WeakAdjust(u8* self, float in, float out, int shape, u8* hit) {
                 auto& left = g_partLeft[self];
                 if (left.empty()) {
                     float k = g_units[self].applied;
-                    for (float v : pr->second.lives) left.push_back(v * (k > 0.f ? k : 1.f));
+                    for (float v : pr->second.lives) left.push_back(v * (k > 0.f ? k : 1.f) * Lp1DifficultyPartLifeScale());   // Diff1: LP1 Easy x0.8
                 }
                 int part = sh->second;
                 float cap = part < (int)left.size() ? left[part] : 0.f;
@@ -1023,7 +1024,7 @@ Json ToughCommand(const std::vector<std::string>& args, const std::string&) {
         auto pr = g_parts.find(ClassName(u));
         if (left.empty() && pr != g_parts.end()) {   // GreenEye2 2026-11-29: scaled like the damage path (was unscaled:
             float k = g_units[u].applied;              // the other parts' glow ratio read 1 / k after a test break)
-            for (float v : pr->second.lives) left.push_back(v * (k > 0.f ? k : 1.f));
+            for (float v : pr->second.lives) left.push_back(v * (k > 0.f ? k : 1.f) * Lp1DifficultyPartLifeScale());   // Diff1: LP1 Easy x0.8
         }
         if (part >= 0 && part < (int)left.size()) left[part] = 0.f;
         GeBreak(u, part, g_frameNow);

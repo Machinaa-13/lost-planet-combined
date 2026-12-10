@@ -210,6 +210,12 @@ bool GetLp1DiffLevel(double* v) { return Lp1DifficultyDoorGet("level", v); }
 bool GetLp1DiffFactor(double* v) { return Lp1DifficultyDoorGet("factor", v); }
 bool GetLp1DiffScaled(double* v) { return Lp1DifficultyDoorGet("scaled", v); }
 bool GetLp1DiffForced(double* v) { return Lp1DifficultyDoorGet("forced", v); }
+bool GetLp1DiffCalls(double* v) { return Lp1DifficultyDoorGet("calls", v); }
+bool GetLp1DiffEnemyCalls(double* v) { return Lp1DifficultyDoorGet("enemyCalls", v); }
+bool GetLp1DiffAimCalls(double* v) { return Lp1DifficultyDoorGet("aimCalls", v); }
+bool GetLp1DiffAimMiss(double* v) { return Lp1DifficultyDoorGet("aimMiss", v); }
+bool GetLp1DiffAimLp1(double* v) { return Lp1DifficultyDoorGet("aimLp1", v); }
+bool GetLp1DiffAimTable(double* v) { return Lp1DifficultyDoorGet("aimTable", v); }
 bool GetLp1Hint(double* v) { return Lp1HintDoorGet("page", v); }
 bool SetLp1Hint(double v) { return Lp1HintDoorSet("page", v); }
 bool GetLp1HintState(double* v) { return Lp1HintDoorGet("state", v); }
@@ -559,6 +565,12 @@ const Field kFields[] = {
     {"lp1.diffSenseFactor", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 enemy sight / hearing reach factor at this level (0.8 / 1 / 2 / 2)", GetLp1DiffFactor, NoSet},
     {"lp1.diffSenseScaled", nullptr, 0, T::Fn, 0, 0, false, "lp1", "enemy sense ranges / angles scaled by LP1's level so far", GetLp1DiffScaled, NoSet},
     {"lp1.diffSenseForced", nullptr, 0, T::Fn, 0, 0, false, "lp1", "Extreme: enemy senses answered yes outright so far (LP1 0x0099F3C0 / F570 / F640)", GetLp1DiffForced, NoSet},
+    {"lp1.diffSenseCalls", nullptr, 0, T::Fn, 0, 0, false, "lp1", "sight / detection / hearing tests run so far (any sensor)", GetLp1DiffCalls, NoSet},
+    {"lp1.diffSenseEnemyCalls", nullptr, 0, T::Fn, 0, 0, false, "lp1", "... of them by an enemy sensor (flag 1: the ones LP1 scales)", GetLp1DiffEnemyCalls, NoSet},
+    {"lp1.diffAimCalls", nullptr, 0, T::Fn, 0, 0, false, "lp1", "enemy shell aim scatter calls so far (LP2 0x00E3AE60 uShellAD / 0x00E3CFD0 uShellBB, B6, D5, DB)", GetLp1DiffAimCalls, NoSet},
+    {"lp1.diffAimMiss", nullptr, 0, T::Fn, 0, 0, false, "lp1", "... of them that moved the aim 300 cm off (a planned miss)", GetLp1DiffAimMiss, NoSet},
+    {"lp1.diffAimLp1", nullptr, 0, T::Fn, 0, 0, false, "lp1", "1 = the aim tables hold LP1's per-level values (an LP1 stage is up)", GetLp1DiffAimLp1, NoSet},
+    {"lp1.diffAimTable", nullptr, 0, T::Fn, 0, 0, false, "lp1", "aim threshold now (rand & 15 above it = miss): LP1 Easy 4, Normal 8, Hard 12, Extreme 16", GetLp1DiffAimTable, NoSet},
     // Hint 2026-11-24: LP1's hint screens
     {"lp1.hint", nullptr, 0, T::Fn, 1, 9, true, "lp1", "LP1 hint page on screen (-1 none); write N = show page N (test, no flags; shows when the game may stop)", GetLp1Hint, SetLp1Hint},
     {"lp1.hintClose", nullptr, 0, T::Fn, 1, 1, true, "lp1", "write 1 = close the LP1 hint page (as A / Enter)", GetLp1HintClose, SetLp1HintClose},
