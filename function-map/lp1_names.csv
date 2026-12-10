@@ -1259,3 +1259,10 @@ address,kind,namespace,name,confidence,evidence
 0x00698490,function,sSeGenerator,setupShutout,medium,"Sound13 2026-12-09: builds the shut-out boxes (CHECK bit 1 zones, +0xD0, 0x1B0 each) and their pair boxes (+0xD4, 0x30 each, count +0xD8 = ceil(n/2))"
 0x00697EC0,function,sSeGenerator,shutoutFactor,medium,"Sound13 2026-12-09: (sourcePos): volume factor; listener +0xE0 -> source segment vs each pair box, x SHUTOUT VOLUME (rSoundSeg +0x148) / 100 per zone crossed; from 0x0068C7C0"
 0x0079CEB0,function,uAk15,actRoar,medium,"Sound13 2026-12-09: act (1, 0x40) from uAk15::vfunc_60 0x007A3210: motion 0x50 at step 0, effect 0x5000081, quake 0x007041B0 at event +1000 & 0x100"
+
+0x00710C60,function,cThink,findNearestPlayer,medium,"Roar1 2026-12-10: cdecl (unit, float* dist, mustSee, mode): true 3D distance unit +0x30 to each player +0x30 (LP2 0x009AF120 answers a weighted one, x 0.5); uAk15 ceiling act step 3 drops under 1300"
+0x006C4580,function,cThink,condTargetInRange,medium,"Roar1 2026-12-10: condition 0x60000027: 2D distance to think +0x38 target < unit range (0x00701EC0)"
+0x006C4430,function,cThink,condFacingTarget,medium,"Roar1 2026-12-10: condition 0x6000001F b: yawAngleTo(unit +0x40, +0x30, target +0x30) <= b"
+0x006C43B0,function,cThink,condTargetDist2D,medium,"Roar1 2026-12-10: condition 0x6000001E b: 2D distance to the target < b"
+0x00701EC0,function,uCharacterBase,getAttackRange,low,"Roar1 2026-12-10: +0x1124 record -> +0x15C"
+0x0068C7C0,function,sSound,seVoiceVolumeUpdate,low,"Roar1 2026-12-10: per SE voice: shut-out factor 0x00697EC0 (no cut-scene check: LP1 keeps shut-out zones in cut-scenes), x 0.2 / x 0.05 by 0x00657E20"

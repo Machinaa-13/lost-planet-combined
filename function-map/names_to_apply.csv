@@ -102957,3 +102957,8 @@ address,kind,namespace,name,confidence,evidence
 0x0082d270,function,sPlanet2Sound,applyWallToVoice,medium,"Sound13 2026-12-09: SegUnit_Wall factor 0x00F506E0 x 0.01 onto the SE voice (0x00578340 / 0x00578400); side byte -> 0x005775C0"
 0x0082d360,function,sPlanet2Sound,seVoiceWallCallback,medium,"Sound13 2026-12-09: SE voice update callback (voice +0x188; global 0x01852898 while walls are on): request kind +0x64 % 10 in 0/1 -> 0x0082D270"
 0x00833bf0,function,sPlanet2Sound,setSeVoiceWallCallbacks,medium,"Sound13 2026-12-09: stamps 0x0082D360 (or 0) into every live SE voice +0x188 and the global 0x01852898; from vfunc_06 0x00834660"
+
+0x0090dd30,function,cThink,condTargetInRange,medium,"Roar1 2026-12-10: think condition 0x60000027: 2D distance unit +0xD0 to getTarget(0) < range (uCharacterBase 0x009B7660 = +0x17F0 -> +0x164), squared compare; LP1 0x006C4580"
+0x0090d970,function,cThink,condFacingTarget,medium,"Roar1 2026-12-10: think condition 0x6000001F b: facing getTarget(0) within b (unit vfunc +0x214); LP2 adds: only when unit +0xD84 bit 20 (set in the uCharacterBase ctor); LP1 0x006C4430"
+0x009b7660,function,uCharacterBase,getAttackRange,low,"Roar1 2026-12-10: +0x17F0 record -> +0x164 (range for think condition 0x60000027); LP1 0x00701EC0 (+0x1124 -> +0x15C)"
+0x0095d8c0,function,cThinkEmAk15,vfunc_07_counter,medium,"Roar1 2026-12-10: +0x2200 += 1 per update while mThinkMode == 0x85 (watcher 0x01780B98: > +0x2204 (900) -> turn, act (1,6), (1,0x41)); LP1 vfunc_06 0x006EC3D0 (+0x2100)"
