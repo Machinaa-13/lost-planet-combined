@@ -1266,3 +1266,16 @@ address,kind,namespace,name,confidence,evidence
 0x006C43B0,function,cThink,condTargetDist2D,medium,"Roar1 2026-12-10: condition 0x6000001E b: 2D distance to the target < b"
 0x00701EC0,function,uCharacterBase,getAttackRange,low,"Roar1 2026-12-10: +0x1124 record -> +0x15C"
 0x0068C7C0,function,sSound,seVoiceVolumeUpdate,low,"Roar1 2026-12-10: per SE voice: shut-out factor 0x00697EC0 (no cut-scene check: LP1 keeps shut-out zones in cut-scenes), x 0.2 / x 0.05 by 0x00657E20"
+0x0067F7A0,function,uAk10,makeBodySpheres,high,"Break3 2026-12-10: (sPlanetMain, unit) from uAk10::setup 0x0077E7CF: sPlanetMain +0x315160 = sphere r 950 cm at joint 0 x (0,484,0), +0x315164 = r 500 cm at joint 0x33 x (0,420,0) via 0x00665040 (material 0xD, mass 500), both setMotionType(1) keyframed; joints not posed yet -> they start at the origin and fly in (the s223 NEVEC kick)"
+0x0067F9D0,function,uAk10,keyBodySpheres,high,"Break3 2026-12-10: from uAk10::vfunc_21 0x00774BAA: both spheres hard-keyframed (0x006610D0) to joint 0 / 0x33 points, unit quaternion +0x40; skipping it removes the kick (LP1o kick14)"
+0x0067F660,function,uAk10,dropBodySpheres,high,Break3 2026-12-10: removes sPlanetMain +0x315160 / +0x315164 (0x00660910); from uAk10::vfunc_327 (carcass) and dtor 0x007748C0
+0x00665040,function,sHavok,createSphereBodyLocked,high,"Break3 2026-12-10: thiscall (material, radius cm, mass, pos* cm, flags, 4 floats) RET 0x24: descriptor 0x0065FAB0 filled (+0x10 pos, +0x30 flags, +0x34 material, +0x38 mass, +0x3C..+0x48) under sHavok's lock -> 0x00662FC0"
+0x00662FC0,function,sHavok,createSphereBody,high,"Break3 2026-12-10: thiscall (radius cm, descriptor) RET 8: hkpSphereShape 0x00A51430 (r x 0.01), cinfo 0x00662D10, add 0x00662970; = LP2 0x0080AA40"
+0x0065FAB0,function,HavokInfo,HavokInfo,medium,"Break3 2026-12-10: body descriptor ctor (0x50 bytes: pos +0x10, scale 1 +0x20.., mass +0x38 1, 0.1 / 0.05 / 0.5 / 0.4 +0x3C..+0x48, filter 0x100 +0x4C); = LP2 0x00806090"
+0x006610D0,function,sHavok,keyframeBodyLocked,high,"Break3 2026-12-10: thiscall (pos* cm, quat*, body) RET 0xC: applyHardKeyFrame 0x00A81510 (pos x 0.01, invDt 29.97) under sHavok's lock"
+0x00A81510,function,hkpKeyFrameUtility,applyHardKeyFrame,medium,"Break3 2026-12-10: cdecl (pos m, quat, invDt, body wrapper): linear velocity (target - centre) x invDt (motion vtable +0x54), angular +0x58; = LP2 0x0111C6B0 (Havok utility, not ours)"
+0x00662A00,function,uModel,getJointMatrixById,medium,"Break3 2026-12-10: thiscall (out mat4, joint id): remap +0x2D8, joints +0x2D4 (0x90, rows +0x50..+0x8C); identity (0x00CD23C0) when missing"
+0x007740D0,function,uAk10,stompShakeRequest,medium,Break3 2026-12-10: actStomp's camera shake / pad rumble request (-> 0x00704470 / 0x007041B0 -> 0x00704020 sVibMgr); not the kick (LP1o noshake)
+0x00704020,function,uCharacter,flushVibQuake,medium,Break3 2026-12-10: unit vibration / quake request flush into sVibMgr (from 0x00704470 / 0x007041B0)
+0x00A20A30,function,hkpRigidBody,hkpRigidBody,medium,Break3 2026-12-10: ctor (cinfo) from 0x00666DD0 (Havok library)
+0x00A2E710,function,hkpWorld,addEntity,medium,Break3 2026-12-10: from 0x00666DD0 after the body ctor (Havok library)
