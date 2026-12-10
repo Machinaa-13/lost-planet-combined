@@ -18,20 +18,24 @@ void ConstructFrame();
 bool ConstructCapturing();       // edit mode: the game gets no keyboard / mouse; Construct reads them
 // raw device state (dev 1 mouse: DIMOUSESTATE(2), dev 2 keyboard: 256 DIK bytes); zeroes the toggle key for the game
 void ConstructDeviceState(int dev, void* data, unsigned size);
+bool ConstructPadState(void* xinputGamepad);   // Forge4: pad 0's XINPUT_GAMEPAD each read (ui_input.cpp); true = blank it for the game
+void ConstructPadFake(unsigned buttons, int lx, int ly, int rx, int ry, int lt, int rt, double seconds);   // door tests
 void ConstructPresent();         // every Present (camera flight, key edges), before the UI frame
 bool ConstructOverlayWanted();   // something to draw this frame
 void ConstructUiDraw();          // ui\ui_construct.cpp, inside the overlay's ImGui frame
 void ConstructPanel();           // F11 overlay section (debug readout)
 
 // ---- what the UI draws (Present thread)
-enum ConstructType { kConSpawn, kConWeapon, kConVs, kConObject, kConSpawner, kConPiece, kConTypes };
+enum ConstructType { kConSpawn, kConWeapon, kConVs, kConObject, kConSpawner, kConPiece, kConZone, kConTeleport, kConTypes };   // Forge4: zones, teleporters
 struct ConstructItemView {
     unsigned id; int type; std::string cls; float pos[3]; float yaw; bool live, failed, locked; std::string label; float size[3] = {};
     int team = 0, order = 0, ammo = 0, count = 1; float respawn = 0;   // Forge3: the item's settings (properties panel)
     bool occluded = false;                                            // Forge3: its marker is behind a wall / piece
+    bool soft = false; int channel = 1;                               // Forge4: kill zones (size = the box), teleporters
 };
 // Forge3: the properties panel's fields (ConstructSetProp)
-enum ConstructProp { kPropTeam = 1, kPropOrder, kPropRespawn, kPropAmmo, kPropCount, kPropType, kPropLock, kPropYaw };
+enum ConstructProp { kPropTeam = 1, kPropOrder, kPropRespawn, kPropAmmo, kPropCount, kPropType, kPropLock, kPropYaw,
+                     kPropWidth, kPropDepth, kPropHeight, kPropSoft, kPropChannel };   // Forge4: zones, teleporters
 struct ConstructPalView { int type; std::string cls, label; float size[3] = {}; };   // size: building blocks (cm)
 struct ConstructView {
     int mode = 0;                // 0 off, 1 edit, 2 play
@@ -42,6 +46,7 @@ struct ConstructView {
     float ghost[3] = {}, ghostYaw = 0;
     float placeYaw = 0;          // Forge3: the yaw a click places with (magnets included)
     bool magnet = false;         // Forge3: the placement / held piece is snapped to another piece
+    bool pad = false;            // Forge4: the last input came from the controller (pad hints)
     std::string map, toast;
     double toastAge = 1e9;       // seconds since the last message
     float grid = 0, rot = 0, hold = 0;
@@ -49,6 +54,7 @@ struct ConstructView {
     int pal = 0;
     std::vector<ConstructPalView> palette;
     int undo = 0, redo = 0, maxItems = 0, maxVs = 0, maxSpawners = 0, maxPieces = 0, keyVk = 0;
+    int liveUnits = 0;           // Forge4: game units this layout has in the world now (VS, weapons, objects, enemies)
     int bake = 0;                // Forge3: 0 idle, 1 building the nav, 2 reloading the area with it
     double bakeSeconds = 0;      // since the bake started
     int bakePieces = 0;

@@ -21,6 +21,7 @@
 #include "../lpc.h"
 #define DIRECTINPUT_VERSION 0x0800
 #include <dinput.h>
+#include <xinput.h>
 #include "construct.h"
 #include "construct_kit.h"
 #include "construct_bake.h"
@@ -61,11 +62,11 @@ bool g_autoLoad;
 bool g_autoBake = true;        // Forge3: [Construct] AutoBake: entering play-test rebuilds the nav when blocks changed
 
 // ---------------------------------------------------------------- the layout
-enum class T { Spawn, Weapon, Vs, Object, Spawner, Piece, Count };
-const char* kTypeName[] = {"spawn", "weapon", "vs", "object", "spawner", "piece"};
-const char* kTypeLabel[] = {"Player spawns", "Weapons", "Vital Suits", "Objects", "Enemy spawners", "Building blocks"};
-const float kPickRadius[] = {90.f, 90.f, 320.f, 160.f, 110.f, 80.f};
-const float kCentreUp[] = {90.f, 25.f, 220.f, 100.f, 90.f, 40.f};   // pieces: above their top (PieceTop)
+enum class T { Spawn, Weapon, Vs, Object, Spawner, Piece, Zone, Teleport, Count };   // Forge4: kill zones, teleporters
+const char* kTypeName[] = {"spawn", "weapon", "vs", "object", "spawner", "piece", "zone", "teleport"};
+const char* kTypeLabel[] = {"Player spawns", "Weapons", "Vital Suits", "Objects", "Enemy spawners", "Building blocks", "Kill zones", "Teleporters"};
+const float kPickRadius[] = {90.f, 90.f, 320.f, 160.f, 110.f, 80.f, 120.f, 100.f};
+const float kCentreUp[] = {90.f, 25.f, 220.f, 100.f, 90.f, 40.f, 0.f, 60.f};   // pieces / zones: above their top
 
 struct Item {
     unsigned id = 0;
@@ -81,6 +82,9 @@ struct Item {
                                 // of its enemies died (0 = never)
     int ammo = 0;               // weapons: rounds on the pickup, magazine included (0 = the weapon's own)
     int count = 1;              // spawners: enemies alive at once (1..8)
+    float zsize[3] = {400.f, 300.f, 400.f};   // Forge4: kill zones: width (x), height (y), depth (z), cm; origin bottom centre
+    bool soft = false;          // Forge4: kill zones: soft = 10 s to get out, hard = at once
+    int channel = 1;            // Forge4: teleporters: pads with the same channel send you on to each other (1..9)
     LiveUnit unit, ctrl;        // live unit (weapons / VS / objects; spawners in Play)
     std::vector<std::pair<LiveUnit, LiveUnit>> more;   // spawners: the enemies after the first (count > 1): unit, ctrl
     double goneAt = 0;          // Play: when the live unit (or a spawner's enemy) went (respawn timer)
@@ -118,6 +122,7 @@ const float kGrid[] = {0.f, 10.f, 25.f, 50.f, 100.f, 200.f, 500.f};
 const float kRot[] = {5.f, 15.f, 45.f, 90.f};
 bool g_free;                    // carry: placement at the hold distance instead of on the surface (G)
 std::atomic<bool> g_noSnap;     // Alt held: no grid / rotation snap
+std::atomic<bool> g_padUsed;    // Forge4: the last input came from the pad (hints)
 float g_hold = 800.f;           // cm
 uint8_t g_hudWas;
 bool g_hudSaved;
@@ -155,7 +160,10 @@ float WrapYaw(float y) { y = fmodf(y, 360.f); if (y < 0) y += 360.f; return y; }
 const float* PieceSize(const Item& i) { static const float z[3] = {100.f, 100.f, 100.f}; const KitPieceInfo* k = KitFind(i.cls); return k ? k->size : z; }
 float PieceTop(const Item& i) { return i.pos[1] + PieceSize(i)[1]; }
 bool PieceLive(const Item& i) { return i.kit.col > 0 && i.kit.exits == AreaExitCount(); }
-bool IsLive(const Item& i) { return i.type == T::Piece ? PieceLive(i) : i.unit.getQuick() != nullptr; }
+bool IsLive(const Item& i) {
+    if (i.type == T::Zone || i.type == T::Teleport) return true;   // Forge4: our own runtime, nothing to spawn
+    return i.type == T::Piece ? PieceLive(i) : i.unit.getQuick() != nullptr;
+}
 
 Item* Find(unsigned id) { for (auto& i : g_items) if (i.id == id) return &i; return nullptr; }
 int CountType(T t) { int n = 0; for (auto& i : g_items) if (i.type == t) n++; return n; }
@@ -195,6 +203,7 @@ std::wstring Dir() { return g_gameDir + L"\\nativePC\\lpc\\construct"; }
 std::wstring FileOf(const std::string& name) { return Dir() + L"\\" + std::wstring(name.begin(), name.end()) + L".json"; }
 std::string Narrow(const std::wstring& w) { char b[MAX_PATH * 2]; WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, b, sizeof(b), nullptr, nullptr); return b; }
 
+bool Taken(const Item& i, u8* u);   // Forge4: a weapon in someone's hands (below)
 door::Json ItemJson(const Item& i, bool live) {
     door::Json j = door::Json::Object();
     j["id"] = i.id;
@@ -210,11 +219,18 @@ door::Json ItemJson(const Item& i, bool live) {
     if (i.respawn > 0) j["respawn"] = (double)i.respawn;
     if (i.ammo) j["ammo"] = i.ammo;
     if (i.type == T::Spawner && i.count != 1) j["count"] = i.count;
+    if (i.type == T::Zone) {
+        door::Json z = door::Json::Array();
+        for (int k = 0; k < 3; k++) z.push(door::Json((double)roundf(i.zsize[k])));
+        j["size"] = z;
+        if (i.soft) j["soft"] = true;
+    }
+    if (i.type == T::Teleport) j["channel"] = i.channel;
     if (live) {
         j["live"] = IsLive(i);
         if (!i.why.empty()) j["why"] = i.why;
         if (g_mode == Mode::Edit) j["occluded"] = i.occluded;
-        if (i.type == T::Weapon && i.cls.compare(0, 3, "uWp") == 0) { u8* u = i.unit.getQuick(); short r = 0; if (u && Rd(u + 0x20FE, &r)) j["rounds"] = (int)r; }
+        if (i.type == T::Weapon && i.cls.compare(0, 3, "uWp") == 0) { u8* u = i.unit.getQuick(); short r = 0; if (u && Rd(u + 0x20FE, &r)) j["rounds"] = (int)r; if (u && Taken(i, u)) j["held"] = true; }
         if (i.type == T::Spawner && g_mode == Mode::Play) { int n = i.unit.getQuick() ? 1 : 0; for (auto& m : i.more) n += m.first.getQuick() ? 1 : 0; j["alive"] = n; }
     }
     return j;
@@ -238,9 +254,17 @@ bool ItemFromJson(const door::Json& j, Item* it, std::string* why) {
     it->respawn = (float)(std::max)(0.0, (std::min)(3600.0, j.num("respawn", 0)));
     it->ammo = (std::max)(0, (std::min)(9999, (int)j.num("ammo", 0)));
     it->count = (std::max)(1, (std::min)(8, (int)j.num("count", 1)));
+    if (const door::Json* z = j.get("size"))
+        if (z->type == door::Json::Arr && z->a.size() >= 3)
+            for (int k = 0; k < 3; k++) it->zsize[k] = (float)(std::max)(50.0, (std::min)(20000.0, z->a[k].n));
+    it->soft = j.flag("soft", false);
+    it->channel = (std::max)(1, (std::min)(9, (int)j.num("channel", 1)));
     return true;
 }
 
+unsigned g_editSerial, g_autoSerial;   // Forge4: edits so far / at the last periodic auto-save
+double g_autoSaveEvery = 180.0, g_autoSaveAt;   // [Construct] AutoSaveMinutes (0 = off)
+std::string g_autoSaved;   // when (hh:mm:ss) and where the last periodic auto-save went
 bool SaveFile(const std::string& name, std::string* why) {
     CreateDirectoryW(Dir().c_str(), nullptr);
     std::ostringstream o;
@@ -306,6 +330,7 @@ void DropUnit(Item& i, LiveUnit& U, LiveUnit& C) {
     if (!u) return;
     if (u == Me()) return;                          // you are driving it: leave it
     if (i.type == T::Weapon) {                     // picked up and carried away: it's yours now
+        if (Taken(i, u)) return;                   // Forge4: in someone's hands, even on its spot
         float p[3];
         if (UnitPos(u, p) && fabsf(p[0] - i.pos[0]) + fabsf(p[2] - i.pos[2]) > 300.f) return;
     }
@@ -364,11 +389,16 @@ void SpawnLive(Item& i) {
 // weapons with a set amount (Forge3): uWeapon +0x20FE mBulletMax = all rounds carried, magazine included; +0x20FC
 // mBulletNum = the magazine (notes\engine\weapons.md). Kept while the pickup lies on its spot (the pickup may set its
 // own numbers in its first updates); once taken it's the player's.
+// Forge4: a weapon somebody carries has its owner at uWeapon +0x2194 (null while it lies on the ground)
+bool Taken(const Item& i, u8* u) {
+    u8* owner = nullptr;
+    return u && i.type == T::Weapon && i.cls.compare(0, 3, "uWp") == 0 && Rd(u + 0x2194, &owner) && owner;
+}
 void KeepAmmo(Item& i) {
     if (i.type != T::Weapon || i.ammo <= 0 || i.cls.compare(0, 3, "uWp") != 0) return;
     u8* u = i.unit.getQuick();
     float p[3];
-    if (!u || !UnitPos(u, p) || fabsf(p[0] - i.pos[0]) + fabsf(p[2] - i.pos[2]) > 150.f) return;
+    if (!u || Taken(i, u) || !UnitPos(u, p) || fabsf(p[0] - i.pos[0]) + fabsf(p[2] - i.pos[2]) > 150.f) return;
     short total = (short)(std::min)(i.ammo, 9999), mag = 0, cur = 0;
     if (!Rd(u + 0x20FE, &cur) || !Rd(u + 0x20FC, &mag)) return;
     if (cur != total) Wr(u + 0x20FE, total);
@@ -382,7 +412,7 @@ void RespawnTick() {
     if (now < next) return;
     next = now + 0.25;
     for (auto& i : g_items) {
-        if (i.type == T::Spawn || i.type == T::Piece) continue;
+        if (i.type == T::Spawn || i.type == T::Piece || i.type == T::Zone || i.type == T::Teleport) continue;
         KeepAmmo(i);
         if (i.respawn <= 0.f || g_mode != Mode::Play) continue;
         bool gone;
@@ -392,7 +422,7 @@ void RespawnTick() {
         } else {
             u8* u = i.unit.getQuick();
             float p[3];
-            gone = !u || (UnitPos(u, p) && (fabsf(p[0] - i.pos[0]) + fabsf(p[2] - i.pos[2]) > 300.f || fabsf(p[1] - i.pos[1]) > 600.f));
+            gone = !u || Taken(i, u) || (UnitPos(u, p) && (fabsf(p[0] - i.pos[0]) + fabsf(p[2] - i.pos[2]) > 300.f || fabsf(p[1] - i.pos[1]) > 600.f));
         }
         if (!gone) { i.goneAt = 0; continue; }
         if (i.goneAt == 0) { i.goneAt = now; continue; }
@@ -409,6 +439,7 @@ void Resync(bool killSpawners) {
     for (auto& i : g_items) {
         if (i.type == T::Spawner && killSpawners) { Despawn(i); continue; }
         u8* u = i.unit.get();
+        if (u && Taken(i, u)) { i.unit.clear(); i.ctrl.clear(); u = nullptr; }   // Forge4: in someone's hands: theirs now
         if (u && i.type != T::Spawn) {
             float p[3];
             bool moved = UnitPos(u, p) && (fabsf(p[0] - i.pos[0]) + fabsf(p[2] - i.pos[2]) > 300.f || fabsf(p[1] - i.pos[1]) > 600.f);
@@ -433,6 +464,7 @@ Item Data(const Item& i) {
     Item d;
     d.id = i.id; d.type = i.type; d.cls = i.cls; memcpy(d.pos, i.pos, sizeof(d.pos)); d.yaw = i.yaw; d.team = i.team; d.locked = i.locked;
     d.order = i.order; d.respawn = i.respawn; d.ammo = i.ammo; d.count = i.count;
+    memcpy(d.zsize, i.zsize, sizeof(d.zsize)); d.soft = i.soft; d.channel = i.channel;
     return d;
 }
 
@@ -455,6 +487,7 @@ bool ApplyEdit(const Edit& e, std::string* why, Edit* inverse) {
         if (respawn) Despawn(*it);
         it->type = e.item.type; it->cls = e.item.cls; memcpy(it->pos, e.item.pos, sizeof(it->pos)); it->yaw = WrapYaw(e.item.yaw); it->team = e.item.team; it->locked = e.item.locked;
         it->order = e.item.order; it->respawn = e.item.respawn; it->ammo = e.item.ammo; it->count = (std::max)(1, (std::min)(8, e.item.count));
+        memcpy(it->zsize, e.item.zsize, sizeof(it->zsize)); it->soft = e.item.soft; it->channel = e.item.channel;
         SpawnLive(*it);
     } else {
         auto f = std::find_if(g_items.begin(), g_items.end(), [&](const Item& i) { return i.id == e.id; });
@@ -466,6 +499,7 @@ bool ApplyEdit(const Edit& e, std::string* why, Edit* inverse) {
         g_items.erase(f);
     }
     g_dirty = true;
+    g_editSerial++;
     return true;
 }
 
@@ -636,7 +670,7 @@ void UpdatePlacement() {   // end of UpdateCursor: what a click places / where t
     g_magnet = false;
     if (!g_palette.empty()) {
         const Pal& p = g_palette[(std::min)(g_pal, (int)g_palette.size() - 1)];
-        g_placeYaw = WrapYaw(p.type == T::Spawn || p.type == T::Piece ? y : y + 180.f);
+        g_placeYaw = WrapYaw(p.type == T::Spawn || p.type == T::Piece || p.type == T::Teleport || p.type == T::Zone ? y : y + 180.f);
         if (!g_grab && !g_hover && p.type == T::Piece) g_magnet = MagnetSnap(p.cls, g_cur.place, &g_placeYaw, 0);
     }
     if (const Item* h = g_grab ? Find(g_grab) : nullptr)
@@ -707,7 +741,7 @@ std::string FriendlyName(const std::string& cls) {
         {"uVs07", "L-P-9999"}, {"uVs08", "PTX-140"},
         {"uVs05", "VS (LP1 Mission 1)"}, {"uVsE3", "VS wreck"},
         // objects
-        {"uOm7100", "Data post"}, {"uOm7003", "Target mark"}, {"uOm8317", "Door"},
+        {"uOm7100", "Data post"}, {"uOm7003", "Target mark"}, {"uOm8317", "Door"}, {"killzone", "Kill zone"}, {"teleporter", "Teleporter"},
     };
     for (auto& e : k) if (cls == e.cls) return e.name;
     return cls;
@@ -722,6 +756,8 @@ void RefreshPalette() {
         for (auto& c : ch)
             if (TypeFromKind(c.kind) == t) v.push_back({t, c.cls, Friendly(c.cls)});
     for (auto& k : KitPieces()) v.push_back({T::Piece, k.name, k.label});
+    v.push_back({T::Zone, "killzone", "Kill zone"});      // Forge4: our own runtime (ZoneTick), every map
+    v.push_back({T::Teleport, "teleporter", "Teleporter"});
     bool same = v.size() == g_palette.size();
     for (size_t k = 0; same && k < v.size(); k++) same = v[k].cls == g_palette[k].cls && v[k].type == g_palette[k].type;
     if (!same) {
@@ -793,9 +829,83 @@ void TeleportMe(const float pos[3], float yaw) {
     DevTeleported(p);
 }
 
+// Forge4: AI partners come along to the play-test start. On Epitaph the area's start drops them into the lift shaft
+// (y -539, no way out on the nav), and LP2's follow needs a path: after a play-test teleport (or the bake's reload,
+// which makes new partners at the area start) they stayed ~34 m away; party.cpp's catch-up only acts beyond 40 m and
+// out of view. Each partner further than 8 m goes 2.5 m behind the start, 1.5 m apart, on the floor under that spot
+// (Havok ray + pieces) when nothing stands between it and you; else onto the start itself (0.6 m steps apart).
+// Offline only (online, the other characters may be people). Frozen partners (door 'party off') stay parked.
+// [Construct] GatherPartners=1 (default).
+bool g_gather = true;
+int g_gathered;   // partners the last play-test start moved (door status)
+bool NetOnline() {
+    u8* net = nullptr;
+    DWORD f = 0;
+    return Rd((void*)0x01852144, &net) && net && Rd(net + 0x20, &f) && (f & 2);
+}
+bool ClearBetween(const float a[3], const float b[3]) {   // Havok + pieces, chest height
+    float from[3] = {a[0], a[1] + 100.f, a[2]}, to[3] = {b[0], b[1] + 100.f, b[2]}, out[4];
+    if (RayHit(from, to, out)) return false;
+    float d[3] = {to[0] - from[0], to[1] - from[1], to[2] - from[2]};
+    float len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    if (len < 1.f) return true;
+    for (auto& k : d) k /= len;
+    for (auto& q : g_items) {
+        float t;
+        if (q.type == T::Piece && PieceRay(q, from, d, len, &t)) return false;
+    }
+    return true;
+}
+bool FloorUnder(const float at[3], float topY, float* y) {   // the highest floor under (x, z) between topY and 3 m below
+    float from[3] = {at[0], topY, at[2]}, to[3] = {at[0], topY - 450.f, at[2]}, out[4];
+    float best = -1e30f;
+    if (RayHit(from, to, out)) best = out[1];
+    const float down[3] = {0.f, -1.f, 0.f};
+    for (auto& q : g_items) {
+        float t;
+        if (q.type == T::Piece && PieceRay(q, from, down, 450.f, &t)) best = (std::max)(best, topY - t);
+    }
+    if (best < -1e29f) return false;
+    *y = best;
+    return true;
+}
+int GatherPartners(const float at[3], float yaw) {
+    if (!g_gather || NetOnline()) return 0;
+    u8* me = Me();
+    float fx = sinf(yaw * kDeg), fz = cosf(yaw * kDeg);   // facing (yaw 0 = +z)
+    int n = 0, onStart = 0;
+    for (auto& h : SpawnHumans()) {
+        u8* u = (u8*)h.unit;
+        if (h.line != 13 || u == me) continue;
+        DWORD f = 0;
+        if (!Rd(u + 4, &f) || !(f & 0x400)) continue;   // frozen (party off)
+        float dx = h.pos[0] - at[0], dy = h.pos[1] - at[1], dz = h.pos[2] - at[2];
+        if (dx * dx + dy * dy + dz * dz < 800.f * 800.f) continue;
+        float side = 150.f * (n - 1);
+        float to[3] = {at[0] - fx * 250.f + fz * side, at[1], at[2] - fz * 250.f - fx * side};
+        float fy;
+        if (ClearBetween(at, to) && FloorUnder(to, at[1] + 150.f, &fy) && fabsf(fy - at[1]) < 150.f) {
+            to[1] = fy + 20.f;
+        } else {
+            to[0] = at[0] + fz * 60.f * (onStart + 1); to[1] = at[1] + 20.f; to[2] = at[2] - fx * 60.f * (onStart + 1);
+            onStart++;
+        }
+        Wr(u + 0x30, to[0]); Wr(u + 0x34, to[1]); Wr(u + 0x38, to[2]);
+        Log("construct: partner %p %.0f m away -> (%.0f, %.0f, %.0f)", u, sqrtf(dx * dx + dy * dy + dz * dz) / 100.f, to[0], to[1], to[2]);
+        n++;
+    }
+    return n;
+}
+
 // where play-test starts: the given spawn; from Edit the player spawn nearest the cursor, else the cursor itself; from
 // elsewhere the first spawn by order (1, 2, ... then unordered), else where you stand
 struct Start { unsigned spawn = 0; bool atCursor = false; float pos[3] = {}; float yaw = 0; };
+float g_playStart[3], g_playStartYaw;   // Forge4: where this play-test started (kill zones send you back)
+double g_zoneSoftSince;                // Forge4: when you went into a soft kill zone (0 = not in one)
+int g_zoneSoftShown = -1;              // the countdown second last shown
+unsigned g_tpFrom;                     // Forge4: the teleporter you arrived on (no send-back until you step off)
+int g_zoneKills, g_teleports;          // door status (tests)
+
 bool ChooseStart(unsigned spawnId, Start* s, std::string* why) {
     *s = Start();
     if (spawnId) {
@@ -915,17 +1025,85 @@ bool EnterPlayAt(const Start& s, std::string* where) {
     char b[128];
     if (sp) {
         TeleportMe(sp->pos, sp->yaw);
+        g_gathered = GatherPartners(sp->pos, sp->yaw);
         _snprintf_s(b, _TRUNCATE, "player spawn #%u", sp->id);
     } else if (s.atCursor) {
         TeleportMe(s.pos, s.yaw);
+        g_gathered = GatherPartners(s.pos, s.yaw);
         _snprintf_s(b, _TRUNCATE, "the cursor (no player spawn placed)");
     } else {
         _snprintf_s(b, _TRUNCATE, "where you stood");
     }
     *where = b;
+    if (u8* me = Me()) { UnitPos(me, g_playStart); g_playStartYaw = sp ? sp->yaw : s.yaw; }   // Forge4: kill zones send you back here
+    g_zoneSoftSince = 0; g_tpFrom = 0;
     Resync(false);   // spawners come alive now
     EnsureHavok();
     return true;
+}
+
+// Forge4: kill zones and teleporters, in play-test (notes\construct.md "Kill zones and teleporters"). Our own runtime,
+// checked every frame at the safe point against your character's position. A kill zone (a box, turned by its yaw)
+// sends you back to the play-test start: at once (hard) or after 10 s inside (soft, with a countdown). LP2's own death
+// isn't used (in a borrowed campaign area it ends the chapter). A teleporter pad (1 m round) sends you to the next pad
+// with the same channel, facing its arrow; you have to step off the pad you arrived on before it sends you again.
+bool InZone(const Item& z, const float p[3]) {
+    float c = cosf(z.yaw * kDeg), s = sinf(z.yaw * kDeg);
+    float dx = p[0] - z.pos[0], dz = p[2] - z.pos[2], dy = p[1] - z.pos[1];
+    float lx = dx * c - dz * s, lz = dx * s + dz * c;
+    return fabsf(lx) <= z.zsize[0] * 0.5f && fabsf(lz) <= z.zsize[2] * 0.5f && dy >= -20.f && dy <= z.zsize[1];
+}
+void ZoneRespawn(const char* why) {
+    const Item* best = nullptr;   // the first player spawn by order, else where this play-test started
+    for (auto& i : g_items)
+        if (i.type == T::Spawn && (!best || (unsigned)(i.order - 1) < (unsigned)(best->order - 1))) best = &i;
+    float pos[3], yaw;
+    if (best) { memcpy(pos, best->pos, 12); yaw = best->yaw; } else { memcpy(pos, g_playStart, 12); yaw = g_playStartYaw; }
+    TeleportMe(pos, yaw);
+    g_zoneSoftSince = 0;
+    g_zoneSoftShown = -1;
+    g_zoneKills++;
+    Toast("%s: back to %s", why, best ? "the player spawn" : "the start");
+    Log("construct: zone: %s -> (%.0f, %.0f, %.0f)", why, pos[0], pos[1], pos[2]);
+}
+void ZoneTick() {
+    u8* me = Me();
+    float p[3];
+    if (!me || !UnitPos(me, p)) return;
+    bool soft = false;
+    for (auto& z : g_items) {
+        if (z.type != T::Zone || !InZone(z, p)) continue;
+        if (!z.soft) { ZoneRespawn("Kill zone"); return; }
+        soft = true;
+    }
+    if (soft) {
+        double now = Now();
+        if (g_zoneSoftSince == 0) g_zoneSoftSince = now;
+        int left = (int)ceil(10.0 - (now - g_zoneSoftSince));
+        if (left <= 0) { ZoneRespawn("Out of bounds"); return; }
+        if (left != g_zoneSoftShown) { g_zoneSoftShown = left; Toast("Out of bounds: back in %d s", left); }
+    } else if (g_zoneSoftSince != 0) {
+        g_zoneSoftSince = 0;
+        g_zoneSoftShown = -1;
+        Toast("Back in bounds");
+    }
+    // teleporters
+    const Item* on = nullptr;
+    for (auto& t : g_items)
+        if (t.type == T::Teleport && fabsf(p[0] - t.pos[0]) + fabsf(p[2] - t.pos[2]) < 100.f && p[1] - t.pos[1] > -60.f && p[1] - t.pos[1] < 200.f) on = &t;
+    if (!on) { g_tpFrom = 0; return; }
+    if (on->id == g_tpFrom) return;
+    size_t at = 0;
+    for (size_t k = 0; k < g_items.size(); k++) if (&g_items[k] == on) at = k;
+    for (size_t n = 1; n < g_items.size(); n++) {
+        const Item& d = g_items[(at + n) % g_items.size()];
+        if (d.type != T::Teleport || d.channel != on->channel) continue;
+        TeleportMe(d.pos, d.yaw);
+        g_tpFrom = d.id;
+        g_teleports++;
+        Log("construct: teleporter #%u -> #%u (channel %d)", on->id, d.id, on->channel);
+        return;
+    }
 }
 
 bool EnterPlay(unsigned spawnId, std::string* why, std::string* where) {
@@ -1067,6 +1245,12 @@ bool SetProp(unsigned id, int field, float val, std::string* why) {
     }
     case kPropLock: e.item.locked = val != 0.f; break;
     case kPropYaw: e.item.yaw = WrapYaw(val); break;
+    case kPropWidth: case kPropHeight: case kPropDepth:
+        if (it->type != T::Zone) { *why = "size: kill zones only"; return false; }
+        e.item.zsize[field == kPropWidth ? 0 : field == kPropHeight ? 1 : 2] = (std::max)(50.f, (std::min)(20000.f, val));
+        break;
+    case kPropSoft: if (it->type != T::Zone) { *why = "soft: kill zones only"; return false; } e.item.soft = val != 0.f; break;
+    case kPropChannel: if (it->type != T::Teleport) { *why = "channel: teleporters only"; return false; } e.item.channel = (std::max)(1, (std::min)(9, (int)val)); break;
     default: *why = "unknown setting"; return false;
     }
     return Do({e}, why);
@@ -1272,7 +1456,13 @@ void BuildView() {
         if (k) memcpy(iv.size, k->size, 12);
         iv.team = i.team; iv.order = i.order; iv.ammo = i.ammo; iv.count = i.count; iv.respawn = i.respawn;
         iv.occluded = i.occluded;
+        if (i.type == T::Zone) memcpy(iv.size, i.zsize, 12);
+        iv.soft = i.soft; iv.channel = i.channel;
         v.items.push_back(iv);
+        if (i.type != T::Piece && i.type != T::Spawn) {
+            v.liveUnits += i.unit.getQuick() ? 1 : 0;
+            for (auto& m : i.more) v.liveUnits += m.first.getQuick() ? 1 : 0;
+        }
     }
     v.bake = (int)g_bake;
     v.bakeSeconds = g_bake != Bake::Idle ? Now() - g_bakeT0 : 0.0;
@@ -1308,10 +1498,12 @@ void BuildView() {
     v.free = g_free;
     v.dirty = g_dirty;
     v.noSnap = g_noSnap;
+    v.pad = g_padUsed;
     v.pal = g_pal;
     for (auto& p : g_palette) {
         ConstructPalView pv{(int)p.type, p.cls, p.label};
         if (const KitPieceInfo* k = p.type == T::Piece ? KitFind(p.cls) : nullptr) memcpy(pv.size, k->size, 12);
+        if (p.type == T::Zone) memcpy(pv.size, Item().zsize, 12);
         v.palette.push_back(pv);
     }
     v.undo = (int)g_undo.size();
@@ -1327,6 +1519,14 @@ void BuildView() {
 // ---------------------------------------------------------------- input state (DirectInput hook threads / Present)
 std::mutex g_inLock;
 BYTE g_kb[256], g_kbPrev[256];
+// Forge4: the controller (notes\construct-research.md 5.3, close to Halo MCC's layout). LP2's XInputGetState for pad 0
+// goes through ui_input.cpp, which hands each read here (ConstructPadState) and blanks it for the game while we edit.
+// L3 + R3 together toggles edit / play-test (as the Construct key). The door can drive a fake pad for tests.
+struct PadIn { WORD btn = 0; short lx = 0, ly = 0, rx = 0, ry = 0; BYTE lt = 0, rt = 0; };
+PadIn g_pad, g_padFake;
+double g_padFakeUntil, g_padReadAt;   // fake pad end; the game's last pad read
+bool g_padToggle = true;            // [Construct] PadToggle (L3 + R3)
+bool g_padNoSnap;                   // D-pad up toggles snap
 std::atomic<long> g_mdx, g_mdy, g_mdz;
 std::atomic<unsigned> g_mbtn;
 std::atomic<bool> g_libOpen;
@@ -1367,6 +1567,13 @@ void ConstructInstall() {
     g_reach = 100.f * GetPrivateProfileIntW(L"Construct", L"ReachMetres", 300, ini.c_str());
     g_autoLoad = GetPrivateProfileIntW(L"Construct", L"AutoLoad", 0, ini.c_str()) != 0;
     g_autoBake = GetPrivateProfileIntW(L"Construct", L"AutoBake", 1, ini.c_str()) != 0;
+    g_padToggle = GetPrivateProfileIntW(L"Construct", L"PadToggle", 1, ini.c_str()) != 0;
+    {
+        wchar_t b[32];
+        GetPrivateProfileStringW(L"Construct", L"AutoSaveMinutes", L"3", b, 32, ini.c_str());
+        g_autoSaveEvery = (std::max)(0.0, _wtof(b) * 60.0);
+    }
+    g_gather = GetPrivateProfileIntW(L"Construct", L"GatherPartners", 1, ini.c_str()) != 0;
     QueryPerformanceFrequency(&g_qf);
     if (!g_enabled) return;   // the settings are read anyway: door "construct enable" (dev builds) turns it on later
     ConstructKitInit();
@@ -1402,7 +1609,20 @@ __declspec(noinline) void FrameWork() {
             g_bakeAtomic = (int)g_bake;
             if (!Me()) return;
             RespawnTick();
+            if (g_mode == Mode::Play) ZoneTick();
             RefreshPalette();
+            // Forge4: unsaved edits go to <map>.autosave.json every few minutes too (not only when you leave the map)
+            if (g_autoSaveEvery > 0 && g_dirty && g_editSerial != g_autoSerial && !g_map.empty() && Now() >= g_autoSaveAt) {
+                g_autoSaveAt = Now() + g_autoSaveEvery;
+                std::string why;
+                if (SaveFile(g_map + ".autosave", &why)) {
+                    g_autoSerial = g_editSerial;
+                    SYSTEMTIME t; GetLocalTime(&t);
+                    char b[16]; _snprintf_s(b, _TRUNCATE, "%02d:%02d:%02d", t.wHour, t.wMinute, t.wSecond);
+                    g_autoSaved = b;
+                    Log("construct: auto-saved %u items to %s.autosave.json", (unsigned)g_items.size(), g_map.c_str());
+                } else Log("construct: auto-save failed: %s", why.c_str());
+            } else if (g_autoSaveAt == 0 || (!g_dirty && Now() >= g_autoSaveAt)) g_autoSaveAt = Now() + g_autoSaveEvery;
             if (g_autoLoadAt > 0 && Now() > g_autoLoadAt) {
                 g_autoLoadAt = 0;
                 std::string why;
@@ -1476,6 +1696,40 @@ void ConstructDeviceState(int dev, void* data, unsigned size) {
     }
 }
 
+bool ConstructPadState(void* gamepad) {   // game thread, every XInputGetState(0): true = blank it for the game
+    if (!g_enabled || !gamepad) return false;
+    auto* g = (XINPUT_GAMEPAD*)gamepad;
+    PadIn in;
+    in.btn = g->wButtons; in.lx = g->sThumbLX; in.ly = g->sThumbLY; in.rx = g->sThumbRX; in.ry = g->sThumbRY;
+    in.lt = g->bLeftTrigger; in.rt = g->bRightTrigger;
+    {
+        std::lock_guard<std::mutex> l(g_inLock);
+        if (Now() < g_padFakeUntil) in = g_padFake;
+        g_pad = in;
+        g_padReadAt = Now();
+    }
+    return ConstructCapturing();
+}
+void ConstructPadFake(unsigned btn, int lx, int ly, int rx, int ry, int lt, int rt, double seconds) {
+    std::lock_guard<std::mutex> l(g_inLock);
+    g_padFake.btn = (WORD)btn; g_padFake.lx = (short)lx; g_padFake.ly = (short)ly; g_padFake.rx = (short)rx; g_padFake.ry = (short)ry;
+    g_padFake.lt = (BYTE)lt; g_padFake.rt = (BYTE)rt;
+    g_padFakeUntil = Now() + seconds;
+}
+float Stick(short v, float dead) {   // -1..1 past the dead zone, squared for fine aim near the centre
+    float f = v / 32767.f, d = dead / 32767.f;
+    if (fabsf(f) < d) return 0.f;
+    f = (f - (f > 0 ? d : -d)) / (1.f - d);
+    return fmaxf(-1.f, fminf(1.f, f)) * fabsf(f);
+}
+struct Repeat { double next = 0; int dir = 0; };
+int Rep(Repeat& r, int dir, double now) {   // 0.3 s then every 0.12 s while held
+    if (!dir) { r.dir = 0; return 0; }
+    if (dir != r.dir) { r.dir = dir; r.next = now + 0.3; return dir; }
+    if (now >= r.next) { r.next = now + 0.12; return dir; }
+    return 0;
+}
+
 void ConstructPresent() {
     if (!g_enabled) return;
     LARGE_INTEGER now;
@@ -1508,11 +1762,41 @@ void ConstructPresent() {
             g_camValid = true;
         }
     }
+    PadIn pad;
+    {   // the fake pad wins while it lasts; a pad the game stopped reading (no focus) counts as let go
+        std::lock_guard<std::mutex> l(g_inLock);
+        double t = Now();
+        pad = t < g_padFakeUntil ? g_padFake : t - g_padReadAt < 0.5 ? g_pad : PadIn();
+    }
+    static WORD padPrev;
+    WORD pb = pad.btn, pp = padPrev;
+    padPrev = pb;
+    auto pdown = [&](WORD b) { return (pb & b) != 0; };
+    auto ppress = [&](WORD b) { return (pb & b) && !(pp & b); };
+    const WORD kChord = XINPUT_GAMEPAD_LEFT_THUMB | XINPUT_GAMEPAD_RIGHT_THUMB;
+    bool chord = g_padToggle && (pb & kChord) == kChord && (pp & kChord) != kChord;
+    if (!overlay && chord) { g_libOpen = false; g_propsId = 0; Push(Act::Toggle); }
+    double tnow = Now();
+    static Repeat rUD, rLR, rRot, rHold;
+    bool padAny = pb || pad.lt > 30 || pad.rt > 30 || Stick(pad.lx, 7849) || Stick(pad.ly, 7849) || Stick(pad.rx, 8689) || Stick(pad.ry, 8689);
     long dx = g_mdx.exchange(0), dy = g_mdy.exchange(0), dz = g_mdz.exchange(0);
+    if (padAny) g_padUsed = true;
+    else if (dx || dy || dz || memcmp(kb, prev, 256)) g_padUsed = false;
     unsigned btn = g_mbtn, bprev = g_mbtnPrev;
     g_mbtnPrev = btn;
     if (g_modeAtomic != (int)Mode::Edit || !g_camValid || !FreeCamOn()) { g_libOpen = false; g_propsId = 0; return; }
-    g_noSnap = alt && !overlay;
+    bool lb = pdown(XINPUT_GAMEPAD_LEFT_SHOULDER), rb = pdown(XINPUT_GAMEPAD_RIGHT_SHOULDER), combo = lb && rb;
+    if (!overlay && !g_libOpen && !g_propsId && !combo && ppress(XINPUT_GAMEPAD_DPAD_UP)) g_padNoSnap = !g_padNoSnap;
+    bool heldNow;
+    { std::unique_lock<std::mutex> l(g_mx, std::try_to_lock); heldNow = l.owns_lock() ? g_grab != 0 : false; }
+    bool precise = heldNow && pad.lt > 128;   // LT with something in hand: precision (slow, no snap)
+    g_noSnap = (alt || g_padNoSnap || precise) && !overlay;
+    if (!overlay && !g_libOpen && !g_propsId && ppress(XINPUT_GAMEPAD_X)) {   // pad X: settings of what you point at / hold, else the library
+        unsigned id = 0;
+        { std::unique_lock<std::mutex> l(g_mx, std::try_to_lock); if (l.owns_lock()) id = g_view.grab ? g_view.grab : g_view.hover; }
+        if (id) g_propsId = id; else g_libOpen = true;
+        g_mouseCur[0] = -1; g_lib = ConstructLibInput(); return;
+    }
     if (!overlay && !g_libOpen && !g_propsId && (press(DIK_TAB) || press(DIK_O) || press(DIK_1))) { g_libOpen = true; g_mouseCur[0] = -1; g_lib = ConstructLibInput(); return; }
     if (!overlay && !g_libOpen && !g_propsId && press(DIK_E)) {   // Forge3: the properties of what you point at (or hold)
         unsigned id = 0;
@@ -1537,6 +1821,18 @@ void ConstructPresent() {
             if (press(DIK_RETURN) || press(DIK_NUMPADENTER)) g_lib.enter = true;
             if (press(DIK_BACK)) g_lib.backspace = true;
             if (g_libOpen) for (int k = 1; k < 256; k++) if (press(k) && k != DIK_TAB) { char c = DikChar(k); if (c) g_lib.typed += c; }
+            // pad: D-pad / left stick move and change (repeating), A picks, B / X close, LB / RB page through the kinds
+            int ud = (pdown(XINPUT_GAMEPAD_DPAD_UP) || pad.ly > 16000) ? -1 : (pdown(XINPUT_GAMEPAD_DPAD_DOWN) || pad.ly < -16000) ? 1 : 0;
+            int lr = (pdown(XINPUT_GAMEPAD_DPAD_LEFT) || pad.lx < -16000) ? -1 : (pdown(XINPUT_GAMEPAD_DPAD_RIGHT) || pad.lx > 16000) ? 1 : 0;
+            int u = Rep(rUD, ud, tnow), h = Rep(rLR, lr, tnow);
+            if (u < 0) g_lib.up = true;
+            if (u > 0) g_lib.down = true;
+            if (h < 0) g_lib.left = true;
+            if (h > 0) g_lib.right = true;
+            if (ppress(XINPUT_GAMEPAD_A)) g_lib.enter = true;
+            if (ppress(XINPUT_GAMEPAD_B) || ppress(XINPUT_GAMEPAD_X)) g_lib.back = true;
+            if (ppress(XINPUT_GAMEPAD_LEFT_SHOULDER)) g_lib.wheel += 1;
+            if (ppress(XINPUT_GAMEPAD_RIGHT_SHOULDER)) g_lib.wheel -= 1;
         }
         float f[3] = {sinf(g_yaw) * cosf(g_pitch), sinf(g_pitch), cosf(g_yaw) * cosf(g_pitch)}, t[3];
         for (int i = 0; i < 3; i++) t[i] = g_camPos[i] + f[i] * 1000.f;
@@ -1546,6 +1842,11 @@ void ConstructPresent() {
     const float sens = 0.12f * kDeg;   // mouse looks always (centre reticle selects)
     g_yaw -= dx * sens;
     g_pitch -= dy * sens;
+    bool rt = pad.rt > 128;   // RT held: the right stick turns / pulls the held thing instead of looking
+    if (!rt) {
+        g_yaw -= Stick(pad.rx, 8689) * 160.f * kDeg * dt;
+        g_pitch += Stick(pad.ry, 8689) * 110.f * kDeg * dt;
+    }
     g_pitch = fmaxf(-89.f * kDeg, fminf(89.f * kDeg, g_pitch));
     float f[3] = {sinf(g_yaw) * cosf(g_pitch), sinf(g_pitch), cosf(g_yaw) * cosf(g_pitch)};
     float r[3] = {-f[2], 0.f, f[0]};
@@ -1559,7 +1860,11 @@ void ConstructPresent() {
         st = (down(DIK_D) ? 1.f : 0.f) - (down(DIK_A) ? 1.f : 0.f);
         up = (down(DIK_SPACE) ? 1.f : 0.f) - (ctrl ? 1.f : 0.f);
     }
-    float speed = 900.f * (shift ? 4.f : 1.f) * (alt ? 0.25f : 1.f) * dt;
+    fw += Stick(pad.ly, 7849);
+    st += Stick(pad.lx, 7849);
+    if (!combo) up += (rb ? 1.f : 0.f) - (lb ? 1.f : 0.f);
+    bool boost = pad.lt > 128 && !precise;
+    float speed = 900.f * (shift || boost ? 4.f : 1.f) * (alt || precise ? 0.25f : 1.f) * dt;
     for (int i = 0; i < 3; i++) g_camPos[i] += (f[i] * fw + r[i] * st) * speed;
     g_camPos[1] += up * speed;
     float t[3];
@@ -1591,6 +1896,28 @@ void ConstructPresent() {
     if (press(DIK_RIGHT)) Push(Act::Nudge, 3);
     if (press(DIK_PRIOR)) Push(Act::Nudge, 4);
     if (press(DIK_NEXT)) Push(Act::Nudge, 5);
+    // pad (5.3): A grab / place / drop, B cancel, Y delete, D-pad left lock, right reset rotation, down duplicate,
+    // up snap on / off; LB + RB held: D-pad left undo, right redo, up save, down carry mode; RT + right stick: turn
+    // (x) and pull nearer / farther (y) what you hold
+    if (ppress(XINPUT_GAMEPAD_A)) Push(Act::Primary);
+    if (ppress(XINPUT_GAMEPAD_B)) Push(Act::Secondary);
+    if (ppress(XINPUT_GAMEPAD_Y)) Push(Act::Delete);
+    if (combo) {
+        if (ppress(XINPUT_GAMEPAD_DPAD_LEFT)) Push(Act::Undo);
+        if (ppress(XINPUT_GAMEPAD_DPAD_RIGHT)) Push(Act::Redo);
+        if (ppress(XINPUT_GAMEPAD_DPAD_UP)) Push(Act::Save);
+        if (ppress(XINPUT_GAMEPAD_DPAD_DOWN)) Push(Act::Carry);
+    } else {
+        if (ppress(XINPUT_GAMEPAD_DPAD_LEFT)) Push(Act::Lock);
+        if (ppress(XINPUT_GAMEPAD_DPAD_RIGHT)) Push(Act::RotReset);
+        if (ppress(XINPUT_GAMEPAD_DPAD_DOWN)) Push(Act::Dup);
+    }
+    if (rt) {
+        int r = Rep(rRot, pad.rx > 16000 ? -1 : pad.rx < -16000 ? 1 : 0, tnow);
+        if (r) Push(Act::Rotate, r);
+        int h = Rep(rHold, pad.ry > 16000 ? 1 : pad.ry < -16000 ? -1 : 0, tnow);
+        if (h) Push(Act::Hold, h);
+    } else { Rep(rRot, 0, tnow); Rep(rHold, 0, tnow); }
 }
 
 void ConstructPanel() {   // F11 overlay: a debug readout + the basic switches
@@ -1654,6 +1981,43 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
         j["library"] = on;
         return j;
     }
+    if (sub == "autosave") {   // Forge4: autosave <minutes> (this session; 0 = off; ini AutoSaveMinutes)
+        if (args.size() < 2) return CErr("autosave <minutes> (0 = off)");
+        double m = atof(arg(1).c_str());
+        if (m < 0 || m > 600) return CErr("autosave: 0..600 minutes");
+        std::lock_guard<std::mutex> l(g_mx);
+        g_autoSaveEvery = m * 60.0;
+        g_autoSaveAt = Now() + g_autoSaveEvery;
+        Json j = COk();
+        j["autosave_every_s"] = g_autoSaveEvery;
+        return j;
+    }
+    if (sub == "pad") {   // Forge4 tests: a fake controller for pad 0: pad <a+b+x+y+lb+rb+l3+r3+up+down+left+right+start+back|none> [lx ly rx ry lt rt] [seconds]
+        static const struct { const char* n; WORD b; } names[] = {
+            {"a", XINPUT_GAMEPAD_A}, {"b", XINPUT_GAMEPAD_B}, {"x", XINPUT_GAMEPAD_X}, {"y", XINPUT_GAMEPAD_Y},
+            {"lb", XINPUT_GAMEPAD_LEFT_SHOULDER}, {"rb", XINPUT_GAMEPAD_RIGHT_SHOULDER}, {"l3", XINPUT_GAMEPAD_LEFT_THUMB},
+            {"r3", XINPUT_GAMEPAD_RIGHT_THUMB}, {"up", XINPUT_GAMEPAD_DPAD_UP}, {"down", XINPUT_GAMEPAD_DPAD_DOWN},
+            {"left", XINPUT_GAMEPAD_DPAD_LEFT}, {"right", XINPUT_GAMEPAD_DPAD_RIGHT}, {"start", XINPUT_GAMEPAD_START},
+            {"back", XINPUT_GAMEPAD_BACK}};
+        unsigned btn = 0;
+        std::string list = Lower(arg(1)) + "+";
+        for (size_t a0 = 0, b0; (b0 = list.find('+', a0)) != std::string::npos; a0 = b0 + 1) {
+            std::string n = list.substr(a0, b0 - a0);
+            if (n.empty() || n == "none") continue;
+            bool found = false;
+            for (auto& e : names) if (n == e.n) { btn |= e.b; found = true; }
+            if (!found) return CErr("pad: unknown button '" + n + "' (a b x y lb rb l3 r3 up down left right start back, joined by +)");
+        }
+        int v[6] = {};
+        for (int k = 0; k < 6; k++) v[k] = atoi(arg(2 + k).c_str());
+        double secs = args.size() > 8 ? atof(arg(8).c_str()) : 0.2;
+        if (secs <= 0 || secs > 30) secs = 0.2;
+        ConstructPadFake(btn, v[0], v[1], v[2], v[3], v[4], v[5], secs);
+        Json j = COk();
+        j["pad"] = (int)btn;
+        j["seconds"] = secs;
+        return j;
+    }
     if (sub == "props") {   // the properties panel (UI only; screenshots, tests): props <id> | off
         bool on = Lower(arg(1)) != "off";
         if (on && g_modeAtomic != (int)Mode::Edit) return CErr("not in edit mode (construct edit)");
@@ -1710,11 +2074,20 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
             if (!s.bakeErr.empty()) bk["error"] = s.bakeErr;
             bk["where"] = BakeWhere();
             j["bake"] = bk;
+            j["gathered"] = g_gathered;   // Forge4: partners the last play-test start brought along
+            j["panel"] = g_libOpen ? std::string("library") : g_propsId ? "settings #" + std::to_string((unsigned)g_propsId) : std::string();   // Forge4
+            j["pad"] = (bool)g_padUsed;
+            j["snap"] = !g_noSnap;
+            j["live_units"] = s.liveUnits;
+            j["zone_kills"] = g_zoneKills;
+            j["teleports"] = g_teleports;
+            j["autosaved"] = g_autoSaved;
+            j["autosave_every_s"] = g_autoSaveEvery;
         }
         j["budget"] = b;
         j["toast"] = s.toast;
         if (sub == "help")
-            j["commands"] = "construct status|list|palette|humans | edit|play [spawnId] [nobake]|bake|off | props <id>|off | prop <id> <field> <value> | gone <id> | bakescript <path>|default | pick <class|spawn> | place [class] [x y z [yaw]] | grab [id] | drop | cancel | "
+            j["commands"] = "construct status|list|palette|humans | edit|play [spawnId] [nobake]|bake|off | props <id>|off | pad <buttons> [lx ly rx ry lt rt] [s] | autosave <min> | prop <id> <field> <value> | gone <id> | bakescript <path>|default | pick <class|spawn> | place [class] [x y z [yaw]] | grab [id] | drop | cancel | "
                             "move <id> x y z [yaw] | rotate [id] <deg> | yaw [id] <deg> | nudge [id] fwd|back|left|right|up|down | lock|unlock [id] | "
                             "delete [id] | dup [id] | undo | redo | grid <cm> | rotstep <deg> | carry on|off [m] | "
                             "save [name] | load [name] | new | cam x y z yaw pitch [fov] | apply <edit json>";
@@ -1782,7 +2155,7 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
         }
         else if (sub == "gone") {   // tests: gone <id>: its live unit (a spawner: its first enemy) disappears as if taken / killed
             Item* it = Find(uid(1));
-            if (!it || it->type == T::Spawn || it->type == T::Piece) { *why = "gone <id of a weapon / VS / object / spawner>"; return Step::Failed; }
+            if (!it || it->type == T::Spawn || it->type == T::Piece || it->type == T::Zone || it->type == T::Teleport) { *why = "gone <id of a weapon / VS / object / spawner>"; return Step::Failed; }
             DropUnit(*it, it->unit, it->ctrl);
             res = "#" + arg(1) + " gone (respawn " + std::to_string((int)it->respawn) + " s)";
         }
@@ -1794,13 +2167,13 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
             ap.watchSeconds = 0;
         }
         else if (sub == "prop") {   // prop <id> team|order|respawn|ammo|count|type|lock|yaw <value> (type: a class)
-            static const char* names[] = {"", "team", "order", "respawn", "ammo", "count", "type", "lock", "yaw"};
+            static const char* names[] = {"", "team", "order", "respawn", "ammo", "count", "type", "lock", "yaw", "width", "depth", "height", "soft", "channel"};
             int f = 0;
-            for (int k = 1; k <= kPropYaw; k++) if (Lower(arg(2)) == names[k]) f = k;
-            if (!f || a.size() < 4) { *why = "prop <id> team|order|respawn|ammo|count|type|lock|yaw <value>"; return Step::Failed; }
+            for (int k = 1; k <= kPropChannel; k++) if (Lower(arg(2)) == names[k]) f = k;
+            if (!f || a.size() < 4) { *why = "prop <id> team|order|respawn|ammo|count|type|lock|yaw|width|depth|height|soft|channel <value>"; return Step::Failed; }
             float v = num(3);
             if (f == kPropType) { RefreshPalette(); int k = PalFind(arg(3)); if (k < 0) { *why = "not in the palette: " + arg(3); return Step::Failed; } v = (float)k; }
-            if (f == kPropLock) v = (Lower(arg(3)) == "on" || arg(3) == "1") ? 1.f : 0.f;
+            if (f == kPropLock || f == kPropSoft) v = (Lower(arg(3)) == "on" || arg(3) == "1") ? 1.f : 0.f;
             ok = SetProp(uid(1), f, v, why);
             res = "#" + arg(1) + " " + names[f] + " " + arg(3);
         }

@@ -19,7 +19,7 @@ namespace {
 using namespace ui;
 
 constexpr float kPi = 3.14159265f, kDeg = kPi / 180.f;
-const float kCentreUp[] = {90.f, 25.f, 220.f, 100.f, 90.f, 40.f};
+const float kCentreUp[] = {90.f, 25.f, 220.f, 100.f, 90.f, 40.f, 0.f, 60.f};   // Forge4: + zones, teleporters
 
 ImU32 KindCol(int t, bool locked) {
     if (locked) return col::ConLocked;
@@ -29,6 +29,8 @@ ImU32 KindCol(int t, bool locked) {
     case kConVs: return col::ConVs;
     case kConObject: return col::ConObject;
     case kConPiece: return col::ConPiece;
+    case kConZone: return col::ConZone;
+    case kConTeleport: return col::ConTeleport;
     default: return col::ConSpawner;
     }
 }
@@ -78,7 +80,7 @@ void Marker(ImDrawList* dl, const View& v, float H, int t, const std::string& la
     if (faint) c = Alpha(c, 0.28f);
     ImU32 edge = hover ? col::Orange : c;
     float th = fmaxf(1.f, H * 0.0016f);
-    float rad = t == kConVs ? 250.f : t == kConObject ? 120.f : 60.f;
+    float rad = t == kConVs ? 250.f : t == kConObject ? 120.f : t == kConTeleport ? 100.f : 60.f;
     float prev[3] = {};
     for (int k = 0; k <= 20; k++) {   // footprint ring on the ground
         float a = k * 2.f * kPi / 20.f;
@@ -130,11 +132,11 @@ void PieceBox(ImDrawList* dl, const View& v, float H, const float pos[3], float 
 }
 // pieces: the box, then the usual marker standing on its top
 void PieceMarker(ImDrawList* dl, const View& v, float H, const std::string& label, unsigned id, const float pos[3], float yaw, const float size[3],
-                 bool hover, bool ghost, bool live, bool failed, bool locked, bool occluded = false) {
-    ImU32 c = hover ? col::Orange : KindCol(kConPiece, locked);
+                 bool hover, bool ghost, bool live, bool failed, bool locked, bool occluded = false, int kind = kConPiece) {   // Forge4: kind (kill zones too)
+    ImU32 c = hover ? col::Orange : KindCol(kind, locked);
     PieceBox(dl, v, H, pos, yaw, size, ghost ? Alpha(c, 0.5f) : Alpha(c, occluded && !hover ? 0.18f : live ? 0.55f : 1.f));
     float top[3] = {pos[0], pos[1] + size[1], pos[2]};
-    Marker(dl, v, H, kConPiece, label, id, top, yaw, hover, ghost, live, failed, locked, occluded);
+    Marker(dl, v, H, kind, label, id, top, yaw, hover, ghost, live, failed, locked, occluded);
 }
 
 // key hint: a keycap with its key, then what it does; returns the advance
@@ -237,8 +239,8 @@ void Library(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0
     }
     if (picks.empty()) Text(dl, Font::Body, ImVec2(x0 + pad, listTop), Alpha(col::Muted, a), "nothing matches");
     float hy = y1 - pad - sm * 1.2f, hx = x0 + pad;
-    hx += Hint(dl, hx, hy, H, "ENTER", "place this");
-    hx += Hint(dl, hx, hy, H, "ESC", "close");
+    hx += Hint(dl, hx, hy, H, v.pad ? "A" : "ENTER", "place this");
+    hx += Hint(dl, hx, hy, H, v.pad ? "B" : "ESC", "close");
     if (in.enter && g_libSel >= 0 && g_libSel < (int)rows.size() && !rows[g_libSel].head) {
         ConstructPick(rows[g_libSel].pal);
         ConstructLibraryClose();
@@ -299,6 +301,19 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
         break;
     }
     case kConVs: case kConObject: respawnRow(); break;
+    case kConZone: {   // Forge4: the box (50 cm steps) and hard / soft
+        static const char* dims[3] = {"WIDTH", "HEIGHT", "DEPTH"};
+        static const int fields[3] = {kPropWidth, kPropHeight, kPropDepth};
+        rows.push_back({kPropSoft, "KILLS", it->soft ? "after 10 s inside" : "at once", 0.f, 1.f, true});
+        for (int k : {0, 2, 1}) {
+            _snprintf_s(b, _TRUNCATE, "%.1f m", it->size[k] / 100.f);
+            rows.push_back({fields[k], dims[k], b, (std::max)(50.f, it->size[k] - 50.f), (std::min)(20000.f, it->size[k] + 50.f), true});
+        }
+        break;
+    }
+    case kConTeleport:
+        rows.push_back({kPropChannel, "CHANNEL", std::to_string(it->channel), (float)(std::max)(1, it->channel - 1), (float)(std::min)(9, it->channel + 1), true});
+        break;
     case kConSpawner: {
         std::vector<int> types;
         int at = -1;
@@ -363,12 +378,13 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
         if (dir && row.can) {
             float nv = dir < 0 ? row.dec : row.inc;
             if (row.field == kPropLock) nv = it->locked ? 0.f : 1.f;
+            if (row.field == kPropSoft) nv = it->soft ? 0.f : 1.f;
             ConstructSetProp(it->id, row.field, nv);
         }
     }
     float hy = y1 - pad - sm * 1.2f, hx = x0 + pad;
     hx += Hint(dl, hx, hy, H, "< >", "change");
-    hx += Hint(dl, hx, hy, H, "ESC", "close");
+    hx += Hint(dl, hx, hy, H, v.pad ? "B" : "ESC", "close");
     if (in.back) ConstructPropsClose();
     ImVec2 m(in.mx, in.my);   // our cursor
     float cs = H * 0.016f;
@@ -452,12 +468,13 @@ void ConstructUiDraw() {
     for (auto& i : v.items) {
         counts[i.type]++;
         if (i.id == v.hover) hov = &i;
-        if (i.type == kConPiece) {
+        if (i.type == kConPiece || i.type == kConZone) {
+            std::string lb = i.type == kConZone ? std::string(i.soft ? "Soft kill zone" : "Kill zone") : i.label;
             if (i.id == v.grab) {
-                PieceMarker(dl, view, H, i.label, i.id, i.pos, i.yaw, i.size, false, true, i.live, i.failed, i.locked);
-                PieceMarker(dl, view, H, i.label, i.id, v.ghost, v.ghostYaw, i.size, true, false, true, false, false);
+                PieceMarker(dl, view, H, lb, i.id, i.pos, i.yaw, i.size, false, true, i.live, i.failed, i.locked, false, i.type);
+                PieceMarker(dl, view, H, lb, i.id, v.ghost, v.ghostYaw, i.size, true, false, true, false, false, false, i.type);
             } else {
-                PieceMarker(dl, view, H, i.label, i.id, i.pos, i.yaw, i.size, i.id == v.hover, false, i.live, i.failed, i.locked, i.occluded);
+                PieceMarker(dl, view, H, lb, i.id, i.pos, i.yaw, i.size, i.id == v.hover, false, i.live, i.failed, i.locked, i.occluded, i.type);
             }
         } else if (i.id == v.grab) {
             Marker(dl, view, H, i.type, i.label, i.id, i.pos, i.yaw, false, true, i.live, i.failed, i.locked);
@@ -465,13 +482,15 @@ void ConstructUiDraw() {
             float a[3] = {i.pos[0], i.pos[1] + 30.f, i.pos[2]}, b[3] = {v.ghost[0], v.ghost[1] + 30.f, v.ghost[2]};
             Line3(dl, view, a, b, Alpha(col::Orange, 0.6f), 1.5f);
         } else {
-            Marker(dl, view, H, i.type, i.label, i.id, i.pos, i.yaw, i.id == v.hover, false, i.live, i.failed, i.locked, i.occluded);
+            std::string lb = i.type == kConTeleport ? "Teleporter " + std::to_string(i.channel) : i.label;
+            Marker(dl, view, H, i.type, lb, i.id, i.pos, i.yaw, i.id == v.hover, false, i.live, i.failed, i.locked, i.occluded);
         }
     }
     const ConstructPalView* placing = v.palette.empty() ? nullptr : &v.palette[(std::min)(v.pal, (int)v.palette.size() - 1)];
     if (!v.grab && !v.hover && placing) {   // what a click would place, where
         float yaw = v.placeYaw;   // the game thread's: facing + magnets
-        if (placing->type == kConPiece) PieceMarker(dl, view, H, placing->label, 0, v.place, yaw, placing->size, false, true, true, false, false);
+        if (placing->type == kConPiece || placing->type == kConZone)
+            PieceMarker(dl, view, H, placing->label, 0, v.place, yaw, placing->size, false, true, true, false, false, false, placing->type);
         else Marker(dl, view, H, placing->type, placing->type == kConSpawn ? std::string("Player spawn") : placing->label, 0, v.place, yaw, false, true, true, false, false);
     }
     ImVec2 c(W * 0.5f, H * 0.5f);   // reticle
@@ -492,7 +511,7 @@ void ConstructUiDraw() {
     float px0 = W - cx1 >= pw + H * 0.06f ? cx1 + H * 0.03f : W - pw - H * 0.03f;
     float py0 = H * 0.10f;
     float lineH = sm * 1.45f;
-    float py1 = py0 + pad * 2.f + sm * 2.2f + lineH * 12.f;
+    float py1 = py0 + pad * 2.f + sm * 2.2f + lineH * 14.f;   // Forge4: + BUDGET, LIVE UNITS
     Panel(dl, ImVec2(px0, py0), ImVec2(px0 + pw, py1), 1.f);
     float y = py0 + pad, x = px0 + pad;
     Text(dl, Font::Small, ImVec2(x, y), col::Heading, "CONSTRUCT", sm * 0.12f);
@@ -510,11 +529,26 @@ void ConstructUiDraw() {
     row("MAP", v.map + (v.dirty ? "  (unsaved)" : ""), v.dirty ? col::OrangeText : col::Ice);
     row("PLACING", placing ? (placing->type == kConSpawn ? std::string("Player spawn") : placing->label) : "-", col::SelText);
     char sn[96];
-    if (v.noSnap) _snprintf_s(sn, _TRUNCATE, "off (Alt)");
+    if (v.noSnap) _snprintf_s(sn, _TRUNCATE, v.pad ? "off" : "off (Alt)");
     else _snprintf_s(sn, _TRUNCATE, "%s  /  %.0f deg%s", v.grid > 0 ? (std::to_string((int)v.grid) + " cm").c_str() : "no grid", v.rot, v.magnet ? "  MAGNET" : "");
     row("SNAP", sn, col::Ice);
     row("PLACE ON", v.free ? "carry, " + std::to_string((int)(v.hold / 100.f)) + " m ahead" : "surfaces", col::Ice);
     int total = (int)v.items.size();
+    {   // Forge4: the budget meter: the fullest of the caps (items, VS, spawners, blocks), red from 90 %
+        float f = 0.f;
+        auto use = [&](int n, int max) { if (max > 0) f = (std::max)(f, (float)n / (float)max); };
+        use(total, v.maxItems); use(counts[kConVs], v.maxVs); use(counts[kConSpawner], v.maxSpawners); use(counts[kConPiece], v.maxPieces);
+        f = (std::min)(f, 1.f);
+        Text(dl, Font::Small, ImVec2(x, y), col::IceDim, "BUDGET");
+        float bx = x + pw * 0.40f, bw = pw * 0.60f - pad * 2.f - sm * 3.2f, bh = sm * 0.45f, by = y + sm * 0.35f;
+        ImU32 fc = f >= 0.9f ? col::Danger : col::Orange;
+        dl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), WithA(col::Ice, 40));
+        if (f > 0.f) dl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw * f, by + bh), fc);
+        char pc[16];
+        _snprintf_s(pc, _TRUNCATE, "%d %%", (int)(f * 100.f + 0.5f));
+        Text(dl, Font::Small, ImVec2(bx + bw + sm * 0.5f, y), f >= 0.9f ? col::DangerText : col::Ice, pc);
+        y += lineH;
+    }
     row("ITEMS", count(total, v.maxItems), total >= v.maxItems ? col::DangerText : col::Ice);
     row("VITAL SUITS", count(counts[kConVs], v.maxVs), counts[kConVs] >= v.maxVs ? col::DangerText : col::Ice);
     row("SPAWNERS", count(counts[kConSpawner], v.maxSpawners), counts[kConSpawner] >= v.maxSpawners ? col::DangerText : col::Ice);
@@ -522,36 +556,62 @@ void ConstructUiDraw() {
     row("WEAPONS", count(counts[kConWeapon], 0), col::Ice);
     row("OBJECTS", count(counts[kConObject], 0), col::Ice);
     row("BLOCKS", count(counts[kConPiece], v.maxPieces), counts[kConPiece] >= v.maxPieces ? col::DangerText : col::Ice);
+    row("LIVE UNITS", count(v.liveUnits, 0), col::Ice);
     row("AI PATHS", v.bake ? std::string("building...") : v.nav, v.nav == "rebuilt when you play" ? col::OrangeText : v.nav == "up to date" ? col::Ice : col::Muted);
 
     // key hints along the bottom of the centre 16:9
     float hy = H - H * 0.05f, hx = cx0 + H * 0.04f;
     char play[16];
     _snprintf_s(play, _TRUNCATE, "%s", v.keyVk == 0xC0 ? "`" : (v.keyVk >= 'A' && v.keyVk <= 'Z') ? std::string(1, (char)v.keyVk).c_str() : "KEY");
-    if (v.grab) {
-        hx += Hint(dl, hx, hy, H, "LMB", "drop");
-        hx += Hint(dl, hx, hy, H, "RMB", "cancel");
-        hx += Hint(dl, hx, hy, H, "R", "rotate");
-        hx += Hint(dl, hx, hy, H, "ARROWS", "nudge");
-        hx += Hint(dl, hx, hy, H, "G", v.free ? "surface" : "carry");
-        hx += Hint(dl, hx, hy, H, "ALT", "no snap");
-    } else if (hov) {
-        hx += Hint(dl, hx, hy, H, "LMB", "move");
-        hx += Hint(dl, hx, hy, H, "R", "rotate");
-        hx += Hint(dl, hx, hy, H, "CTRL+D", "duplicate");
-        hx += Hint(dl, hx, hy, H, "DEL", "delete");
-        hx += Hint(dl, hx, hy, H, "L", hov->locked ? "unlock" : "lock");
-        hx += Hint(dl, hx, hy, H, "E", "settings");
+    if (v.pad) {   // Forge4: controller hints (notes\construct.md "Pad")
+        if (v.grab) {
+            hx += Hint(dl, hx, hy, H, "A", "drop");
+            hx += Hint(dl, hx, hy, H, "B", "cancel");
+            hx += Hint(dl, hx, hy, H, "RT+RS", "turn / distance");
+            hx += Hint(dl, hx, hy, H, "LT", "precise");
+            hx += Hint(dl, hx, hy, H, "X", "settings");
+        } else if (hov) {
+            hx += Hint(dl, hx, hy, H, "A", "move");
+            hx += Hint(dl, hx, hy, H, "Y", "delete");
+            hx += Hint(dl, hx, hy, H, "DOWN", "duplicate");
+            hx += Hint(dl, hx, hy, H, "LEFT", hov->locked ? "unlock" : "lock");
+            hx += Hint(dl, hx, hy, H, "X", "settings");
+        } else {
+            hx += Hint(dl, hx, hy, H, "A", "place");
+            hx += Hint(dl, hx, hy, H, "X", "library");
+            hx += Hint(dl, hx, hy, H, "LB / RB", "down / up");
+            hx += Hint(dl, hx, hy, H, "LT", "fast");
+            hx += Hint(dl, hx, hy, H, "UP", v.noSnap ? "snap on" : "snap off");
+        }
+        hx += Hint(dl, hx, hy, H, "LB+RB+LEFT", "undo");
+        hx += Hint(dl, hx, hy, H, "LB+RB+UP", "save");
+        Hint(dl, hx, hy, H, "L3+R3", "play");
     } else {
-        hx += Hint(dl, hx, hy, H, "LMB", "place");
-        hx += Hint(dl, hx, hy, H, "TAB", "library");
-        hx += Hint(dl, hx, hy, H, "WHEEL", "next item");
-        hx += Hint(dl, hx, hy, H, "[ ]", "grid");
-        hx += Hint(dl, hx, hy, H, "G", v.free ? "surface" : "carry");
+        if (v.grab) {
+            hx += Hint(dl, hx, hy, H, "LMB", "drop");
+            hx += Hint(dl, hx, hy, H, "RMB", "cancel");
+            hx += Hint(dl, hx, hy, H, "R", "rotate");
+            hx += Hint(dl, hx, hy, H, "ARROWS", "nudge");
+            hx += Hint(dl, hx, hy, H, "G", v.free ? "surface" : "carry");
+            hx += Hint(dl, hx, hy, H, "ALT", "no snap");
+        } else if (hov) {
+            hx += Hint(dl, hx, hy, H, "LMB", "move");
+            hx += Hint(dl, hx, hy, H, "R", "rotate");
+            hx += Hint(dl, hx, hy, H, "CTRL+D", "duplicate");
+            hx += Hint(dl, hx, hy, H, "DEL", "delete");
+            hx += Hint(dl, hx, hy, H, "L", hov->locked ? "unlock" : "lock");
+            hx += Hint(dl, hx, hy, H, "E", "settings");
+        } else {
+            hx += Hint(dl, hx, hy, H, "LMB", "place");
+            hx += Hint(dl, hx, hy, H, "TAB", "library");
+            hx += Hint(dl, hx, hy, H, "WHEEL", "next item");
+            hx += Hint(dl, hx, hy, H, "[ ]", "grid");
+            hx += Hint(dl, hx, hy, H, "G", v.free ? "surface" : "carry");
+        }
+        hx += Hint(dl, hx, hy, H, "CTRL+Z", "undo");
+        hx += Hint(dl, hx, hy, H, "CTRL+S", "save");
+        Hint(dl, hx, hy, H, play, "play");
     }
-    hx += Hint(dl, hx, hy, H, "CTRL+Z", "undo");
-    hx += Hint(dl, hx, hy, H, "CTRL+S", "save");
-    Hint(dl, hx, hy, H, play, "play");
     (void)fs;
     Props(dl, v, W, H, cx0, dt);
     Library(dl, v, W, H, cx0, dt);
