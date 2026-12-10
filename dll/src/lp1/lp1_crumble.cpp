@@ -476,17 +476,35 @@ static void PlayBreakFx(const std::vector<std::string>& fx, const float pos[3], 
     }
 }
 
+// Break1 2026-12-09: lp1_crumble_live's LP1 effects during a break (uOm8604's 0xCC om860403 at timer 215 / 95)
+bool Lp1CrumblePlayFx(const char* name, const float pos[3], float yawDeg) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    if (g_on <= 0) return false;
+    return PlayFx(name, pos, yawDeg * 3.14159265f / 180.f);
+}
+
 bool Lp1CrumbleBreak(int n, const char* cls, const float pos[3], float yawDeg, bool quiet) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     if (g_on <= 0 || quiet) return false;
+    // Break1 2026-12-09: LP1 uOm8604::vfunc_08 0x008AC390 case 3 (s223 door 3, userData[1] 19): vfunc_63's effect +
+    // SE, then removed at once (slot 0xE4): no pieces, no flipbook
+    if (!strcmp(cls, "uOm8604") && Lp1CrumbleLiveOn() && Lp1CrumbleVariant(n) == 3) {
+        static const std::vector<std::string> kNevecFx = {"om8604side"};
+        g_hideNext.push_back(n);
+        PlayBreakFx(kNevecFx, pos, yawDeg);
+        Event("door %d (uOm8604) breaks: LP1 variant 3, removed at once (vfunc_08 case 3)", n);
+        return true;
+    }
     // Crumble2 2026-11-24: LP1's own pieces in LP2's Havok (lp1_crumble_live.cpp); the stand-in is hidden (no
     // collision) on the next frame, the host draws the pieces from now on
-    if (Lp1CrumbleLiveOn() && (!strcmp(cls, "uOm863f") || !strcmp(cls, "uOm8604") || !strcmp(cls, "uOm8637"))) {   // Crumble5: + bridges
+    if (Lp1CrumbleLiveOn() && (!strcmp(cls, "uOm863f") || !strcmp(cls, "uOm8604") || !strcmp(cls, "uOm8637") ||
+                               !strcmp(cls, "uOm8653"))) {   // Crumble5: + bridges; Break1: + s104 panels (one body)
         std::string why;
         if (Lp1CrumbleLiveBreak(n, cls, pos, yawDeg, &why)) {
             g_hideNext.push_back(n);
-            static const std::vector<std::string> kHatchFx = {"sh0100", "s22302"}, kNevecFx = {"om8604side"};
-            if (strcmp(cls, "uOm8637")) PlayBreakFx(!strcmp(cls, "uOm863f") ? kHatchFx : kNevecFx, pos, yawDeg);   // (LP1's om863700: not converted)
+            static const std::vector<std::string> kHatchFx = {"sh0100", "s22302"}, kNevecFx = {"om8604side"}, kPanelFx = {"om865300"};
+            if (strcmp(cls, "uOm8637"))   // (LP1's om863700: not converted); Break1: uOm8653 LP1 0x124 om865300
+                PlayBreakFx(!strcmp(cls, "uOm863f") ? kHatchFx : !strcmp(cls, "uOm8653") ? kPanelFx : kNevecFx, pos, yawDeg);
             return true;
         }
         Event("door %d (%s): no live break (%s): LP1's recorded / approximate sequence instead", n, cls, why.c_str());

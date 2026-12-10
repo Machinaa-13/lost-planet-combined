@@ -16,6 +16,8 @@ bool SpawnUnitAhead(const char* cls, float metres);               // same, `metr
 void SpawnInstall();        // after DevInstall; does nothing unless [Dev] Enabled=1 (main.cpp)
 void SpawnFrame();          // game thread, start of the sPlanetArea update (dev\warp.cpp hkAreaMove)
 bool SpawnAvailable();      // dev tools on
+struct SpawnHuman { void* unit; int line; unsigned typeId; float pos[3]; };
+std::vector<SpawnHuman> SpawnHumans();   // Forge2 2026-12-08: every human character (category 1) and where it is (tests)
 bool SpawnUnitInUse(void* unit);  // Forge1 2026-12-08: a character has it as its action target (+0x17A4): do not kill it now
 void SpawnAllowConstruct(); // Forge1 2026-12-08: Construct may place units (SpawnUnitNow, SpawnChoices) without [Dev] Enabled
 

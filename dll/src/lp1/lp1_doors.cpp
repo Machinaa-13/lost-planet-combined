@@ -74,6 +74,8 @@ struct Door {
     int pushes = 0;
     std::map<u8*, int> side;  // per pushed unit: which side of the door it was on (+1 / -1 local z)
     std::map<u8*, float> vsLastY;  // VsMove2 2026-11-26: per VS, its height after the last door check (PushVsCylinder)
+    std::map<u8*, std::pair<float, float>> vsLastXZ;  // VsDetail 2026-12-09: per VS, x / z after the last door check
+    int vsHolds = 0;          // VsDetail: frames a standing VS was held on the face (no slide after release, as LP1)
     float mat[16] = {};       // model -> world (row-major, row vectors), from doors.txt mat= and pos=
     bool haveMat = false;
     bool loose = false;       // Crumble 2026-11-24: breaking (lp1_crumble.cpp flipbook): drawn, no push-out
@@ -415,7 +417,7 @@ bool Blocking(const Door& d) {
 // keeps the cylinder's nearest rim out of the face: a drop into it is given back, the rest goes out sideways; radius / height
 // are the VS's own (mScrAdj +0xEB0 / +0xEB4, capsule = height + 2 radius). Rule: Lp1VsDoorCylinder() (lp1_vsmove.cpp,
 // the VS capsule rule: LP1 / Hybrid; [LP1Test] VsDoorLp1).
-bool PushVsCylinder(Door& d, u8* u, const float p[3]) {
+bool PushVsCylinder(Door& d, u8* u, float p[3]) {
     float R = 0, H = 0;
     if (!Rd(u + 0xEB0, &R) || !Rd(u + 0xEB4, &H) || !(R > 10.f && R < 400.f) || !(H > 0.f && H < 1000.f)) return false;
     const float* fw = d.mat + 8;   // local z in world space
@@ -441,7 +443,28 @@ bool PushVsCylinder(Door& d, u8* u, const float p[3]) {
     if (!overFace || pen <= 0.f) {   // clear of the face: the side follows the cylinder's axis
         side = l[2] >= 0.5f * (d.bmin[2] + d.bmax[2]) ? 1 : -1;
         d.vsLastY[u] = p[1];
+        d.vsLastXZ.erase(u);
         return true;
+    }
+    // VsDetail 2026-12-09 (parity m01-PF11): a VS standing still (mActNo +0xB78 = 0, no walk) on the face stays where
+    // it stopped, as in LP1 (s111 door 2: LP1 settles 1595 -> 1577 and stays; ours slid back down the dip at ~70 cm/s,
+    // work\scratch\vsmove2\lp1_slope_east.json vs ours_fix3_east.json): its x / z are held at the last check's
+    unsigned short actNo = 0xFFFF;
+    auto lxz = d.vsLastXZ.find(u);
+    if (Rd(u + 0xB78, &actNo) && actNo == 0 && lxz != d.vsLastXZ.end()) {
+        float hp[3] = {lxz->second.first, p[1], lxz->second.second};
+        float hl2[3];
+        ToLocal(d.mat, hp, hl2);
+        float hpen = side > 0 ? d.bmax[2] - (hl2[2] + toward * R * hl + yNear * n[1]) : (hl2[2] + toward * R * hl + yNear * n[1]) - d.bmin[2];
+        if (hpen <= pen) {   // the held spot is no deeper in the face than this frame's (the VS slid, it wasn't pushed in)
+            Wr(u + 0x30, hp[0]); Wr(u + 0x38, hp[2]);
+            p[0] = hp[0]; p[2] = hp[2];
+            ToLocal(d.mat, p, l);
+            lzNear = l[2] + toward * R * hl + yNear * n[1];
+            pen = side > 0 ? d.bmax[2] - lzNear : lzNear - d.bmin[2];
+            d.vsHolds++;
+            if (pen <= 0.f) { d.vsLastY[u] = p[1]; d.vsLastXZ[u] = {p[0], p[2]}; return true; }
+        }
     }
     // LP1 keeps the VS's height on the face (y 1575..1591 over the dip while it walks along) and slides it off the face
     // sideways: the part of this frame's drop that went into the face is given back (up to the drop: no climbing), the
@@ -463,6 +486,7 @@ bool PushVsCylinder(Door& d, u8* u, const float p[3]) {
         np[2] += m[2] / hm * k;
     }
     d.vsLastY[u] = np[1];
+    d.vsLastXZ[u] = {np[0], np[2]};
     Wr(u + 0x30, np[0]); Wr(u + 0x34, np[1]); Wr(u + 0x38, np[2]);
     if (d.pushes++ < 5 || (d.pushes % 200) == 0)
         Event("door %d keeps VS %p out (cylinder r %.0f, push %d): %.0f %.0f %.0f -> %.0f %.0f %.0f", d.n, u, R, d.pushes, p[0], p[1], p[2], np[0], np[1], np[2]);

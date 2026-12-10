@@ -47,6 +47,12 @@ DEMO_STRIPS = os.environ.get("LP1FX_DEMO_STRIPS", "1") == "1"
 STRIP_OWNERS = {"effect" + B + "em_ak" + B + "em_ak1000"}
 DEMO_BRIGHT = float(os.environ.get("LP1FX_DEMO_BRIGHT", "1.0"))   # Cine11 2026-12-04: test scale of demo sprite brightness
 STROBE_SETS = os.environ.get("LP1FX_STROBE_SETS", "d22x06_50_s,d22x06_51_s,d22x06_52_s")
+# End9 2026-12-10 (m01-CS06): the cockpit monitor sets have no joint (instance +0x0C = -1), so Cine2's hold-to-set-end
+# rule (below) skipped them: d22x00_03_v's dark screen veil (element 72, blend alpha 150, one emit, envelope "hold while
+# the emitter runs") lived 14 ticks after f5667 instead of to f6390, and our screens stayed bright where LP1's are
+# dimmed. These sets get the rule too (comma list; "" = the old behaviour). Other jointless sets are not checked yet.
+HOLD_WORLD_SETS = [x for x in os.environ.get("LP1FX_HOLD_WORLD_SETS",
+                   "d22x00_03_v,d22x02_011_v,d22x02_081_v,d22x02_181_v").lower().split(",") if x]
 
 
 def held_static(el2):
@@ -156,7 +162,8 @@ def convert_demo(demo, game, log=print, lpc_out=None):
                         if AK.strip_place(blk, lel, strips, strip_bind[0]) is not None:
                             rep["strip_placed"] = rep.get("strip_placed", 0) + 1
                 env = el2.blocks[2]
-                if (HOLD_TO_SET_END and joints[k_inst] >= 0 and env and struct.unpack_from("<H", env, 0xE)[0] & 1
+                hold_here = joints[k_inst] >= 0 or esl.split(B)[-1].lower() in HOLD_WORLD_SETS   # End9 (HOLD_WORLD_SETS)
+                if (HOLD_TO_SET_END and hold_here and env and struct.unpack_from("<H", env, 0xE)[0] & 1
                         and struct.unpack_from("<H", blk, 0xAC)[0]):
                     # Cine2 2026-11-24 (the Green Eye's eye glow, d22x01_02_a, never showed): a particle that holds
                     # until its emitter ends (envelope flags bit 0) stays while the set runs in LP1, but LP2's emitter

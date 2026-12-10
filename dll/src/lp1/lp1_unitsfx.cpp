@@ -1643,6 +1643,8 @@ void __fastcall hkSeAttach(BYTE* snd, void* edx, BYTE* res, int req, int owner, 
         Rd((const BYTE*)unit + 0x30, &up[0]); Rd((const BYTE*)unit + 0x34, &up[1]); Rd((const BYTE*)unit + 0x38, &up[2]);
         if (::Lp1UnitSfxSubst(res, req, up)) return;
     }
+    int Lp1SeWallCb(int cb);   // Sound13 2026-12-09: LP1 shut-out zones (lp1_cuelog.cpp)
+    a6 = Lp1SeWallCb(a6);
     oSeAttach(snd, edx, res, req, owner, unit, joint, a6, a7);
 }
 

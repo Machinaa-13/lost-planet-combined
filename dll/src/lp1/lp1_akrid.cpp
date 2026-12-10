@@ -42,6 +42,9 @@
 #include <unordered_map>
 #include <intrin.h>
 
+void* Lp1FxSpawnFree(const char* efl, const float pos[3]);   // lp1_fx.cpp (Dead1 2026-12-09)
+bool Lp1FxLoadResList(const char* rel);                      // lp1_fx.cpp
+
 #pragma intrinsic(_ReturnAddress)
 
 bool Lp1BossStageUp();   // lp1_boss.cpp: an LP1 stage is up (aArea_1_08 + an LP1 table set)
@@ -281,6 +284,22 @@ long g_iceFixed;
 // unit stays frozen. The effect is fetched cache-only: it is resident (arcXmlTmpPC\aPowerOn.arc), and a missing file
 // would be fatal to LP2's loader.
 int g_iceAlpha = 128, g_iceCore = 3, g_iceLift = 30;
+// Dead1 2026-12-09 (P3, parity m01-EN02): the glow stand-in was far too big. Measured (s104, frozen uAk0B, same camera
+// pose relative to the body, unit mask from a shot without the unit): LP1's orange / red core pixels are 0.2-1 % of the
+// unit's pixels, ours with one full-size pickup glow 19-37 % (a red ball wider than the Akrid). The glow effect's own
+// scale (uCoord mScale +0x50) is now set every frame: [LP1Test] Lp1IceCoreScale (x the class factor below).
+// Lp1IceTransp: the freeze work's mTransparency (+0x6C) once the freeze has ended (LP1 0x007031B0 ends at 0.3, LP2
+// 0x009C9ED0 at 0.7; -1 = leave LP2's). Both are re-read at every stage load (tuning: write ini + warp).
+// Measured after (same poses, 3-5 kills; work\scratch\dead1\cmp_core2.png, cmp_t5.png): the mScale write barely
+// shrinks LP2's glow (scale 0.2: orange + red 8-9 %, 0.05: 13-15 %; its halo is a screen-size sprite), so the core is now
+// LP1's own T-ENG pickup glow, the converted twin set om700005_g0 (the smallest amount group; lpc\fx\twin, lp1_fxtwin.py):
+// orange + red 1.1-2 % (LP1 0.2-1.3 %), a small red-orange spot in the body. mTransparency end 0.5: see-through (unit vs
+// background correlation, front pose) 0.48 vs LP1 0.49 (LP2's 0.7: 0.14-0.38), brightness std 58 vs LP1 65; LP1's own 0.3
+// is as see-through (0.31-0.46) but loses all the sparkle (std 36, no white vs LP1 4 %).
+float g_iceScale = 1.f, g_iceTransp = 0.5f;
+std::string g_iceEfl;   // Dead1 2026-12-09: [LP1Test] Lp1IceCoreEfl (default lpc\fx\twin\om700005_g0; "lp2" = LP2's pickup glow)
+int g_iceEflFails;
+void IceTunables();
 long g_coreSpawns;
 constexpr uintptr_t kGetResource = 0x0049FE10, kResMgr = 0x018D0CCC, kEflGetDTI = 0x0067FA10;
 constexpr uintptr_t kSpawn = 0x008424A0, kEffectMgr = 0x018DE7F0;
@@ -361,6 +380,12 @@ void IceFrame(u8* u, double now) {
             } __except (EXCEPTION_EXECUTE_HANDLER) {}
         }
     }
+    if (g_iceTransp >= 0.f) {   // Dead1 2026-12-09: LP1's end value once LP2's freeze step is done (timer <= 0)
+        u8* w = nullptr;
+        float tm = 1.f;
+        if (Rd(u + 0x1D88, &w) && w && Rd(w + 0x64, &tm) && tm <= 0.f)
+            __try { *(float*)(w + 0x6C) = g_iceTransp; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
     if (g_iceCore <= 0) return;
     V3 p{};
     if (!RootJoint(u, &p)) return;
@@ -369,7 +394,10 @@ void IceFrame(u8* u, double now) {
     int missing = -1;
     for (int i = 0; i < want; i++) {
         if (FxAlive(fz.fx[i], fz.exits)) {
-            __try { float* q = (float*)(fz.fx[i] + 0x30); q[0] = p.x; q[1] = p.y; q[2] = p.z; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+            __try {
+                float* q = (float*)(fz.fx[i] + 0x30); q[0] = p.x; q[1] = p.y; q[2] = p.z;
+                float* sc = (float*)(fz.fx[i] + 0x50); sc[0] = sc[1] = sc[2] = g_iceScale;   // Dead1 2026-12-09
+            } __except (EXCEPTION_EXECUTE_HANDLER) {}
         } else if (missing < 0) {
             missing = i;
         }
@@ -378,11 +406,24 @@ void IceFrame(u8* u, double now) {
     // to LP1's frozen uAk89 in matched shots), and a failed spawn waits 2 s
     if (missing < 0 || (fz.tried >= 0 && now - fz.tried < 0.4)) return;
     fz.tried = now;
+    float pos[4] = {p.x, p.y, p.z, 0}, rot[4] = {0, 0, 0, 0};
+    u8* fx = nullptr;
+    if (!g_iceEfl.empty()) {   // Dead1 2026-12-09: an LP1 effect (converted, lp1_fx.cpp) as the core
+        static bool resOk = false;   // the twin sets' textures (LP1's own T-ENG glow is a twin set, lp1_fxtwin.py)
+        if (!resOk) { resOk = true; Lp1FxLoadResList("lpc\\fx\\twin\\twin_fx.txt"); }
+        fx = (u8*)Lp1FxSpawnFree(g_iceEfl.c_str(), pos);
+        fz.fx[missing] = fx;
+        if (fx) { g_coreSpawns++; return; }
+        fz.tried = now + 1.6;
+        if (++g_iceEflFails >= 3) {   // the converted set isn't there (data not built): back to LP2's glow
+            Log("akrid: frozen core %s did not spawn 3 times; LP2's pickup glow from now on", g_iceEfl.c_str());
+            g_iceEfl.clear();
+        }
+        return;
+    }
     void* res = CoreRes();
     void* mgr = nullptr;
     if (!res || !Rd((void*)kEffectMgr, &mgr) || !mgr) { fz.tried = now + 1.6; return; }
-    float pos[4] = {p.x, p.y, p.z, 0}, rot[4] = {0, 0, 0, 0};
-    u8* fx = nullptr;
     Lp2LockSnap lp2snap344;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { fx = ((Spawn_t)kSpawn)(mgr, res, pos, rot, 0, 0.f); } __except (Lp2LockFault(GetExceptionCode(), lp2snap344, "lp1_akrid.cpp:344")) { fx = nullptr; }
     fz.fx[missing] = fx;
@@ -422,6 +463,7 @@ void OnFrame(const char*, double now, float) {
 void OnLoad(const char* stage) {
     g_nestState.clear();
     IceClear();
+    IceTunables();   // Dead1 2026-12-09
     Lp1MissionLog("akrid: %s: LP1 nest model %s, uAk0B %s; uAk0B size rolls skipped so far %ld (other Akrid rolled %ld, "
                   "as LP1); nests / uAk31 without a target %s (children %ld, batches %ld, uAk31 releases %ld so far); frozen Akrid relit %ld, core glows %ld", stage,
                   g_models > 0 ? "on" : "off", g_ak0b > 0 ? "LP1's" : "LP2's", g_fixed, g_rolled,
@@ -430,6 +472,28 @@ void OnLoad(const char* stage) {
 void OnUnload(const char*) { g_nestState.clear(); IceClear(); }
 
 const Lp1StageHook kHook = {"akrid: LP1 Akrid looks / sizes / nests (Kin2)", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
+
+void IceTunables() {   // Dead1 2026-12-09: the frozen-Akrid look values, re-read at every stage load
+    std::wstring ini = g_gameDir + L"\\LPC.ini";
+    wchar_t v[32] = {};
+    GetPrivateProfileStringW(L"LP1Test", L"Lp1IceCoreScale", L"1.0", v, 32, ini.c_str());
+    g_iceScale = (float)_wtof(v);
+    if (!(g_iceScale > 0.f && g_iceScale <= 4.f)) g_iceScale = 1.f;
+    GetPrivateProfileStringW(L"LP1Test", L"Lp1IceTransp", L"0.5", v, 32, ini.c_str());
+    g_iceTransp = (float)_wtof(v);
+    if (g_iceTransp > 1.f) g_iceTransp = 1.f;
+    wchar_t e[160] = {};   // "lp2" = LP2's pickup glow (Kin2's stand-in)
+    GetPrivateProfileStringW(L"LP1Test", L"Lp1IceCoreEfl", L"lpc\\fx\\twin\\om700005_g0", e, 160, ini.c_str());
+    g_iceEfl.clear();
+    for (const wchar_t* c = e; *c; c++) g_iceEfl += (char)*c;   // effect paths are ASCII
+    if (_stricmp(g_iceEfl.c_str(), "lp2") == 0) g_iceEfl.clear();
+    g_iceEflFails = 0;
+    g_iceAlpha = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceAlpha", 128, ini.c_str());
+    g_iceCore = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceCore", 1, ini.c_str());
+    g_iceLift = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceCoreLift", 30, ini.c_str());
+    Lp1MissionLog("akrid: frozen look: alpha %d, core glows %d (%s) x scale %.2f at +%d cm, ice transparency %.2f%s", g_iceAlpha,
+                  g_iceCore, g_iceEfl.empty() ? "LP2 act_om7000_ikd_Ewaiting" : g_iceEfl.c_str(), g_iceScale, g_iceLift, g_iceTransp < 0.f ? 0.7f : g_iceTransp, g_iceTransp < 0.f ? " (LP2's)" : "");
+}
 
 bool TableExists(const char* t) {
     std::wstring w(t, t + strlen(t));

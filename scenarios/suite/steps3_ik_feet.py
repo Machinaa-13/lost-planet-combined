@@ -1,14 +1,15 @@
 r"""Steps3 2026-12-08 (s104-VI19 / s223 hm__00: your own snow steps). LP1 makes your steps on the IK foot events
 (uCharacter::footContacts 0x00715A80: a down-bit edge with the ray 50 up / 15 + heel x 1.25 + 1 down hitting = plant,
-2 x hm__00; no movement needed), so a foot plants after every drop (the MissionDiff tours' 26 cm teleport drops: LP1
-1 plant 0.3-0.5 s after each, `work\scratch\missiondiff\lp1ref\s223\*`), when you turn in place and when you walk
-(LP1 s104 walk: 5 plants in 1.34 s). LP2's own contacts (uHuman::vfunc_236 0x00C76760) are a timer that needs >= 1 cm
+2 x hm__00; no movement needed), so a foot plants when you turn in place, land from a fall and walk (LP1 s104 walk: 5
+plants in 1.34 s). Steps3 round 2 (2026-12-09, LP1 per frame in the s223 tour): a teleport 26-30 cm over the floor
+sinks LP1's body with the feet on it, no edge (the tour's one-foot re-plants all come with a 177 deg turn in place,
+a tour artifact); ours ignores LP2's edges during that snap ([LP1Test] SnowIkSnap=1). LP2's own contacts (uHuman::vfunc_236 0x00C76760) are a timer that needs >= 1 cm
 of movement per frame: ours made 0 hm__00 in the s223 tour (LP1 12..40). lp1_snowfeel.cpp chains your class's slot 236
 ([LP1Test] SnowIkFeet=1, SnowIkSettle=0.03, SnowIkLate=0.6; door `snowfeel ik ...`).
-Checks on s104 (you alone, god): standing still makes no plant; three 26 cm drops make 1..2 plants each; a 3 s walk
+Checks on s104 (you alone, god): standing still makes no plant; three 26 cm teleport drops make none (LP1 0); a 3 s walk
 makes 2.5..4.5 plants per second (LP1 3.7); every plant is 2 hm__00 (a lift on raw material 0 one more); no spawn fails."""
 # Steps3 2026-12-08
-NAME = "your snow steps on LP1's IK foot rule: none standing, 1-2 per drop, LP1's walking rate (s104)"
+NAME = "your snow steps on LP1's IK foot rule: none standing, none on a teleport settle, LP1's walking rate (s104)"
 NEEDS = "lp1 104"
 TAGS = ("lp1", "fx", "steps3", "s104")
 XFAIL = None
@@ -41,7 +42,8 @@ def run(s):
         d = ik(s)
         drops.append(d.get("ik_plants", 0))
     s.number("drop_plants", sum(drops))
-    s.check("each 26 cm drop plants 1..2 feet (LP1 1..2, 0.3-0.5 s after it)", all(1 <= n <= 2 for n in drops), drops=drops)
+    s.check("a 26 cm teleport settle plants no foot (LP1 0 without a turn; Steps3 round 2)", all(n == 0 for n in drops), drops=drops,
+            snaps=d.get("ik_snaps"), snap_edges=d.get("ik_snap_edges"))
     s.ok("snowfeel", "ik", "reset")
     s.write("dev.keys", 1); s.sleep(3.0); s.write("dev.keys", 0); s.sleep(0.6)
     w = ik(s)

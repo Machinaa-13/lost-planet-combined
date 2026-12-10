@@ -253,7 +253,12 @@ def props2_extra(stage, cls, rec, kind, extra):
 # are walked on through their OBJA box (cObjAdj), not stage collision; LP2 has no such object here, so the box becomes
 # its own walk collision (rCollision, ScrList mType 2 slot WALK_SLOT, walk) and the DLL switches that slot off when the
 # bridge collapses (sCollision 0x004C0AB0, the id from g_sScrEditData +0x1CC0 + slot * 4: what aArea_5_04 does).
-WALK_FROM_OBJA = {"uOm8637"}
+WALK_FROM_OBJA = {"uOm8637", "uOm8200"}
+# Break2 2026-12-09 (parity s104-OB02): s104's five uOm8200 gas canisters (s102 has four) are no Havok props: LP1 only
+# pushes you off their rObjAdj, ONE capsule (r 40, segment (0, 0, -80)..(0, 0, 60): a lying canister, flat in y). As a
+# walk box that capsule would be 0 cm high, so it becomes a column +-WALK_OBJA_TOP (model y; door 7 lies upside down):
+# LP1's push keeps you off the canister at any height (you never stand on one), a low box would let you step onto it.
+WALK_OBJA_TOP = {"uOm8200": 250.0}
 WALK_SLOT = 2
 # Flicker2 2026-11-24 (WP-D, parity s223-CO02 / OB03): s223's 12 uOm8604 NEVEC structures stop you at their LP1
 # push box (rObjAdj "OBJA", cObjAdj: box 1 = 13.7 x 20.7 x 18.7 m body, box 2 = the 7.3 x 1.8 x 11.4 m roof block; LP1
@@ -322,13 +327,15 @@ def props2_walk(stage, nat, out_root, boxes, dry, name="walk_props", slot=None, 
         s.parts.append(p)
     s.rebuild()
     rel = B.join(("lpc", stage, "doors", name))
-    write(os.path.join(nat, rel + ".sbc"), s.write(), dry)
+    write(_lpc(out_root, rel + ".sbc"), s.write(), dry)
     # the stage's ScrList (the one its redirect table names): one walk row for our file
     rep = dict(file=rel + ".sbc", boxes=[n for n, _, _ in boxes], slot=slot)
     if redirect is not None:
         redirect.append(rel)
     tab = os.path.join(out_root, "redirect_env_full_%s.txt" % stage)
-    line = next((l for l in open(tab, encoding="latin1").read().splitlines() if l.startswith("rScrList\t")), None) if os.path.exists(tab) else None
+    if not os.path.exists(tab):   # Break2 2026-12-09: --out is an empty train dir: the copy's own table
+        tab = os.path.join(nat, "lpc", "redirect_env_full_%s.txt" % stage)
+    line =next((l for l in open(tab, encoding="latin1").read().splitlines() if l.startswith("rScrList\t")), None) if os.path.exists(tab) else None
     if not line:
         rep["scrlist"] = "no rScrList line in %s: not added" % tab
         return rel, rep
@@ -340,8 +347,9 @@ def props2_walk(stage, nat, out_root, boxes, dry, name="walk_props", slot=None, 
     if redirect is None:
         write_redirect(stage, out_root, [rel], dry)
     rep["redirect"] = dtab
-    sl = os.path.join(nat, line.split("\t")[2] + ".rsl")
-    j = xfs8.to_json(xfs8.XFS(open(sl, "rb").read()))
+    sl = _lpc(out_root, line.split("\t")[2] + ".rsl")   # Break2 2026-12-09: written under --out (the train's copies)
+    src = sl if os.path.exists(sl) else os.path.join(nat, line.split("\t")[2] + ".rsl")
+    j = xfs8.to_json(xfs8.XFS(open(src, "rb").read()))
     rows = j["root"]["mpArray"]
     mine = B.join(("lpc", stage, "doors", "walk_")).lower()   # Ledge 2026-11-24: rows of our own walk files
     have = [r for r in rows if r and r.get("mType") == 2 and (r.get("mListName") or "").lower() == rel.lower()]
@@ -873,6 +881,18 @@ def stage_scr_dir(stage):
     return None
 
 
+def _lpc(out_root, rel):
+    r"""Break2 2026-12-09: where an in-game path lpc\<x> goes under --out (the output root IS lpc\). Was
+    os.path.join(dirname(out_root), rel): with the merge train's --out <copy>\nativePC\lpc-train-data the models and
+    walk files went into the copy's own nativePC\lpc and never reached the train's other copies (lp1_crumble.py had
+    the same: Break1's panel FAILed on them). Reads of existing files (the stage's ScrList, shared textures) still look
+    in nativePC."""
+    parts = rel.split(B)
+    if parts and parts[0].lower() == "lpc":
+        parts = parts[1:]
+    return os.path.join(out_root, *parts)
+
+
 def write(path, data, dry):
     if dry:
         return
@@ -917,12 +937,12 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
             flat_nm = (scr + "\\lpc_flat_NM") if scr else None
             black_mm = (scr + "\\lpc_black_MM") if scr else None
             data, mrep = convert_model(e.data, "lpc\\", lm, cm, flat_nm, black_mm)
-            write(os.path.join(nat, mpath + ".mod"), data, dry)
-            write(os.path.join(nat, lm + ".tex"), grey_lm_tex(GLOW_MODELS.get(mname, {}).get("lm", lm_grey)), dry)   # Map111 2026-12-02
+            write(_lpc(out_root, mpath + ".mod"), data, dry)
+            write(_lpc(out_root, lm + ".tex"), grey_lm_tex(GLOW_MODELS.get(mname, {}).get("lm", lm_grey)), dry)   # Map111 2026-12-02
             if cls in LIT_PROPS and obj_lights:   # Lumen13 2026-12-02: LP1's object lighting baked per vertex (LIT_PROPS)
                 lmr = "lpc\\doors\\%s\\lpc_door_LMramp_%s" % (mname, stage)
                 data, _ = convert_model(e.data, "lpc\\", lmr, cm, flat_nm, black_mm, lm_scale=PROP_LM_RANGE)
-                write(os.path.join(nat, lmr + ".tex"), ramp_lm_tex(light_tints(obj_lights)), dry)
+                write(_lpc(out_root, lmr + ".tex"), ramp_lm_tex(light_tints(obj_lights)), dry)
                 rep["files"].append(lmr + ".tex")
                 mrep["lit"] = dict(ramp=lmr, lights=[L["name"] for L in obj_lights], gain=PROP_LIGHT_GAIN,
                                    range=PROP_LM_RANGE)
@@ -943,11 +963,11 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
                     if how:
                         mrep.setdefault("texture_formats_fixed", []).append("%s %s" % (t.split(B)[-1], how))
                 conv[tag] = (t, tdata)   # Map111 2026-12-02: GLOW_MODELS bake below
-                write(os.path.join(nat, t + ".tex"), tdata, dry)
+                write(_lpc(out_root, t + ".tex"), tdata, dry)
                 rep["files"].append(t + ".tex")
             g = GLOW_MODELS.get(mname)
             if g and 0 in conv and 2 in conv:   # Map111 2026-12-02: LP1's lit look baked into the _BM
-                write(os.path.join(nat, conv[0][0] + ".tex"), glow_bm(conv[0][1], conv[2][1], g["kd"], g["ks"], g["tint"]), dry)
+                write(_lpc(out_root, conv[0][0] + ".tex"), glow_bm(conv[0][1], conv[2][1], g["kd"], g["ks"], g["tint"]), dry)
                 mrep["glow"] = dict(g, tint=list(g["tint"]))
             ob = find_entry(packs, "collision\\om\\%s\\%s" % (mname, mname), T_OBA1)
             box = oba_box(ob.data) if ob else None
@@ -973,13 +993,17 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
         if cls in WALK_FROM_OBJA:   # Props2 2026-11-08: LP1 walks on its OBJA box -> our walk collision slot
             ob2 = find_entry(packs, "collision\\om\\%s\\%s" % (mname, mname), T_OBA1)
             if ob2 and oba_box(ob2.data):
-                walk_boxes.append((n, oba_box(ob2.data), mat))
+                wb = oba_box(ob2.data)
+                if cls in WALK_OBJA_TOP:   # Break2 2026-12-09: a flat capsule -> a column (above)
+                    top = WALK_OBJA_TOP[cls]   # both ways: s104's door 7 lies upside down (z 170 deg)
+                    wb = ([wb[0][0], -top, wb[0][2]], [wb[1][0], top, wb[1][2]])
+                walk_boxes.append((n, wb, mat))
                 extra = dict(extra, walkslot=WALK_SLOT)
         wpath = B.join(("lpc", stage, "doors", "door%d_%s" % (n, mname)))       # this door's model, baked into world space
         lit_fn = (lambda c: obj_light_fn(obj_lights, c)) if cls in LIT_PROPS and obj_lights else None   # Lumen13
-        write(os.path.join(nat, wpath + ".mod"), bake(local, mat, lit_fn), dry)
+        write(_lpc(out_root, wpath + ".mod"), bake(local, mat, lit_fn), dry)
         rep["files"].append(wpath + ".mod")
-        extra = hive2_anim(stage, packs, cls, kind, extra, n, mname, local, mat, nat, scr, rep, dry)   # Hive2 2026-11-24
+        extra = hive2_anim(stage, packs, cls, kind, extra, n, mname, local, mat, nat, scr, rep, dry, out_root)   # Hive2 2026-11-24
         f = lambda v: ",".join("%.1f" % x for x in v)
         ex = " ".join("%s=%s" % (k, v) for k, v in extra.items())
         lines.append("door %d kind=%s cls=%s rec=Om[%d] model=%s pos=%s ang=%s box=%s,%s mat=%s ud=%s %s" % (
@@ -1011,7 +1035,7 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
     return rep
 
 
-def hive2_anim(stage, packs, cls, kind, extra, n, mname, local, mat, nat, scr, rep, dry):
+def hive2_anim(stage, packs, cls, kind, extra, n, mname, local, mat, nat, scr, rep, dry, out_root=None):
     """Hive2 2026-11-24: moving doors as flipbooks (lp1_iris.py): the uOm8300 iris (LP1 motion 0, closed -> open
     frames) and the uOm8318 gate (rises 5 m at 30 cm per 1/30 s = 0.56 s). anim=<path with %03d> nanim=N
     animdur=<s for closed -> open>; frame 0 = closed, N-1 = open."""
@@ -1027,7 +1051,7 @@ def hive2_anim(stage, packs, cls, kind, extra, n, mname, local, mat, nat, scr, r
                 sub("lpc_black_MM"))
         frames = lp1_iris.iris_frames(sys.modules[__name__], md.data, lm.data, args, n=41)
         for k, (f, data) in enumerate(frames):
-            write(os.path.join(nat, prefix + "%03d.mod" % k), bake(data, mat), dry)
+            write(_lpc(out_root, prefix + "%03d.mod" % k), bake(data, mat), dry)
         rep["files"].append(prefix + "000..%03d.mod" % (len(frames) - 1))
         # LP1: 80 motion frames at speed 2 = 40 frames of 1/30 s
         return dict(extra, anim=prefix + "%03d", nanim=len(frames), animdur="%.3f" % ((frames[-1][0] + 1) / 2.0 / 30.0))
@@ -1035,7 +1059,7 @@ def hive2_anim(stage, packs, cls, kind, extra, n, mname, local, mat, nat, scr, r
         rise = float(extra.get("rise", 500))
         steps = max(2, int(round(abs(rise) / 30.0)) + 1)             # LP1 30 cm per frame
         for k in range(steps):
-            write(os.path.join(nat, prefix + "%03d.mod" % k), bake(local, lp1_iris.rise_matrix(mat, rise * k / (steps - 1))), dry)
+            write(_lpc(out_root, prefix + "%03d.mod" % k), bake(local, lp1_iris.rise_matrix(mat, rise * k / (steps - 1))), dry)
         rep["files"].append(prefix + "000..%03d.mod" % (steps - 1))
         return dict(extra, anim=prefix + "%03d", nanim=steps, animdur="%.3f" % ((steps - 1) / 30.0))
     return extra

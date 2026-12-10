@@ -18,15 +18,27 @@ void ConstructFrame();
 bool ConstructCapturing();       // edit mode: the game gets no keyboard / mouse; Construct reads them
 // raw device state (dev 1 mouse: DIMOUSESTATE(2), dev 2 keyboard: 256 DIK bytes); zeroes the toggle key for the game
 void ConstructDeviceState(int dev, void* data, unsigned size);
+bool ConstructPadState(void* xinputGamepad);   // Forge4: pad 0's XINPUT_GAMEPAD each read (ui_input.cpp); true = blank it for the game
+void ConstructPadFake(unsigned buttons, int lx, int ly, int rx, int ry, int lt, int rt, double seconds);   // door tests
 void ConstructPresent();         // every Present (camera flight, key edges), before the UI frame
 bool ConstructOverlayWanted();   // something to draw this frame
 void ConstructUiDraw();          // ui\ui_construct.cpp, inside the overlay's ImGui frame
 void ConstructPanel();           // F11 overlay section (debug readout)
 
 // ---- what the UI draws (Present thread)
-enum ConstructType { kConSpawn, kConWeapon, kConVs, kConObject, kConSpawner, kConTypes };
-struct ConstructItemView { unsigned id; int type; std::string cls; float pos[3]; float yaw; bool live, failed, locked; std::string label; };
-struct ConstructPalView { int type; std::string cls, label; };
+enum ConstructType { kConSpawn, kConWeapon, kConVs, kConObject, kConSpawner, kConPiece, kConZone, kConTeleport, kConTypes };   // Forge4: zones, teleporters
+struct ConstructItemView {
+    unsigned id; int type; std::string cls; float pos[3]; float yaw; bool live, failed, locked; std::string label; float size[3] = {};
+    int team = 0, order = 0, ammo = 0, count = 1; float respawn = 0;   // Forge3: the item's settings (properties panel)
+    bool occluded = false;                                            // Forge3: its marker is behind a wall / piece
+    bool soft = false; int channel = 1;                               // Forge4: kill zones (size = the box), teleporters
+    float pitch = 0, roll = 0;                                        // Forge5: building blocks' tilt (degrees)
+};
+// Forge3: the properties panel's fields (ConstructSetProp)
+enum ConstructProp { kPropTeam = 1, kPropOrder, kPropRespawn, kPropAmmo, kPropCount, kPropType, kPropLock, kPropYaw,
+                     kPropWidth, kPropDepth, kPropHeight, kPropSoft, kPropChannel,   // Forge4: zones, teleporters
+                     kPropX, kPropY, kPropZ, kPropPitch, kPropRoll, kPropResetRot, kPropSnapNow };   // Forge5: exact coordinates
+struct ConstructPalView { int type; std::string cls, label; float size[3] = {}; };   // size: building blocks (cm)
 struct ConstructView {
     int mode = 0;                // 0 off, 1 edit, 2 play
     std::vector<ConstructItemView> items;
@@ -34,22 +46,41 @@ struct ConstructView {
     float place[3] = {}, eye[3] = {}, fwd[3] = {0, 0, 1}, dist = 0;
     unsigned hover = 0, grab = 0;
     float ghost[3] = {}, ghostYaw = 0;
+    float ghostPitch = 0, ghostRoll = 0;   // Forge5: the held piece's tilt
+    bool nudgeWorld = false;     // Forge5: arrows move along the world axes (N)
+    float placeYaw = 0;          // Forge3: the yaw a click places with (magnets included)
+    bool magnet = false;         // Forge3: the placement / held piece is snapped to another piece
+    bool pad = false;            // Forge4: the last input came from the controller (pad hints)
     std::string map, toast;
     double toastAge = 1e9;       // seconds since the last message
     float grid = 0, rot = 0, hold = 0;
     bool free = false, dirty = false, noSnap = false;
     int pal = 0;
     std::vector<ConstructPalView> palette;
-    int undo = 0, redo = 0, maxItems = 0, maxVs = 0, maxSpawners = 0, keyVk = 0;
+    int undo = 0, redo = 0, maxItems = 0, maxVs = 0, maxSpawners = 0, maxPieces = 0, keyVk = 0;
+    int liveUnits = 0;           // Forge4: game units this layout has in the world now (VS, weapons, objects, enemies)
+    int bake = 0;                // Forge3: 0 idle, 1 building the nav, 2 reloading the area with it
+    double bakeSeconds = 0;      // since the bake started
+    int bakePieces = 0;
+    std::string bakeErr;         // the last bake's failure ("" = fine)
+    std::string nav;             // Forge3, the status panel: "up to date", "rebuilt on play", "no blocks", "not this map", "off"
 };
 void ConstructGetView(ConstructView* v);
 const char* ConstructTypeLabel(int type);   // "Player spawns", "Weapons", ...
 
 // the library (palette) panel: open / closed and its input live on the Present thread
-struct ConstructLibInput { float mx = 0, my = 0; bool click = false; int wheel = 0; bool up = false, down = false, enter = false, back = false, backspace = false; std::string typed; };
+struct ConstructLibInput { float mx = 0, my = 0; bool click = false; int wheel = 0; bool up = false, down = false, left = false, right = false, enter = false, back = false, backspace = false; std::string typed;
+                           int field = 0; };   // Forge5: the settings row to select (door props <id> <field> ...; 0 = none)
 bool ConstructLibraryOpen();
 void ConstructLibraryTake(ConstructLibInput* in);   // this frame's input (consumed)
 void ConstructLibraryClose();
 void ConstructPick(int palIndex);                   // select a palette entry (queued to the game thread)
+
+// Forge3: the properties panel (E on an item in edit mode): its input lives on the Present thread like the library's
+bool ConstructPropsOpen();
+unsigned ConstructPropsItem();                      // the item it shows (0 = closed)
+void ConstructPropsTake(ConstructLibInput* in);     // this frame's input (consumed)
+void ConstructPropsClose();
+void ConstructSetProp(unsigned id, int field, float value);   // queued to the game thread (one undoable edit)
 
 namespace door { struct Json; Json ConstructCommand(const std::vector<std::string>& args, const std::string& agent); }

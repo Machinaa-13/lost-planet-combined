@@ -68,6 +68,8 @@ bool VsSlot(unsigned i) { return i == 0x74 || i == 0x75; }
 // Board3: LP2's get-off motions (bank 0, uHuman::vfunc_602) -> LP1's (hm00_motion, in our bank 0xD)
 int ExitSlot(unsigned i) { return i == 0x04 ? 0x10 : i == 0x05 ? 0x17 : i == 0x09 ? 0x15 : i == 0x0C ? 0x18 : -1; }
 int g_swapsExit = 0;
+float g_exitLift = 43.f;   // VsDetail: [LP1Test] VsExitLift (cm added to the pilot's height at the get-off jump)
+int g_exitLifted = 0;
 unsigned g_exitBlend = 0;
 
 bool IsHuman(const u8* u) { u8 c = 0; return Rd(u + 0x1F, &c) && c == 1; }
@@ -97,7 +99,14 @@ int __fastcall hkPlayMotion(u8* self, void* edx, int layer, unsigned motion, uns
             u8 mode = 0, step = 0;
             if (Rd(self + 0x19, &mode) && mode == 0x22 && Rd(self + 0x1A, &step) && step == 3 && HasBank(self, g_hmRes.load())) {
                 motion = (unsigned)((kBank << 8) | ex);
-                if (ex == 0x10) start = 6.f;   // LP1 0x008394A0 plays the jump from frame 6 (blend 5)
+                if (ex == 0x10) {
+                    start = 6.f;   // LP1 0x008394A0 plays the jump from frame 6 (blend 5)
+                    // VsDetail 2026-12-09 (parity m01-PF24): LP2's get-off joint (VS vtable +0x6C8, LP2's kneel pose)
+                    // puts the pilot 199 cm above the VS root, LP1 242 (s104 uVs05: work\scratch\vsdetail\exit_ours_a.json
+                    // vs board3\lp1_exit_s104b.json): lifted by the difference ([LP1Test] VsExitLift, cm)
+                    float y = 0;
+                    if (g_exitLift != 0.f && Rd(self + 0x34, &y)) { y += g_exitLift; Wr(self + 0x34, y); g_exitLifted++; }
+                }
                 g_swapsExit++;
                 g_exitBlend = blend;
             }
@@ -333,7 +342,7 @@ void OnFrame(const char*, double now, float) {
     }
     if (g_swapsExit != g_swapsExitLogged) {
         g_swapsExitLogged = g_swapsExit;
-        Lp1MissionLog("vs exit: LP1's get-off motions played: %d (hm00 0x10 / 0x17 / 0x15 / 0x18; LP2 blend 0x%08X)", g_swapsExit, g_exitBlend);
+        Lp1MissionLog("vs exit: LP1's get-off motions played: %d (hm00 0x10 / 0x17 / 0x15 / 0x18; LP2 blend 0x%08X), pilot lifted %.0f cm %d x", g_swapsExit, g_exitBlend, g_exitLift, g_exitLifted);
     }
     static int refusedLogged, waitLogged;
     static double refusedAt = -10;
@@ -398,6 +407,7 @@ void Lp1VsPilotInstall() {
     if (g_pilot)
         HookCode((void*)0x00C75100, (void*)hkStep600, (void**)&oStep600, "uHuman::vfunc_600 0x00C75100 (the pilot at the VS's origin, Board2)");
     g_exit = GetPrivateProfileIntW(L"LP1Test", L"VsExitLp1", 1, ini.c_str());
+    g_exitLift = (float)GetPrivateProfileIntW(L"LP1Test", L"VsExitLift", 43, ini.c_str());   // VsDetail 2026-12-09
     if (g_exit) {
         HookCode((void*)0x00F75140, (void*)hkMayRideOff, (void**)&oMayRideOff, "may-ride-off 0x00F75140 (LP1 s223 bay VS: no get-off, Board3)");
         HookCode((void*)0x00939A30, (void*)hkThink63, (void**)&oThink63, "cThinkPlayer::vfunc_63 0x00939A30 (ride-off without a co-op wait, Board3)");

@@ -323,6 +323,24 @@ void Damage(Obj& o, float dmg, const char* what, int kind) {
     if (o.life <= 0) { o.life = 0; Break(o, "its life ran out (LP1: die act -> slot 63)"); }
 }
 
+// Break1 2026-12-09: LP1's damage info for the object (+0x10EC: +0x00 direction, +0x10 position, +0x44 kind): the
+// point of a..b nearest the box and the hit's direction (a -> b; a blast: from its point towards the object, flat).
+// lp1_crumble_live pushes s104's panel body along it (uOm8653::vfunc_63 0x008E2B20).
+void HitInfo(const Obj& o, const float a[3], const float b[3], bool blast) {
+    float best[3] = {a[0], a[1], a[2]}, bd = 1e30f;
+    for (int k = 0; k <= 8; k++) {
+        float q[3] = {a[0] + (b[0] - a[0]) * k / 8.f, a[1] + (b[1] - a[1]) * k / 8.f, a[2] + (b[2] - a[2]) * k / 8.f};
+        float dd = BoxDist(o, q);
+        if (dd < bd) { bd = dd; memcpy(best, q, 12); }
+    }
+    float d[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+    if (blast) { d[0] = o.pos[0] - best[0]; d[1] = 0.f; d[2] = o.pos[2] - best[2]; }
+    float l = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    if (l < 1e-3f) { Lp1CrumbleHitAt(o.n, best, nullptr, blast); return; }
+    d[0] /= l; d[1] /= l; d[2] /= l;
+    Lp1CrumbleHitAt(o.n, best, d, blast);
+}
+
 // ---------------------------------------------------------------- hits
 void Shells() {
     for (size_t i = 0; i < g_gone.size();) { if (g_now - g_gone[i].at > 1.0) g_gone.erase(g_gone.begin() + i); else i++; }
@@ -387,6 +405,7 @@ void Shells() {
                             s.hit.insert(o.n);
                             char w[96];
                             _snprintf_s(w, _TRUNCATE, "an explosion (uShellA3, radius %.0f cm, %.0f cm from the box; data damage %.0f, target 0x%X)", r, best, admg, atgt);
+                            HitInfo(o, p, to, true);   // Break1
                             Damage(o, (float)g_blast, w, 1);
                         }
                     }
@@ -402,6 +421,7 @@ void Shells() {
                             s.hit.insert(o.n);
                             char w[64];
                             _snprintf_s(w, _TRUNCATE, "a shot (shell type 0x%08lX)", type);
+                            HitInfo(o, from, p, false);   // Break1
                             Damage(o, (float)g_bullet, w, 0);
                         }
                     }
@@ -422,6 +442,7 @@ void Shells() {
                 if (SegHits(o, s.last, end, 5.f)) {
                     char w[64];
                     _snprintf_s(w, _TRUNCATE, "a shot's last step (shell type 0x%08lX)", s.type);
+                    HitInfo(o, s.last, end, false);   // Break1
                     Damage(o, (float)g_bullet, w, 0);
                     s.hit.insert(o.n);
                 }
@@ -448,6 +469,7 @@ void Shells() {
             for (auto& o : g_objs) {
                 if (o.broken || o.lifeMax <= 0 || !g.hit.count(o.n) || s.hit.count(o.n)) continue;
                 s.hit.insert(o.n);
+                HitInfo(o, g.last, s.last, true);   // Break1
                 Damage(o, (float)g_blast, "an explosive shot that went through it (it explodes on the object in LP1)", 1);
             }
             g.hit.clear();
@@ -471,7 +493,11 @@ void Melee(u8* me) {
     float c[3] = {p[0] + fx / len * 120.f, p[1] + 100.f, p[2] + fz / len * 120.f};
     for (auto& o : g_objs) {
         if (o.broken || o.lifeMax <= 0) continue;
-        if (BoxDist(o, c) <= 180.f) Damage(o, (float)g_meleeDmg, "your melee", 2);
+        if (BoxDist(o, c) <= 180.f) {
+            float a[3] = {p[0], c[1], p[2]};
+            HitInfo(o, a, c, false);   // Break1: along your facing
+            Damage(o, (float)g_meleeDmg, "your melee", 2);
+        }
     }
 }
 
@@ -726,21 +752,30 @@ Json BreakCommand(const std::vector<std::string>& args, const std::string& agent
     int n = atoi(args[1].c_str());
     std::string what = Lower(args[2]);
     float dmg = args.size() > 3 ? (float)atof(args[3].c_str()) : 0.f;
+    // Break1 2026-12-09: "hit <dmg> <x> <y> <z>": where the hit landed (LP1's break centre, as an Akrid hit shape's)
+    bool at = args.size() > 6;
+    float atp[3] = {at ? (float)atof(args[4].c_str()) : 0.f, at ? (float)atof(args[5].c_str()) : 0.f, at ? (float)atof(args[6].c_str()) : 0.f};
     if (what != "hit" && what != "break" && what != "reset") {
-        Json e = Json::Object(); e["ok"] = false; e["error"] = "mission break [<n> hit <dmg>|break|reset]"; return e;
+        Json e = Json::Object(); e["ok"] = false; e["error"] = "mission break [<n> hit <dmg> [x y z]|break|reset]"; return e;
     }
     Job j;
     j.agent = agent;
     j.area = "lp1:break";
     j.kind = "mission";
     for (size_t i = 0; i < args.size(); i++) { if (i) j.target += " "; j.target += args[i]; }
-    j.apply = [n, what, dmg](Applied& a, std::string* why) -> Step {
+    j.apply = [n, what, dmg, at, atp](Applied& a, std::string* why) -> Step {
         std::lock_guard<std::recursive_mutex> l(g_lock);
         for (auto& o : g_objs) {
             if (o.n != n) continue;
             char b[128];
             _snprintf_s(b, _TRUNCATE, "life %.0f%s", o.life, o.broken ? " (broken)" : "");
             a.oldv = b;
+            if (what == "hit" && at) {   // Break1: the direction from you to the point
+                u8* me = (u8*)Lp1MissionPlayer();
+                float mp[3];
+                if (me && Pos(me, 0x30, mp)) { mp[1] = atp[1]; HitInfo(o, mp, atp, false); }
+                else Lp1CrumbleHitAt(o.n, atp);
+            }
             if (what == "hit") Damage(o, dmg > 0 ? dmg : (float)g_bullet, "a door command", 3);   // Crumble5: a test hit counts as any damage
             else if (what == "break") Break(o, "door command");
             else {
