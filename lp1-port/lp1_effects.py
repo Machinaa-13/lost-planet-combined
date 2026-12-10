@@ -111,6 +111,30 @@ def fixed_sort(el2, el):
     return True
 
 
+# End9 2026-12-10 (m01-CS06): LP1 key curve 2 animates an element's colour (Lp1Element.colour_keys); without it the
+# elements drew their file colour (d22x00 / d22x02 cockpit buttons all red instead of LP1's green / orange / red).
+# LP2's element has no colour curve we write, so the element gets the keys' time-weighted mean, held. "demo" (default)
+# = demo sets only (as SPEED_CURVE; ~300 instances in the six M0/M1 demos: cockpit lamps, arm / helmet lights), "all" =
+# stage and event sets too (not checked yet), "0" = the old file colour.
+COLOUR_KEYS = os.environ.get("LP1FX_COLOUR_KEYS", "demo")
+
+
+def colour_key_mean(keys):
+    """(colour B, colour A) bytes: the time-weighted mean of LP1 colour keys (one key: that key)."""
+    if len(keys) == 1 or keys[-1][0] <= keys[0][0]:
+        return list(keys[0][1]), list(keys[0][2])
+    out = []
+    for slot in (1, 2):
+        acc = [0.0] * 4
+        for k0, k1 in zip(keys, keys[1:]):
+            dt = k1[0] - k0[0]
+            for c in range(4):
+                acc[c] += dt * (k0[slot][c] + k1[slot][c]) / 2.0
+        span = float(keys[-1][0] - keys[0][0])
+        out.append([max(0, min(255, int(round(a / span)))) for a in acc])
+    return out[0], out[1]
+
+
 def curves_on(cv):
     """Cine6 2026-11-26: LP1 key curves (speed 13, type-5 scale 6) for this converter's sets (SPEED_CURVE)"""
     return SPEED_CURVE == "all" or (SPEED_CURVE == "demo" and getattr(cv, "demo_sets", False))
@@ -239,6 +263,28 @@ class Lp1Element:
         if n < 1 or n > 16 or cid != idx:
             return None
         keys = [R(b, q + x + 8 + 12 * k, "Iff") for k in range(n)]
+        if any(keys[k + 1][0] < keys[k][0] for k in range(n - 1)):
+            return None
+        return keys
+
+    def colour_keys(self):
+        """End9 2026-12-10 (m01-CS06): LP1 key curve 2 = the element colour over time: n keys of (u32 tick, colour B,
+        colour A) as D3DCOLOR bytes B, G, R, A, 12 bytes each, same table as curve(). d22x00_03_v's cockpit buttons (LP1
+        elements 6800 / 7472 / 8144) carry red (14, 14, 253) as their colour and pulse green / orange / red through this
+        curve (ticks 0 / 8 / 16). None when absent."""
+        b, o = self.b, self.o
+        if not R(b, o + 0x98, "I"):
+            return None
+        q = (o + E.TYPE_SIZE[self.type] + E.FADE_SIZE[self.fk] + E.MOTION_SIZE[self.mk] + 0x10 * b[o + 0xC]
+             + 0xC0 * b[o + 0xB0])
+        x = R(b, q + 8, "I")
+        if not x or q + x + 8 > len(b):
+            return None
+        n, _loop, cid = R(b, q + x, "HHI")   # u16 count, u16 flags (1 on the buttons: they loop), u32 curve id
+        if n < 1 or n > 16 or cid != 2 or q + x + 8 + 12 * n > len(b):
+            return None
+        keys = [(R(b, q + x + 8 + 12 * k, "I"), list(b[q + x + 12 + 12 * k:q + x + 16 + 12 * k]),
+                 list(b[q + x + 16 + 12 * k:q + x + 20 + 12 * k])) for k in range(n)]
         if any(keys[k + 1][0] < keys[k][0] for k in range(n - 1)):
             return None
         return keys
@@ -934,6 +980,10 @@ class Converter:
         mask = b[o + 0xA8]
         L.setf(d, 0x040, "H", (0x10 if mask & 0x10 else 0) | (0xF if mask & 0xF else 0))
         cb, ca = list(el.f(0xA4, "4B")), list(el.f(0xA0, "4B"))
+        ck_on = COLOUR_KEYS == "all" or (COLOUR_KEYS == "demo" and getattr(self, "demo_sets", False))
+        ck = el.colour_keys() if ck_on else None
+        if ck:   # End9 2026-12-10 (see colour_keys / COLOUR_KEYS)
+            cb, ca = colour_key_mean(ck)
         if t == 9:
             cb[3], ca[3] = int(cb[3] * TYPE9_ALPHA), int(ca[3] * TYPE9_ALPHA)
         L.setf(d, 0x048, "I", rgba(cb))                            # colour0 = LP1 colour B

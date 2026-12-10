@@ -431,6 +431,74 @@ def far_lod_meshes(d, skin):
 FLAT_NM_FILL, FLAT_NM = True, "lpc_flat_NM"   # Fog 2026-11-24: see convert_model
 
 
+# End9 2026-12-10 (m01-CS06): LP1 draws "glow id" materials (word 0 bit 0x4000: omc017's cockpit screens, materials 4 /
+# 5) self-lit; LP2 lit them with the scene (SH ambient ~1.3 in d22x00) and our post (exposure x2, a flat white bloom,
+# colour correction) turned the green screen pale cyan. LP2's own self-lit route is the _TM glow (word 1 bit 0x40 +
+# a _TM in word 8: diffuse += TM.g x words 20..22, times the base map): these materials get a white _TM, a black _MM (no
+# env reflection), the base map darkened (a "_GL" copy x GLOW_BM) and glow colour GLOW_RGB, so the glow carries the
+# colour whatever the cut's lighting. Fit at d22x00 f6382 against LP1 (screen (75, 241, 175) effects off). The glow
+# needs the env term kept (word 19): LP2 has no shader for glow + env 0 and skips the draw. LP1DEMO_GLOW_ID=0 = before.
+GLOW_ID = os.environ.get("LP1DEMO_GLOW_ID", "1") == "1"
+GLOW_BM = float(os.environ.get("LP1DEMO_GLOW_BM", "0.15"))
+GLOW_RGB = tuple(float(x) for x in os.environ.get("LP1DEMO_GLOW_RGB", "5.5,7,3.8").split(","))
+GLOW_TM, GLOW_MM = "lpc_white_TM", "lpc_black_MM"
+# GLOW_RGB is a fit for omc017's green, so the rule is per model (comma list). hm04 (hm04-02_BM) has a material of the
+# same kind (no normal map, word 0 0x4000): not checked, not on by default.
+GLOW_MODELS = [x for x in os.environ.get("LP1DEMO_GLOW_MODELS", "omc017").lower().split(",") if x]
+
+
+def glow_id_materials(mod, rel_dir, out_dir, files):
+    """Give a converted model's glow-id materials (LP2 word 0 bit 0x4000, opaque 0x43) LP2's _TM glow (see GLOW_ID).
+    Appends the new texture names to the model, writes the textures into files."""
+    import lp1_char, stage_mod
+    mod = bytearray(mod)
+    hdr = list(struct.unpack_from("<HHHHIIIIIIIIIIIII", mod, 4))
+    nmat, ntex, o_tex = hdr[2], hdr[8], hdr[12]
+    names = [mod[o_tex + 64 * i:o_tex + 64 * i + 64].split(b"\0")[0].decode("latin1") for i in range(ntex)]
+    o_mat = o_tex + 64 * ntex
+    glow = [k for k in range(nmat) if struct.unpack_from("<I", mod, o_mat + 0xA0 * k)[0] & 0x40FF == 0x4043]
+    if not glow:
+        return bytes(mod)
+    new = []
+
+    def index(name):
+        full = rel_dir + B + name
+        if full in names:
+            return names.index(full) + 1
+        if full not in new:
+            new.append(full)
+        return ntex + new.index(full) + 1
+    white = stage_mod.tex_solid(25, 1, struct.pack("<HHI", 0xFFFF, 0xFFFF, 0))
+    words = {}
+    for k in glow:
+        w = list(struct.unpack_from("<40I", mod, o_mat + 0xA0 * k))
+        if not w[3] or w[3] > ntex or not w[4] or w[4] > ntex or names[w[4] - 1].split(B)[-1] != FLAT_NM:
+            continue   # only LP1 materials without a normal map (FLAT_NM_FILL): ak10 / VS bodies share the 0x4000 bits
+        bm = names[w[3] - 1].split(B)[-1]
+        src = files.get(os.path.join(out_dir, bm + ".tex"))
+        if src is None:
+            continue
+        files[os.path.join(out_dir, bm + "_GL.tex")] = lp1_char.bake_colour_scale(src, (GLOW_BM,) * 3)
+        files[os.path.join(out_dir, GLOW_TM + ".tex")] = white
+        files[os.path.join(out_dir, GLOW_MM + ".tex")] = stage_mod.black_mask_tex()
+        w[3], w[5], w[8] = index(bm + "_GL"), index(GLOW_MM), index(GLOW_TM)
+        w[1] |= 0x40
+        words[k] = w
+    if not words:
+        return bytes(mod)
+    ins = o_tex + 64 * ntex
+    mod[ins:ins] = b"".join(n.encode("latin1") + b"\0" * (64 - len(n)) for n in new)
+    hdr[8] = ntex + len(new)
+    for i in (13, 14, 15):        # o_mesh, o_vb, o_ib move with the inserted names
+        hdr[i] += 64 * len(new)
+    struct.pack_into("<HHHHIIIIIIIIIIIII", mod, 4, *hdr)
+    o_mat += 64 * len(new)
+    for k, w in words.items():
+        struct.pack_into("<40I", mod, o_mat + 0xA0 * k, *w)
+        struct.pack_into("<3f", mod, o_mat + 0xA0 * k + 80, *GLOW_RGB)
+    return bytes(mod)
+
+
 def convert_model(src, path, out_dir, rel_dir):
     """LP1 skinned MOD -> LP2 MOD(s) on the model's own LP1 skeleton + its textures.
     Returns ([model bytes, ...] (more than one when LP1's model has more vertices than one LP2 model can index:
@@ -619,6 +687,8 @@ def convert_model(src, path, out_dir, rel_dir):
         elif tinfo.get("scale_lost"):
             tex = lp1_char.bake_colour_scale(tex, tinfo["scale"][:3])
         files[os.path.join(out_dir, base + ".tex")] = tex
+    if GLOW_ID and path.split(B)[-1].lower() in GLOW_MODELS:   # End9 2026-12-10 (see GLOW_ID)
+        mods = [glow_id_materials(m, rel_dir, out_dir, files) for m in mods]
     if AK_CUBE and path.lower().startswith("model" + B + "ak"):   # Cine11 2026-12-04 (see AK_CUBE)
         import lp1_vs08
         cube_rel = rel_dir + B + "ak_env_CM"
