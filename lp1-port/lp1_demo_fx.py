@@ -51,6 +51,9 @@ STROBE_SETS = os.environ.get("LP1FX_STROBE_SETS", "d22x06_50_s,d22x06_51_s,d22x0
 # rule (below) skipped them: d22x00_03_v's dark screen veil (element 72, blend alpha 150, one emit, envelope "hold while
 # the emitter runs") lived 14 ticks after f5667 instead of to f6390, and our screens stayed bright where LP1's are
 # dimmed. These sets get the rule too (comma list; "" = the old behaviour). Other jointless sets are not checked yet.
+# End9 2026-12-10: the turn (degrees x, y, z) that stands LP1's plane-0 / plane-1 quads up (quad_lp2 stand)
+QUAD_STAND = tuple(tuple(float(v) for v in p.split(",")) for p in
+                   os.environ.get("LP1FX_QUAD_STAND", "90,90,0;90,0,0").split(";"))
 HOLD_WORLD_SETS = [x for x in os.environ.get("LP1FX_HOLD_WORLD_SETS",
                    "d22x00_03_v,d22x02_011_v,d22x02_081_v,d22x02_181_v").lower().split(",") if x]
 
@@ -144,6 +147,10 @@ def convert_demo(demo, game, log=print, lpc_out=None):
                 el2, w = cv.element(inst, s.elements[inst["elem"]], world_pos=False)
             except Exception as ex:      # noqa: BLE001 - one odd element must not stop the set
                 el2, w = None, "error: %s" % ex
+            lq = s.elements[inst["elem"]]
+            if (el2 and X.QUAD_ASPECT in ("demo", "all") and X.quad_ok(lq) and lq.b[lq.o + 0x14C] in (0, 1, 2, 3)
+                    and el2.kinds[1] == 0):
+                el2 = X.quad_lp2(el2, lq, stand=QUAD_STAND)   # End9 2026-12-10: LP1 quads lying flat stay flat (lp1_effects QUAD_ASPECT)
             if el2 and DEMO_BRIGHT != 1.0 and el2.kinds[1] == 0 and el2.blocks[1] and len(el2.blocks[1]) > 0x20:
                 db = bytearray(el2.blocks[1])   # Cine11 2026-12-04 (see DEMO_BRIGHT)
                 b0, b1 = struct.unpack_from("<ff", db, 0x18)

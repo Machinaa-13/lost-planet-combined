@@ -2,11 +2,14 @@ r"""End9 2026-12-10 (m01-CS06). The cockpit monitors in d22x00 / d22x02 were pal
 buttons under them glowed red where LP1's pulse green / green / green / orange / red.
 - Screens (omc017 materials 4 / 5, LP1 "glow" materials without a normal map): LP2 lit them with the scene and our post
   (exposure x2, a flat white bloom, colour correction) washed the green out. lp1_demo.convert_model (GLOW_ID) gives them
-  LP2's _TM glow: white _TM, black _MM, the base map x 0.15 ("_GL" copy) and glow colour (5.5, 7, 3.8).
+  LP2's _TM glow: white _TM, black _MM, the base map x 0.15 ("_GL" copy) and glow colour (6.3, 8, 4.4).
 - Buttons: d22x00_03_v elements 4-13 carry red as their file colour and LP1 key curve 2 (colour over time) pulses them;
   lp1_effects now reads that curve (colour_keys, held at the keys' mean colour for demo sets).
 - The dark veil over the screen (element 72, one emit, envelope "hold while the emitter runs") now holds to the set's
   end (lp1_demo_fx HOLD_WORLD_SETS); it lived 14 ticks before.
+- LP1 type 2 quads keep their width (+0x120; the sprite took the height only), camera-facing ones their roll (+0x140)
+  and plane 0-3 quads stand / lie as in LP1 (quad_lp2; quads up to 20 cm only): the veil (16.1 x 8.5, plane 0) covers the screen instead of a
+  round patch mid-screen, the text lines are full length, the bar graph lies on its side (lp1_effects QUAD_ASPECT).
 Checks: the converted data, then d22x00 f6382 (paused): screen mean near LP1's (34, 185, 95) (before: (164, 232, 242)),
 buttons green (before: red (214, 104, 97)). Regions at 1920x1080: screen [560:840, 230:620], buttons [960:1010, 280:480].
 Data: lp1_demo.py build d22x00 / d22x02, lp1_demo_fx.py d22x00 d22x02, lp1_demo.py build again."""
@@ -63,17 +66,21 @@ def run(s):
                                                                    and g[3] == "lpc_black_MM" and g[2].endswith("_GL")]
             == [4, 5], glow=glow)
     efl = _os.path.join(lpc, "fx", "demo", "d22x00", "d22x00_03_v.efl")
-    cols, hold72 = [], None
+    cols, hold72, veil = [], None, None
     if _os.path.exists(efl):
         els = lp2_efl.parse(efl)[1]
         for i in range(4, 9):
             c = _struct.unpack_from("<I", els[i].blocks[1], 0x48)[0]
             cols.append((c & 0xFF, c >> 8 & 0xFF, c >> 16 & 0xFF))
         hold72 = _struct.unpack_from("<H", els[72].blocks[2], 0x4)[0]
+        veil = (els[72].kinds[1], _struct.unpack_from("<ff", els[72].blocks[1], 0x1C0)[0] if els[72].kinds[1] == 2
+                else None, _struct.unpack_from("<ff", els[72].blocks[1], 0x1C8)[0] if els[72].kinds[1] == 2 else None)
     s.check("buttons 4-6 green, 7 orange, 8 red (LP1 colour keys)",
             len(cols) == 5 and all(g > r and g > b for r, g, b in cols[:3]) and cols[3][0] > cols[3][2]
             and cols[3][1] > cols[3][2] and cols[4][0] > 2 * cols[4][1], colours=cols)
     s.check("screen veil (element 72) holds to the set's end", hold72 == 0xFFFF, hold=hold72)
+    s.check("screen veil is a standing quad wider than tall (LP1 16.1 x 8.5)", veil is not None and veil[0] == 2
+            and veil[1] > veil[2] > 0, veil=veil)
     s.warp("lp1 223")
     for i in range(80):
         st = s.call("mission", "demo", "status").get("state")
