@@ -10,6 +10,8 @@ buttons under them glowed red where LP1's pulse green / green / green / orange /
 - LP1 type 2 quads keep their width (+0x120; the sprite took the height only), camera-facing ones their roll (+0x140)
   and plane 0-3 quads stand / lie as in LP1 (quad_lp2; quads up to 20 cm only): the veil (16.1 x 8.5, plane 0) covers the screen instead of a
   round patch mid-screen, the text lines are full length, the bar graph lies on its side (lp1_effects QUAD_ASPECT).
+- Overhead lamp tubes: d22x00_03b_v's 89 additive orange sprites summed to lime yellow (211, 211, 34) in LP2's HDR
+  buffer; their colour alpha x 0.18 (lp1_demo_fx SET_BRIGHT) gives (211, 164, 13), LP1 (248, 194, 6), green / red 0.78.
 Checks: the converted data, then d22x00 f6382 (paused): screen mean near LP1's (34, 185, 95) (before: (164, 232, 242)),
 buttons green (before: red (214, 104, 97)). Regions at 1920x1080: screen [560:840, 230:620], buttons [960:1010, 280:480].
 Data: lp1_demo.py build d22x00 / d22x02, lp1_demo_fx.py d22x00 d22x02, lp1_demo.py build again."""
@@ -39,7 +41,9 @@ def _means(path):
     def mean(box):
         px = list(im.crop(box).getdata())
         return tuple(round(sum(p[c] for p in px) / float(len(px)), 1) for c in range(3))
-    return mean((230, 560, 620, 840)), mean((280, 960, 480, 1010))
+    lamp = [p for p in im.crop((0, 0, 700, 120)).getdata() if sum(p) > 300]
+    lamp = tuple(round(sum(p[c] for p in lamp) / float(max(1, len(lamp))), 1) for c in range(3))
+    return mean((230, 560, 620, 840)), mean((280, 960, 480, 1010)), lamp
 
 
 def _mod_glow(path):
@@ -108,10 +112,13 @@ def run(s):
     s.pause()
     s.sleep(0.6)
     s.number("frame", fr)
-    screen, buttons = _means(s.shot())
+    screen, buttons, lamp = _means(s.shot())
     s.number("screen_g", screen[1])
     s.number("buttons_g", buttons[1])
     s.check("monitor green like LP1 (34, 185, 95), not pale cyan (164, 232, 242)",
             all(abs(a - b) < 35 for a, b in zip(screen, LP1_SCREEN)), screen=screen)
+    s.number("lamp_gr", lamp[1] / max(1.0, lamp[0]))
+    s.check("overhead lamps orange like LP1 (green / red 0.78), not lime (1.0)", 0.6 < lamp[1] / max(1.0, lamp[0]) < 0.9,
+            lamp=lamp)
     s.check("buttons glow green, not red (214, 104, 97)", buttons[1] > buttons[0] + 30 and buttons[1] > buttons[2] + 60,
             buttons=buttons)
