@@ -1106,6 +1106,12 @@ void OnUnload(const char*) {
 const Lp1StageHook kHook = {"effect twins (Fx3)", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
 
 }  // namespace
+// Dead2 2026-12-10: the highest floor of our LP1 floor (the stage's walk mesh, LoadFloor) up to `down` cm below q
+// (lp1_ak10fx.cpp: LP1's beam landing ray). false = no floor there / not loaded.
+bool Lp1FloorBelow(const float q[3], float down, float hit[3]) {
+    int m = -1;
+    return VertHit(q, 0.f, down, hit, &m);
+}
 
 void Lp1FxTwinInstall() {
     ReadIni();
