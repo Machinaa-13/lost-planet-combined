@@ -67,25 +67,54 @@ def read_tables(native, tables):
 
 
 # ------------------------------------------------------------------ pieces in world space
-def turn(p, yaw):
-    c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
-    return (p[0] * c + p[2] * s, p[1], -p[0] * s + p[2] * c)
+def rot(yaw, pitch=0.0, roll=0.0):
+    """R = Ry(yaw) Rx(pitch) Rz(roll), rows; the DLL's construct_rot.h (Forge5): pitch > 0 lifts the front (+z) edge,
+    roll > 0 the +x side"""
+    cy, sy = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+    cp, sp = math.cos(math.radians(pitch)), math.sin(math.radians(pitch))
+    cr, sr = math.cos(math.radians(roll)), math.sin(math.radians(roll))
+    a = ((cy, 0, sy), (0, 1, 0), (-sy, 0, cy))
+    b = ((1, 0, 0), (0, cp, sp), (0, -sp, cp))   # +pitch: +z goes up
+    c = ((cr, -sr, 0), (sr, cr, 0), (0, 0, 1))
+    mul = lambda x, y: tuple(tuple(sum(x[i][k] * y[k][j] for k in range(3)) for j in range(3)) for i in range(3))
+    return mul(mul(a, b), c)
+
+
+def turn(p, r):
+    return tuple(r[i][0] * p[0] + r[i][1] * p[1] + r[i][2] * p[2] for i in range(3))
+
+
+def hull_xz(pts):
+    """convex hull of (x, z) points, counter-clockwise (monotone chain)"""
+    pts = sorted(set((round(p[0], 3), round(p[1], 3)) for p in pts))
+    if len(pts) < 3:
+        return pts
+    cross = lambda o, a, b: (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    lo, hi = [], []
+    for p in pts:
+        while len(lo) >= 2 and cross(lo[-2], lo[-1], p) <= 0:
+            lo.pop()
+        lo.append(p)
+    for p in reversed(pts):
+        while len(hi) >= 2 and cross(hi[-2], hi[-1], p) <= 0:
+            hi.pop()
+        hi.append(p)
+    return lo[:-1] + hi[:-1]
 
 
 def piece_world(item):
     label, mat, spec = kit.PIECES[item["class"]]
     m = kit.build_piece(spec, mat)
-    pos, yaw = item["pos"], item["yaw"]
-    tris = [[tuple(a + b for a, b in zip(turn(p, yaw), pos)) for p in ps] for (ps, _, _, _, _) in m.tris]
-    # footprint: the box's 4 ground corners, counter-clockwise in (x, z); y span
-    sx = max(abs(p[0]) for ps, *_ in m.tris for p in ps)
-    sz = max(abs(p[2]) for ps, *_ in m.tris for p in ps)
-    top = max(p[1] for ps, *_ in m.tris for p in ps)
-    quad = [tuple(a + b for a, b in zip(turn((x, 0, z), yaw), pos)) for x, z in ((-sx, -sz), (sx, -sz), (sx, sz), (-sx, sz))]
+    pos = item["pos"]
+    r = rot(item.get("yaw", 0.0), item.get("pitch", 0.0), item.get("roll", 0.0))
+    tris = [[tuple(a + b for a, b in zip(turn(p, r), pos)) for p in ps] for (ps, _, _, _, _) in m.tris]
+    # footprint: the outline of the (turned, tilted) piece seen from above, counter-clockwise in (x, z); y span
+    pts = [p for t in tris for p in t]
+    quad = hull_xz([(p[0], p[2]) for p in pts])
     if area2(quad) < 0:
         quad.reverse()
-    return dict(id=item["id"], name=item["class"], tris=tris, quad=[(q[0], q[2]) for q in quad],
-                y0=pos[1], y1=pos[1] + top)
+    return dict(id=item["id"], name=item["class"], tris=tris, quad=quad,
+                y0=min(p[1] for p in pts), y1=max(p[1] for p in pts))
 
 
 def area2(q):
@@ -116,10 +145,10 @@ def clip(poly, a, b, keep_inside):
 
 
 def subtract(poly, quad):
-    """poly minus a convex CCW quad: a list of convex polygons"""
+    """poly minus a convex CCW polygon (a piece's footprint): a list of convex polygons"""
     parts, rest = [], poly
-    for i in range(4):
-        a, b = quad[i], quad[(i + 1) % 4]
+    for i in range(len(quad)):
+        a, b = quad[i], quad[(i + 1) % len(quad)]
         out = clip(rest, a, b, False)
         if len(out) >= 3 and abs(area_xz(out)) > 1.0:
             parts.append(out)
@@ -212,7 +241,7 @@ def compute(native, mp, tables, items, slope=50.0, log=print):
         % (n_area, n_cut, len(tris), comps))
     joined = {}
     for pc in pieces:   # which nav component each piece's walkable top joined (0 = the biggest: the map's floor)
-        c = (sum(q[0] for q in pc["quad"]) / 4, pc["y1"], sum(q[1] for q in pc["quad"]) / 4)
+        c = (sum(q[0] for q in pc["quad"]) / len(pc["quad"]), pc["y1"], sum(q[1] for q in pc["quad"]) / len(pc["quad"]))
         best = min(range(len(tris)), key=lambda i: sum((sum(verts[v][k] for v in tris[i]) / 3 - c[k]) ** 2 for k in range(3)))
         joined[pc["id"]] = comp_of[best]
         log("    #%d %-9s top %.0f cm: nav component %d (%d polygons)" % (pc["id"], pc["name"], pc["y1"], comp_of[best],

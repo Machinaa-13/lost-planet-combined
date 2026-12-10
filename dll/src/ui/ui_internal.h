@@ -73,6 +73,8 @@ inline const ImU32& ConObject = g_tok[TokConObject];
 inline const ImU32& ConSpawner = g_tok[TokConSpawner];
 inline const ImU32& ConLocked = g_tok[TokConLocked];
 inline const ImU32& ConPiece = g_tok[TokConPiece];
+inline const ImU32& ConZone = g_tok[TokConZone];           // Forge4: kill zones
+inline const ImU32& ConTeleport = g_tok[TokConTeleport];   // Forge4: teleporters
 }  // namespace col
 // the gameplay HUD keeps its look in every theme (Chris 2026-12-03: menus + menu-like overlays only)
 namespace colHud {

@@ -22,11 +22,12 @@ bool KitLoad(std::string* why);                              // reads nativePC\l
 const std::vector<KitPieceInfo>& KitPieces();
 const KitPieceInfo* KitFind(const std::string& name);
 // makes the collision and the look at pos (ground point, cm) turned by yawDeg (0 = front to +z)
-bool KitPlace(const std::string& name, const float pos[3], float yawDeg, KitPlaced* out, std::string* why);
+// Forge5: pitch / roll tilt it (construct_rot.h: R = Ry(yaw) Rx(pitch) Rz(roll) about the bottom centre)
+bool KitPlace(const std::string& name, const float pos[3], float yawDeg, KitPlaced* out, std::string* why, float pitchDeg = 0.f, float rollDeg = 0.f);
 void KitRemove(KitPlaced* p);                                // both gone (nothing if the area changed since)
 void KitCleanFiles();                                        // deletes old live models (start-up)
 std::string KitStatus();                                     // for the door / F11
-// the play-test bake's Havok body (work\constructake.py writes one world-space .hkx of every placed piece): grenades,
+// the play-test bake's Havok body (work\lp1-port\construct_bake.py writes one world-space .hkx of every placed piece): grenades,
 // debris and the cursor ray hit pieces through it. rel = path under nativePC without .hkx; empty = unload only
 bool KitHavokLoad(const std::string& rel, std::string* why);
 std::string KitHavokStatus();
