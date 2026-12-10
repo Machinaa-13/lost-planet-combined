@@ -33,16 +33,27 @@ def run(s):
     import math
     every = s.units("--kind", "all", "--limit", "0", "--raw")
     every = every if isinstance(every, list) else every.get("units", [])
+    at = s.read("ini:LP1Test.Lp1IceCoreAt")
+    at = int(at) if isinstance(at, (int, float)) or (isinstance(at, str) and at.strip().isdigit()) else 2
     glows = []
     for a, g in frozen:
         arr = s.read("@%s+0x254:u32" % a)
         p = s.read("@0x%08X:vec3" % (arr + 0x80))
+        if at == 2:   # Dead2 2026-12-10: the glow sits on the hub joint (most children; joint +5 = parent)
+            n = s.read("@%s+0x250:u8" % a) or 0
+            kids = [0] * 256
+            for i in range(n):
+                par = s.read("@0x%08X:u8" % (arr + i * 0x90 + 5))
+                if par is not None and par < n: kids[par] += 1
+            hub = max(range(1, n), key=lambda i: (kids[i], -i)) if n > 1 else 0
+            hub = hub if kids[hub] > kids[0] else 0
+            p = s.read("@0x%08X:vec3" % (arr + hub * 0x90 + 0x80))
         glows.append(sum(1 for x in every if x.get("line") == 48 and math.dist(x["pos"], p[:3]) < 120))
     s.number("glows_per_frozen", glows)
     # Foes 2026-12-02: the glow count is [LP1Test] Lp1IceCore (default 1 since Chris 11-08 "glow less"; was 3)
     want = s.read("ini:LP1Test.Lp1IceCore")
     want = int(want) if isinstance(want, (int, float)) or (isinstance(want, str) and want.strip().isdigit()) else 1
-    s.check("Lp1IceCore T-ENG glows inside each frozen Akrid", glows and all(n >= min(want, 4) for n in glows), glows=glows, want=want)
+    s.check("Lp1IceCore T-ENG glows inside each frozen Akrid (at its %s)" % ("hub joint" if at == 2 else "root/mean"), glows and all(n >= min(want, 4) for n in glows), glows=glows, want=want)
     # Dead1 2026-12-09 (P3): LP1's own T-ENG pickup glow (twin set om700005_g0) instead of LP2's big one, and the freeze
     # work's mTransparency held at 0.5 after the freeze (LP2 0.7 = less see-through than LP1). lp1_akrid.cpp IceFrame.
     tr = []

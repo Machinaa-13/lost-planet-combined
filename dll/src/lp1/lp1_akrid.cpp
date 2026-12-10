@@ -354,8 +354,8 @@ bool RootJoint(u8* u, V3* out) {
 // Dead2 2026-12-09: the mean of all joint origins (uModel +0x250 count byte, +0x254 joints 0x90 each, origin +0x80).
 // uAk0B: = the root (within 7 cm), so its glow stays where it was measured; the big Dongo (uAk00) stands up in its frozen
 // pose and the root sits at the ground, where its glow was out of the body (LP1's frozen Dongo shows its glow spots in
-// the body). [LP1Test] Lp1IceCoreAt 0 = root, 1 = joint mean (default).
-int g_iceAt = 1;
+// the body). [LP1Test] Lp1IceCoreAt 0 = root, 1 = joint mean, 2 = hub joint (default, below).
+int g_iceAt = 2;
 bool BodyCentre(u8* u, V3* out) {
     uint32_t n = 0;
     u8* arr = nullptr;
@@ -371,6 +371,25 @@ bool BodyCentre(u8* u, V3* out) {
     if (!k) return false;
     out->x = sum.x / k; out->y = sum.y / k; out->z = sum.z / k;
     return true;
+}
+// Dead2 2026-12-10: the hub joint = the joint with the most children (joint +5 = parent index, 0xFF = none). uAk00's
+// hub is joint 13 (id 0x0B, the end of the spine 0 -> 11 -> 12 -> 13), where its 4 legs, 2 arm chains and 2 feelers
+// attach: the thorax / abdomen junction where LP1's frozen Dongo shows its orange spot. The joint mean sat low between
+// the standing legs. [LP1Test] Lp1IceCoreAt 2 = hub (default).
+bool HubJoint(u8* u, V3* out) {
+    uint32_t n = 0;
+    u8* arr = nullptr;
+    if (!Rd(u + 0x250, &n) || !Rd(u + 0x254, &arr) || !arr) return false;
+    n &= 0xFF;
+    if (!n) return false;
+    uint8_t kids[256] = {};
+    for (uint32_t i = 0; i < n; i++) {
+        uint8_t par = 0xFF;
+        if (Rd(arr + i * 0x90 + 5, &par) && par < n) kids[par]++;
+    }
+    uint32_t best = 0;
+    for (uint32_t i = 1; i < n; i++) if (kids[i] > kids[best]) best = i;
+    return Rd(arr + best * 0x90 + 0x80, out) && out->x == out->x;
 }
 
 bool IsFrozenIce(u8* u) {
@@ -409,8 +428,8 @@ void IceFrame(u8* u, double now) {
     }
     if (g_iceCore <= 0) return;
     V3 p{};
-    if (!(g_iceAt > 0 ? BodyCentre(u, &p) : false) && !RootJoint(u, &p)) return;
-    p.y += (float)g_iceLift;   // LP1's core sits in the upper body; the root is low (the glow lit the snow under it)
+    if (!(g_iceAt == 2 ? HubJoint(u, &p) : g_iceAt == 1 ? BodyCentre(u, &p) : false) && !RootJoint(u, &p)) return;
+    if (g_iceAt != 2) p.y += (float)g_iceLift;   // (the hub is inside the body already) LP1's core sits in the upper body; the root is low (the glow lit the snow under it)
     int want = g_iceCore < kMaxGlows ? g_iceCore : kMaxGlows;
     int missing = -1;
     for (int i = 0; i < want; i++) {
@@ -512,7 +531,7 @@ void IceTunables() {   // Dead1 2026-12-09: the frozen-Akrid look values, re-rea
     g_iceAlpha = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceAlpha", 128, ini.c_str());
     g_iceCore = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceCore", 1, ini.c_str());
     g_iceLift = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceCoreLift", 30, ini.c_str());
-    g_iceAt = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceCoreAt", 1, ini.c_str());   // Dead2 2026-12-09
+    g_iceAt = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceCoreAt", 2, ini.c_str());   // Dead2 2026-12-09 / 12-10 (hub)
     Lp1MissionLog("akrid: frozen look: alpha %d, core glows %d (%s) x scale %.2f at +%d cm, ice transparency %.2f%s", g_iceAlpha,
                   g_iceCore, g_iceEfl.empty() ? "LP2 act_om7000_ikd_Ewaiting" : g_iceEfl.c_str(), g_iceScale, g_iceLift, g_iceTransp < 0.f ? 0.7f : g_iceTransp, g_iceTransp < 0.f ? " (LP2's)" : "");
 }
