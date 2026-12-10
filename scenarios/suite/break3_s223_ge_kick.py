@@ -1,0 +1,89 @@
+r"""Break3 2026-12-10 (parity s223-WC04): the Green Eye's "kick" on the group-50 NEVEC pieces, as LP1.
+LP1's uAk10::setup (FUN_0067F7A0) makes two keyframed Havok spheres (r 9.5 m for joint 0, r 5 m for joint 0x33) before
+the unit's joints are posed, so they start at the world origin; uAk10::vfunc_21 hard-keyframes them to the joints every
+update, and Havok's velocity cap (199 m/s measured) makes them fly the ~594 m to the Green Eye in ~3 s. They arrive
+through the broken pair: the kick. Real LP1 (game\LP1o, work\scratch\break1\lp1\kick13 / kick15, kicks.py, samples
+0.1 s apart in +-0.25 s windows after the break): > 30 m/s none until +2.74 s, 97..103 at +3.0, 52..69 at +3.5, max
+129..186 m/s; mostly towards -z. Skipping the keyframe call (kick14) removes it (0 at every window).
+Ours: lp1_ak10_body.cpp (Lp1Ak10BodyMake / Key / Drop), [LP1Test] Ak10Spheres=1.
+  1. fresh s223, god + notarget, teleport into h0 (tour point 27): 13/12, 13/1 + group 10's lunge break doors 5 / 14.
+  2. the spheres are made (door `mission ak10`: spheres.made) and end at the Green Eye.
+  3. piece speeds: none > 30 m/s before +2.3 s; >= 40 samples > 30 m/s in +2.5..3.5 s; max < 250 m/s; mean vz < 0."""
+import math
+import os
+import sys
+import time
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _crumble as C  # noqa: E402
+NAME = "Green Eye's kick: LP1's keyframed Havok spheres fly in and throw the group-50 NEVEC pieces at +2.8 s"
+NEEDS = None
+TAGS = ("lp1", "mission", "s223", "crumble", "break3")
+XFAIL = None
+
+
+def run(s):
+    s.call("cheat", "god", "on")
+    s.call("cheat", "notarget", "on")
+    s.cleanups.append(lambda: s.call("cheat", "god", "off"))
+    s.cleanups.append(lambda: s.call("cheat", "notarget", "off"))
+    s.party(False)
+    s.cleanups.append(lambda: s.party(True))
+    s.warp("lp1 223", fresh=True)
+    for _ in range(40):   # the fresh start's d22x06 / d22x00
+        d = s.call("mission", "demo")
+        if d.get("state") == "playing":
+            s.call("mission", "demo", "skip")
+        elif d.get("state") in (None, "idle"):
+            break
+        s.sleep(0.5)
+    s.sleep(2.0)
+    s.check("the live pieces are loaded (lp1_crumble.py live)", C.live_ready(s, "uOm8604"))
+    s.teleport(11900, 69, -53750)
+    brk = {}
+    prev = {}
+    samples = []   # (t after the break, speed cm/s, vz cm/s)
+    end = time.time() + 12.0
+    while time.time() < end:
+        now = time.time()
+        for h in (C.crumble(s).get("live") or {}).get("hosts", []):
+            if h.get("n") not in (5, 14) or not h.get("pieces"):
+                continue
+            brk.setdefault(h["n"], now - h["t"])
+            cur = {p[0]: p[1:4] for p in h["pieces"]}
+            if h["n"] in prev:
+                tp, pp = prev[h["n"]]
+                if now - tp < 0.08:
+                    continue
+                for k, v in cur.items():
+                    if k in pp:
+                        dt = now - tp
+                        samples.append((tp - brk[h["n"]], math.dist(v, pp[k]) / dt, (v[2] - pp[k][2]) / dt))
+            prev[h["n"]] = (now, cur)
+        if brk and now - min(brk.values()) > 5.0:
+            break
+        s.sleep(0.05)
+    ak = s.call("mission", "ak10")
+    sp = ak.get("spheres") or {}
+    s.check("1. doors 5 / 14 broke live (group 10's lunge)", set(brk) == {5, 14}, doors=sorted(brk))
+    s.check("2. LP1's two Havok spheres made", sp.get("made", 0) >= 1 and sp.get("live"), spheres=sp)
+    ge = [u for u in ak.get("units", []) if u.get("record") == 3]
+    p0 = sp.get("pos0")
+    if ge and p0:
+        g = ge[0]["pos"]
+        d = math.dist((p0[0], p0[2]), (g[0], g[2]))
+        s.number("sphere0_from_ge_cm", d, " cm")
+        s.check("2. the big sphere sits on the Green Eye after its fly-in (< 3 m across)", d < 300, sphere=p0, ge=g)
+    early = [x for x in samples if x[0] < 2.3 and x[1] > 3000]
+    kick = [x for x in samples if 2.5 <= x[0] < 3.5 and x[1] > 3000]
+    first = min((x[0] for x in samples if x[1] > 3000), default=-1)
+    top = max((x[1] for x in samples), default=0)
+    s.number("first_kick_s", first, " s")
+    s.number("kick_samples", len(kick))
+    s.number("max_speed_ms", top / 100.0, " m/s")
+    s.check("3. no piece over 30 m/s before +2.3 s (LP1: none before +2.74)", not early, early=len(early),
+            first=early[:3])
+    s.check("3. the kick: >= 40 samples over 30 m/s in +2.5..3.5 s (LP1: 97..103 at +3.0 alone)", len(kick) >= 40, kick=len(kick),
+            first=round(first, 2))
+    s.check("3. kick speeds stay under 250 m/s (LP1 max 186; Havok's cap 200)", top < 25000, max_cms=round(top))
+    vz = sum(x[2] for x in kick) / len(kick) if kick else 0
+    s.check("3. kicked mostly towards -z (LP1: -z and away from x 14446)", vz < 0, mean_vz=round(vz))
