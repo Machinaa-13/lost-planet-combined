@@ -85,6 +85,18 @@ def run(s):
     s.teleport(*E.BEFORE_GATE, settle=2.0)
     E.walk(s, (480, 1745, -51900), 15)
     E.wait_flag(s, seq, 11, 5, 20)
+    # End9 2026-12-10 (train 1210d flake, also once on main): the uVs04 stood 1.5-13 m from LP1's spot at 13/26 depending
+    # on whether it had finished its walk when our jump to the hall fired 13/26 (LP1's player walks there). Wait up to
+    # 45 s for it to arrive first (stops early if 13/26 comes on its own).
+    t_a, arrived = time.time(), None
+    while time.time() - t_a < 45:
+        p = (vs7(s) or {}).get("pos")
+        if p and ((p[0] - 3184) ** 2 + (p[2] + 51500) ** 2) ** 0.5 <= 400.0:
+            arrived = round(time.time() - t_a, 1)
+            break
+        if E.wait_flag(s, seq, 13, 26, 0.5).get("ok"):
+            break
+    s.number("vs7_arrive_wait_s", arrived if arrived is not None else -1, " s")
     s.teleport(*E.HALL, settle=1.0)
     m0 = vs7(s)
     life0 = (m0 or {}).get("life")
