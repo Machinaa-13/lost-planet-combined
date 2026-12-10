@@ -158,6 +158,7 @@ float GridSetting() { return kGrid[g_gridIdx]; }
 float RotSetting() { return kRot[g_rotIdx]; }
 float SnapF(float v, float g) { return g > 0.f ? floorf(v / g + 0.5f) * g : v; }
 float WrapYaw(float y) { y = fmodf(y, 360.f); if (y < 0) y += 360.f; return y; }
+float WrapTilt(float a) { a = WrapYaw(a); return a > 180.f ? a - 360.f : a; }   // Forge5: pitch / roll in -180..180
 
 // building blocks: the piece's size (cm) and whether its collision is in this area instance
 const float* PieceSize(const Item& i) { static const float z[3] = {100.f, 100.f, 100.f}; const KitPieceInfo* k = KitFind(i.cls); return k ? k->size : z; }
@@ -260,8 +261,8 @@ bool ItemFromJson(const door::Json& j, Item* it, std::string* why) {
         if (!_finite(it->pos[k]) || fabsf(it->pos[k]) > 1e7f) { *why = "position out of range"; return false; }
     }
     it->yaw = WrapYaw((float)j.num("yaw", 0));
-    it->pitch = it->type == T::Piece ? WrapYaw((float)j.num("pitch", 0)) : 0.f;
-    it->roll = it->type == T::Piece ? WrapYaw((float)j.num("roll", 0)) : 0.f;
+    it->pitch = it->type == T::Piece ? WrapTilt((float)j.num("pitch", 0)) : 0.f;
+    it->roll = it->type == T::Piece ? WrapTilt((float)j.num("roll", 0)) : 0.f;
     it->team = (std::max)(0, (std::min)(4, (int)j.num("team", 0)));
     it->locked = j.flag("locked", false);
     it->order = (std::max)(0, (std::min)(99, (int)j.num("order", 0)));
@@ -504,7 +505,7 @@ bool ApplyEdit(const Edit& e, std::string* why, Edit* inverse) {
         it->type = e.item.type; it->cls = e.item.cls; memcpy(it->pos, e.item.pos, sizeof(it->pos)); it->yaw = WrapYaw(e.item.yaw); it->team = e.item.team; it->locked = e.item.locked;
         it->order = e.item.order; it->respawn = e.item.respawn; it->ammo = e.item.ammo; it->count = (std::max)(1, (std::min)(8, e.item.count));
         memcpy(it->zsize, e.item.zsize, sizeof(it->zsize)); it->soft = e.item.soft; it->channel = e.item.channel;
-        it->pitch = it->type == T::Piece ? WrapYaw(e.item.pitch) : 0.f; it->roll = it->type == T::Piece ? WrapYaw(e.item.roll) : 0.f;
+        it->pitch = it->type == T::Piece ? WrapTilt(e.item.pitch) : 0.f; it->roll = it->type == T::Piece ? WrapTilt(e.item.roll) : 0.f;
         SpawnLive(*it);
     } else {
         auto f = std::find_if(g_items.begin(), g_items.end(), [&](const Item& i) { return i.id == e.id; });
@@ -1294,7 +1295,7 @@ bool SetProp(unsigned id, int field, float val, std::string* why) {
     case kPropZ: e.item.pos[2] = val; break;
     case kPropPitch: case kPropRoll:
         if (it->type != T::Piece) { *why = "only building blocks tilt"; return false; }
-        (field == kPropPitch ? e.item.pitch : e.item.roll) = WrapYaw(val);
+        (field == kPropPitch ? e.item.pitch : e.item.roll) = WrapTilt(val);
         break;
     case kPropResetRot: if (g_grab == id) g_grab = 0; return ResetRotation(id, why);
     case kPropSnapNow: if (g_grab == id) g_grab = 0; return SnapNow(id, why);
@@ -1369,14 +1370,14 @@ bool SetTilt(unsigned id, int axis, float v, bool relative, std::string* why) {
     Item* it = g_grab && (id == 0 || id == g_grab) ? Find(g_grab) : Find(id ? id : g_hover);
     if (!it) { *why = "nothing to tilt (aim at a building block)"; return false; }
     if (it->type != T::Piece) { *why = "only building blocks tilt (others stand upright)"; return false; }
-    if (it->id == g_grab) { float& g = axis ? g_ghostRoll : g_ghostPitch; g = WrapYaw(relative ? g + v : v); return true; }
+    if (it->id == g_grab) { float& g = axis ? g_ghostRoll : g_ghostPitch; g = WrapTilt(relative ? g + v : v); return true; }
     if (Locked(it, why)) return false;
     Edit e;
     e.op = Edit::Set;
     e.id = it->id;
     e.item = Data(*it);
     float& f = axis ? e.item.roll : e.item.pitch;
-    f = WrapYaw(relative ? f + v : v);
+    f = WrapTilt(relative ? f + v : v);
     return Do({e}, why);
 }
 bool ResetRotation(unsigned id, std::string* why) {   // yaw, pitch, roll all 0 (one undo step)
@@ -1404,8 +1405,8 @@ bool SnapNow(unsigned id, std::string* why) {   // Forge5: position onto the gri
     e.item.pos[2] = SnapF(e.item.pos[2], g);
     e.item.pos[1] = SnapF(e.item.pos[1], (std::min)(g, 10.f));
     e.item.yaw = WrapYaw(SnapF(e.item.yaw, r));
-    e.item.pitch = WrapYaw(SnapF(e.item.pitch, r));
-    e.item.roll = WrapYaw(SnapF(e.item.roll, r));
+    e.item.pitch = WrapTilt(SnapF(e.item.pitch, r));
+    e.item.roll = WrapTilt(SnapF(e.item.roll, r));
     return Do({e}, why);
 }
 
@@ -1443,7 +1444,7 @@ bool Nudge(unsigned id, int dir, std::string* why) {
     float f[2] = {g_cur.fwd[0], g_cur.fwd[2]};   // the camera's dominant ground axis
     if (fabsf(f[0]) > fabsf(f[1])) { f[0] = f[0] > 0 ? 1.f : -1.f; f[1] = 0; } else { f[1] = f[1] > 0 ? 1.f : -1.f; f[0] = 0; }
     float r[2] = {-f[1], f[0]};                   // right = (-f.z, f.x)
-    if (g_nudgeWorld) { f[0] = 0.f; f[1] = 1.f; r[0] = 1.f; r[1] = 0.f; }   // Forge5: world axes: up / down = z, right / left = +x / -x
+    if (g_nudgeWorld) { f[0] = 0.f; f[1] = 1.f; r[0] = -1.f; r[1] = 0.f; }   // Forge5: world axes: as if facing +z (forward +z, right -x)
     float d[3] = {};
     switch (dir) {
     case 0: d[0] = f[0]; d[2] = f[1]; break;

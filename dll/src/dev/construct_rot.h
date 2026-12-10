@@ -11,9 +11,9 @@ struct ConRot {
         const float d = 3.14159265f / 180.f;
         float cy = cosf(yawDeg * d), sy = sinf(yawDeg * d), cp = cosf(pitchDeg * d), sp = sinf(pitchDeg * d);
         float cr = cosf(rollDeg * d), sr = sinf(rollDeg * d);
-        // Ry = [cy 0 sy; 0 1 0; -sy 0 cy], Rx = [1 0 0; 0 cp -sp; 0 sp cp], Rz = [cr -sr 0; sr cr 0; 0 0 1]
+        // Ry = [cy 0 sy; 0 1 0; -sy 0 cy], Rx = [1 0 0; 0 cp sp; 0 -sp cp], Rz = [cr -sr 0; sr cr 0; 0 0 1]
         float a[3][3] = {{cy, 0, sy}, {0, 1, 0}, {-sy, 0, cy}};
-        float b[3][3] = {{1, 0, 0}, {0, cp, -sp}, {0, sp, cp}};
+        float b[3][3] = {{1, 0, 0}, {0, cp, sp}, {0, -sp, cp}};   // +pitch: +z goes up
         float c[3][3] = {{cr, -sr, 0}, {sr, cr, 0}, {0, 0, 1}};
         float ab[3][3];
         for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) { ab[i][j] = 0; for (int k = 0; k < 3; k++) ab[i][j] += a[i][k] * b[k][j]; }

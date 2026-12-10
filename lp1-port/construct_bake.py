@@ -74,7 +74,7 @@ def rot(yaw, pitch=0.0, roll=0.0):
     cp, sp = math.cos(math.radians(pitch)), math.sin(math.radians(pitch))
     cr, sr = math.cos(math.radians(roll)), math.sin(math.radians(roll))
     a = ((cy, 0, sy), (0, 1, 0), (-sy, 0, cy))
-    b = ((1, 0, 0), (0, cp, -sp), (0, sp, cp))
+    b = ((1, 0, 0), (0, cp, sp), (0, -sp, cp))   # +pitch: +z goes up
     c = ((cr, -sr, 0), (sr, cr, 0), (0, 0, 1))
     mul = lambda x, y: tuple(tuple(sum(x[i][k] * y[k][j] for k in range(3)) for j in range(3)) for i in range(3))
     return mul(mul(a, b), c)
