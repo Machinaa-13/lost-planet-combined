@@ -85,9 +85,8 @@ def run(s):
     s.teleport(*E.BEFORE_GATE, settle=2.0)
     E.walk(s, (480, 1745, -51900), 15)
     E.wait_flag(s, seq, 11, 5, 20)
-    # End9 2026-12-10 (train 1210d flake, also once on main): the uVs04 stood 1.5-13 m from LP1's spot at 13/26 depending
-    # on whether it had finished its walk when our jump to the hall fired 13/26 (LP1's player walks there). Wait up to
-    # 45 s for it to arrive first (stops early if 13/26 comes on its own).
+    # End9 2026-12-10: LP1's uVs04 is at its stand ~27 s before 13/26 (the player walks to the hall); our jump to the
+    # hall can fire 13/26 before ours arrives, so wait up to 45 s for it first (stops early if 13/26 comes on its own)
     t_a, arrived, closest = time.time(), None, None
 
     def near(p):   # metres from LP1's stand; keeps the closest seen before 13/26
@@ -123,12 +122,11 @@ def run(s):
     if at26:
         d = ((at26[0] - 3184) ** 2 + (at26[2] + 51500) ** 2) ** 0.5 / 100.0
         s.number("vs7_from_lp1_stand_m", round(d, 1), " m")
-    # End9 2026-12-10: where it stands AT 13/26 depends on how long after our hall jump the flag comes (it then walks
-    # on toward the player: 1.5-13 m in train runs, 8.1 m after arriving within 4 m); what EN08 fixed is that it
-    # reaches LP1's stand on its straight legs, so the check is the closest approach before 13/26
+        # End9 2026-12-10: LP1 holds it there from arrival to 13/26 (End0's LP1 run 4: +28 s .. +55 s, act 0); ours
+        # walked on toward the player after arriving (8-11.5 m by 13/26, train 1210d) until lp1_squad SquadVs04Hold
+        s.check("the squad uVs04 stands at LP1's spot at 13/26 (3184, -51500; LP1 end_b 3179, -51217) within 6 m", d <= 6.0,
+                at=at26, d_m=round(d, 1), closest_m=round(closest, 1) if closest is not None else None)
     s.number("vs7_closest_to_stand_m", round(closest, 1) if closest is not None else -1, " m")
-    s.check("the squad uVs04 reaches LP1's stand (3184, -51500; LP1 end_b at 13/26 3179, -51217) within 6 m before 13/26",
-            closest is not None and closest <= 6.0, closest_m=round(closest, 1) if closest is not None else None, at26=at26)
     if not s.check("13/26 (Green Eye script 12)", f26.get("ok")):
         return
     t26 = time.time()
