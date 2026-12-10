@@ -9,7 +9,7 @@ the set (nothing shows) and MissionDiff's LP1 census counts it; ours counts thos
 [LP1Test] LeaderRouteMasks / SnowLeaderSteps / SnowCountEmpty switch the three changes."""
 NAME = "s223 Squad7: leader takes LP1's route walk at h3 (kneel 1.9 s, 14/0 5.06 s) and kicks up snow"
 NEEDS = None
-TAGS = ("squad7", "s223")
+TAGS = ("squad7", "squad7d", "s223")
 XFAIL = None
 
 import os

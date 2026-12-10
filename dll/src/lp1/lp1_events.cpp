@@ -393,6 +393,7 @@ struct Npc {
     double turnBusyUntil = 0;    // Squad9 2026-11-29: LP1's act 0x1100 (turn to the move target) is busy until then
     int patrol = 0;              // Squad12 2026-12-02: a member's CMD B 5 / 6 walk / run under way (0 = none)
     bool routeWalk = false;      // Squad7 2026-12-08: the leader's C716E8 route walk was taken (LeaderRouteMasks)
+    double routeWalkAt = -100.0; // Squad7 2026-12-10: when (NpcNow)
 };
 std::vector<Npc> g_npcs;
 std::string g_npcStage;
@@ -421,6 +422,8 @@ void NpcMoveTo(Npc& n, bool run);   // Script3 2026-11-03: used by condition 3 b
 float g_ledgeOut = 150.f;          // Squad3 2026-11-24: [LP1Test] NpcLedgeOut (cm past the ledge point)
 float g_npcShotUp = 60.f;          // Squad8 2026-11-28: [LP1Test] NpcShotUp (cm over the move target an ACT 0x2500 wire aims)
 int g_leaderAtFoot = 1;            // Squad8 2026-11-28: [LP1Test] LeaderStartAtFoot (see LeaderAct (2, 0))
+float g_leaderLockArrive = 50.f;   // Squad7 2026-12-10: [LP1Test] LeaderLockArrive (cm; LP1's run ends 51 cm short of the lock)
+float g_leaderLockRunSpd = 1.3f;  // Squad7 2026-12-10: [LP1Test] LeaderLockRunSpeed (motion speed of the leader's lock run: LP1 keeps 3.7 m/s up the ramp, LP2 ~2.9)
 int g_npcLegTurn = 1;              // Squad9 2026-11-29: [LP1Test] NpcLegTurn (a member's leg starts with LP1's act 0x1100 turn)
 int g_npcTurnAlways = 1;           // Squad7 round 3 (2026-12-08): [LP1Test] NpcLegTurnAlways (NpcCond case 9)
 float g_npcJumpSec = 1.58f;        // Squad9 2026-11-29: [LP1Test] NpcJumpSeconds (LP1's ACTW 0x400 act length)
@@ -495,7 +498,7 @@ bool NpcCond(Npc& n, unsigned c, unsigned b, unsigned v) {
             unsigned m = (unsigned)f;
             bool walk = false;
             for (unsigned x : masks) if (x == m) walk = true;
-            if (walk) { n.routeWalk = true; char nm[64]; NpcName(n, nm, sizeof(nm)); Note("%s: route walk 0x%X taken (LP1 C716E8: no 20-frame stand)", nm, m); }
+            if (walk) { n.routeWalk = true; n.routeWalkAt = NpcNow(); char nm[64]; NpcName(n, nm, sizeof(nm)); Note("%s: route walk 0x%X taken (LP1 C716E8: no 20-frame stand)", nm, m); }
             return walk;
         }
         goto other;
@@ -699,6 +702,9 @@ bool LeaderAct(Npc& n, unsigned b, const char* nm) {
             if (d > 100.f) {
                 NpcEndGesture(n, nm);
                 if (Lp1SquadMoveTo(n.handle, n.target, true, nm)) {
+                    // Squad7 2026-12-10: LP1's run ends 51 cm short (17199 -50111), ours ended 89 cm out (the radius 90)
+                    Lp1SquadArriveWithin(n.handle, g_leaderLockArrive);
+                    if (g_leaderLockRunSpd != 1.f) Lp1SquadMotionScale(n.handle, g_leaderLockRunSpd);
                     n.gestureAfterMove = 1;
                     n.waitKind = 2;
                     n.waitUntil = NpcNow() + d / 300.f + 8.0;
@@ -939,7 +945,11 @@ void NpcStep(Npc& n, float dt30) {
         Lp1SquadMember m;
         if (n.virt || n.handle < 0 || !Lp1SquadGet(n.handle, &m) || !m.present || !m.alive) n.legs.clear();
         else if (m.mode != kLp1SquadMove) {
-            if (++n.leg < n.legs.size()) Lp1SquadMoveTo(n.handle, n.legs[n.leg].data(), true, nm);
+            if (++n.leg < n.legs.size()) {
+                // Squad7 2026-12-10: the last leg is LP1's waiting spot (16707 -50115, LP1 stands there); ours stopped 88 cm
+                // short (the radius 90), so the lock run at h3 was 88 cm longer
+                if (Lp1SquadMoveTo(n.handle, n.legs[n.leg].data(), true, nm) && n.leg + 1 == n.legs.size()) Lp1SquadArriveWithin(n.handle, 10.f);
+            }
             else { Note("%s: walk in legs done at %.0f %.0f %.0f (LP1)", nm, m.pos[0], m.pos[1], m.pos[2]); n.legs.clear(); }
         }
     }
@@ -1104,7 +1114,19 @@ void NpcStep(Npc& n, float dt30) {
                 n.hasFaceAt = true;
                 // Squad7 2026-12-09: LP1's turn act. The point stays for the next (2, n): ours meets this ACT 5 m before the
                 // lock (C716E8's walk is the (2, 1) run here), so after that run he turns again, as LP1 does there
-                if (!NpcLeaderTurn(n, n.target, nm)) NpcFace(n, n.target, nm);
+                // Squad7 2026-12-10: at h3 he still stands at his waiting spot 5 m out; LP1 runs first (C716E8) and turns at the
+                // lock (17199 -50111, 1.32 s after h3). The turn started here was cut by (2, 1) one frame later: now it waits
+                // for that run (s223 lock only; elsewhere as before)
+                // (the turn's point lies past the lock: the ACT comes right after the route walk 0x40000 was taken, routeWalkAt)
+                bool lockRun = false;
+                if (g_npcStage == "s223" && NpcNow() - n.routeWalkAt < 0.5 && Lp1LeaderMotOn()) {
+                    float p[3];
+                    NpcPos(n, p);
+                    float dx = 17250.f - p[0], dz = -50100.f - p[2];
+                    lockRun = dx * dx + dz * dz > 150.f * 150.f;
+                }
+                if (lockRun) Note("%s: ACT 1100 5 m from the lock: the turn waits for the (2, 1) run (LP1 turns at the lock)", nm);
+                else if (!NpcLeaderTurn(n, n.target, nm)) NpcFace(n, n.target, nm);
             }
             if (g_npcLedge && n.ledgeWalk && ((a[0] >> 8) & 0xFF) == 0x45) {   // Script3 2026-11-03: ACT 4500 = jump down
                 float dx = n.target[0] - n.ledgeFrom[0], dz = n.target[2] - n.ledgeFrom[2], l = sqrtf(dx * dx + dz * dz);
@@ -1125,6 +1147,9 @@ void NpcStep(Npc& n, float dt30) {
         case 0xA: {                         // ACTW: action and wait; 0x13xx / 0x14xx = walk / run to the move target
             unsigned hi = (a[0] >> 8) & 0xFF;
             if (NpcTurnBusy(n, (a[0] & 0xFF) == 0 && (hi == 0x13 || hi == 0x14 || hi == 0x04))) return;   // Squad9: after LP1's turn act
+            // Squad7 2026-12-10: the leader's ACTW waits for his turn act too (as his ACT, case 9): after the second lock's (2, 3)
+            // his ACT 0x1100 turn was cut a frame later by the ACTW 0x1300 walk
+            if (n.leader && !n.virt && n.handle >= 0 && Lp1SquadTurning(n.handle)) return;
             fr.pc++;
             n.lp1Act = a[0];                // Squad7 2026-12-09
             NpcEndGesture(n, nm);           // Leader 2026-11-26
@@ -1358,6 +1383,13 @@ void Lp1EventsInstall() {
     g_npcShotUp = (float)GetPrivateProfileIntW(L"LP1Test", L"NpcShotUp", 60, ini.c_str());     // Squad8 2026-11-28
     g_leaderAtFoot = GetPrivateProfileIntW(L"LP1Test", L"LeaderStartAtFoot", 1, ini.c_str());   // Squad8 2026-11-28
     g_npcLegTurn = GetPrivateProfileIntW(L"LP1Test", L"NpcLegTurn", 1, ini.c_str());
+    {
+        wchar_t w[32] = {};
+        GetPrivateProfileStringW(L"LP1Test", L"LeaderLockArrive", L"50", w, 32, ini.c_str());
+        g_leaderLockArrive = (float)_wtof(w);
+        GetPrivateProfileStringW(L"LP1Test", L"LeaderLockRunSpeed", L"1.3", w, 32, ini.c_str());
+        g_leaderLockRunSpd = (float)_wtof(w);
+    }
     g_npcTurnAlways = GetPrivateProfileIntW(L"LP1Test", L"NpcLegTurnAlways", 1, ini.c_str());   // Squad7 round 3          // Squad9 2026-11-29
     { wchar_t jb[32]; GetPrivateProfileStringW(L"LP1Test", L"NpcJumpSeconds", L"1.58", jb, 32, ini.c_str()); g_npcJumpSec = (float)_wtof(jb); }   // Squad9
     g_npcGameClock = GetPrivateProfileIntW(L"LP1Test", L"NpcGameClock", 1, ini.c_str()) != 0;   // Squad6 2026-11-26
