@@ -25,6 +25,7 @@
 #include "construct.h"
 #include "construct_kit.h"
 #include "construct_bake.h"
+#include "construct_rot.h"
 #include "warp.h"
 #include "freecam.h"
 #include "spawn.h"
@@ -74,6 +75,7 @@ struct Item {
     std::string cls;            // unit class ("" for a player spawn)
     float pos[3] = {};          // cm, where it stands (ground point)
     float yaw = 0;              // degrees
+    float pitch = 0, roll = 0;  // Forge5: building blocks only: tilt in degrees (construct_rot.h: R = Ry Rx Rz)
     int team = 0;               // spawns / spawners: team (0 = any); kept for versus / co-op rules later
     bool locked = false;        // can't be moved, rotated or deleted until unlocked (L)
     // per-item settings (Forge3, the properties panel; notes\construct.md "Item settings")
@@ -115,7 +117,8 @@ double g_autoLoadAt;            // pending auto-load (QPC seconds)
 struct Cursor { bool hit = false; float hitPos[3] = {}; float place[3] = {}; float eye[3] = {}; float fwd[3] = {0, 0, 1}; float dist = 0; };
 Cursor g_cur;
 unsigned g_hover, g_grab;
-float g_ghost[3], g_ghostYaw;
+float g_ghost[3], g_ghostYaw, g_ghostPitch, g_ghostRoll;   // Forge5: + tilt of the held piece
+bool g_nudgeWorld;              // Forge5: arrows move along the world axes (N toggles), else the way you face
 int g_pal;                      // palette index
 int g_gridIdx = 3, g_rotIdx = 1;
 const float kGrid[] = {0.f, 10.f, 25.f, 50.f, 100.f, 200.f, 500.f};
@@ -155,10 +158,18 @@ float GridSetting() { return kGrid[g_gridIdx]; }
 float RotSetting() { return kRot[g_rotIdx]; }
 float SnapF(float v, float g) { return g > 0.f ? floorf(v / g + 0.5f) * g : v; }
 float WrapYaw(float y) { y = fmodf(y, 360.f); if (y < 0) y += 360.f; return y; }
+float WrapTilt(float a) { a = WrapYaw(a); return a > 180.f ? a - 360.f : a; }   // Forge5: pitch / roll in -180..180
 
 // building blocks: the piece's size (cm) and whether its collision is in this area instance
 const float* PieceSize(const Item& i) { static const float z[3] = {100.f, 100.f, 100.f}; const KitPieceInfo* k = KitFind(i.cls); return k ? k->size : z; }
 float PieceTop(const Item& i) { return i.pos[1] + PieceSize(i)[1]; }
+ConRot RotOf(const Item& i) { return i.type == T::Piece ? ConRot(i.yaw, i.pitch, i.roll) : ConRot(i.yaw); }
+void MarkerCentre(const Item& i, float c[3]) {   // Forge5: a piece's marker stands on its (turned) top centre
+    float up[3] = {0.f, i.type == T::Piece ? PieceSize(i)[1] : 0.f, 0.f}, w[3];
+    RotOf(i).apply(up, w);
+    for (int k = 0; k < 3; k++) c[k] = i.pos[k] + w[k];
+    c[1] += kCentreUp[(int)i.type];
+}
 bool PieceLive(const Item& i) { return i.kit.col > 0 && i.kit.exits == AreaExitCount(); }
 bool IsLive(const Item& i) {
     if (i.type == T::Zone || i.type == T::Teleport) return true;   // Forge4: our own runtime, nothing to spawn
@@ -213,6 +224,8 @@ door::Json ItemJson(const Item& i, bool live) {
     for (int k = 0; k < 3; k++) p.push(door::Json((double)roundf(i.pos[k] * 10.f) / 10.0));
     j["pos"] = p;
     j["yaw"] = (double)roundf(i.yaw * 100.f) / 100.0;
+    if (i.pitch != 0.f) j["pitch"] = (double)roundf(i.pitch * 100.f) / 100.0;
+    if (i.roll != 0.f) j["roll"] = (double)roundf(i.roll * 100.f) / 100.0;
     if (i.team) j["team"] = i.team;
     if (i.locked) j["locked"] = true;
     if (i.order) j["order"] = i.order;
@@ -248,6 +261,8 @@ bool ItemFromJson(const door::Json& j, Item* it, std::string* why) {
         if (!_finite(it->pos[k]) || fabsf(it->pos[k]) > 1e7f) { *why = "position out of range"; return false; }
     }
     it->yaw = WrapYaw((float)j.num("yaw", 0));
+    it->pitch = it->type == T::Piece ? WrapTilt((float)j.num("pitch", 0)) : 0.f;
+    it->roll = it->type == T::Piece ? WrapTilt((float)j.num("roll", 0)) : 0.f;
     it->team = (std::max)(0, (std::min)(4, (int)j.num("team", 0)));
     it->locked = j.flag("locked", false);
     it->order = (std::max)(0, (std::min)(99, (int)j.num("order", 0)));
@@ -355,7 +370,7 @@ void SpawnLive(Item& i) {
         if (!Me()) { i.why = "not in gameplay"; return; }
         KitRemove(&i.kit);       // what is left of an earlier area instance (files)
         std::string why;
-        if (KitPlace(i.cls, i.pos, i.yaw, &i.kit, &why)) i.why = why.empty() ? "" : "look: " + why;
+        if (KitPlace(i.cls, i.pos, i.yaw, &i.kit, &why, i.pitch, i.roll)) i.why = why.empty() ? "" : "look: " + why;
         else { i.why = why; Log("construct: #%u piece %s not placed: %s", i.id, i.cls.c_str(), why.c_str()); }
         return;
     }
@@ -465,6 +480,7 @@ Item Data(const Item& i) {
     d.id = i.id; d.type = i.type; d.cls = i.cls; memcpy(d.pos, i.pos, sizeof(d.pos)); d.yaw = i.yaw; d.team = i.team; d.locked = i.locked;
     d.order = i.order; d.respawn = i.respawn; d.ammo = i.ammo; d.count = i.count;
     memcpy(d.zsize, i.zsize, sizeof(d.zsize)); d.soft = i.soft; d.channel = i.channel;
+    d.pitch = i.pitch; d.roll = i.roll;
     return d;
 }
 
@@ -483,11 +499,13 @@ bool ApplyEdit(const Edit& e, std::string* why, Edit* inverse) {
         if (!it) { *why = "no item #" + std::to_string(e.id); return false; }
         if (inverse) { inverse->op = Edit::Set; inverse->id = e.id; inverse->item = Data(*it); }
         bool respawn = it->cls != e.item.cls || it->type != e.item.type || memcmp(it->pos, e.item.pos, sizeof(it->pos)) || it->yaw != e.item.yaw ||
+                       it->pitch != e.item.pitch || it->roll != e.item.roll ||
                        it->count != e.item.count || (it->type == T::Weapon && it->ammo != e.item.ammo);
         if (respawn) Despawn(*it);
         it->type = e.item.type; it->cls = e.item.cls; memcpy(it->pos, e.item.pos, sizeof(it->pos)); it->yaw = WrapYaw(e.item.yaw); it->team = e.item.team; it->locked = e.item.locked;
         it->order = e.item.order; it->respawn = e.item.respawn; it->ammo = e.item.ammo; it->count = (std::max)(1, (std::min)(8, e.item.count));
         memcpy(it->zsize, e.item.zsize, sizeof(it->zsize)); it->soft = e.item.soft; it->channel = e.item.channel;
+        it->pitch = it->type == T::Piece ? WrapTilt(e.item.pitch) : 0.f; it->roll = it->type == T::Piece ? WrapTilt(e.item.roll) : 0.f;
         SpawnLive(*it);
     } else {
         auto f = std::find_if(g_items.begin(), g_items.end(), [&](const Item& i) { return i.id == e.id; });
@@ -577,10 +595,10 @@ bool RayHit(const float from[3], const float to[3], float out[4]) {
 // ray (unit direction d) against a piece's turned box; t = distance to the entry point
 bool PieceRay(const Item& i, const float o[3], const float d[3], float maxT, float* t) {
     const float* s = PieceSize(i);
-    float c = cosf(i.yaw * kDeg), sn = sinf(i.yaw * kDeg);
-    float ro[3] = {o[0] - i.pos[0], o[1] - i.pos[1], o[2] - i.pos[2]};
-    float lo[3] = {ro[0] * c - ro[2] * sn, ro[1], ro[0] * sn + ro[2] * c};   // into the piece's frame (inverse turn)
-    float ld[3] = {d[0] * c - d[2] * sn, d[1], d[0] * sn + d[2] * c};
+    ConRot R = RotOf(i);   // Forge5: yaw / pitch / roll
+    float ro[3] = {o[0] - i.pos[0], o[1] - i.pos[1], o[2] - i.pos[2]}, lo[3], ld[3];
+    R.inverse(ro, lo);   // into the piece's frame
+    R.inverse(d, ld);
     float mn[3] = {-s[0] * 0.5f, 0.f, -s[2] * 0.5f}, mx[3] = {s[0] * 0.5f, s[1], s[2] * 0.5f};
     float t0 = 0.f, t1 = maxT;
     for (int k = 0; k < 3; k++) {
@@ -605,7 +623,8 @@ void UpdateOcclusion(const float eye[3]) {
     for (int k = 0; k < n; k++) {
         Item& i = g_items[g_occAt++ % g_items.size()];
         int t = (int)i.type;
-        float c[3] = {i.pos[0], (i.type == T::Piece ? PieceTop(i) : i.pos[1]) + kCentreUp[t], i.pos[2]};
+        float c[3];
+        MarkerCentre(i, c);
         float d[3] = {c[0] - eye[0], c[1] - eye[1], c[2] - eye[2]};
         float len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
         float stop = len - kPickRadius[t];
@@ -635,7 +654,7 @@ bool MagnetSnap(const std::string& cls, float pos[3], float* yaw, unsigned self)
     if (!P) return false;
     float bestMove = 1e30f, bx = 0, bz = 0, by = *yaw;
     for (auto& q : g_items) {
-        if (q.type != T::Piece || q.id == self) continue;
+        if (q.type != T::Piece || q.id == self || q.pitch != 0.f || q.roll != 0.f) continue;   // Forge5: tilted pieces have no magnets
         float dx = pos[0] - q.pos[0], dz = pos[2] - q.pos[2];
         if (fabsf(dx) + fabsf(dz) > 1500.f || fabsf(pos[1] - q.pos[1]) > 600.f) continue;
         float rel = WrapYaw(*yaw - q.yaw);
@@ -674,7 +693,7 @@ void UpdatePlacement() {   // end of UpdateCursor: what a click places / where t
         if (!g_grab && !g_hover && p.type == T::Piece) g_magnet = MagnetSnap(p.cls, g_cur.place, &g_placeYaw, 0);
     }
     if (const Item* h = g_grab ? Find(g_grab) : nullptr)
-        if (h->type == T::Piece) g_magnet = MagnetSnap(h->cls, g_ghost, &g_ghostYaw, h->id);
+        if (h->type == T::Piece && g_ghostPitch == 0.f && g_ghostRoll == 0.f) g_magnet = MagnetSnap(h->cls, g_ghost, &g_ghostYaw, h->id);
 }
 
 void UpdateCursor() {
@@ -710,7 +729,8 @@ void UpdateCursor() {
     for (auto& i : g_items) {
         if (i.id == g_grab) continue;
         int t = (int)i.type;
-        float c[3] = {i.pos[0], (i.type == T::Piece ? PieceTop(i) : i.pos[1]) + kCentreUp[t], i.pos[2]};
+        float c[3];
+        MarkerCentre(i, c);
         float v[3] = {c[0] - p.pos[0], c[1] - p.pos[1], c[2] - p.pos[2]};
         float along = v[0] * f[0] + v[1] * f[1] + v[2] * f[2];
         if (along < 0 || (g_cur.hit && along > g_cur.dist + kPickRadius[t] * 2.f)) continue;
@@ -719,7 +739,21 @@ void UpdateCursor() {
         float r = kPickRadius[t] * (1.f + along / 6000.f);   // a little wider far away
         if (perp < r && along < best) { best = along; g_hover = i.id; }
     }
-    if (g_grab) { memcpy(g_ghost, g_cur.place, sizeof(g_ghost)); }
+    if (g_grab) {
+        memcpy(g_ghost, g_cur.place, sizeof(g_ghost));
+        const Item* h = Find(g_grab);
+        if (h && h->type == T::Piece && !g_free && (g_ghostPitch != 0.f || g_ghostRoll != 0.f)) {   // Forge5: a tilted piece rests its lowest corner on the surface
+            ConRot R(g_ghostYaw, g_ghostPitch, g_ghostRoll);
+            const float* sz = PieceSize(*h);
+            float lo = 0.f;
+            for (int k = 0; k < 8; k++) {
+                float l[3] = {(k & 1 ? 0.5f : -0.5f) * sz[0], k & 2 ? sz[1] : 0.f, (k & 4 ? 0.5f : -0.5f) * sz[2]}, w[3];
+                R.apply(l, w);
+                lo = fminf(lo, w[1]);
+            }
+            g_ghost[1] -= lo;
+        }
+    }
     UpdatePlacement();
     UpdateOcclusion(p.pos);
 }
@@ -957,7 +991,8 @@ unsigned long long PiecesHash() {
     for (auto& i : g_items) {
         if (i.type != T::Piece) continue;
         mix(i.cls.data(), i.cls.size());
-        long q[4] = {lroundf(i.pos[0] * 10.f), lroundf(i.pos[1] * 10.f), lroundf(i.pos[2] * 10.f), lroundf(i.yaw * 100.f)};
+        long q[6] = {lroundf(i.pos[0] * 10.f), lroundf(i.pos[1] * 10.f), lroundf(i.pos[2] * 10.f), lroundf(i.yaw * 100.f),
+                     lroundf(i.pitch * 100.f), lroundf(i.roll * 100.f)};   // Forge5: tilt
         mix(q, sizeof(q));
     }
     return h;
@@ -1136,6 +1171,8 @@ bool RequestPlay(unsigned spawnId, bool allowBake, bool force, std::string* why,
             for (int k = 0; k < 3; k++) p.push(door::Json((double)i.pos[k]));
             e["pos"] = p;
             e["yaw"] = (double)i.yaw;
+            e["pitch"] = (double)i.pitch;   // Forge5
+            e["roll"] = (double)i.roll;
             it.push(e);
             n++;
         }
@@ -1216,17 +1253,20 @@ void TurnOff() {
 
 // ---------------------------------------------------------------- actions (input -> game thread)
 enum class Act { Toggle, Primary, Secondary, Rotate, RotReset, Delete, Dup, Undo, Redo, GridUp, GridDown, RotUp, RotDown,
-                 Carry, Save, Load, PalNext, PalPrev, PalSet, Hold, Nudge, Lock, Prop };
+                 Carry, Save, Load, PalNext, PalPrev, PalSet, Hold, Nudge, Lock, Prop, Pitch, Roll, NudgeAxes };   // Forge5: tilt, nudge axes
 struct Action { Act a; int arg; unsigned id; float val; };
 std::mutex g_actLock;
 std::deque<Action> g_acts;
 void Push(Act a, int arg = 0, unsigned id = 0, float val = 0.f) { std::lock_guard<std::mutex> l(g_actLock); if (g_acts.size() < 64) g_acts.push_back({a, arg, id, val}); }
 
 // the properties panel's fields (ConstructProp in construct.h): one Set edit per change, so undo / redo and co-op work
+bool ResetRotation(unsigned id, std::string* why);   // Forge5 (below)
+bool SnapNow(unsigned id, std::string* why);
 bool SetProp(unsigned id, int field, float val, std::string* why) {
     Item* it = Find(id);
     if (!it) { *why = "no item #" + std::to_string(id); return false; }
     if (it->locked && field != kPropLock) { *why = "#" + std::to_string(id) + " is locked (L unlocks)"; return false; }
+    if (g_grab == id && field >= kPropX && field <= kPropRoll) g_grab = 0;   // Forge5: typed coordinates put down what you hold
     Edit e;
     e.op = Edit::Set;
     e.id = id;
@@ -1250,6 +1290,15 @@ bool SetProp(unsigned id, int field, float val, std::string* why) {
         e.item.zsize[field == kPropWidth ? 0 : field == kPropHeight ? 1 : 2] = (std::max)(50.f, (std::min)(20000.f, val));
         break;
     case kPropSoft: if (it->type != T::Zone) { *why = "soft: kill zones only"; return false; } e.item.soft = val != 0.f; break;
+    case kPropX: e.item.pos[0] = val; break;   // Forge5: exact coordinates (cm, degrees)
+    case kPropY: e.item.pos[1] = val; break;
+    case kPropZ: e.item.pos[2] = val; break;
+    case kPropPitch: case kPropRoll:
+        if (it->type != T::Piece) { *why = "only building blocks tilt"; return false; }
+        (field == kPropPitch ? e.item.pitch : e.item.roll) = WrapTilt(val);
+        break;
+    case kPropResetRot: if (g_grab == id) g_grab = 0; return ResetRotation(id, why);
+    case kPropSnapNow: if (g_grab == id) g_grab = 0; return SnapNow(id, why);
     case kPropChannel: if (it->type != T::Teleport) { *why = "channel: teleporters only"; return false; } e.item.channel = (std::max)(1, (std::min)(9, (int)val)); break;
     default: *why = "unknown setting"; return false;
     }
@@ -1297,6 +1346,8 @@ bool Drop(std::string* why) {
     e.item = Data(*it);
     memcpy(e.item.pos, g_ghost, 12);
     e.item.yaw = g_ghostYaw;
+    e.item.pitch = g_ghostPitch;
+    e.item.roll = g_ghostRoll;
     g_grab = 0;
     return Do({e}, why);
 }
@@ -1311,6 +1362,51 @@ bool SetYaw(unsigned id, float yaw, bool relative, std::string* why) {
     e.id = it->id;
     e.item = Data(*it);
     e.item.yaw = WrapYaw(relative ? it->yaw + yaw : yaw);
+    return Do({e}, why);
+}
+
+// Forge5: tilt a building block (axis 0 pitch, 1 roll) by the rotation step (Alt: 1 degree), or set it
+bool SetTilt(unsigned id, int axis, float v, bool relative, std::string* why) {
+    Item* it = g_grab && (id == 0 || id == g_grab) ? Find(g_grab) : Find(id ? id : g_hover);
+    if (!it) { *why = "nothing to tilt (aim at a building block)"; return false; }
+    if (it->type != T::Piece) { *why = "only building blocks tilt (others stand upright)"; return false; }
+    if (it->id == g_grab) { float& g = axis ? g_ghostRoll : g_ghostPitch; g = WrapTilt(relative ? g + v : v); return true; }
+    if (Locked(it, why)) return false;
+    Edit e;
+    e.op = Edit::Set;
+    e.id = it->id;
+    e.item = Data(*it);
+    float& f = axis ? e.item.roll : e.item.pitch;
+    f = WrapTilt(relative ? f + v : v);
+    return Do({e}, why);
+}
+bool ResetRotation(unsigned id, std::string* why) {   // yaw, pitch, roll all 0 (one undo step)
+    if (g_grab && (id == 0 || id == g_grab)) { g_ghostYaw = g_ghostPitch = g_ghostRoll = 0.f; return true; }
+    Item* it = Find(id ? id : g_hover);
+    if (!it) { *why = "nothing to reset (aim at an item)"; return false; }
+    if (Locked(it, why)) return false;
+    Edit e;
+    e.op = Edit::Set;
+    e.id = it->id;
+    e.item = Data(*it);
+    e.item.yaw = e.item.pitch = e.item.roll = 0.f;
+    return Do({e}, why);
+}
+bool SnapNow(unsigned id, std::string* why) {   // Forge5: position onto the grid (x, z; y to 10 cm or the grid), angles onto the rotation step
+    Item* it = Find(id ? id : g_hover);
+    if (!it) { *why = "nothing to snap (aim at an item)"; return false; }
+    if (Locked(it, why)) return false;
+    float g = GridSetting() > 0 ? GridSetting() : 10.f, r = RotSetting() > 0 ? RotSetting() : 15.f;
+    Edit e;
+    e.op = Edit::Set;
+    e.id = it->id;
+    e.item = Data(*it);
+    e.item.pos[0] = SnapF(e.item.pos[0], g);
+    e.item.pos[2] = SnapF(e.item.pos[2], g);
+    e.item.pos[1] = SnapF(e.item.pos[1], (std::min)(g, 10.f));
+    e.item.yaw = WrapYaw(SnapF(e.item.yaw, r));
+    e.item.pitch = WrapTilt(SnapF(e.item.pitch, r));
+    e.item.roll = WrapTilt(SnapF(e.item.roll, r));
     return Do({e}, why);
 }
 
@@ -1337,7 +1433,7 @@ bool Dup(unsigned id, bool grab, std::string* why, unsigned* out) {
     if (!Do({e}, why)) return false;
     unsigned nid = g_items.back().id;
     if (out) *out = nid;
-    if (grab) { g_grab = nid; g_ghostYaw = e.item.yaw; memcpy(g_ghost, e.item.pos, 12); }
+    if (grab) { g_grab = nid; g_ghostYaw = e.item.yaw; g_ghostPitch = e.item.pitch; g_ghostRoll = e.item.roll; memcpy(g_ghost, e.item.pos, 12); }
     return true;
 }
 
@@ -1348,6 +1444,7 @@ bool Nudge(unsigned id, int dir, std::string* why) {
     float f[2] = {g_cur.fwd[0], g_cur.fwd[2]};   // the camera's dominant ground axis
     if (fabsf(f[0]) > fabsf(f[1])) { f[0] = f[0] > 0 ? 1.f : -1.f; f[1] = 0; } else { f[1] = f[1] > 0 ? 1.f : -1.f; f[0] = 0; }
     float r[2] = {-f[1], f[0]};                   // right = (-f.z, f.x)
+    if (g_nudgeWorld) { f[0] = 0.f; f[1] = 1.f; r[0] = -1.f; r[1] = 0.f; }   // Forge5: world axes: as if facing +z (forward +z, right -x)
     float d[3] = {};
     switch (dir) {
     case 0: d[0] = f[0]; d[2] = f[1]; break;
@@ -1387,6 +1484,8 @@ bool Grab(unsigned id, std::string* why) {
     if (Locked(it, why)) return false;
     g_grab = it->id;
     g_ghostYaw = it->yaw;
+    g_ghostPitch = it->pitch;
+    g_ghostRoll = it->roll;
     memcpy(g_ghost, it->pos, 12);
     return true;
 }
@@ -1416,7 +1515,10 @@ void RunAction(const Action& a) {
         break;
     case Act::Secondary: if (g_grab) { g_grab = 0; Toast("Move cancelled"); } return;
     case Act::Rotate: if (g_mode == Mode::Edit) ok = SetYaw(0, a.arg * RotStep(), true, &why); break;
-    case Act::RotReset: if (g_mode == Mode::Edit) ok = SetYaw(0, 0.f, false, &why); break;
+    case Act::RotReset: if (g_mode == Mode::Edit) ok = ResetRotation(0, &why); break;   // Forge5: yaw, pitch and roll
+    case Act::Pitch: if (g_mode == Mode::Edit) ok = SetTilt(0, 0, a.arg * RotStep(), true, &why); break;
+    case Act::Roll: if (g_mode == Mode::Edit) ok = SetTilt(0, 1, a.arg * RotStep(), true, &why); break;
+    case Act::NudgeAxes: g_nudgeWorld = !g_nudgeWorld; Toast(g_nudgeWorld ? "Nudge: along the world axes (x, z)" : "Nudge: the way you face"); return;
     case Act::Delete: if (g_mode == Mode::Edit) ok = Delete(0, &why); break;
     case Act::Dup: if (g_mode == Mode::Edit) ok = Dup(0, true, &why, nullptr); break;
     case Act::Nudge: if (g_mode == Mode::Edit) ok = Nudge(0, a.arg, &why); break;
@@ -1458,6 +1560,7 @@ void BuildView() {
         iv.occluded = i.occluded;
         if (i.type == T::Zone) memcpy(iv.size, i.zsize, 12);
         iv.soft = i.soft; iv.channel = i.channel;
+        iv.pitch = i.pitch; iv.roll = i.roll;
         v.items.push_back(iv);
         if (i.type != T::Piece && i.type != T::Spawn) {
             v.liveUnits += i.unit.getQuick() ? 1 : 0;
@@ -1487,6 +1590,9 @@ void BuildView() {
     v.grab = g_grab;
     memcpy(v.ghost, g_ghost, 12);
     v.ghostYaw = g_ghostYaw;
+    v.ghostPitch = g_ghostPitch;
+    v.ghostRoll = g_ghostRoll;
+    v.nudgeWorld = g_nudgeWorld;
     v.placeYaw = g_placeYaw;
     v.magnet = g_magnet;
     v.map = g_map;
@@ -1540,6 +1646,10 @@ float g_camPos[3], g_yaw, g_pitch, g_fov = 45.f;
 bool g_camValid;
 std::atomic<int> g_modeAtomic{0};   // Mode for the input threads
 std::atomic<double> g_toastSeen{0};
+
+const char* kPropNames[] = {"", "team", "order", "respawn", "ammo", "count", "type", "lock", "yaw", "width", "depth", "height", "soft", "channel",
+                            "x", "y", "z", "pitch", "roll", "resetrot", "snapnow"};   // door names of ConstructProp
+int PropField(const std::string& name) { for (int k = 1; k <= kPropSnapNow; k++) if (name == kPropNames[k]) return k; return 0; }
 
 char DikChar(int dik) {   // letters / digits / space for the library search
     UINT vk = MapVirtualKeyW((UINT)dik, MAPVK_VSC_TO_VK);
@@ -1671,7 +1781,18 @@ bool ConstructPropsOpen() { return g_propsId != 0 && ConstructCapturing(); }
 unsigned ConstructPropsItem() { return ConstructPropsOpen() ? (unsigned)g_propsId : 0u; }
 void ConstructPropsClose() { g_propsId = 0; }
 void ConstructSetProp(unsigned id, int field, float value) { Push(Act::Prop, field, id, value); }
-void ConstructPropsTake(ConstructLibInput* in) { *in = g_lib; g_lib = ConstructLibInput(); }
+static std::mutex g_propsPresetLock;
+static int g_propsFieldPreset;          // Forge5: door props <id> <field> [<typed>|enter]: select that row, type, Enter
+static std::string g_propsTypePreset;
+static bool g_propsEnterPreset;
+void ConstructPropsTake(ConstructLibInput* in) {
+    *in = g_lib;
+    g_lib = ConstructLibInput();
+    std::lock_guard<std::mutex> l(g_propsPresetLock);
+    if (g_propsFieldPreset) { in->field = g_propsFieldPreset; g_propsFieldPreset = 0; return; }   // select first, type next frame
+    if (!g_propsTypePreset.empty()) { in->typed += g_propsTypePreset; g_propsTypePreset.clear(); return; }
+    if (g_propsEnterPreset) { in->enter = true; g_propsEnterPreset = false; }
+}
 void ConstructLibraryClose() { g_libOpen = false; }
 void ConstructPick(int k) { Push(Act::PalSet, k); }
 static std::mutex g_presetLock;
@@ -1786,12 +1907,12 @@ void ConstructPresent() {
     g_mbtnPrev = btn;
     if (g_modeAtomic != (int)Mode::Edit || !g_camValid || !FreeCamOn()) { g_libOpen = false; g_propsId = 0; return; }
     bool lb = pdown(XINPUT_GAMEPAD_LEFT_SHOULDER), rb = pdown(XINPUT_GAMEPAD_RIGHT_SHOULDER), combo = lb && rb;
-    if (!overlay && !g_libOpen && !g_propsId && !combo && ppress(XINPUT_GAMEPAD_DPAD_UP)) g_padNoSnap = !g_padNoSnap;
+    if (!overlay && !g_libOpen && !g_propsId && !combo && pad.rt <= 128 && ppress(XINPUT_GAMEPAD_DPAD_UP)) g_padNoSnap = !g_padNoSnap;
     bool heldNow;
     { std::unique_lock<std::mutex> l(g_mx, std::try_to_lock); heldNow = l.owns_lock() ? g_grab != 0 : false; }
     bool precise = heldNow && pad.lt > 128;   // LT with something in hand: precision (slow, no snap)
     g_noSnap = (alt || g_padNoSnap || precise) && !overlay;
-    if (!overlay && !g_libOpen && !g_propsId && ppress(XINPUT_GAMEPAD_X)) {   // pad X: settings of what you point at / hold, else the library
+    if (!overlay && !g_libOpen && !g_propsId && !(lb && rb) && ppress(XINPUT_GAMEPAD_X)) {   // pad X: settings of what you point at / hold, else the library
         unsigned id = 0;
         { std::unique_lock<std::mutex> l(g_mx, std::try_to_lock); if (l.owns_lock()) id = g_view.grab ? g_view.grab : g_view.hover; }
         if (id) g_propsId = id; else g_libOpen = true;
@@ -1821,6 +1942,12 @@ void ConstructPresent() {
             if (press(DIK_RETURN) || press(DIK_NUMPADENTER)) g_lib.enter = true;
             if (press(DIK_BACK)) g_lib.backspace = true;
             if (g_libOpen) for (int k = 1; k < 256; k++) if (press(k) && k != DIK_TAB) { char c = DikChar(k); if (c) g_lib.typed += c; }
+            if (g_propsId) for (int k = 1; k < 256; k++) if (press(k)) {   // Forge5: numbers for the coordinates rows
+                char c = DikChar(k);
+                if (k == DIK_MINUS || k == DIK_SUBTRACT) c = '-';
+                else if (k == DIK_PERIOD || k == DIK_DECIMAL) c = '.';
+                if (c && (isdigit((unsigned char)c) || c == '-' || c == '.')) g_lib.typed += c;
+            }
             // pad: D-pad / left stick move and change (repeating), A picks, B / X close, LB / RB page through the kinds
             int ud = (pdown(XINPUT_GAMEPAD_DPAD_UP) || pad.ly > 16000) ? -1 : (pdown(XINPUT_GAMEPAD_DPAD_DOWN) || pad.ly < -16000) ? 1 : 0;
             int lr = (pdown(XINPUT_GAMEPAD_DPAD_LEFT) || pad.lx < -16000) ? -1 : (pdown(XINPUT_GAMEPAD_DPAD_RIGHT) || pad.lx > 16000) ? 1 : 0;
@@ -1880,6 +2007,9 @@ void ConstructPresent() {
         else Push(dz > 0 ? Act::PalPrev : Act::PalNext);
     }
     if (press(DIK_R)) Push(ctrl ? Act::RotReset : Act::Rotate, shift ? -1 : 1);
+    if (!ctrl && press(DIK_T)) Push(Act::Pitch, shift ? -1 : 1);   // Forge5: tilt building blocks: T pitch, F roll (Shift: back)
+    if (!ctrl && press(DIK_F)) Push(Act::Roll, shift ? -1 : 1);
+    if (!ctrl && press(DIK_N)) Push(Act::NudgeAxes);
     if (press(DIK_DELETE) || press(DIK_X)) Push(Act::Delete);
     if (ctrl && press(DIK_D)) Push(Act::Dup);
     if (ctrl && press(DIK_Z)) Push(shift ? Act::Redo : Act::Undo);
@@ -1902,7 +2032,13 @@ void ConstructPresent() {
     if (ppress(XINPUT_GAMEPAD_A)) Push(Act::Primary);
     if (ppress(XINPUT_GAMEPAD_B)) Push(Act::Secondary);
     if (ppress(XINPUT_GAMEPAD_Y)) Push(Act::Delete);
-    if (combo) {
+    if (rt) {   // Forge5: RT + D-pad up / down pitch, left / right roll
+        if (ppress(XINPUT_GAMEPAD_DPAD_UP)) Push(Act::Pitch, 1);
+        if (ppress(XINPUT_GAMEPAD_DPAD_DOWN)) Push(Act::Pitch, -1);
+        if (ppress(XINPUT_GAMEPAD_DPAD_LEFT)) Push(Act::Roll, 1);
+        if (ppress(XINPUT_GAMEPAD_DPAD_RIGHT)) Push(Act::Roll, -1);
+    } else if (combo) {
+        if (ppress(XINPUT_GAMEPAD_X)) Push(Act::NudgeAxes);
         if (ppress(XINPUT_GAMEPAD_DPAD_LEFT)) Push(Act::Undo);
         if (ppress(XINPUT_GAMEPAD_DPAD_RIGHT)) Push(Act::Redo);
         if (ppress(XINPUT_GAMEPAD_DPAD_UP)) Push(Act::Save);
@@ -1981,6 +2117,14 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
         j["library"] = on;
         return j;
     }
+    if (sub == "nudgeaxes") {   // Forge5: nudgeaxes world|view (arrows along the world axes or the way you face)
+        std::string m = Lower(arg(1));
+        if (m != "world" && m != "view") return CErr("nudgeaxes world|view");
+        { std::lock_guard<std::mutex> l(g_mx); g_nudgeWorld = m == "world"; }
+        Json j = COk();
+        j["nudge"] = m;
+        return j;
+    }
     if (sub == "autosave") {   // Forge4: autosave <minutes> (this session; 0 = off; ini AutoSaveMinutes)
         if (args.size() < 2) return CErr("autosave <minutes> (0 = off)");
         double m = atof(arg(1).c_str());
@@ -2023,6 +2167,14 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
         if (on && g_modeAtomic != (int)Mode::Edit) return CErr("not in edit mode (construct edit)");
         g_libOpen = false;
         g_propsId = on ? (unsigned)strtoul(arg(1).c_str(), nullptr, 10) : 0u;
+        if (on && !arg(2).empty()) {   // Forge5: props <id> <field> [<text>|enter]: pick the row, type the text and press Enter
+            int f = PropField(Lower(arg(2)));
+            if (!f) return CErr("props <id> [x|y|z|yaw|pitch|roll|resetrot|snapnow|... [<number>|enter]]");
+            std::lock_guard<std::mutex> l(g_propsPresetLock);
+            g_propsFieldPreset = f;
+            g_propsTypePreset = Lower(arg(3)) == "enter" ? std::string() : arg(3);
+            g_propsEnterPreset = !arg(3).empty();
+        }
         Json j = COk();
         j["props"] = (int)g_propsId;
         return j;
@@ -2078,6 +2230,7 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
             j["panel"] = g_libOpen ? std::string("library") : g_propsId ? "settings #" + std::to_string((unsigned)g_propsId) : std::string();   // Forge4
             j["pad"] = (bool)g_padUsed;
             j["snap"] = !g_noSnap;
+            j["nudge"] = g_nudgeWorld ? "world" : "view";   // Forge5
             j["live_units"] = s.liveUnits;
             j["zone_kills"] = g_zoneKills;
             j["teleports"] = g_teleports;
@@ -2167,15 +2320,15 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
             ap.watchSeconds = 0;
         }
         else if (sub == "prop") {   // prop <id> team|order|respawn|ammo|count|type|lock|yaw <value> (type: a class)
-            static const char* names[] = {"", "team", "order", "respawn", "ammo", "count", "type", "lock", "yaw", "width", "depth", "height", "soft", "channel"};
-            int f = 0;
-            for (int k = 1; k <= kPropChannel; k++) if (Lower(arg(2)) == names[k]) f = k;
-            if (!f || a.size() < 4) { *why = "prop <id> team|order|respawn|ammo|count|type|lock|yaw|width|depth|height|soft|channel <value>"; return Step::Failed; }
+            const char* const* names = kPropNames;
+            int f = PropField(Lower(arg(2)));
+            bool action = f == kPropResetRot || f == kPropSnapNow;
+            if (!f || a.size() < (action ? 3u : 4u)) { *why = "prop <id> team|order|respawn|ammo|count|type|lock|yaw|width|depth|height|soft|channel|x|y|z|pitch|roll <value> | prop <id> resetrot|snapnow"; return Step::Failed; }
             float v = num(3);
             if (f == kPropType) { RefreshPalette(); int k = PalFind(arg(3)); if (k < 0) { *why = "not in the palette: " + arg(3); return Step::Failed; } v = (float)k; }
             if (f == kPropLock || f == kPropSoft) v = (Lower(arg(3)) == "on" || arg(3) == "1") ? 1.f : 0.f;
             ok = SetProp(uid(1), f, v, why);
-            res = "#" + arg(1) + " " + names[f] + " " + arg(3);
+            res = "#" + arg(1) + " " + names[f] + (action ? std::string() : " " + arg(3));
         }
         else if (sub == "off") { TurnOff(); res = "off"; }
         else if (sub == "ray") {   // tests: LP2's own Havok ray only (not the building-block boxes): ray x0 y0 z0 x1 y1 z1
@@ -2244,6 +2397,16 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
             if (g_mode == Mode::Edit && !id) UpdateCursor();
             ok = SetYaw(id, a.size() > 2 ? num(2) : num(1), false, why);
             res = "yaw set";
+        } else if (sub == "pitch" || sub == "roll") {   // Forge5: pitch|roll [id] <deg> (relative, like rotate); held / hovered without id
+            unsigned id = a.size() > 2 ? uid(1) : 0;
+            float deg = a.size() > 2 ? num(2) : (a.size() > 1 ? num(1) : RotStep());
+            if (g_mode == Mode::Edit && !id) UpdateCursor();
+            ok = SetTilt(id, sub == "roll", deg, true, why);
+            res = sub + " turned";
+        } else if (sub == "resetrot") {
+            if (g_mode == Mode::Edit && a.size() < 2) UpdateCursor();
+            ok = ResetRotation(uid(1), why);
+            res = "rotation reset";
         } else if (sub == "nudge") {
             static const char* dirs[] = {"fwd", "back", "left", "right", "up", "down"};
             unsigned id = a.size() > 2 ? uid(1) : 0;
