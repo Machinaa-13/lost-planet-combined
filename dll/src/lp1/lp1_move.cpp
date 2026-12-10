@@ -30,6 +30,7 @@
 #include "mission.h"
 #include "lp1_move.h"
 #include "lp1_ledge.h"
+#include "lp1_teng.h"      // Hybrid1 2026-12-09: HostRule
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <cstdio>
@@ -102,9 +103,10 @@ bool JointPos(u8* u, int id, float out[3]) {
 void ReadRule(double now) {
     if (now - g_ruleAt < 1.0) return;
     g_ruleAt = now;
-    wchar_t v[32] = {0};
-    GetPrivateProfileStringW(L"Rules", L"Movement", L"Hybrid", v, 32, (g_gameDir + L"\\LPC.ini").c_str());
-    g_rule = _wcsicmp(v, L"LP2") != 0;
+    // Hybrid1 2026-12-09: through HostRule (a co-op guest follows the host's preset, as lp1_knock / lp1_vsmove do);
+    // a missing key = Hybrid, the default
+    std::string v = HostRule("Movement");
+    g_rule = _stricmp(v.c_str(), "LP2") != 0;
 }
 
 // 1. slopes: LP1's vertical push-out on ground faces

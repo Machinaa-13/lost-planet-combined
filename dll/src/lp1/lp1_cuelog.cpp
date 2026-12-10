@@ -75,6 +75,18 @@ void __fastcall hkSePlay(BYTE* snd, void* edx, BYTE* res, int req, int owner, in
 
 // Sound 2026-11-24: the positional SE request 0x00577060 (res, request, owner, const float pos[4], a, b; RET 0x18):
 // "cue_se" with sub 1, as LP1's 0x0047D070 (doors, roof pieces: lp1_doorsfx.cpp, lp1_objsfx.cpp; LP2's own users too)
+// Sound13 2026-12-09: LP1's shut-out volume zones (s223's 6; LP1 sSeGenerator 0x00697EC0) are converted into the
+// stage's WALL seg (work\lp1-port\lp1_sound_amb.py wall_seg). LP2 applies a wall seg per voice through the voice's
+// update callback (queueSe argument 8 = SePlayAt a5 / SeAttach a6): 0x0082D360 -> 0x0082D270 -> factor 0x00F506E0.
+// LP2's own unit SEs pass the global 0x01852898 (0x0082D360 while walls are on; sPlanet2Sound::vfunc_06 clears it while
+// the camera runs a cut-scene or SeWall_Off_Flag is set); ours (lp1_unitsfx / objsfx / wp03 ...) passed 0, so the walls
+// never touched an LP1 sound. On LP1 stages a request without a callback gets the global one. [LP1Test] SoundWalls=1.
+bool g_walls = true;
+volatile bool g_lp1Stage = false;   // set every game update (Lp1CueLogFrame)
+int Lp1SeWallCbImpl(int cb) {
+    if (cb || !g_walls || !g_lp1Stage) return cb;
+    return *(volatile int*)0x01852898;
+}
 using SePlayAt_t = void(__fastcall*)(BYTE* snd, void* edx, BYTE* res, int req, int owner, const float* pos, int a5, int a6);
 SePlayAt_t oSePlayAt = nullptr;
 void __fastcall hkSePlayAt(BYTE* snd, void* edx, BYTE* res, int req, int owner, const float* pos, int a5, int a6) {
@@ -107,6 +119,7 @@ void __fastcall hkSePlayAt(BYTE* snd, void* edx, BYTE* res, int req, int owner, 
             door::ProbeEvent("cue_se", j);
         }
     }
+    a5 = Lp1SeWallCbImpl(a5);   // Sound13 2026-12-09: LP1 shut-out zones (below)
     oSePlayAt(snd, edx, res, req, owner, pos, a5, a6);
 }
 
@@ -234,7 +247,10 @@ void PollSeVoices() {
 
 }  // namespace
 
+int Lp1SeWallCb(int cb) { return Lp1SeWallCbImpl(cb); }   // Sound13: also lp1_unitsfx.cpp hkSeAttach
+
 void Lp1CueLogInstall() {
+    g_walls = GetPrivateProfileIntW(L"LP1Test", L"SoundWalls", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
     g_on = GetPrivateProfileIntW(L"LP1Test", L"CueLog", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
     // the positional request hook also carries lp1_objsfx.cpp's LP2-sound filter, so it goes in with CueLog=0 too
     bool at = HookCode((void*)0x00577060, (void*)hkSePlayAt, (void**)&oSePlayAt, "sSound SE request at a position 0x00577060 (cue log + LP1 object sounds, Sound)");
@@ -246,6 +262,7 @@ void Lp1CueLogInstall() {
 }
 // every game update (lp1_voice.cpp Lp1VoiceFrame)
 void Lp1CueLogFrame() {
+    g_lp1Stage = Lp1MissionOn() && !Lp1MissionStage().empty();   // Sound13: wall callback gate
     if (g_on && Lp1MissionOn()) { PollStreams(); PollSeVoices(); }
     void Lp1SoundLoopFrame();   // Loop 2026-11-29: our LP1 SEs never outlive their wave (lp1_soundloop.cpp)
     if (Lp1MissionOn()) Lp1SoundLoopFrame();

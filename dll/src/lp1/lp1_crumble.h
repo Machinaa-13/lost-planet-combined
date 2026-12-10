@@ -19,5 +19,11 @@ bool Lp1CrumbleLiveBreak(int n, const char* cls, const float pos[3], float yawDe
 void Lp1CrumbleLiveReset(int n);
 // Crumble5 2026-11-28: where the hit that breaks door n landed (LP1 uses its damage info position as the break centre;
 // uOm8637's collapse spreads from it). Call right before the break; without it the object's own position is used.
-void Lp1CrumbleHitAt(int n, const float p[3]);
+// Break1 2026-12-09: + the hit's direction (LP1 damage info +0x00) and whether it was a blast (LP1 +0x44 & 0x2460):
+// uOm8653's one body is pushed along it x 5 (x 8 for a blast) at the hit point.
+void Lp1CrumbleHitAt(int n, const float p[3], const float* dir = nullptr, bool blast = false);
 void Lp1CrumbleLiveJson(door::Json& j);
+// Break1 2026-12-09: uOm8604's LP1 break variant of door n (0..4 from LP1's userData[1] table; -1 = unknown) and an LP1
+// effect from lp1_crumble's converted sets (game thread)
+int Lp1CrumbleVariant(int n);
+bool Lp1CrumblePlayFx(const char* name, const float pos[3], float yawDeg);

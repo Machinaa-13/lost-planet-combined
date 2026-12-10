@@ -116,13 +116,20 @@ const RuleDef kRules[] = {
      "10 hand grenades; Mission 0: no grenades), a Retry starts you with that set again, and the next stage of a mission "
      "keeps what you carry, as in LP1. Custom: LP2's spawn weapons and your LOADOUTS picks instead. Lost Planet 2 "
      "chapters are not changed."},
-    {L"Movement", "MOVEMENT", {"Hybrid", "LP2", "LP1"}, 3, false,
+    // Hybrid1 2026-12-08: live now (lp1_knock.cpp knock-downs, lp1_move.cpp slopes / wire, lp1_vsmove.cpp VS)
+    {L"Movement", "MOVEMENT", {"Hybrid", "LP2", "LP1"}, 3, true,
      "Hybrid: LP2 mobility with LP1-style fewer knockdowns. LP2 or LP1: that game's feel."},
     // VsMove2 2026-11-26 (Chris: "for the VS, if LP2 movement is better keep it, and camera"): lp1\lp1_vsmove.cpp
     {L"VsMovement", "VS MOVEMENT", {"Same as Movement", "Hybrid", "LP2", "LP1"}, 4, true,
      "Vital Suits on Lost Planet missions. Hybrid: LP1's turn speed, stick, stop, landing and collision with LP2's "
      "snappier walk start and jumps that keep your momentum. LP2 or LP1: that game's VS handling. The VS camera is LP2's.",
      {"Movement", "Hybrid", "LP2", "LP1"}},
+    // Hybrid1 2026-12-08 (Chris 2026-12-02 item 7: LP1's fewer knock-downs as a modifier option; 12-08: part of the
+    // Hybrid default): src\lp1\lp1_knock.cpp reads it live through HostRule() (a guest gets the host's)
+    {L"Knockdowns", "KNOCK-DOWNS", {"Same as Movement", "LP1", "LP2"}, 3, true,
+     "Both campaigns: which hits knock you down. LP1: Lost Planet's rule, fewer knock-downs (Lost Planet 2's extra "
+     "ones become a flinch or a stagger). LP2: Lost Planet 2's own. Same as Movement: Hybrid and LP1 use LP1's rule.",
+     {"Movement", "LP1", "LP2"}},
     {L"EnemyScaling", "ENEMY SCALING", {"Auto", "Off"}, 2, false, "Co-op: more enemies for more players."},
     // Akfix 2026-11-24 (Chris, notes\coop-scaling.md): co-op enemy HEALTH on Lost Planet missions only, per unit
     // (src\lp1\lp1_tough.cpp reads them live through HostRule(): a guest gets the host's values)

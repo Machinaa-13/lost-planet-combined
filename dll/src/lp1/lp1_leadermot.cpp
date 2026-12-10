@@ -289,6 +289,7 @@ bool Lp1LeaderGesture(int handle, int step, const float target[3], const char* w
     if (!Lp1LeaderMotOn()) return false;
     u8* u = LeaderBody(handle);
     if (!u || !HangBank(u)) return false;
+    if (Lp1SquadGestureBlocked(handle)) return false;   // VsDetail2 2026-12-09: on its wire / in Follow (lp1_squad.cpp)
     unsigned short act = 0xFFFF;
     Rd(u + 0xB78, &act);   // uCharacter::mActNo (step << 8 | mode)
     {

@@ -70,6 +70,7 @@ FX = {   # name: (source arc, ESL path, relative to the object, material / group
     "s22302": ("s223.arc", "effect\\sl_SCR\\sl_s223\\s22302", False, None, None),
     "om860401": ("m00_s220.arc", "effect\\sl_OM\\om860401", True, None, None),
     "om860402": ("m00_s220.arc", "effect\\sl_OM\\om860402", True, None, None),
+    "om860403": ("m00_s220.arc", "effect\\sl_OM\\om860403", True, None, None),   # Break1: uOm8604's 0xCC (timer 215 / 95)
     "om865300": ("m10_s100.arc", "effect\\sl_OM\\om865300", True, None, None),
     "om860100": ("m10_s100.arc", "effect\\sl_OM\\om860100", True, None, None),
     "ak0013": ("m10_s100.arc", "effect\\sl_AK\\ak0013", True, 0, None),
@@ -366,7 +367,6 @@ def fall_series(box, sign, fps, height=700.0):
 
 def bake(stages, out_root, all8604=False, log=print):
     import numpy as np
-    nat = os.path.dirname(out_root)
     for stage in stages:
         doors = door_lines(out_root, stage)
         lines = ["# LP1 break sequences of %s (work\\lp1-port\\lp1_crumble.py, Crumble). Read by work\\dll\\src\\lp1\\lp1_crumble.cpp." % stage,
@@ -412,7 +412,7 @@ def bake(stages, out_root, all8604=False, log=print):
                 frames = bake_frames(local, vbones, bind, Jt, U, log)
                 rel = B.join(("lpc", stage, "crumble", "d%d%s_" % (d["n"], tag)))
                 for k, data in enumerate(frames):
-                    write(os.path.join(nat, rel + "%03d.mod" % k), data)
+                    write(_lpc(out_root, rel + "%03d.mod" % k), data)
                 size = sum(len(x) for x in frames)
                 hold = spec.get("lie", 0.0) - (len(frames) - 1) / fps if "lie" in spec else 0.0
                 lines.append("seq %d cls=%s frames=%s%%03d nframes=%d fps=%g hold=%.3f fade=%.3f fx=%s%s" % (
@@ -463,6 +463,16 @@ def fx(out_root, log=print):
                                                      "".join("set lpc\\crumble\\%s\n" % m for m in made)).encode())
 
 
+def _lpc(out_root, rel):
+    r"""Break1 2026-12-09: where an in-game path lpc\<x> goes under --out (the output root IS lpc\). Was
+    os.path.join(dirname(out_root), rel): with --out <copy>\nativePC\lpc-train-data (the merge train) the models and
+    link layouts went into the copy's own nativePC\lpc and only live.txt reached the train's other copies."""
+    parts = rel.split(B)
+    if parts and parts[0].lower() == "lpc":
+        parts = parts[1:]
+    return os.path.join(out_root, *parts)
+
+
 def write(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if os.path.exists(path) and open(path, "rb").read() == data:
@@ -480,13 +490,15 @@ def write(path, data):
 # tool\Havok\LinkCollision\om86d5\om86d5_00), so lp1_xfs's v4 -> v8 conversion (class ids remapped) is all it takes;
 # LP2's shape factory (0x0080D260 / locked 0x0080E310) builds the bodies from them.
 LINK_CLASSES = ("uOm863f", "uOm8604", "uOm8637")   # Crumble5 2026-11-28: + s223's catwalk bridges
+# Break1 2026-12-09: + s104's warehouse panel: ONE layout for the whole panel, tool\Havok\LinkCollision\om8653 (no
+# joint number: written as om8653_000; LP1 uOm8653::vfunc_63 0x008E2B20 builds one body from it)
+LINK_CLASSES += ("uOm8653",)
 
 
 def links(out_root, stages=("s223",), log=print):
     import lp1_doors as D, lp1_xfs
     sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "xfs"))
     import xfs8
-    nat = os.path.dirname(out_root)
     lp1_id = mtlib.lp1_type_id("rHavokLinkCollisionLayout")
     rep = {}
     for stage in stages:
@@ -498,16 +510,19 @@ def links(out_root, stages=("s223",), log=print):
                 a = mtlib.Arc(os.path.join(mtlib.ROOT, "source-files", "LP1", p + ".arc"))
                 for e in a.entries:
                     nm = e.name.lower().split(B)[-1]
-                    if e.type == lp1_id and nm.startswith(m + "_"):
+                    if e.type == lp1_id and (nm.startswith(m + "_") or nm == m):   # Break1: om8653 has no number
                         d2, _cls = lp1_xfs.convert(e.data)
                         x = xfs8.XFS(d2)
                         j = xfs8.to_json(x)
                         shapes = j["root"]["mpLayoutInfoList"]
                         # Crumble5: three-digit file numbers (the DLL reads <m>_%03d; LP1's bridge layout is om8637_00)
-                        rel = B.join(("lpc", "crumble", "link", m, "%s_%03d" % (m, int(nm.split("_")[-1]))))
-                        write(os.path.join(nat, rel + ".hlc"), d2)
-                        got.append((int(nm.split("_")[-1]), len(shapes), sum(s["p->mWeight"] for s in shapes)))
+                        num = int(nm.split("_")[-1]) if nm != m else 0
+                        rel = B.join(("lpc", "crumble", "link", m, "%s_%03d" % (m, num)))
+                        write(_lpc(out_root, rel + ".hlc"), d2)
+                        got.append((num, len(shapes), sum(s["p->mWeight"] for s in shapes)))
             got.sort()
+            if not got and cls in rep:
+                continue   # Break1: each class lives in one stage's packs; keep what an earlier stage found
             rep[cls] = got
             log("%s %s: %d link-collision layouts (joints %s .. %s), %d shapes, mass %.0f -> lpc/crumble/link/%s/" % (
                 stage, cls, len(got), got[0][0] if got else "-", got[-1][0] if got else "-", sum(g[1] for g in got),
@@ -526,8 +541,16 @@ def links(out_root, stages=("s223",), log=print):
 LIVE = {
     "uOm863f": dict(keep=lambda g: g in (1, 2, 3, 4)),
     "uOm8604": dict(keep=lambda g: g % 2 == 1 and 3 <= g <= 121),
+    # Break1 2026-12-09: the other variants leave other groups on (s223's group-0 structures):
+    #   variant 1 0x008A7260 / variant 0 0x008A6900: every group (i & 3) != 0, 2..122 (all of them get bodies)
+    #   variant 2 0x008A84C0: only the groups i % 8 == 0 below 123 (8, 16 .. 120)
+    "uOm8604v1": dict(keep=lambda g: g % 4 != 0 and 2 <= g <= 122, src="uOm8604"),
+    "uOm8604v2": dict(keep=lambda g: g % 8 == 0 and 8 <= g <= 120, src="uOm8604"),
     # Crumble5 2026-11-28: uOm8637 vfunc_63 0x008AA1E0: mask &= ~1 and groups 1..20 on (the planks; 0 = the intact bridge)
     "uOm8637": dict(keep=lambda g: 1 <= g <= 20, path="scr\\stage2\\s223\\om8637"),
+    # Break1 2026-12-09: s104's warehouse panel (uOm8653::vfunc_63 0x008E2B20: no mask change, the whole panel on
+    # one Havok body); the model comes from s104's packs
+    "uOm8653": dict(keep=lambda g: True, stage="s104"),
 }
 
 
@@ -557,14 +580,17 @@ class _StageSource:
 
 def live_models(out_root, stage="s223", log=print):
     import lp1_demo, lp1_doors as D
-    nat = os.path.dirname(out_root)
-    packs, recs = D.lp1_records(stage)
-    src = _StageSource(packs)
+    srcs = {}          # Break1 2026-12-09: each class from its own stage's packs (LIVE[cls]["stage"], default s223)
     rep = {}
     orig = lp1_demo.far_lod_meshes
     for cls, spec in LIVE.items():
+        st = spec.get("stage", "s223")
+        if st not in srcs:
+            srcs[st] = _StageSource(D.lp1_records(st)[0])
+        src = srcs[st]
         m = cls[1:].lower()
-        path = spec.get("path") or "model\\om\\%s\\%s" % (m, m)
+        sm = spec.get("src", cls)[1:].lower()          # Break1: the per-variant models are LP1's om8604
+        path = spec.get("path") or "model\\om\\%s\\%s" % (sm, sm)
         keep = spec["keep"]
         # convert_model drops far-LOD meshes through lp1_demo.far_lod_meshes: the groups LP1 hides after the break
         # are dropped the same way
@@ -572,12 +598,12 @@ def live_models(out_root, stage="s223", log=print):
             mi for mi, me in enumerate(skin.meshes) if not keep(me["group"])}
         try:
             rel = B.join(("lpc", "crumble", "live", m))
-            mods, texs, mrep = lp1_demo.convert_model(src, path, os.path.join(nat, rel), rel)
+            mods, texs, mrep = lp1_demo.convert_model(src, path, _lpc(out_root, rel), rel)
         finally:
             lp1_demo.far_lod_meshes = orig
         if len(mods) != 1:
             raise ValueError("%s: %d model parts (expected 1)" % (cls, len(mods)))
-        write(os.path.join(nat, rel, m + ".mod"), mods[0])
+        write(_lpc(out_root, rel + B + m + ".mod"), mods[0])
         for fn, data in texs.items():
             write(fn, data)
         rep[cls] = dict(model=rel + B + m, vertices=mrep["vertices"], bones=len(mrep["bone_ids"]),
@@ -588,12 +614,12 @@ def live_models(out_root, stage="s223", log=print):
              "# work\\dll\\src\\lp1\\lp1_crumble_live.cpp. Generated from the player's own LP1 files: never commit.",
              "# live <cls> model=<rModel> link=<rHavokLinkCollisionLayout, %03d = bone ID> first=<id> last=<id>"]
     for cls in LIVE:
-        m = cls[1:].lower()
+        m = LIVE[cls].get("src", cls)[1:].lower()     # Break1: the link layouts are the source class's
         got = rep.get(cls)
         if not got:
             continue
-        ids = sorted(int(f.split("_")[-1].split(".")[0]) for f in os.listdir(os.path.join(nat, "lpc", "crumble", "link", m))
-                     if f.endswith(".hlc")) if os.path.isdir(os.path.join(nat, "lpc", "crumble", "link", m)) else []
+        ids = sorted(int(f.split("_")[-1].split(".")[0]) for f in os.listdir(_lpc(out_root, B.join(("lpc", "crumble", "link", m))))
+                     if f.endswith(".hlc")) if os.path.isdir(_lpc(out_root, B.join(("lpc", "crumble", "link", m)))) else []
         if not ids:
             log("%s: no link layouts (run lp1_crumble.py links first)" % cls)
             continue
@@ -617,7 +643,8 @@ def main():
     if a.cmd in ("fx", "all"):
         fx(a.out)
     if a.cmd in ("links", "live"):
-        links(a.out, a.stages or ["s223"])
+        # Break1 2026-12-09: s104 too (the warehouse panel's layout), whatever stages are named
+        links(a.out, sorted(set((a.stages or []) + ["s223", "s104"])))
     if a.cmd == "live":
         live_models(a.out, (a.stages or ["s223"])[0])
 
