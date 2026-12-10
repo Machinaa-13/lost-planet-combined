@@ -75,6 +75,8 @@ inline const ImU32& ConLocked = g_tok[TokConLocked];
 inline const ImU32& ConPiece = g_tok[TokConPiece];
 inline const ImU32& ConZone = g_tok[TokConZone];           // Forge4: kill zones
 inline const ImU32& ConTeleport = g_tok[TokConTeleport];   // Forge4: teleporters
+inline const ImU32& ConHeat = g_tok[TokConHeat];           // Forge6: heat zones (T-ENG in)
+inline const ImU32& ConCold = g_tok[TokConCold];           // Forge6: cold zones (T-ENG out)
 }  // namespace col
 // the gameplay HUD keeps its look in every theme (Chris 2026-12-03: menus + menu-like overlays only)
 namespace colHud {
