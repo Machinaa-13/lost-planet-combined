@@ -26,13 +26,14 @@ void ConstructUiDraw();          // ui\ui_construct.cpp, inside the overlay's Im
 void ConstructPanel();           // F11 overlay section (debug readout)
 
 // ---- what the UI draws (Present thread)
-enum ConstructType { kConSpawn, kConWeapon, kConVs, kConObject, kConSpawner, kConPiece, kConZone, kConTeleport, kConTypes };   // Forge4: zones, teleporters
+enum ConstructType { kConSpawn, kConWeapon, kConVs, kConObject, kConSpawner, kConPiece, kConZone, kConTeleport, kConPrefab, kConTypes };   // Forge6: prefabs (palette only)   // Forge4: zones, teleporters
 struct ConstructItemView {
     unsigned id; int type; std::string cls; float pos[3]; float yaw; bool live, failed, locked; std::string label; float size[3] = {};
     int team = 0, order = 0, ammo = 0, count = 1; float respawn = 0;   // Forge3: the item's settings (properties panel)
     bool occluded = false;                                            // Forge3: its marker is behind a wall / piece
     bool soft = false; int channel = 1;                               // Forge4: kill zones (size = the box), teleporters
     float pitch = 0, roll = 0;                                        // Forge5: building blocks' tilt (degrees)
+    bool selected = false;                                            // Forge6: in the selection
 };
 // Forge3: the properties panel's fields (ConstructSetProp)
 enum ConstructProp { kPropTeam = 1, kPropOrder, kPropRespawn, kPropAmmo, kPropCount, kPropType, kPropLock, kPropYaw,
@@ -48,6 +49,10 @@ struct ConstructView {
     float ghost[3] = {}, ghostYaw = 0;
     float ghostPitch = 0, ghostRoll = 0;   // Forge5: the held piece's tilt
     bool nudgeWorld = false;     // Forge5: arrows move along the world axes (N)
+    int selCount = 0;            // Forge6: items selected
+    bool boxing = false;         // Forge6: box select waiting for its second corner (from boxA to the cursor)
+    float boxA[3] = {};
+    std::vector<ConstructItemView> ghosts;   // Forge6: where the carried group / the prefab about to be placed lands
     float placeYaw = 0;          // Forge3: the yaw a click places with (magnets included)
     bool magnet = false;         // Forge3: the placement / held piece is snapped to another piece
     bool pad = false;            // Forge4: the last input came from the controller (pad hints)

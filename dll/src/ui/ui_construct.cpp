@@ -20,7 +20,7 @@ namespace {
 using namespace ui;
 
 constexpr float kPi = 3.14159265f, kDeg = kPi / 180.f;
-const float kCentreUp[] = {90.f, 25.f, 220.f, 100.f, 90.f, 40.f, 0.f, 60.f};   // Forge4: + zones, teleporters
+const float kCentreUp[] = {90.f, 25.f, 220.f, 100.f, 90.f, 40.f, 0.f, 60.f, 60.f};   // Forge4: + zones, teleporters; Forge6: + prefabs
 
 ImU32 KindCol(int t, bool locked) {
     if (locked) return col::ConLocked;
@@ -32,6 +32,7 @@ ImU32 KindCol(int t, bool locked) {
     case kConPiece: return col::ConPiece;
     case kConZone: return col::ConZone;
     case kConTeleport: return col::ConTeleport;
+    case kConPrefab: return col::ConPiece;   // Forge6
     default: return col::ConSpawner;
     }
 }
@@ -348,7 +349,7 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
     }
     _snprintf_s(b, _TRUNCATE, "%.1f deg", it->yaw);
     rows.push_back({kPropYaw, it->type == kConPiece ? "YAW (FACING)" : "FACING", b, it->yaw - rs, it->yaw + rs, true});
-    bool tilts = it->type == kConPiece;
+    bool tilts = it->type == kConPiece || it->type == kConZone;   // Forge6: kill zones tilt too
     if (tilts) {
         _snprintf_s(b, _TRUNCATE, "%.1f deg", it->pitch);
         rows.push_back({kPropPitch, "PITCH (FRONT UP)", b, it->pitch - rs, it->pitch + rs, true});
@@ -527,7 +528,7 @@ void ConstructUiDraw() {
                 PieceMarker(dl, view, H, lb, i.id, i.pos, i.yaw, i.size, false, true, i.live, i.failed, i.locked, false, i.type, i.pitch, i.roll);
                 PieceMarker(dl, view, H, lb, i.id, v.ghost, v.ghostYaw, i.size, true, false, true, false, false, false, i.type, v.ghostPitch, v.ghostRoll);
             } else {
-                PieceMarker(dl, view, H, lb, i.id, i.pos, i.yaw, i.size, i.id == v.hover, false, i.live, i.failed, i.locked, i.occluded, i.type, i.pitch, i.roll);
+                PieceMarker(dl, view, H, lb, i.id, i.pos, i.yaw, i.size, i.id == v.hover || i.selected, false, i.live, i.failed, i.locked, i.occluded && !i.selected, i.type, i.pitch, i.roll);
             }
         } else if (i.id == v.grab) {
             Marker(dl, view, H, i.type, i.label, i.id, i.pos, i.yaw, false, true, i.live, i.failed, i.locked);
@@ -536,11 +537,22 @@ void ConstructUiDraw() {
             Line3(dl, view, a, b, Alpha(col::Orange, 0.6f), 1.5f);
         } else {
             std::string lb = i.type == kConTeleport ? "Teleporter " + std::to_string(i.channel) : i.label;
-            Marker(dl, view, H, i.type, lb, i.id, i.pos, i.yaw, i.id == v.hover, false, i.live, i.failed, i.locked, i.occluded);
+            Marker(dl, view, H, i.type, lb, i.id, i.pos, i.yaw, i.id == v.hover || i.selected, false, i.live, i.failed, i.locked, i.occluded && !i.selected);
         }
     }
     const ConstructPalView* placing = v.palette.empty() ? nullptr : &v.palette[(std::min)(v.pal, (int)v.palette.size() - 1)];
-    if (!v.grab && !v.hover && placing) {   // what a click would place, where
+    for (auto& g : v.ghosts) {   // Forge6: where the carried group / the prefab lands
+        if (g.type == kConPiece || g.type == kConZone) PieceMarker(dl, view, H, g.label, 0, g.pos, g.yaw, g.size, true, true, true, false, false, false, g.type, g.pitch, g.roll);
+        else Marker(dl, view, H, g.type, g.label, 0, g.pos, g.yaw, true, true, true, false, false);
+    }
+    if (v.boxing) {   // Forge6: box select: the ground rectangle from the first corner to the cursor
+        float y = v.boxA[1] + 3.f;
+        float q[4][3] = {{v.boxA[0], y, v.boxA[2]}, {v.place[0], y, v.boxA[2]}, {v.place[0], y, v.place[2]}, {v.boxA[0], y, v.place[2]}};
+        for (int k = 0; k < 4; k++) Line3(dl, view, q[k], q[(k + 1) % 4], col::Orange, fmaxf(1.5f, H * 0.002f));
+    }
+    if (!v.grab && !v.hover && placing && placing->type == kConPrefab) {   // Forge6: a prefab: its ghosts above, a label here
+        Marker(dl, view, H, kConPrefab, "Prefab: " + placing->label, 0, v.place, v.placeYaw, false, true, true, false, false);
+    } else if (!v.grab && !v.hover && placing) {   // what a click would place, where
         float yaw = v.placeYaw;   // the game thread's: facing + magnets
         if (placing->type == kConPiece || placing->type == kConZone)
             PieceMarker(dl, view, H, placing->label, 0, v.place, yaw, placing->size, false, true, true, false, false, false, placing->type);
@@ -555,6 +567,7 @@ void ConstructUiDraw() {
     // top: the last message, else what you aim at
     char top[200] = {};
     if (toast) strncpy_s(top, v.toast.c_str(), _TRUNCATE);
+    else if (v.grab && !v.ghosts.empty()) _snprintf_s(top, _TRUNCATE, "Moving %u items", (unsigned)v.ghosts.size() + 1);   // Forge6
     else if (v.grab) _snprintf_s(top, _TRUNCATE, "Moving %u", v.grab);
     else if (hov) _snprintf_s(top, _TRUNCATE, "%s  #%u%s", hov->label.c_str(), hov->id, hov->locked ? "  (locked)" : "");
     if (top[0]) banner(top, H * 0.09f, 1.f);
@@ -564,7 +577,7 @@ void ConstructUiDraw() {
     float px0 = W - cx1 >= pw + H * 0.06f ? cx1 + H * 0.03f : W - pw - H * 0.03f;
     float py0 = H * 0.10f;
     float lineH = sm * 1.45f;
-    float py1 = py0 + pad * 2.f + sm * 2.2f + lineH * 14.f;   // Forge4: + BUDGET, LIVE UNITS
+    float py1 = py0 + pad * 2.f + sm * 2.2f + lineH * 15.f;   // Forge4: + BUDGET, LIVE UNITS; Forge6: + SELECTED
     Panel(dl, ImVec2(px0, py0), ImVec2(px0 + pw, py1), 1.f);
     float y = py0 + pad, x = px0 + pad;
     Text(dl, Font::Small, ImVec2(x, y), col::Heading, "CONSTRUCT", sm * 0.12f);
@@ -610,6 +623,7 @@ void ConstructUiDraw() {
     row("OBJECTS", count(counts[kConObject], 0), col::Ice);
     row("BLOCKS", count(counts[kConPiece], v.maxPieces), counts[kConPiece] >= v.maxPieces ? col::DangerText : col::Ice);
     row("LIVE UNITS", count(v.liveUnits, 0), col::Ice);
+    row("SELECTED", v.selCount ? count(v.selCount, 0) + (v.boxing ? "  (box: second corner)" : "") : std::string(v.boxing ? "box: second corner" : "none"), v.selCount || v.boxing ? col::OrangeText : col::Muted);   // Forge6
     row("AI PATHS", v.bake ? std::string("building...") : v.nav, v.nav == "rebuilt when you play" ? col::OrangeText : v.nav == "up to date" ? col::Ice : col::Muted);
 
     // key hints along the bottom of the centre 16:9
@@ -623,6 +637,12 @@ void ConstructUiDraw() {
             hx += Hint(dl, hx, hy, H, "RT+RS", "turn / distance");
             hx += Hint(dl, hx, hy, H, "LT", "precise");
             hx += Hint(dl, hx, hy, H, "X", "settings");
+        } else if (v.selCount && (!hov || hov->selected)) {   // Forge6
+            hx += Hint(dl, hx, hy, H, "A", hov ? "move all" : "place");
+            hx += Hint(dl, hx, hy, H, "LB+A", "add / remove");
+            hx += Hint(dl, hx, hy, H, "Y", "delete all");
+            hx += Hint(dl, hx, hy, H, "LB+Y", "save prefab");
+            hx += Hint(dl, hx, hy, H, "B", "clear");
         } else if (hov) {
             hx += Hint(dl, hx, hy, H, "A", "move");
             hx += Hint(dl, hx, hy, H, "Y", "delete");
@@ -647,12 +667,20 @@ void ConstructUiDraw() {
             hx += Hint(dl, hx, hy, H, "ARROWS", "nudge");
             hx += Hint(dl, hx, hy, H, "G", v.free ? "surface" : "carry");
             hx += Hint(dl, hx, hy, H, "ALT", "no snap");
+        } else if (v.selCount && (!hov || hov->selected)) {   // Forge6: the keys act on the whole selection
+            hx += Hint(dl, hx, hy, H, "LMB", hov ? "move all" : "place");
+            hx += Hint(dl, hx, hy, H, "SHIFT+LMB", "add / remove");
+            hx += Hint(dl, hx, hy, H, "R T F", "turn / tilt all");
+            hx += Hint(dl, hx, hy, H, "CTRL+D", "duplicate all");
+            hx += Hint(dl, hx, hy, H, "CTRL+G", "save prefab");
+            hx += Hint(dl, hx, hy, H, "RMB", "clear");
         } else if (hov) {
             hx += Hint(dl, hx, hy, H, "LMB", "move");
             hx += Hint(dl, hx, hy, H, "R", "rotate");
             hx += Hint(dl, hx, hy, H, "CTRL+D", "duplicate");
             hx += Hint(dl, hx, hy, H, "DEL", "delete");
             hx += Hint(dl, hx, hy, H, "L", hov->locked ? "unlock" : "lock");
+            hx += Hint(dl, hx, hy, H, "SHIFT+LMB", "select");
             hx += Hint(dl, hx, hy, H, "E", "settings");
         } else {
             hx += Hint(dl, hx, hy, H, "LMB", "place");
