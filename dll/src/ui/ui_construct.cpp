@@ -136,13 +136,23 @@ void PieceBox(ImDrawList* dl, const View& v, float H, const float pos[3], float 
 // pieces: the box, then the usual marker standing on its top
 void PieceMarker(ImDrawList* dl, const View& v, float H, const std::string& label, unsigned id, const float pos[3], float yaw, const float size[3],
                  bool hover, bool ghost, bool live, bool failed, bool locked, bool occluded = false, int kind = kConPiece,   // Forge4: kind (kill zones too)
-                 float pitch = 0.f, float roll = 0.f) {   // Forge5: tilt
-    ImU32 c = hover ? col::Orange : KindCol(kind, locked);
+                 float pitch = 0.f, float roll = 0.f, ImU32 own = 0) {   // Forge5: tilt; Forge6: own = a colour of its own (heat / cold zones)
+    ImU32 c = hover ? col::Orange : own && !locked ? own : KindCol(kind, locked);
     PieceBox(dl, v, H, pos, yaw, size, ghost ? Alpha(c, 0.5f) : Alpha(c, occluded && !hover ? 0.18f : live ? 0.55f : 1.f), pitch, roll);
     float up[3] = {0.f, size[1], 0.f}, top[3];
     ConRot(yaw, pitch, roll).apply(up, top);
     for (int j = 0; j < 3; j++) top[j] += pos[j];
     Marker(dl, v, H, kind, label, id, top, yaw, hover, ghost, live, failed, locked, occluded);
+}
+
+// Forge6: kill / heat / cold zones by class
+ImU32 ZoneCol(const std::string& cls) { return cls == "heatzone" ? col::ConHeat : cls == "coldzone" ? col::ConCold : 0; }
+std::string ZoneLabel(const ConstructItemView& i) {
+    char b[64];
+    if (i.cls == "heatzone") _snprintf_s(b, _TRUNCATE, "Heat zone  T-ENG +%.0f / s", i.rate);
+    else if (i.cls == "coldzone") _snprintf_s(b, _TRUNCATE, "Cold zone  T-ENG -%.0f / s", i.rate);
+    else return i.soft ? "Soft kill zone" : "Kill zone";
+    return b;
 }
 
 // key hint: a keycap with its key, then what it does; returns the advance
@@ -312,7 +322,20 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
     case kConZone: {   // Forge4: the box (50 cm steps) and hard / soft
         static const char* dims[3] = {"WIDTH", "HEIGHT", "DEPTH"};
         static const int fields[3] = {kPropWidth, kPropHeight, kPropDepth};
-        rows.push_back({kPropSoft, "KILLS", it->soft ? "after 10 s inside" : "at once", 0.f, 1.f, true});
+        {   // Forge6: kill / heat / cold (the zone's class)
+            std::vector<int> kinds;
+            int at = 0;
+            for (int k = 0; k < (int)v.palette.size(); k++) if (v.palette[k].type == kConZone) { if (v.palette[k].cls == it->cls) at = (int)kinds.size(); kinds.push_back(k); }
+            int n = (int)kinds.size();
+            static const char* names[] = {"kill", "heat: T-ENG in", "cold: T-ENG out"};
+            const char* nm = it->cls == "heatzone" ? names[1] : it->cls == "coldzone" ? names[2] : names[0];
+            if (n > 1) rows.push_back({kPropType, "KIND", nm, (float)kinds[(at - 1 + n) % n], (float)kinds[(at + 1) % n], true});
+        }
+        if (it->cls == "killzone") rows.push_back({kPropSoft, "KILLS", it->soft ? "after 10 s inside" : "at once", 0.f, 1.f, true});
+        else {
+            _snprintf_s(b, _TRUNCATE, "%.0f T-ENG / s", it->rate);
+            rows.push_back({kPropRate, "RATE", b, (std::max)(10.f, it->rate - 10.f), (std::min)(1000.f, it->rate + 10.f), true});
+        }
         for (int k : {0, 2, 1}) {
             _snprintf_s(b, _TRUNCATE, "%.1f m", it->size[k] / 100.f);
             rows.push_back({fields[k], dims[k], b, (std::max)(50.f, it->size[k] - 50.f), (std::min)(20000.f, it->size[k] + 50.f), true});
@@ -359,6 +382,7 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
     rows.push_back({kPropResetRot, "RESET ROTATION", it->yaw == 0.f && it->pitch == 0.f && it->roll == 0.f ? "level" : "press to level", 0.f, 0.f, true});
     _snprintf_s(b, _TRUNCATE, "to %.0f cm / %.0f deg", v.grid > 0 ? v.grid : 10.f, v.rot > 0 ? v.rot : 15.f);
     rows.push_back({kPropSnapNow, "SNAP TO GRID NOW", b, 0.f, 0.f, true});
+    rows.push_back({kPropFloor, "DROP TO FLOOR", "press to drop", 0.f, 0.f, true});   // Forge6
     int lastCoord = (int)rows.size();
     rows.push_back({kPropLock, "LOCKED", it->locked ? "yes" : "no", 0.f, 1.f, true});
     int n = (int)rows.size();
@@ -381,7 +405,7 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
             float val = strtof(g_propEdit.c_str(), &end);
             if (end && end != g_propEdit.c_str()) ConstructSetProp(it->id, selField, (selField == kPropX || selField == kPropY || selField == kPropZ) ? val * 100.f : val);
             g_propEdit.clear();
-        } else if (selField == kPropResetRot || selField == kPropSnapNow) ConstructSetProp(it->id, selField, 0.f);
+        } else if (selField == kPropResetRot || selField == kPropSnapNow || selField == kPropFloor) ConstructSetProp(it->id, selField, 0.f);
     }
     // geometry: the left side band at 32:9, else over the view (as the library)
     float fs = FontSize(Font::Body), sm = FontSize(Font::Small), pad = H * 0.02f;
@@ -425,7 +449,7 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
             dl->AddTriangleFilled(ImVec2(vx + cs * 0.4f, cy), ImVec2(vx + cs * 1.4f, cy - cs), ImVec2(vx + cs * 1.4f, cy + cs), Alpha(col::Orange, a));
             dl->AddTriangleFilled(ImVec2(p1.x - cs * 0.4f, cy), ImVec2(p1.x - cs * 1.4f, cy - cs), ImVec2(p1.x - cs * 1.4f, cy + cs), Alpha(col::Orange, a));
         }
-        if (dir && row.can && (row.field == kPropResetRot || row.field == kPropSnapNow)) { ConstructSetProp(it->id, row.field, 0.f); dir = 0; }
+        if (dir && row.can && (row.field == kPropResetRot || row.field == kPropSnapNow || row.field == kPropFloor)) { ConstructSetProp(it->id, row.field, 0.f); dir = 0; }
         if (dir && row.can) {
             float nv = dir < 0 ? row.dec : row.inc;
             g_propEdit.clear();
@@ -437,7 +461,7 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
     float hy = y1 - pad - sm * 1.2f, hx = x0 + pad;
     hx += Hint(dl, hx, hy, H, "< >", "change");
     if (typable && !v.pad) hx += Hint(dl, hx, hy, H, "0-9", editing ? "ENTER sets" : "type a value");
-    else if (selField == kPropResetRot || selField == kPropSnapNow) hx += Hint(dl, hx, hy, H, v.pad ? "A" : "ENTER", "do it");
+    else if (selField == kPropResetRot || selField == kPropSnapNow || selField == kPropFloor) hx += Hint(dl, hx, hy, H, v.pad ? "A" : "ENTER", "do it");
     hx += Hint(dl, hx, hy, H, v.pad ? "B" : "ESC", "close");
     if (in.back) ConstructPropsClose();
     ImVec2 m(in.mx, in.my);   // our cursor
@@ -523,12 +547,13 @@ void ConstructUiDraw() {
         counts[i.type]++;
         if (i.id == v.hover) hov = &i;
         if (i.type == kConPiece || i.type == kConZone) {
-            std::string lb = i.type == kConZone ? std::string(i.soft ? "Soft kill zone" : "Kill zone") : i.label;
+            std::string lb = i.type == kConZone ? ZoneLabel(i) : i.label;
+            ImU32 own = i.type == kConZone ? ZoneCol(i.cls) : 0;
             if (i.id == v.grab) {
-                PieceMarker(dl, view, H, lb, i.id, i.pos, i.yaw, i.size, false, true, i.live, i.failed, i.locked, false, i.type, i.pitch, i.roll);
-                PieceMarker(dl, view, H, lb, i.id, v.ghost, v.ghostYaw, i.size, true, false, true, false, false, false, i.type, v.ghostPitch, v.ghostRoll);
+                PieceMarker(dl, view, H, lb, i.id, i.pos, i.yaw, i.size, false, true, i.live, i.failed, i.locked, false, i.type, i.pitch, i.roll, own);
+                PieceMarker(dl, view, H, lb, i.id, v.ghost, v.ghostYaw, i.size, true, false, true, false, false, false, i.type, v.ghostPitch, v.ghostRoll, own);
             } else {
-                PieceMarker(dl, view, H, lb, i.id, i.pos, i.yaw, i.size, i.id == v.hover || i.selected, false, i.live, i.failed, i.locked, i.occluded && !i.selected, i.type, i.pitch, i.roll);
+                PieceMarker(dl, view, H, lb, i.id, i.pos, i.yaw, i.size, i.id == v.hover || i.selected, false, i.live, i.failed, i.locked, i.occluded && !i.selected, i.type, i.pitch, i.roll, own);
             }
         } else if (i.id == v.grab) {
             Marker(dl, view, H, i.type, i.label, i.id, i.pos, i.yaw, false, true, i.live, i.failed, i.locked);
@@ -555,7 +580,8 @@ void ConstructUiDraw() {
     } else if (!v.grab && !v.hover && placing) {   // what a click would place, where
         float yaw = v.placeYaw;   // the game thread's: facing + magnets
         if (placing->type == kConPiece || placing->type == kConZone)
-            PieceMarker(dl, view, H, placing->label, 0, v.place, yaw, placing->size, false, true, true, false, false, false, placing->type);
+            PieceMarker(dl, view, H, placing->label, 0, v.place, yaw, placing->size, false, true, true, false, false, false, placing->type, 0.f, 0.f,
+                        placing->type == kConZone ? ZoneCol(placing->cls) : 0);
         else Marker(dl, view, H, placing->type, placing->type == kConSpawn ? std::string("Player spawn") : placing->label, 0, v.place, yaw, false, true, true, false, false);
     }
     ImVec2 c(W * 0.5f, H * 0.5f);   // reticle

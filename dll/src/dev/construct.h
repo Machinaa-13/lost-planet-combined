@@ -34,11 +34,13 @@ struct ConstructItemView {
     bool soft = false; int channel = 1;                               // Forge4: kill zones (size = the box), teleporters
     float pitch = 0, roll = 0;                                        // Forge5: building blocks' tilt (degrees)
     bool selected = false;                                            // Forge6: in the selection
+    float rate = 50.f;                                                // Forge6: heat / cold zones: T-ENG per second
 };
 // Forge3: the properties panel's fields (ConstructSetProp)
 enum ConstructProp { kPropTeam = 1, kPropOrder, kPropRespawn, kPropAmmo, kPropCount, kPropType, kPropLock, kPropYaw,
                      kPropWidth, kPropDepth, kPropHeight, kPropSoft, kPropChannel,   // Forge4: zones, teleporters
-                     kPropX, kPropY, kPropZ, kPropPitch, kPropRoll, kPropResetRot, kPropSnapNow };   // Forge5: exact coordinates
+                     kPropX, kPropY, kPropZ, kPropPitch, kPropRoll, kPropResetRot, kPropSnapNow,   // Forge5: exact coordinates
+                     kPropRate, kPropFloor, kPropLast };   // Forge6: heat / cold zones' T-ENG per second, drop to the floor
 struct ConstructPalView { int type; std::string cls, label; float size[3] = {}; };   // size: building blocks (cm)
 struct ConstructView {
     int mode = 0;                // 0 off, 1 edit, 2 play

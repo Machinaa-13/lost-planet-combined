@@ -63,6 +63,8 @@ ConLocked=8C96A0FF       ; locked items
 ConPiece=E6C38CFF        ; building blocks (sand: the concrete pieces' outline)
 ConZone=FF3C3CFF         ; kill zones (Forge4)
 ConTeleport=B48CFFFF     ; teleporters (Forge4)
+ConHeat=FF9A28FF         ; heat zones, T-ENG in (Forge6)
+ConCold=78D2FFFF         ; cold zones, T-ENG out (Forge6)
 
 [Numbers]
 FontTitle=0.040

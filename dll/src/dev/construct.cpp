@@ -87,6 +87,7 @@ struct Item {
     float zsize[3] = {400.f, 300.f, 400.f};   // Forge4: kill zones: width (x), height (y), depth (z), cm; origin bottom centre
     bool soft = false;          // Forge4: kill zones: soft = 10 s to get out, hard = at once
     int channel = 1;            // Forge4: teleporters: pads with the same channel send you on to each other (1..9)
+    float rate = 50.f;          // Forge6: heat / cold zones (class heatzone / coldzone): T-ENG per second in / out
     LiveUnit unit, ctrl;        // live unit (weapons / VS / objects; spawners in Play)
     std::vector<std::pair<LiveUnit, LiveUnit>> more;   // spawners: the enemies after the first (count > 1): unit, ctrl
     double goneAt = 0;          // Play: when the live unit (or a spawner's enemy) went (respawn timer)
@@ -247,6 +248,7 @@ door::Json ItemJson(const Item& i, bool live) {
         for (int k = 0; k < 3; k++) z.push(door::Json((double)roundf(i.zsize[k])));
         j["size"] = z;
         if (i.soft) j["soft"] = true;
+        if (i.cls != "killzone") j["rate"] = (double)i.rate;   // Forge6: heat / cold zones
     }
     if (i.type == T::Teleport) j["channel"] = i.channel;
     if (live) {
@@ -283,6 +285,7 @@ bool ItemFromJson(const door::Json& j, Item* it, std::string* why) {
         if (z->type == door::Json::Arr && z->a.size() >= 3)
             for (int k = 0; k < 3; k++) it->zsize[k] = (float)(std::max)(50.0, (std::min)(20000.0, z->a[k].n));
     it->soft = j.flag("soft", false);
+    it->rate = (float)(std::max)(1.0, (std::min)(1000.0, j.num("rate", 50)));
     it->channel = (std::max)(1, (std::min)(9, (int)j.num("channel", 1)));
     return true;
 }
@@ -491,7 +494,7 @@ Item Data(const Item& i) {
     d.id = i.id; d.type = i.type; d.cls = i.cls; memcpy(d.pos, i.pos, sizeof(d.pos)); d.yaw = i.yaw; d.team = i.team; d.locked = i.locked;
     d.order = i.order; d.respawn = i.respawn; d.ammo = i.ammo; d.count = i.count;
     memcpy(d.zsize, i.zsize, sizeof(d.zsize)); d.soft = i.soft; d.channel = i.channel;
-    d.pitch = i.pitch; d.roll = i.roll;
+    d.pitch = i.pitch; d.roll = i.roll; d.rate = i.rate;
     return d;
 }
 
@@ -517,6 +520,7 @@ bool ApplyEdit(const Edit& e, std::string* why, Edit* inverse) {
         it->order = e.item.order; it->respawn = e.item.respawn; it->ammo = e.item.ammo; it->count = (std::max)(1, (std::min)(8, e.item.count));
         memcpy(it->zsize, e.item.zsize, sizeof(it->zsize)); it->soft = e.item.soft; it->channel = e.item.channel;
         it->pitch = Tilts(it->type) ? WrapTilt(e.item.pitch) : 0.f; it->roll = Tilts(it->type) ? WrapTilt(e.item.roll) : 0.f;
+        it->rate = e.item.rate;
         SpawnLive(*it);
     } else {
         auto f = std::find_if(g_items.begin(), g_items.end(), [&](const Item& i) { return i.id == e.id; });
@@ -851,6 +855,8 @@ void RefreshPalette() {
             if (TypeFromKind(c.kind) == t) v.push_back({t, c.cls, Friendly(c.cls)});
     for (auto& k : KitPieces()) v.push_back({T::Piece, k.name, k.label});
     v.push_back({T::Zone, "killzone", "Kill zone"});      // Forge4: our own runtime (ZoneTick), every map
+    v.push_back({T::Zone, "heatzone", "Heat zone (T-ENG in)"});    // Forge6: LP: thermal energy flows in
+    v.push_back({T::Zone, "coldzone", "Cold zone (T-ENG out)"});   // Forge6: LP1's cold: thermal energy drains
     v.push_back({T::Teleport, "teleporter", "Teleporter"});
     for (auto& p : g_prefabs) v.push_back({T::Prefab, p.name, p.name + " (" + std::to_string(p.items.size()) + ")"});   // Forge6
     bool same = v.size() == g_palette.size();
@@ -1145,6 +1151,9 @@ bool EnterPlayAt(const Start& s, std::string* where) {
 // sends you back to the play-test start: at once (hard) or after 10 s inside (soft, with a countdown). LP2's own death
 // isn't used (in a borrowed campaign area it ends the chapter). A teleporter pad (1 m round) sends you to the next pad
 // with the same channel, facing its arrow; you have to step off the pad you arrived on before it sends you again.
+double g_tengAt;              // Forge6: heat / cold zones: last tick, the rate in force, the zone you're in
+float g_tengRate;
+unsigned g_tengZone;
 bool InZone(const Item& z, const float p[3]) {
     float d[3] = {p[0] - z.pos[0], p[1] - z.pos[1], p[2] - z.pos[2]}, l[3];
     RotOf(z).inverse(d, l);   // Forge6: in the zone's own frame (yaw, pitch, roll)
@@ -1168,10 +1177,27 @@ void ZoneTick() {
     float p[3];
     if (!me || !UnitPos(me, p)) return;
     bool soft = false;
+    float teng = 0.f;   // Forge6: heat / cold zones: T-ENG per second, summed
+    const Item* tz = nullptr;
     for (auto& z : g_items) {
         if (z.type != T::Zone || !InZone(z, p)) continue;
+        if (z.cls == "heatzone" || z.cls == "coldzone") { teng += z.cls == "heatzone" ? z.rate : -z.rate; tz = &z; continue; }
         if (!z.soft) { ZoneRespawn("Kill zone"); return; }
         soft = true;
+    }
+    {
+        double now = Now();
+        float dt = g_tengAt > 0 ? (float)(std::min)(0.25, now - g_tengAt) : 0.f;
+        g_tengAt = now;
+        g_tengRate = teng;
+        float en = 0.f, mx = 0.f;
+        if (teng != 0.f && dt > 0.f && Rd(me + 0x18E4, &en) && Rd(me + 0x18E0, &mx) && mx > 0.f)   // uCharacterBase mEnergy / mEnergyMax (f32)
+            Wr(me + 0x18E4, (std::max)(0.f, (std::min)(mx, en + teng * dt)));
+        unsigned zid = tz ? tz->id : 0;
+        if (zid != g_tengZone) {
+            g_tengZone = zid;
+            if (tz) Toast(teng > 0 ? "Heat zone: T-ENG +%.0f / s" : "Cold zone: T-ENG %.0f / s", teng);
+        }
     }
     if (soft) {
         double now = Now();
@@ -1316,7 +1342,7 @@ void TurnOff() {
 // ---------------------------------------------------------------- actions (input -> game thread)
 enum class Act { Toggle, Primary, Secondary, Rotate, RotReset, Delete, Dup, Undo, Redo, GridUp, GridDown, RotUp, RotDown,
                  Carry, Save, Load, PalNext, PalPrev, PalSet, Hold, Nudge, Lock, Prop, Pitch, Roll, NudgeAxes,   // Forge5: tilt, nudge axes
-                 SelToggle, SelBox, SelAll, PrefabSave };   // Forge6: selection, prefabs
+                 SelToggle, SelBox, SelAll, PrefabSave, Floor };   // Forge6: selection, prefabs, drop to floor
 struct Action { Act a; int arg; unsigned id; float val; };
 std::mutex g_actLock;
 std::deque<Action> g_acts;
@@ -1324,6 +1350,7 @@ void Push(Act a, int arg = 0, unsigned id = 0, float val = 0.f) { std::lock_guar
 
 // the properties panel's fields (ConstructProp in construct.h): one Set edit per change, so undo / redo and co-op work
 bool ResetRotation(unsigned id, std::string* why);   // Forge5 (below)
+bool DropToFloor(unsigned id, std::string* why);   // Forge6 (below)
 bool SnapNow(unsigned id, std::string* why);
 bool SetProp(unsigned id, int field, float val, std::string* why) {
     Item* it = Find(id);
@@ -1362,6 +1389,8 @@ bool SetProp(unsigned id, int field, float val, std::string* why) {
         break;
     case kPropResetRot: if (g_grab == id) g_grab = 0; return ResetRotation(id, why);
     case kPropSnapNow: if (g_grab == id) g_grab = 0; return SnapNow(id, why);
+    case kPropRate: if (it->type != T::Zone || it->cls == "killzone") { *why = "rate: heat / cold zones only"; return false; } e.item.rate = (std::max)(1.f, (std::min)(1000.f, val)); break;
+    case kPropFloor: if (g_grab == id) g_grab = 0; return DropToFloor(id, why);
     case kPropChannel: if (it->type != T::Teleport) { *why = "channel: teleporters only"; return false; } e.item.channel = (std::max)(1, (std::min)(9, (int)val)); break;
     default: *why = "unknown setting"; return false;
     }
@@ -1791,6 +1820,64 @@ bool PlacePrefab(const std::string& name, const float pos[3], float yaw, std::st
     return true;
 }
 
+// Forge6: drop to the floor (Ctrl+F; settings "DROP TO FLOOR"; door `floor [id]`): straight down onto the first floor
+// under it (LP2's Havok ray + the other blocks' boxes), by its lowest point (a tilted block's lowest corner). A selection
+// drops as one: by the smallest gap, so it keeps its shape
+float LowestY(const Item& i) {
+    if (!Tilts(i.type) || (i.pitch == 0.f && i.roll == 0.f)) return i.pos[1];
+    const float* sz = i.type == T::Zone ? i.zsize : PieceSize(i);
+    ConRot R = RotOf(i);
+    float lo = 0.f;
+    for (int k = 0; k < 8; k++) {
+        float l[3] = {(k & 1 ? 0.5f : -0.5f) * sz[0], k & 2 ? sz[1] : 0.f, (k & 4 ? 0.5f : -0.5f) * sz[2]}, w[3];
+        R.apply(l, w);
+        lo = fminf(lo, w[1]);
+    }
+    return i.pos[1] + lo;
+}
+bool GapBelow(const Item& i, const std::vector<unsigned>& skip, float* gap) {
+    float low = LowestY(i);
+    float from[3] = {i.pos[0], low + 1.f, i.pos[2]}, to[3] = {i.pos[0], low - 5000.f, i.pos[2]}, out[4];
+    float best = -1e30f;
+    if (RayHit(from, to, out)) best = out[1];
+    const float down[3] = {0.f, -1.f, 0.f};
+    for (auto& q : g_items) {
+        float t;
+        if (q.type == T::Piece && std::find(skip.begin(), skip.end(), q.id) == skip.end() && PieceRay(q, from, down, 5000.f, &t))
+            best = (std::max)(best, from[1] - t);
+    }
+    if (best < -1e29f) return false;
+    *gap = low - best;
+    return true;
+}
+bool DropIds(const std::vector<unsigned>& ids, std::string* why) {
+    float gap = 1e30f;
+    for (unsigned id : ids) { float g; if (const Item* i = Find(id)) if (GapBelow(*i, ids, &g)) gap = fminf(gap, g); }
+    if (gap > 1e29f) { *why = "no floor under it"; return false; }
+    if (fabsf(gap) < 0.05f) { Toast("Already on the floor"); return true; }
+    std::vector<Edit> v;
+    for (unsigned id : ids) {
+        Item* i = Find(id);
+        if (!i) continue;
+        if (Locked(i, why)) return false;
+        Edit e;
+        e.op = Edit::Set;
+        e.id = id;
+        e.item = Data(*i);
+        e.item.pos[1] = R2(e.item.pos[1] - gap);
+        v.push_back(e);
+    }
+    if (!Do(v, why)) return false;
+    Toast("Dropped %.2f m to the floor", gap / 100.f);
+    return true;
+}
+bool DropToFloor(unsigned id, std::string* why) {
+    if (id == 0 && GroupOp()) { SelPrune(); return DropIds(g_sel, why); }
+    unsigned t = id ? id : g_hover;
+    if (!Find(t)) { *why = "nothing to drop (aim at an item)"; return false; }
+    return DropIds({t}, why);
+}
+
 bool Lock(unsigned id, int set, std::string* why, bool* now) {   // set: -1 toggle, 0 unlock, 1 lock
     Item* it = Find(id ? id : g_hover);
     if (!it) { *why = "nothing to lock (aim at an item)"; return false; }
@@ -1857,6 +1944,7 @@ void RunAction(const Action& a) {
         g_boxing = false;
         { int n = SelBox(g_boxA, g_cur.place); Toast("Box: %d added, %u selected", n, (unsigned)g_sel.size()); }
         return;
+    case Act::Floor: if (g_mode == Mode::Edit) ok = DropToFloor(0, &why); break;
     case Act::SelAll: if (g_mode == Mode::Edit) { g_sel.clear(); for (auto& i : g_items) g_sel.push_back(i.id); Toast("%u selected", (unsigned)g_sel.size()); } return;
     case Act::PrefabSave: {
         std::string n;
@@ -1904,7 +1992,7 @@ ConstructItemView ItemView(const Item& i) {   // Forge6: one item for the UI (th
                          i.type == T::Spawn ? std::string("Player spawn") : k ? k->label : FriendlyName(i.cls)};
     if (k) memcpy(iv.size, k->size, 12);
     if (i.type == T::Zone) memcpy(iv.size, i.zsize, 12);
-    iv.soft = i.soft; iv.channel = i.channel; iv.pitch = i.pitch; iv.roll = i.roll;
+    iv.soft = i.soft; iv.channel = i.channel; iv.pitch = i.pitch; iv.roll = i.roll; iv.rate = i.rate;
     return iv;
 }
 void BuildView() {
@@ -1922,6 +2010,7 @@ void BuildView() {
         iv.soft = i.soft; iv.channel = i.channel;
         iv.pitch = i.pitch; iv.roll = i.roll;
         iv.selected = InSel(i.id);
+        iv.rate = i.rate;
         v.items.push_back(iv);
         if (i.type != T::Piece && i.type != T::Spawn) {
             v.liveUnits += i.unit.getQuick() ? 1 : 0;
@@ -2022,8 +2111,8 @@ std::atomic<int> g_modeAtomic{0};   // Mode for the input threads
 std::atomic<double> g_toastSeen{0};
 
 const char* kPropNames[] = {"", "team", "order", "respawn", "ammo", "count", "type", "lock", "yaw", "width", "depth", "height", "soft", "channel",
-                            "x", "y", "z", "pitch", "roll", "resetrot", "snapnow"};   // door names of ConstructProp
-int PropField(const std::string& name) { for (int k = 1; k <= kPropSnapNow; k++) if (name == kPropNames[k]) return k; return 0; }
+                            "x", "y", "z", "pitch", "roll", "resetrot", "snapnow", "rate", "floor"};   // door names of ConstructProp
+int PropField(const std::string& name) { for (int k = 1; k < kPropLast; k++) if (name == kPropNames[k]) return k; return 0; }
 
 char DikChar(int dik) {   // letters / digits / space for the library search
     UINT vk = MapVirtualKeyW((UINT)dik, MAPVK_VSC_TO_VK);
@@ -2354,7 +2443,7 @@ void ConstructPresent() {
     float rl = sqrtf(r[0] * r[0] + r[2] * r[2]);
     if (rl > 1e-4f) { r[0] /= rl; r[2] /= rl; }
     // fly: W A S D, Space up, Ctrl down (not while a Ctrl shortcut is held), Shift x4, Alt x0.25
-    bool shortcut = ctrl && (down(DIK_Z) || down(DIK_Y) || down(DIK_S) || down(DIK_D) || down(DIK_O) || down(DIK_R) || down(DIK_A) || down(DIK_G));   // Forge6: + Ctrl+A, Ctrl+G
+    bool shortcut = ctrl && (down(DIK_Z) || down(DIK_Y) || down(DIK_S) || down(DIK_D) || down(DIK_O) || down(DIK_R) || down(DIK_A) || down(DIK_G) || down(DIK_F));   // Forge6: + Ctrl+A, Ctrl+G, Ctrl+F
     float fw = 0, st = 0, up = 0;
     if (!shortcut) {
         fw = (down(DIK_W) ? 1.f : 0.f) - (down(DIK_S) ? 1.f : 0.f);
@@ -2376,6 +2465,7 @@ void ConstructPresent() {
     if ((btn & 2) && !(bprev & 2)) Push(Act::Secondary);
     if (ctrl && press(DIK_A)) Push(Act::SelAll);
     if (ctrl && press(DIK_G)) Push(Act::PrefabSave);
+    if (ctrl && press(DIK_F)) Push(Act::Floor);
     if (dz) {
         bool carrying;
         { std::unique_lock<std::mutex> l(g_mx, std::try_to_lock); carrying = l.owns_lock() ? (g_grab != 0 && g_free) : false; }
@@ -2611,6 +2701,8 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
             j["boxing"] = g_boxing;
             { Json a = Json::Array(); for (auto& p : g_prefabs) a.push(Json(p.name)); j["prefabs"] = a; }
             j["carrying"] = (int)(g_grab ? 1 + g_follow.size() : 0);
+            j["teng_rate"] = (double)g_tengRate;
+            { u8* me = Me(); float en = 0; if (me && Rd(me + 0x18E4, &en)) j["teng"] = (double)en; }
             j["live_units"] = s.liveUnits;
             j["zone_kills"] = g_zoneKills;
             j["teleports"] = g_teleports;
@@ -2702,7 +2794,7 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
         else if (sub == "prop") {   // prop <id> team|order|respawn|ammo|count|type|lock|yaw <value> (type: a class)
             const char* const* names = kPropNames;
             int f = PropField(Lower(arg(2)));
-            bool action = f == kPropResetRot || f == kPropSnapNow;
+            bool action = f == kPropResetRot || f == kPropSnapNow || f == kPropFloor;
             if (!f || a.size() < (action ? 3u : 4u)) { *why = "prop <id> team|order|respawn|ammo|count|type|lock|yaw|width|depth|height|soft|channel|x|y|z|pitch|roll <value> | prop <id> resetrot|snapnow"; return Step::Failed; }
             float v = num(3);
             if (f == kPropType) { RefreshPalette(); int k = PalFind(arg(3)); if (k < 0) { *why = "not in the palette: " + arg(3); return Step::Failed; } v = (float)k; }
@@ -2787,6 +2879,10 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
             if (g_mode == Mode::Edit && a.size() < 2) UpdateCursor();
             ok = ResetRotation(uid(1), why);
             res = "rotation reset";
+        } else if (sub == "floor") {   // Forge6: floor [id]: drop to the floor (no id: what you point at, or the selection)
+            if (g_mode == Mode::Edit && a.size() < 2) UpdateCursor();
+            ok = DropToFloor(a.size() > 1 ? uid(1) : 0, why);
+            res = "dropped";
         } else if (sub == "select") {   // Forge6: select <ids> | add <ids> | toggle <id> | box x0 z0 x1 z1 [y] | all | none
             std::string m = Lower(arg(1));
             size_t from = 1;
