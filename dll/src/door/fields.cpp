@@ -24,6 +24,7 @@ namespace ui { bool ThemeDoorGet(const char* name, double* v); bool ThemeDoorSet
 #include "../lp1/lp1_pickups.h"     // Pickup 2026-11-26: LP1 pickup rules (lp1.pickup*)
 #include "../lp1/lp1_loadout.h"     // Loadout1 2026-12-08: LP1 start loadout (lp1.loadout*)
 #include "../lp1/lp1_wp03.h"        // Wp03 2026-12-02: LP1's energy gun (lp1.wp03*)
+#include "../lp1/lp1_bandero.h"     // Bandero 2026-12-10: Bandero's pistol (lp1.bandero*)
 #include "../lp1/lp1_basemaps.h"
 #include "../lp1/lp1_pickuplook.h"
 namespace ui { bool HudAmmoDoorGet(const char* name, double* v); }   // AmmoHud 2026-11-28 (ui_hud.cpp: hud.hand*)
@@ -197,6 +198,18 @@ bool GetLp1Wp03Pinned(double* v) { return Lp1Wp03DoorGet("pinned", v); }
 bool GetLp1Wp03Water(double* v) { return Lp1Wp03DoorGet("water", v); }
 bool GetLp1Wp03Se(double* v) { return Lp1Wp03DoorGet("se", v); }
 bool GetLp1Wp03Lp2Fx(double* v) { return Lp1Wp03DoorGet("lp2fx", v); }
+bool GetBanderoOn(double* v) { return Lp1BanderoDoorGet("on", v); }
+bool GetBanderoAdopted(double* v) { return Lp1BanderoDoorGet("adopted", v); }
+bool GetBanderoFires(double* v) { return Lp1BanderoDoorGet("fires", v); }
+bool GetBanderoSpent(double* v) { return Lp1BanderoDoorGet("spent", v); }
+bool GetBanderoShells(double* v) { return Lp1BanderoDoorGet("shells", v); }
+bool GetBanderoSe(double* v) { return Lp1BanderoDoorGet("se", v); }
+bool GetBanderoModels(double* v) { return Lp1BanderoDoorGet("models", v); }
+bool GetBanderoModel(double* v) { return Lp1BanderoDoorGet("model", v); }
+bool GetBanderoBank(double* v) { return Lp1BanderoDoorGet("bank", v); }
+bool GetBanderoAllowed(double* v) { return Lp1BanderoDoorGet("allowed", v); }
+bool GetBanderoDamage(double* v) { return Lp1BanderoDoorGet("damage", v); }
+bool GetBanderoMagazine(double* v) { return Lp1BanderoDoorGet("magazine", v); }
 bool GetHudHandColor(double* v) { return ui::HudAmmoDoorGet("handColor", v); }   // AmmoHud 2026-11-28
 bool GetHudHandCount(double* v) { return ui::HudAmmoDoorGet("handCount", v); }
 bool GetLp1FlowBusy(double* v) { *v = Lp1FlowBusy() ? 1 : 0; return true; }
@@ -230,6 +243,7 @@ CUSTOMF(open) CUSTOMF(tab) CUSTOMF(row) CUSTOMF(pick) CUSTOMF(colour) CUSTOMF(ch
 CUSTOMF(part0) CUSTOMF(part1) CUSTOMF(part2) CUSTOMF(part3) CUSTOMF(wset0) CUSTOMF(gren0) CUSTOMF(react0)
 CUSTOMF(abil0) CUSTOMF(abil1) CUSTOMF(nick) CUSTOMF(nickShow) CUSTOMF(campaign) CUSTOMF(save) CUSTOMF(saveState)
 CUSTOMF(storageBusy) CUSTOMF(names) CUSTOMF(dirty) CUSTOMF(entries) CUSTOMF(emote) CUSTOMF(wheel) CUSTOMF(loadout)
+CUSTOMF(bandero)   // Bandero 2026-12-10
 #undef CUSTOMF
 // settings pages / keybinds (ui\ui_keys.cpp, Keys 2026-11-02)
 #define KEYSF(n) bool GetKy_##n(double* v) { return ui::KeysDoorGet(#n, v); } bool SetKy_##n(double v) { return ui::KeysDoorSet(#n, v); }
@@ -600,6 +614,18 @@ const Field kFields[] = {
     {"lp1.wp03Lp1Gun", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = the next LP1 stage load places LP1's energy gun as uWp03; 0 = as LP2's plasma gun uWp34 (EnergyGun=0 or ARSENAL LP2 only)", GetLp1Wp03Lp1Gun, NoSet},
     {"lp1.wp03Fx", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "LP1 energy gun effects made (charge, shot, shell trail, hit) since the start", GetLp1Wp03Fx, NoSet},
     {"lp1.wp03Se", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "LP1 energy gun SEs played (WP_0300 / SH_0403) since the start", GetLp1Wp03Se, NoSet},
+    {"lp1.bandero", nullptr, 0, T::Fn, 0, 1, false, "lp1", "[LP1Test] Bandero: 1 = Bandero's pistol (uWp0C variant 0x0B) is on (lp1_bandero.cpp)", GetBanderoOn, NoSet},
+    {"lp1.banderoAdopted", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "uWp0C units made Bandero's pistol (rows, model) since the start", GetBanderoAdopted, NoSet},
+    {"lp1.banderoFires", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "Bandero's pistol shots (uWp0C::vfunc_356 on a variant 0x0B unit) since the start", GetBanderoFires, NoSet},
+    {"lp1.banderoSpent", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "rounds taken off Bandero's carried stock after LP2's spend (model 0x0C never spends them) since the start", GetBanderoSpent, NoSet},
+    {"lp1.banderoShells", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "Bandero's pistol shells made with its own hit rows since the start", GetBanderoShells, NoSet},
+    {"lp1.banderoSe", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "suppressed shot SEs played (lpc\\voice\\sound\\WP_0B_SUPP) since the start", GetBanderoSe, NoSet},
+    {"lp1.banderoModels", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "setModel calls with lpc\\wp\\wp0b\\wp0b since the start", GetBanderoModels, NoSet},
+    {"lp1.banderoModel", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = lpc\\wp\\wp0b\\wp0b loaded (lp1_bandero.py ran)", GetBanderoModel, NoSet},
+    {"lp1.banderoBank", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = the suppressed shot bank WP_0B_SUPP loaded", GetBanderoBank, NoSet},
+    {"lp1.banderoAllowed", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = host rule ARSENAL lets Bandero's pistol in (not LP2 only)", GetBanderoAllowed, NoSet},
+    {"lp1.banderoDamage", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "Bandero's shot damage (its WP0C_HM_BULLET copy, +0x00; 0 = not built yet)", GetBanderoDamage, NoSet},
+    {"lp1.banderoMagazine", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "Bandero's magazine size (its parameter row +0x32; 0 = not built yet)", GetBanderoMagazine, NoSet},
     {"lp1.wp03Lp2Fx", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "LP2 effect requests of uWp03 / uShell04 replaced by LP1's since the start", GetLp1Wp03Lp2Fx, NoSet},
     {"hud.handColor", nullptr, 0, T::Fn, 0, 255, false, "ui", "the hand weapon slot colour LP2's weapon panel feed gives the HUDs (cockpit +0x97; 6 = unlimited: infinity sign)", GetHudHandColor, NoSet},
     {"hud.handCount", nullptr, 0, T::Fn, -1, 1e6, false, "ui", "the hand weapon rounds both HUDs show (cockpit +0xA0)", GetHudHandCount, NoSet},
@@ -643,6 +669,7 @@ const Field kFields[] = {
     {"custom.storageBusy", nullptr, 0, T::Fn, 0, 0, false, "custom", "sPlanetStorage +0x5A08 (0 = no save/load running)", GetCu_storageBusy, NoSet},
     {"custom.names", nullptr, 0, T::Fn, 0, 0, false, "custom", "LP2's item names are loaded", GetCu_names, NoSet},
     {"custom.dirty", nullptr, 0, T::Fn, 0, 0, false, "custom", "unsaved changes", GetCu_dirty, NoSet},
+    {"custom.bandero", nullptr, 0, T::Fn, -2, 1, false, "custom", "Bandero's pistol in the loadout screen's Primary list (built as the screen builds it, open or not): -2 names loading, -1 not listed, 0 listed but locked, 1 selectable", GetCu_bandero, NoSet},
     {"custom.entries", nullptr, 0, T::Fn, 0, 0, false, "custom", "choices in the highlighted row's list", GetCu_entries, NoSet},
     {"custom.emote", nullptr, 0, T::Fn, 0, 7, true, "player", "gameplay: play emote slot 0..7 (LP2's appeal action, as the emote wheel does)", GetCu_emote, SetCu_emote},
     {"custom.wheel", nullptr, 0, T::Fn, 0, 1, true, "player", "emote wheel as if the key were held (1) / released (0: plays the selection)", GetCu_wheel, SetCu_wheel},
