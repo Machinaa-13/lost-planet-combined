@@ -46,6 +46,7 @@ using u8 = uint8_t;
 constexpr uintptr_t kFreezeStep = 0x009C9ED0;                 // LP2 twin of LP1 0x007031B0
 constexpr uintptr_t kDeathAct = 0x00A721C0, kDeathActEnd = 0x00A73600;   // uAk40::actDropFromCeiling (its 4 calls)
 constexpr uintptr_t kAk40Vtable = 0x014331C8;
+constexpr uintptr_t kIceAct = 0x009CA1D0, kIceActEnd = 0x009CA6D5;   // uCharacterBase::vfunc_321 (Dead3: its freeze step call 0x009CA378)
 constexpr uintptr_t kPlanetUnit = 0x018D0CD0;
 constexpr int kAkridLine = 23;
 constexpr int kLayers = 8;
@@ -55,7 +56,8 @@ FreezeStep_t oFreezeStep;
 int g_keep = 1, g_se = 1, g_fx = 1;
 std::string g_fxStep3;           // Foes2: the effect list for the death act's step 3 ("" = none / not converted)
 long g_fxSpawned, g_fxFail;
-volatile LONG g_kept, g_keptCalls;
+volatile LONG g_kept, g_keptCalls, g_iceKept;
+int g_iceKeep = 0;   // Dead3 2026-12-10: [LP1Test] Lp1IceMotionKeep (WIP, untested: default off)
 long g_dying, g_dead, g_seFail;
 
 template <class T> bool Rd(const void* p, T* out) {
@@ -103,7 +105,15 @@ uint32_t __fastcall hkFreezeStep(u8* self) {
         CarcassLook(self);
         return r;
     }
-    if (g_keep <= 0 || ret < kDeathAct || ret >= kDeathActEnd || !Rd(self, &vt) || vt != kAk40Vtable || !Lp1BossStageUp())
+    // Dead3 2026-12-10 (parity m01-EN02: LP1's frozen Dongo lies on its belly, ours froze standing): the common ice
+    // carcass act (LP1 0x00703250 = LP2 uCharacterBase::vfunc_321 0x009CA1D0) runs the freeze step every update; LP1's
+    // step requests no motion and leaves the speeds alone, so the death motion of the act before plays out under the
+    // ice. LP2's slows the 8 layers by the freeze progress and zeroes them: the body stops in the pose it died in.
+    // On LP1 stages, Akrid (type byte 3) in that act keep their speeds. [LP1Test] Lp1IceMotionKeep (WIP, default 0).
+    uint32_t type = 0;
+    const bool iceAct = g_iceKeep > 0 && ret >= kIceAct && ret < kIceActEnd && Rd(self + 0x1C, &type) && (type >> 24) == 3 &&
+                        Lp1BossStageUp();
+    if (!iceAct && (g_keep <= 0 || ret < kDeathAct || ret >= kDeathActEnd || !Rd(self, &vt) || vt != kAk40Vtable || !Lp1BossStageUp()))
         return oFreezeStep(self);
     float sp[kLayers];
     bool have = true;
@@ -115,7 +125,7 @@ uint32_t __fastcall hkFreezeStep(u8* self) {
             float now = 0.f;
             if (Rd(self + 0x2C8 + 0x100 * i, &now) && now != sp[i]) {
                 __try { *(float*)(self + 0x2C8 + 0x100 * i) = sp[i]; } __except (EXCEPTION_EXECUTE_HANDLER) {}
-                if (i == 0) InterlockedIncrement(&g_kept);
+                if (i == 0) InterlockedIncrement(iceAct ? &g_iceKept : &g_kept);
             }
         }
     }
@@ -188,8 +198,8 @@ void LoadFx() {   // Foes2: lpc\fx\ak40\ak40_fx.txt ("death3 <efl>" + res lines)
 void OnLoad(const char* stage) {
     g_seen.clear();
     if (g_fx > 0) LoadFx();
-    Lp1MissionLog("ak40: %s: death-act motion kept %ld times (%ld calls), LP1 dying / dead sounds %ld / %ld, death effects %ld, carcass LP1 look %ld so far", stage,
-                  (long)g_kept, (long)g_keptCalls, g_dying, g_dead, g_fxSpawned, (long)g_carcFixed);
+    Lp1MissionLog("ak40: %s: death-act motion kept %ld times (%ld calls), LP1 dying / dead sounds %ld / %ld, death effects %ld, carcass LP1 look %ld, Akrid ice-act motion kept %ld so far", stage,
+                  (long)g_kept, (long)g_keptCalls, g_dying, g_dead, g_fxSpawned, (long)g_carcFixed, (long)g_iceKept);
 }
 void OnUnload(const char*) { g_seen.clear(); }
 
@@ -203,14 +213,15 @@ void Lp1Ak40Install() {
     done = true;
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_keep = GetPrivateProfileIntW(L"LP1Test", L"Ak40MotionKeep", 1, ini.c_str());
+    g_iceKeep = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceMotionKeep", 0, ini.c_str());   // Dead3 2026-12-10 (WIP: off until tested)
     g_se = GetPrivateProfileIntW(L"LP1Test", L"Ak40Se", 1, ini.c_str());
     g_fx = GetPrivateProfileIntW(L"LP1Test", L"Ak40Fx", 1, ini.c_str());
     g_carcLook = GetPrivateProfileIntW(L"LP1Test", L"Ak40CarcassLook", 1, ini.c_str());   // Foes3 2026-12-04
     { wchar_t v[32] = {}; GetPrivateProfileStringW(L"LP1Test", L"Ak40CarcassWhite", L"1.0", v, 32, ini.c_str());   // Dead1 2026-12-09
       g_carcWhite = (float)_wtof(v); if (!(g_carcWhite >= 0.f && g_carcWhite <= 2.f)) g_carcWhite = 1.f; }
-    if (g_keep > 0 || g_carcLook > 0)
+    if (g_keep > 0 || g_carcLook > 0 || g_iceKeep > 0)
         HookCode((void*)kFreezeStep, (void*)hkFreezeStep, (void**)&oFreezeStep,
                  "freeze step 0x009C9ED0 (uAk40 death act keeps its motion as LP1 0x007031B0, Foes)");
     Lp1MissionAddHook(&kHook);
-    Log("lp1 ak40: [LP1Test] Ak40MotionKeep=%d Ak40Se=%d", g_keep, g_se);
+    Log("lp1 ak40: [LP1Test] Ak40MotionKeep=%d Ak40Se=%d Lp1IceMotionKeep=%d", g_keep, g_se, g_iceKeep);
 }
