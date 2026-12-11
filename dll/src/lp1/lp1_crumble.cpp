@@ -194,7 +194,10 @@ void LoadFx() {
 }
 // seconds a converted set may run (its LP1 elements' own life; the LP2 emitters would loop): measured against LP1 shots
 double FxLife(const std::string& name) {
-    if (name == "sh0100") return 2.0;                       // the glass burst (sparks / glints)
+    // Break4 2026-12-10 (s223-WC02): 2.0 cut the burst's long smoke (element 6: 12 grey puffs, delay 3 + fade 6 + hold
+    // 0..20 + out 0..100 ticks = up to 3.97 s; LP1's room is still hazy at +2 / +3 s, clear at +5). Every sh0100
+    // element emits once (LP1 loops 1, kept by the converter), so the cap only has to outlast the longest particle.
+    if (name == "sh0100") return 4.0;                       // the glass burst (sparks / glints / smoke)
     if (name == "s22302") return 8.7;                       // the hatch steam: until LP1 removes the hatch
     if (name == "ak0013") return 4.0;                       // snow burst
     return 4.0;                                             // om8604 dust, om8653 sparks, om8601 contact
