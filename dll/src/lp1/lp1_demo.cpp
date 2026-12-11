@@ -207,6 +207,11 @@ bool Focused() {
     if (w) GetWindowThreadProcessId(w, &pid);
     return pid == GetCurrentProcessId();
 }
+// Diff2 2026-12-10 (P8, m01-CS19): which keys skip. Real LP1 (LP1b, d11x00, one key at a time): only Esc skips;
+// Enter, Space, Backspace, Tab, E, F, Q, numpad Enter and both mouse buttons do not. LP1's flow demo (0x009D0420) and
+// puppet demo (0x009A1910) test pad bit 8 (sPad +0x5E0; MT's pad order: 0x8 = Start, which Esc is on the keyboard).
+// [LP1Test] DemoSkipKeys=0 (default) = LP1's: Esc / pad Start; 1 = the old wider set (Esc / Enter / Space / pad B / Start).
+int g_skipKeys = 0;
 using XGet_t = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
 bool PadSkip() {
     static XGet_t get = nullptr;
@@ -220,12 +225,12 @@ bool PadSkip() {
     if (!get) return false;
     XINPUT_STATE s = {};
     if (get(0, &s) != ERROR_SUCCESS) return false;
-    return (s.Gamepad.wButtons & (XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_START)) != 0;
+    return (s.Gamepad.wButtons & (g_skipKeys ? (XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_START) : XINPUT_GAMEPAD_START)) != 0;
 }
 bool SkipPressed() {
     if (!Focused()) return false;
-    bool k = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) || (GetAsyncKeyState(VK_RETURN) & 0x8000) ||
-             (GetAsyncKeyState(VK_SPACE) & 0x8000);
+    bool k = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) ||
+             (g_skipKeys && ((GetAsyncKeyState(VK_RETURN) & 0x8000) || (GetAsyncKeyState(VK_SPACE) & 0x8000)));
     return k || PadSkip();
 }
 
@@ -799,6 +804,7 @@ void Lp1DemoInstall() {
     g_on = IniInt(L"LP1Test", L"Demos", 1) != 0;
     g_aspect = IniInt(L"LP1Test", L"DemoAspect", 0);
     g_skipOn = IniInt(L"LP1Test", L"DemoSkip", 1) != 0;
+    g_skipKeys = IniInt(L"LP1Test", L"DemoSkipKeys", 0);   // Diff2: 0 = LP1's Esc / Start
     g_intro = IniInt(L"LP1Test", L"DemoIntro", 1) != 0;
     g_debug = IniInt(L"LP1Test", L"DemoDebug", 0);
     g_orphanFix = IniInt(L"LP1Test", L"DemoOrphanFix", 1) != 0;   // Cine2 2026-11-06
