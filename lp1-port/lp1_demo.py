@@ -440,7 +440,7 @@ FLAT_NM_FILL, FLAT_NM = True, "lpc_flat_NM"   # Fog 2026-11-24: see convert_mode
 # needs the env term kept (word 19): LP2 has no shader for glow + env 0 and skips the draw. LP1DEMO_GLOW_ID=0 = before.
 GLOW_ID = os.environ.get("LP1DEMO_GLOW_ID", "1") == "1"
 GLOW_BM = float(os.environ.get("LP1DEMO_GLOW_BM", "0.15"))
-GLOW_RGB = tuple(float(x) for x in os.environ.get("LP1DEMO_GLOW_RGB", "5.5,7,3.8").split(","))
+GLOW_RGB = tuple(float(x) for x in os.environ.get("LP1DEMO_GLOW_RGB", "6.3,8.0,4.4").split(","))
 GLOW_TM, GLOW_MM = "lpc_white_TM", "lpc_black_MM"
 # GLOW_RGB is a fit for omc017's green, so the rule is per model (comma list). hm04 (hm04-02_BM) has a material of the
 # same kind (no normal map, word 0 0x4000): not checked, not on by default.
