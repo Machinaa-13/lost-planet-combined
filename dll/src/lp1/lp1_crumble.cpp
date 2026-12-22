@@ -334,11 +334,15 @@ struct Emerge { u8* unit; float pos[3]; float yaw; };
 SRWLOCK g_qLock = SRWLOCK_INIT;
 std::vector<Emerge> g_emerge;
 Emerge_t oEmerge;
+}  // namespace
+void Lp1AkSoundBurst(void* unit);   // lp1_aksound.cpp (Sound14)
+namespace {
 void __fastcall hkEmerge(u8* self) {
     u8 s0 = 0xFF, s1 = 0xFF;
     Rd(self + 0x1B, &s0);
     oEmerge(self);
     Rd(self + 0x1B, &s1);
+    if (s0 == 0 && s1 == 1) Lp1AkSoundBurst(self);   // Sound14 2026-12-22: LP1's AK_0000 0x9B in this step
     if (s0 != 0 || s1 != 1 || g_moundOn <= 0) return;
     Emerge e{self, {0, 0, 0}, 0};
     for (int i = 0; i < 3; i++) Rd(self + 0x30 + i * 4, &e.pos[i]);

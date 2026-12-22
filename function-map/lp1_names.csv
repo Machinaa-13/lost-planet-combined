@@ -1279,3 +1279,13 @@ address,kind,namespace,name,confidence,evidence
 0x00704020,function,uCharacter,flushVibQuake,medium,Break3 2026-12-10: unit vibration / quake request flush into sVibMgr (from 0x00704470 / 0x007041B0)
 0x00A20A30,function,hkpRigidBody,hkpRigidBody,medium,Break3 2026-12-10: ctor (cinfo) from 0x00666DD0 (Havok library)
 0x00A2E710,function,hkpWorld,addEntity,medium,Break3 2026-12-10: from 0x00666DD0 after the body ctor (Havok library)
+0x004F6B30,function,uEffectEdit,drawGlareSprites,high,Hive6 2026-12-22: type 12 draw: alpha x (1 - 2 acos(axis . to camera) / cone) x (1 - dist / fadeDist); occlusion sphere
+0x004D6330,function,uEffectEdit,rotateBaseAxis,high,Hive6 2026-12-22: base axis (+0xC) turned by the s16 angles in order +0xD (4096 = 360 deg; order 2 = Y X Z 0x00642D80) and by the owner matrix
+0x00726EC0,function,uAk00,onPartHit,high,"slot 164: armour AK_COMMON_00 2; else 4 + 0 (soft core out) / 4 + 10; LP2 twin 0x009F1730 (Sound14 2026-12-22)"
+0x00763500,function,uAk0B,onPartHit,high,"slot 164: soft shape AK_COMMON_00 0; else 4 + 7; LP2 twin 0x00A374E0 (Sound14 2026-12-22)"
+0x007741C0,function,uAk10,onPartHit,high,"slot 164: shapes 0x30..0x3D AK_COMMON_00 5 + 0; else 2; silent when the attack doesn't hurt it (Sound14 2026-12-22)"
+0x00757700,function,uAk09,partsBreak,high,"slot 151: per part request byte +0x1264[n] AK_COMMON_00 4; LP2 twin 0x00A2AC60 (Sound14 2026-12-22)"
+0x00731330,function,uAk00,partsBreak,high,"slot 151: arms AK_COMMON_00 4 + 11 attached, armour 4..6 AK_0000 0x31; LP2 twin 0x009FF750 (Sound14 2026-12-22)"
+0x007BA520,function,uAkrid,playHitSe,high,"slot 436 (kind, pos): AK_COMMON_00 2/0/4/5/7/8/10/11/13/14/16/17/19/20 for kinds 1..14; LP2's twin is an empty stub 0x008CD240 (Sound14 2026-12-22)"
+0x007BA660,function,uAkrid,playHitSeAt,high,"slot 435 (kind, unit, joint, volume): the same table, attached to a joint (Sound14 2026-12-22)"
+0x0076D360,function,uAk0D,actDie,high,"death act (4, 0) step 0: AK_0D00 6 + AK_COMMON_00 5 + 11; LP2 twin 0x00A44370 (Sound14 2026-12-22)"
