@@ -24,6 +24,10 @@ bool Lp1DemoPlay(const char* name, const char* who);
 bool Lp1DemoPlaying();                       // true from Lp1DemoPlay until the demo's last frame (or a skip): LP1's
                                              // system flag 0x8000000 that the event op 0x1F (wait demo) waits on
 void Lp1DemoSkip(const char* who);           // end the demo now (as the skip button)
+int Lp1DemoSkipKeys();                       // Diff3 2026-12-22: 0 = LP1's Esc / pad Start skip, 1 = + Enter / Space / pad B
+void Lp1DemoSetSkipKeys(int v);              //   ([LP1Test] DemoSkipKeys; door lp1.demoSkipKeys)
+int Lp1DemoSkipTest();                       // door lp1.demoSkipTest: test keys held (1 Esc, 2 Enter, 4 Space, 8 Start, 16 B)
+void Lp1DemoSetSkipTest(int bits);
 int Lp1DemoSkipCount();                      // Cine2 2026-11-08: skips so far (any thread; ui_cutscene.cpp)
 bool Lp1DemoHas(const char* name);           // the converted demo exists (lpc\demo\<name>\demo.json)
 bool Lp1DemoPlayList(const char* names, const char* who);   // "d22x02;d70000": one after another from black
