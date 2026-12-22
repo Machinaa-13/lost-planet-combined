@@ -51,8 +51,22 @@ STROBE_SETS = os.environ.get("LP1FX_STROBE_SETS", "d22x06_50_s,d22x06_51_s,d22x0
 # rule (below) skipped them: d22x00_03_v's dark screen veil (element 72, blend alpha 150, one emit, envelope "hold while
 # the emitter runs") lived 14 ticks after f5667 instead of to f6390, and our screens stayed bright where LP1's are
 # dimmed. These sets get the rule too (comma list; "" = the old behaviour). Other jointless sets are not checked yet.
+# End9 2026-12-10: the turn (degrees x, y, z) that stands LP1's plane-0 / plane-1 quads up (quad_lp2 stand)
+QUAD_STAND = tuple(tuple(float(v) for v in p.split(",")) for p in
+                   os.environ.get("LP1FX_QUAD_STAND", "90,90,0;90,0,0").split(";"))
+# End9 2026-12-10 (m01-CS06): colour alpha scale per set, "set:k,set2:k". d22x00_03b_v = ~90 additive orange
+# (255, 113, 12) sprites along the overhead lamp tubes; overlapping in LP2's HDR buffer and doubled by the demo exposure
+# they summed to lime yellow (211, 211, 34) where LP1's 8-bit buffer gives orange (248, 194, 6); 0.15 gave
+# (212, 155, 12), 0.3 (211, 194, 17). d22x02_vs00r4 is the same 89 sprites.
+SET_BRIGHT = {k.lower(): float(v) for k, v in (e.split(":") for e in
+              os.environ.get("LP1FX_SET_BRIGHT", "d22x00_03b_v:0.18,d22x02_vs00r4:0.18").split(",") if e)}
 HOLD_WORLD_SETS = [x for x in os.environ.get("LP1FX_HOLD_WORLD_SETS",
                    "d22x00_03_v,d22x02_011_v,d22x02_081_v,d22x02_181_v").lower().split(",") if x]
+# End10 2026-12-22 (m01-CS06, d22x02 f2277): sets on the cockpit model (omc017's mEffectEmitter, every instance joint
+# -1) got the blanket near-camera fade of demo world sets (draw flags04 0x4: alpha 0 closer than 2.56 m); the camera
+# sits < 1 m from the screen, so the screen text / veil (vs00r2) and the lamp sprites (vs00r4) never showed. LP1 fades
+# them only by their own renderFlags 0x10 (none set). These sets keep that, like sets on a joint.
+NO_FADE_SETS = [x for x in os.environ.get("LP1FX_NO_FADE_SETS", "d22x02_vs00r2,d22x02_vs00r4").lower().split(",") if x]
 
 
 def held_static(el2):
@@ -121,7 +135,7 @@ def convert_demo(demo, game, log=print, lpc_out=None):
         joints = [struct.unpack_from("<i", d, 0x20 + 0x40 * k + 0x0C)[0] for k in range(len(s.instances))]
         igroups = [inst["group"] for inst in s.instances]     # Cine2 2026-11-24: ESL instance +0x04
         kept = []                                             # (instance index, element) of the kept ones
-        cv.unit_sets = any(j >= 0 for j in joints)
+        cv.unit_sets = any(j >= 0 for j in joints) or esl.split(B)[-1].lower() in NO_FADE_SETS   # End10 (NO_FADE_SETS)
         cv.element_joints = ej_mode == "1" or (ej_mode == "emitters" and esl.lower() in em_sets)   # Puff 2026-11-24
         cv.keep_strobes = esl.split(B)[-1].lower() in STROBE_SETS.lower().split(",")   # Cine9 (see STROBE_SETS)
         cv.near_fade_all = True   # Blizzard 2026-11-24: stage sets follow LP1's renderFlags 0x10 now; demo world sets keep the blanket fade
@@ -144,10 +158,21 @@ def convert_demo(demo, game, log=print, lpc_out=None):
                 el2, w = cv.element(inst, s.elements[inst["elem"]], world_pos=False)
             except Exception as ex:      # noqa: BLE001 - one odd element must not stop the set
                 el2, w = None, "error: %s" % ex
-            if el2 and DEMO_BRIGHT != 1.0 and el2.kinds[1] == 0 and el2.blocks[1] and len(el2.blocks[1]) > 0x20:
+            lq = s.elements[inst["elem"]]
+            if (el2 and X.QUAD_ASPECT in ("demo", "all") and X.quad_ok(lq) and lq.b[lq.o + 0x14C] in (0, 1, 2, 3)
+                    and el2.kinds[1] == 0):
+                el2 = X.quad_lp2(el2, lq, stand=QUAD_STAND)   # End9 2026-12-10: LP1 quads lying flat stay flat (lp1_effects QUAD_ASPECT)
+            ka = SET_BRIGHT.get(esl.split(B)[-1].lower(), 1.0)   # End9 2026-12-10 (SET_BRIGHT): colour alpha
+            if el2 and ka != 1.0 and el2.blocks[1] and len(el2.blocks[1]) > 0x50:
+                db = bytearray(el2.blocks[1])
+                for oc in (0x4B, 0x4F):
+                    db[oc] = max(0, min(255, int(round(db[oc] * ka))))
+                el2.blocks[1] = bytes(db)
+            kb = DEMO_BRIGHT
+            if el2 and kb != 1.0 and el2.kinds[1] == 0 and el2.blocks[1] and len(el2.blocks[1]) > 0x20:
                 db = bytearray(el2.blocks[1])   # Cine11 2026-12-04 (see DEMO_BRIGHT)
                 b0, b1 = struct.unpack_from("<ff", db, 0x18)
-                L.setf(db, 0x018, "ff", b0 * DEMO_BRIGHT, b1 * DEMO_BRIGHT)
+                L.setf(db, 0x018, "ff", b0 * kb, b1 * kb)
                 el2.blocks[1] = bytes(db)
             if el2:
                 blk = bytearray(el2.blocks[0]); L.setf(blk, 0, "I", 0xFFFFFFFF)

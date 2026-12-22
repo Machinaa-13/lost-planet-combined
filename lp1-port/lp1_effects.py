@@ -117,6 +117,21 @@ def fixed_sort(el2, el):
 # = demo sets only (as SPEED_CURVE; ~300 instances in the six M0/M1 demos: cockpit lamps, arm / helmet lights), "all" =
 # stage and event sets too (not checked yet), "0" = the old file colour.
 COLOUR_KEYS = os.environ.get("LP1FX_COLOUR_KEYS", "demo")
+# End9 2026-12-10 (m01-CS06): LP1 type 2 / 14 quads have a half width (+0x120) and a half height (+0x128); the sprite
+# took the height only and the cell's own shape, so d22x00_03_v's screen veil (16.1 x 8.5) drew as a dark round patch
+# mid-screen and the text lines (3.5 x 0.5 on 96 x 32 cells) came out a third as long. The sprite aspect now gives
+# LP1's width, camera-facing quads (+0x14C plane 4) take LP1's roll (+0x140: the screen's bar graph lies on its side)
+# and lp1_demo_fx draws plane 2 / 3 quads flat (quad_lp2: the light streak over the screen was a big diagonal band).
+# "demo" (default) = demo sets only, "all" = stages too (not checked; quad_lp2 stays demo / unit sets), "0" = before.
+QUAD_ASPECT = os.environ.get("LP1FX_QUAD_ASPECT", "demo")
+# Only quads up to QUAD_MAX_CM half width / height: d22x02_181_v's 40-80 cm black shading quads, widened and stood
+# up, blacked out the cockpit at f2277 (LP1 shows it); they keep the old square sprite. The screen quads are <= 16.1.
+QUAD_MAX_CM = float(os.environ.get("LP1FX_QUAD_MAX_CM", "20"))
+
+
+def quad_ok(el):
+    """End9 2026-12-10: an LP1 type 2 / 14 quad that QUAD_ASPECT / quad_lp2's stand apply to (size cap)."""
+    return el.type in (2, 14) and max(el.f(0x120, "f"), el.f(0x128, "f")) <= QUAD_MAX_CM
 
 
 def colour_key_mean(keys):
@@ -177,6 +192,19 @@ def line_fit(vs):
     if s0 + a * len(vs) < 0.0:
         a = -s0 / len(vs)
     return s0, a
+
+
+def lp1_axis(b, off):
+    """LP1 axis block (s16 angX / angY / angZ at +0 / +4 / +8, base axis +0xC, order +0xD) -> unit vector (0x004D6330,
+    row vectors). Only order 2 (Y, X, Z) is decoded (0x00642D80), the only one LP1's glow sprites use."""
+    if b[off + 0xD] != 2 or b[off + 0xC] > 6:
+        return None
+    ax, ay, az = (struct.unpack_from("<h", b, off + k)[0] * TWO_PI / 4096.0 for k in (0, 4, 8))
+    x, y, z = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1), (0, 0, 1))[b[off + 0xC]]
+    x, z = x * math.cos(ay) + z * math.sin(ay), z * math.cos(ay) - x * math.sin(ay)
+    y, z = y * math.cos(ax) - z * math.sin(ax), y * math.sin(ax) + z * math.cos(ax)
+    x, y = x * math.cos(az) - y * math.sin(az), x * math.sin(az) + y * math.cos(az)
+    return x, y, z
 
 
 def ang_pair(b, off):
@@ -442,6 +470,11 @@ TRAILS_AS_SPRITES = False   # Flake2 2026-11-06: LP1 type 1 trails (ribbons) are
 TRAILS_LP2 = os.environ.get("LP1FX_TRAILS", "1") != "0"
 TYPE13_TRAIL = os.environ.get("LP1FX_TYPE13", "1") != "0"
 GLARE_CONE_SKIP = os.environ.get("LP1FX_GLARE_CONE", "1") != "0"   # Lumen10 2026-12-02 (type 14 view cone)   # Lumen10 2026-12-02: LP1 type 13 drawn as its type-1 trail
+# Hive6 2026-12-22: LP1 type 12 (glow sprite) fades with the view: alpha x (1 - 2 acos(axis . to camera) / cone), hidden
+# past it, and x (1 - distance / fadeDist) (draw 0x004F6B30; axis = base axis turned by the s16 angles, 0x004D6330).
+# s111's 7 hive glows (s11104, cone 3.6 rad, axes pointing back into the chamber) are invisible from the front; ours
+# were always on and filled the hive's sac holes with haze. Written as fx.txt "cone" lines, applied in lp1_fx.cpp.
+GLARE_FADE = os.environ.get("LP1FX_GLARE_FADE", "1") != "0"
 TRAIL_BLOCK = 0x1C0
 # Cine9 2026-12-02: LP1 trail build mode 2 (init 0x004E3920, per tick 0x004E99D0) = LP2 history mode 2 (init
 # 0x005CDD90, per tick 0x005E5EB0), the same code: the history shifts one point a tick from the particle, and each
@@ -853,7 +886,7 @@ class Converter:
                 L.setf(e, 0x004, "HH", min(65535, h + total - t1), hr)
                 blocks[2] = bytes(e)
             e3 = L.Element(list(el2.kinds), blocks)
-            for a in ("lp1_gpu", "lp1_layer"):
+            for a in ("lp1_gpu", "lp1_layer", "lp1_cone"):
                 if hasattr(el2, a):
                     setattr(e3, a, getattr(el2, a))
             out.append(e3)
@@ -994,7 +1027,7 @@ class Converter:
             sf, rm = b[o + 0x114], b[o + 0x115]
         else:                                                       # 1 / 2 / 14 share the 0x110.. anim fields
             seq, seqr, st, str_, sf, rm = b[o + 0x110], b[o + 0x111], b[o + 0x112], b[o + 0x113], b[o + 0x114], b[o + 0x115]
-        if t in (0, 12):                                            # 12 = glow sprite (type 0 + view-cone / distance fades, not kept)
+        if t in (0, 12):                                            # 12 = glow sprite (type 0 + view-cone / distance fades: GLARE_FADE)
             size, sizev = pair(b, o + 0x120), pair(b, o + 0x128)
             aspect, aspectv = pair(b, o + 0x130), pair(b, o + 0x138)
             roll, rollv = ang_pair(b, o + 0x118), ang_pair(b, o + 0x11C)
@@ -1032,6 +1065,13 @@ class Converter:
                 if ln > 0.0 and rect[2]:
                     aspect = (min(15.9, (ln / 2.0) / size[0] * h / rect[2]), 0.0)
             size, sizev = (size[0] * k, size[1] * k), (sizev[0] * k, sizev[1] * k)
+            qa_on = QUAD_ASPECT == "all" or (QUAD_ASPECT == "demo" and getattr(self, "demo_sets", False))
+            if qa_on and not ray and quad_ok(el) and rect[2] and size[0] > 0:   # End9 2026-12-10 (see QUAD_ASPECT)
+                w = el.f(0x120, "f")
+                if w > 0.0:
+                    aspect = (max(0.05, min(15.9, w * h / (el.f(0x128, "f") * rect[2]))), 0.0)
+                if b[o + 0x14C] == 4:   # facing the camera: LP1's first angle pair (+0x140) is the roll (d22x00 bars -90)
+                    roll = ang_pair(b, o + 0x140)
         if force_sprite:                                            # flare sub-sprite at the light
             size, sizev = (force_sprite["size"], 0.0), (0.0, 0.0)
             seq, seqr, anim = force_sprite["seq"], 0, 0
@@ -1192,6 +1232,10 @@ class Converter:
             if fi + ho + fo < QUAD_MIN_LIFE:
                 return None, "type %d quad of size %.1f living %d ticks: a screen-filling strobe as a sprite (skipped)" % (t, size[0], fi + ho + fo)
         el2 = L.Element([2, 0, ek, lk], [bytes(c), bytes(d), bytes(env) if ek else None, bytes(m)])
+        if t == 12 and GLARE_FADE and not force_sprite:   # Hive6 2026-12-22 (see GLARE_FADE)
+            cone, fade, axis = el.f(0x140, "f"), el.f(0x144, "f"), lp1_axis(b, o + 0x150)
+            if (cone > 0.0 or fade > 0.0) and (axis or cone <= 0.0):
+                el2.lp1_cone = (cone, fade) + (axis or (0.0, 0.0, 1.0))
         el2.lp1_gpu = t == 9 and not force_sprite   # Blizzard 2026-11-24: fx.txt "gpu" (LP1's clip-space flake size, lp1_fx.cpp)
         return el2, warn
 
@@ -1343,6 +1387,7 @@ def split_big(el2):
         L.setf(b, 0x0A8, "HH", max(1, (base + i) // n), (rnd + i) // n)
         e3 = L.Element(list(el2.kinds), [bytes(b)] + list(el2.blocks[1:]))
         e3.lp1_gpu = getattr(el2, "lp1_gpu", False)   # Blizzard 2026-11-24
+        e3.lp1_cone = getattr(el2, "lp1_cone", None)   # Hive6 2026-12-22
         if hasattr(el2, "lp1_layer"):
             e3.lp1_layer = el2.lp1_layer   # Cine7 2026-11-26
         out.append(e3)
@@ -1436,6 +1481,7 @@ def convert_stage(stage, out, only=None, log=print):
              "# set <efl> <kind scenery|core> <cullDist cm, 0 = none> <prewarm ticks> <flags: 1 horizontal cull, 2 static (no indoor cull)>",
              "# gpu <i,j,...>                           elements converted from LP1 type-9 GPU flakes (LP1's clip-space size)",
              "# flare <el> <scale> <tpos> <fade cm> <edge cm> <occlusion cm> <x y z> <streak>  LP1 screen-space lens flare sub-sprite (Lumen11)",
+             "# cone <el> <full cone rad> <fade cm> <axis xyz>   LP1 type-12 glow sprite: view-cone and distance fade (Hive6)",
              "# group <bit> <x> <y> <z> <radius>        scenery: elements of that group bit are near this point",
              "# tile <bit> <ox> <oy> <oz> <half>         core: tile offset in the camera-yaw frame, half size (zone test)",
              "# res <class> <path>                       loaded (flag 1) before any set is spawned",
@@ -1547,6 +1593,9 @@ def convert_stage(stage, out, only=None, log=print):
                 if fl:
                     # el scale tpos fade edge occlusion x y z streak (lp1_fx.cpp hides ghosts / streaks when FxFlareScreen=0)
                     body.append("flare %d %.4f %.4f %.1f %.1f %.1f %.1f %.1f %.1f %d" % ((i,) + tuple(fl[:5]) + tuple(fl[5]) + (fl[6],)))
+            for i, e in enumerate(els):   # Hive6 2026-12-22: LP1 glow sprites' view-cone / distance fade (lp1_fx.cpp)
+                if getattr(e, "lp1_cone", None):
+                    body.append("cone %d %.4f %.1f %.4f %.4f %.4f" % ((i,) + tuple(e.lp1_cone)))
         cv.report["sets"].append(dict(set=name, kind=kind, instances=len(s.instances), elements=len(els),
                                       skipped=skipped, notes=sorted(set(warns))))
         for k2, v2 in skipped.items():
@@ -1683,13 +1732,14 @@ PRINT_SUN_ELEV, PRINT_SUN_AZ = 38.0, 225.0
 PRINT_HEMI, PRINT_SUN = 0.5, 1.0
 
 
-def quad_lp2(el2, lp1el, tint=None):
+def quad_lp2(el2, lp1el, tint=None, stand=None):
     """SnowFeel2 2026-11-28: an LP1 type-2 quad lying flat (plane 2 = XZ, normal Y; footprints) -> LP2 draw kind 2
     (oriented quad, the layout of LP2's own ground rings, e.g. aArea_1_01 hit_sh06_ikd_vs_grenad_chaku element 51:
     orient 0x642 = flat, emitter axes; rot = 3 x (base, rand) radians; scaleX / scaleY = the quad's size; size 1).
     The common / envelope / motion blocks stay the sprite conversion's. Other planes stay sprites (no LP2 sample)."""
     b, o = lp1el.b, lp1el.o
-    if lp1el.type not in (2, 14) or b[o + 0x14C] not in (2, 3):
+    plane = b[o + 0x14C]
+    if lp1el.type not in (2, 14) or plane not in ((2, 3) if stand is None else (0, 1, 2, 3)):
         return el2
     d0 = bytearray(el2.blocks[1])
     d = bytearray(0x1F0)
@@ -1700,6 +1750,9 @@ def quad_lp2(el2, lp1el, tint=None):
     rot = []
     for k in range(3):
         rot += list(ang_pair(b, o + 0x140 + 4 * k))
+    if stand is not None and plane in (0, 1):   # End9 2026-12-10: a standing quad = the flat one turned (degrees x, y, z)
+        for k in range(3):
+            rot[2 * k] += math.radians(stand[plane][k])
     L.setf(d, 0x170, "6f", *rot)
     L.setf(d, 0x188, "6f", 0, 0, 0, 0, 0, 0)
     L.setf(d, 0x1A0, "I", 0x642)

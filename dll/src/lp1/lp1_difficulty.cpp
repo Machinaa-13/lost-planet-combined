@@ -154,6 +154,17 @@ const Lp1StageHook kHook = {"difficulty: LP1 enemy senses / aim per level", null
 //    cThinkEmAk10 command 0x11, which only script 3 (Mission 6's s224 fight) says: nothing in Missions 0 / 1.
 float Lp1DifficultyPartLifeScale() { return Level() == 0 ? 0.8f : 1.f; }
 
+// 4. Enemy damage (Diff2 2026-12-10): LP1 damageCore 0x00716950 passes a hit whose attacker is a unit with control
+//    status 3 (an enemy itself: a body hit, not a shell or a weapon) through 0x009A33C0 (thiscall on cInfoGame+0x1F0):
+//    x0.8 Easy, x1 Normal, x1.2 Hard, x1.5 Extreme. LP2 has no such scale. Real LP1 (s104 mound uAk00 on you): Normal
+//    500, Extreme 450 / 450 / 1050 (= LP1's 300 / 300 / 700 x 1.5). lp1_tough.cpp's damage rules ask this.
+//    [LP1Test] DifficultyDamage=1 (0 = Normal's damage on every level).
+int g_damage = 1;
+float Lp1DifficultyEnemyDamageScale() {
+    if (g_damage <= 0) return 1.f;
+    switch (Level()) { case 0: return 0.8f; case 2: return 1.2f; case 3: return 1.5f; default: return 1.f; }
+}
+
 // door: lp1.diff* (fields.cpp)
 bool Lp1DifficultyDoorGet(const char* what, double* v) {
     if (!strcmp(what, "level")) { *v = Level(); return true; }
@@ -181,6 +192,7 @@ void Lp1DifficultyInstall() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_senses = GetPrivateProfileIntW(L"LP1Test", L"DifficultySenses", 1, ini.c_str());
     g_aim = GetPrivateProfileIntW(L"LP1Test", L"DifficultyAim", 1, ini.c_str());
+    g_damage = GetPrivateProfileIntW(L"LP1Test", L"DifficultyDamage", 1, ini.c_str());
     if (g_aim > 0) {
         bool ok = true;
         for (int t = 0; t < 2; t++) {
@@ -201,5 +213,5 @@ void Lp1DifficultyInstall() {
         HookCode((void*)0x00F5A660, (void*)hkDetect, (void**)&oDetect, "cCharParam::inDetectionRange 0x00F5A660 (LP1 Extreme, Diff1)");
         HookCode((void*)0x00F5A780, (void*)hkHear, (void**)&oHear, "cCharParam hearing 0x00F5A780 (LP1 Extreme, Diff1)");
     }
-    Log("lp1 difficulty: [LP1Test] DifficultySenses=%d DifficultyAim=%d", g_senses, g_aim);
+    Log("lp1 difficulty: [LP1Test] DifficultySenses=%d DifficultyAim=%d DifficultyDamage=%d", g_senses, g_aim, g_damage);
 }
