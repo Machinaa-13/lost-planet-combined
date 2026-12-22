@@ -1,8 +1,12 @@
 """The LP1 radio window's size in the Lost Planet theme (Chris 2026-12-22: "make it smaller it takes too much of the
 screen"): [UI] RadioScale=65 percent of LP1's 432 px (of 1280), bottom edge where LP1 has it (y 676 of 720). Measured on
 a screenshot: the orange band along the window's bottom edge."""
+import os
+import sys
 import time
 from PIL import Image
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _flow import shotui
 
 NAME = "Lost Planet theme: the radio window is drawn smaller (RadioScale)"
 NEEDS = None
@@ -44,7 +48,9 @@ def run(s):
         time.sleep(0.1)
     s.check("radio line 33:40 up", bool(sub(s)), line=sub(s)[:40])
     s.sleep(1.2)
-    f = s.shot()
+    f = shotui(s, "radio_scale")   # the door's own shot is taken before our UI is drawn
+    if not f:
+        raise RuntimeError("no screenshot with our UI")
     width, y = band(f)
     s.number("window_width_share", round(width, 3))
     s.check("window 65 % of LP1's width (0.219 of the screen; LP1 0.338)", 0.20 < width < 0.24, width=round(width, 3), shot=f)
