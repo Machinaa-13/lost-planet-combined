@@ -2544,6 +2544,7 @@ double g_padFakeUntil, g_padReadAt;   // fake pad end; the game's last pad read
 // into the device state where real input arrives (ConstructPresent), so every key goes the way a real press does
 BYTE g_kbFake[256];
 double g_kbFakeUntil;
+int g_kbFakeFrames, g_mFakeFrames;   // and at least this many frames see them (a busy PC can stall frames past the time)
 long g_mFakeDx, g_mFakeDy, g_mFakeDz;
 unsigned g_mFakeBtn;
 double g_mFakeUntil;
@@ -2862,8 +2863,8 @@ void ConstructPresent() {
         std::lock_guard<std::mutex> l(g_inLock);
         memcpy(kb, g_kb, 256);
         double t = Now();
-        if (t < g_kbFakeUntil) for (int k = 0; k < 256; k++) kb[k] |= g_kbFake[k];   // Forge8: the fake keyboard
-        if (t < g_mFakeUntil) fbtn = g_mFakeBtn;
+        if (t < g_kbFakeUntil || g_kbFakeFrames > 0) { for (int k = 0; k < 256; k++) kb[k] |= g_kbFake[k]; if (g_kbFakeFrames > 0) g_kbFakeFrames--; }   // Forge8: the fake keyboard
+        if (t < g_mFakeUntil || g_mFakeFrames > 0) { fbtn = g_mFakeBtn; if (g_mFakeFrames > 0) g_mFakeFrames--; }
         fdx = g_mFakeDx; fdy = g_mFakeDy; fdz = g_mFakeDz;
         g_mFakeDx = g_mFakeDy = g_mFakeDz = 0;
         memcpy(prev, g_kbPrev, 256);
@@ -3237,6 +3238,7 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
             std::lock_guard<std::mutex> l(g_inLock);
             memcpy(g_kbFake, k, 256);
             g_kbFakeUntil = Now() + secs;
+            g_kbFakeFrames = 3;
         }
         Json j = COk();
         j["seconds"] = secs;
@@ -3252,6 +3254,7 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
             g_mFakeDx += atol(arg(1).c_str()); g_mFakeDy += atol(arg(2).c_str()); g_mFakeDz += atol(arg(5).c_str());
             g_mFakeBtn = btn;
             g_mFakeUntil = Now() + secs;
+            g_mFakeFrames = 3;
         }
         return COk();
     }
