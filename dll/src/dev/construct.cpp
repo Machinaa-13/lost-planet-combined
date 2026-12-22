@@ -1201,6 +1201,7 @@ void RefreshPalette() {
     for (auto& p : g_prefabs) v.push_back({T::Prefab, p.name, p.name + " (" + std::to_string(p.items.size()) + ")"});   // Forge6
     bool same = v.size() == g_palette.size();
     for (size_t k = 0; same && k < v.size(); k++) same = v[k].cls == g_palette[k].cls && v[k].type == g_palette[k].type;
+    if (same) { for (size_t k = 0; k < v.size(); k++) g_palette[k].label = v[k].label; return; }   // Forge8 (ForgeCheck minor): a replaced prefab's count
     if (!same) {
         std::string keep = g_pal >= 0 && g_pal < (int)g_palette.size() ? g_palette[g_pal].label : "";
         std::string keepCls = g_pal >= 0 && g_pal < (int)g_palette.size() ? g_palette[g_pal].cls : "";   // Forge7
@@ -3241,7 +3242,8 @@ void ConstructPresent() {
     bool alt = down(DIK_LMENU) || down(DIK_RMENU);
     // Forge8 (ForgeCheck 22): the Construct key, L3+R3 and every edit key wait while a menu or text box of ours is up
     bool overlay = OverlayOpen() || UiCapturing();
-    if (!overlay && g_keyDik > 0 && press(g_keyDik)) { g_libOpen = false; g_helpOpen = false; Push(Act::Toggle); }
+    // Forge8 (ForgeCheck minor): not while the prefab name field is open (it would drop the typed name)
+    if (!overlay && !g_nameOpen && g_keyDik > 0 && press(g_keyDik)) { g_libOpen = false; g_helpOpen = false; Push(Act::Toggle); }
     {   // a pose asked for by the game thread / door
         std::lock_guard<std::mutex> l(g_camLock);
         if (g_camReq.set) {
@@ -3266,7 +3268,7 @@ void ConstructPresent() {
     auto ppress = [&](WORD b) { return (pb & b) && !(pp & b); };
     const WORD kChord = XINPUT_GAMEPAD_LEFT_THUMB | XINPUT_GAMEPAD_RIGHT_THUMB;
     bool chord = g_padToggle && (pb & kChord) == kChord && (pp & kChord) != kChord;
-    if (!overlay && chord) { g_libOpen = false; g_propsId = 0; Push(Act::Toggle); }
+    if (!overlay && !g_nameOpen && chord) { g_libOpen = false; g_propsId = 0; Push(Act::Toggle); }
     double tnow = Now();
     static Repeat rUD, rLR, rRot, rHold;
     bool padAny = pb || pad.lt > 30 || pad.rt > 30 || Stick(pad.lx, 7849) || Stick(pad.ly, 7849) || Stick(pad.rx, 8689) || Stick(pad.ry, 8689);
@@ -3348,11 +3350,7 @@ void ConstructPresent() {
             g_lib.my = g_mouseCur[1];
             if ((btn & 1) && !(bprev & 1)) g_lib.click = true;
             if (((btn & 2) && !(bprev & 2)) || press(DIK_ESCAPE) || press(DIK_TAB) || (g_propsId && press(DIK_E))) g_lib.back = true;
-            if (press(DIK_LEFT)) g_lib.left = true;
-            if (press(DIK_RIGHT)) g_lib.right = true;
-            if (dz) g_lib.wheel += dz > 0 ? 1 : -1;
-            if (press(DIK_UP)) g_lib.up = true;
-            if (press(DIK_DOWN)) g_lib.down = true;
+            if (dz) g_lib.wheel += dz > 0 ? 1 : -1;   // Forge8 (ForgeCheck minor): the arrow keys repeat with the pad's directions below
             if (press(DIK_RETURN) || press(DIK_NUMPADENTER)) g_lib.enter = true;
             if (press(DIK_BACK)) g_lib.backspace = true;
             if (g_libOpen && ctrl && press(DIK_Z)) Push(shift ? Act::Redo : Act::Undo);   // Forge7: a prefab deleted / renamed here comes back
@@ -3366,8 +3364,8 @@ void ConstructPresent() {
                 if (c && (isdigit((unsigned char)c) || c == '-' || c == '.')) g_lib.typed += c;
             }
             // pad: D-pad / left stick move and change (repeating), A picks, B / X close, LB / RB page through the kinds
-            int ud = (pdown(XINPUT_GAMEPAD_DPAD_UP) || pad.ly > 16000) ? -1 : (pdown(XINPUT_GAMEPAD_DPAD_DOWN) || pad.ly < -16000) ? 1 : 0;
-            int lr = (pdown(XINPUT_GAMEPAD_DPAD_LEFT) || pad.lx < -16000) ? -1 : (pdown(XINPUT_GAMEPAD_DPAD_RIGHT) || pad.lx > 16000) ? 1 : 0;
+            int ud = (pdown(XINPUT_GAMEPAD_DPAD_UP) || pad.ly > 16000 || down(DIK_UP)) ? -1 : (pdown(XINPUT_GAMEPAD_DPAD_DOWN) || pad.ly < -16000 || down(DIK_DOWN)) ? 1 : 0;
+            int lr = (pdown(XINPUT_GAMEPAD_DPAD_LEFT) || pad.lx < -16000 || down(DIK_LEFT)) ? -1 : (pdown(XINPUT_GAMEPAD_DPAD_RIGHT) || pad.lx > 16000 || down(DIK_RIGHT)) ? 1 : 0;
             int u = Rep(rUD, ud, tnow), h = Rep(rLR, lr, tnow);
             if (u < 0) g_lib.up = true;
             if (u > 0) g_lib.down = true;
