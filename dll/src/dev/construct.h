@@ -15,6 +15,7 @@ bool ConstructEnabled();         // [Construct] Enabled=1
 void ConstructFrame();
 
 // ---- overlay.cpp (DirectInput hooks / Present thread)
+bool ConstructBakeTables();     // Forge8: a play-test bake's reload is under way (warp.cpp keeps its nav table)
 bool ConstructCapturing();       // edit mode: the game gets no keyboard / mouse; Construct reads them
 // raw device state (dev 1 mouse: DIMOUSESTATE(2), dev 2 keyboard: 256 DIK bytes); zeroes the toggle key for the game
 void ConstructDeviceState(int dev, void* data, unsigned size);
@@ -55,6 +56,7 @@ enum ConstructProp { kPropTeam = 1, kPropOrder, kPropRespawn, kPropAmmo, kPropCo
                      kPropModes,              // Forge7: gametype labels (mask)
                      kPropMapSpeed, kPropMapGravity, kPropMapWeather, kPropMapFog, kPropMapPreview,   // Forge7: map settings
                      kPropMapLoad, kPropMapAutoSave,   // Forge8: load the saved layout (pad), auto-save minutes
+                     kPropMapLeave,                    // Forge8 (ForgeCheck 27): leave Construct (back to normal play)
                      kPropColour, kPropBright, kPropRange, kPropRequest,   // Forge8: lights, sound emitters
                      kPropLast };
 struct ConstructPalView { int type; std::string cls, label; float size[3] = {}; };   // size: building blocks (cm)
@@ -92,7 +94,7 @@ struct ConstructView {
     int mapSpeed = 100, mapGravity = 100, mapPreview = -1;
     bool mapWeather = true, mapFog = true;
     // Forge8: a question before a load / save replaces something ("" = none; lines split by \n), its two answers
-    std::string ask, askYes, askNo;
+    std::string ask, askYes, askNo, askTitle;
     int autoSaveMin = 3;                  // Forge8: auto-save every n minutes (0 = off)
     int kept = 0;                         // Forge8: items the last load left out (kept in the file)
     int maxLights = 0;                    // Forge8
@@ -111,6 +113,7 @@ struct ConstructLibInput { float mx = 0, my = 0; bool click = false; int wheel =
                            int field = 0;      // Forge5: the settings row to select (door props <id> <field> ...; 0 = none)
                            bool del = false, rename = false; };   // Forge7: the library's prefab rows (Delete / F2; pad Y / Start)
 bool ConstructLibraryOpen();
+bool ConstructHelpOpen();   // Forge8: the help panel with every key (H / pad Back)
 void ConstructLibraryTake(ConstructLibInput* in);   // this frame's input (consumed)
 void ConstructLibraryClose();
 void ConstructPick(int palIndex);                   // select a palette entry (queued to the game thread)
