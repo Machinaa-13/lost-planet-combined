@@ -77,14 +77,41 @@ def window(s):
     if not s.check("shot with the radio window", bool(p)):
         return
     im = G.picture(p)
-    top, _, _ = G.region(im, (440, 573, 840, 574))
-    low, _, _ = G.region(im, (440, 675, 840, 676))
-    box, _, _ = G.region(im, (430, 640, 470, 660))     # left of the text
+    # Chris's [UI] RadioScale (team/radio: 65 % of LP1's size in the Lost Planet theme) shrinks the window round (640, 676):
+    # the size it was drawn at = where its top band is; it must be LP1's own or the scale the game logged
     want = (193, 115, 19)
-    s.check("m01-HU03: LP1's orange bands at y 573 and 675 (193, 115, 19)",
+
+    def orange(y):
+        rgb, _, _ = G.region(im, (600, y, 680, y + 1))
+        return all(abs(a - b) <= 30 for a, b in zip(rgb, want))
+    tops = [y for y in range(560, 640) if orange(y)]
+    z = (676 - tops[0]) / 103.0 if tops else 0
+    said = radio_scale(s)
+    s.number("radio_window_scale", z)
+    s.check("m01-HU03: the window at LP1's size, or at Chris's RadioScale", bool(tops) and min(abs(z - k) for k in said) <= 0.03,
+            scale=z, allowed=said, file=p)
+    if not tops:
+        return
+
+    def at(x0, y0, x1, y1):
+        X, Y = (lambda x: int(round(640 + (x - 640) * z))), (lambda y: int(round(676 + (y - 676) * z)))
+        return X(x0), Y(y0), max(X(x1), X(x0) + 1), max(Y(y1), Y(y0) + 1)
+    top, _, _ = G.region(im, (440 if z > 0.9 else 540, tops[0], 840 if z > 0.9 else 740, tops[0] + 1))
+    low, _, _ = G.region(im, (540, 675, 740, 676))
+    box, _, _ = G.region(im, at(430, 640, 470, 660))     # left of the text
+    s.check("m01-HU03: LP1's orange bands at the top and at y 675 (193, 115, 19)",
             all(abs(a - b) <= 30 for band in (top, low) for a, b in zip(band, want)), top=top, bottom=low, file=p)
     s.check("m01-HU03: the steel text box between them (LP1 dark blue-grey, not orange)", box[2] > box[0] and max(box) < 150,
             box=box)
+
+
+def radio_scale(s):
+    """sizes the window may have: LP1's (1), and [UI] RadioScale when this build logged it"""
+    import os
+    import re
+    log = os.path.join(os.path.dirname(G.WORK), "game", s.copy, "LPC.log")
+    ks = re.findall(r"lp1 radio: window at (\d+) %", open(log, encoding="utf-8", errors="replace").read())
+    return [1.0] + ([int(ks[-1]) / 100.0] if ks else [])
 
 
 def run(s):
