@@ -717,9 +717,14 @@ def mirror_floor_materials(mdl, rep, stage, root):
 #   pixels for it): mean |luma| over 14 views 7.5 -> 5.0, nests a / n / z +11.4 / +9.5 / +7.0 -> -3.1 / -4.0 / -3.6.
 # - s223 at gain 0.3 (lp1_look_fit s223 refitted for it): the stairwell s7 47.5 -> 55.0 (LP1 53.5), v04..v07 within
 #   0.3-1.5 of LP1 (v05 55 vs 63 stays); route |dY| 13.3 -> 11.9. Gain 1.0 was twice LP1's reflection share.
+# - Look7 2026-12-22: s223 0.3 -> 0.15. The 0.3 above was tuned in a test copy whose redirect_env_full_s223.txt had no row
+#   for the cube, so the cube never loaded; installed with its row, s223 came out too bright (Guard1). With the cube
+#   loading (1600x900, full look, through s104 first), s7 in Guard1's box: 0.3 64.0, 0.15 50.2, 0.1 45.0, LP1 47.5; whole
+#   picture 67.2 / 53.5 / 48.7, LP1 52.0; v01..v10 mean |err| to LP1 4.8 / 3.4 / 4.5. At 0.15 every view is back on the
+#   look fit's prediction, so lp1_look_fit s223 stays. Test a cube only with its table row, and visit another stage first.
 # Mirror-floor materials (their own captured cube) are left alone. LPC_ENV_CUBE_STAGES="" / LPC_FRESNEL_STAGES="" = off.
 LP1_ENV_CUBE_STAGES = {k: float(v) for k, v in (x.split(":") for x in
-                       os.environ.get("LPC_ENV_CUBE_STAGES", "s223:0.3").split(",") if x)}
+                       os.environ.get("LPC_ENV_CUBE_STAGES", "s223:0.15").split(",") if x)}
 LP1_ENV_CUBE_RGB = tuple(float(x) for x in os.environ.get("LPC_ENV_CUBE_RGB", "1,1,1").split(","))
 LP1_FRESNEL_STAGES = set(s for s in os.environ.get("LPC_FRESNEL_STAGES", "s111").split(",") if s)
 LP1_FRESNEL_POWER = os.environ.get("LPC_FRESNEL_POWER", "")
