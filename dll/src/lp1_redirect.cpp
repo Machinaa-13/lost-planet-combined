@@ -52,6 +52,7 @@ std::string Lp1CharsTables();      // lead 2026-11-02: src\lp1\lp1_chars.cpp (LP
 std::string Lp1AkridTables();      // Kin2 2026-11-07: src\lp1\lp1_akrid.cpp (LP1 Akrid models: lpc\akrid\)
 std::string Lp1BossTables();       // Hive2 2026-11-24: src\lp1\lp1_boss.cpp (LP1 rock-rain textures: lpc\boss\)
 std::string Lp1Wp03Tables();       // Wp03 2026-12-02: src\lp1\lp1_wp03.cpp (LP1 energy gun textures: lpc\wp03\)
+const char* Lp1Lm7Twin(const char* cls, const char* path);   // Look7 2026-12-22: src\lp1\lp1_lm7.cpp (BC7 lightmaps)
 std::string Lp1BossStageTable(const std::string& tables);   // Hive2 2026-11-24: src\lp1\lp1_boss.cpp
 
 namespace {
@@ -221,6 +222,8 @@ void* __fastcall hkGetResourceBody(void* self, void* edx, BYTE* dti, const char*
                     for (const Target& t : it->second)
                         if (InScope(t, scene)) { to = t.to; matched = true; break; }
             }
+            if (matched)
+                if (const char* twin = Lp1Lm7Twin(cls, to.c_str())) to = twin;   // Look7: the lightmap's BC7 twin
             if (matched) {
                 if (FileUseOn()) FileUseResource(cls, to.c_str(), true);  // Hearth (job 08 B): file-use log
                 void* r = oGetResource(self, edx, dti, to.c_str(), LoadFlags(flags));

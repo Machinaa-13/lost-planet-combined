@@ -109,8 +109,94 @@ def _blocks_xy(nb, bw, mw, mh):
     return x, y
 
 
-def bake_lightmap(lp2_tex, scale, om=None, om_blend=0.9, add=None):
-    """= stage_mod.bake_lightmap (same bytes). add: {top-mip texel index: [r, g, b]} as point_light_adds returns, or
+_W4 = np.array([0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64], dtype=np.float32)
+FMT_LM7 = 27      # LP2 format word 27: a BC3 slot (16-byte blocks, no decode tag, no gamma) no LP2 texture uses (15 k
+                  # textures scanned); lp1_lm7.cpp points its DXGI table entry at BC7_UNORM ([LP1Look] SmoothLightmaps)
+
+
+def encode_bc7(px, chunk=16384):
+    """Look7 2026-12-22: px (n, 16, 3) float 0..255 -> BC7 mode 6 blocks (16 bytes each; endpoints 7 bits + a shared
+    low bit, 16 steps). For lightmaps: BC1's 5:6:5 endpoints tint dim texels green / purple. Alpha is 254 / 255."""
+    px = np.clip(np.asarray(px, dtype=np.float32), 0, 255)
+    return b"".join(_bc7_chunk(px[o:o + chunk]) for o in range(0, len(px), chunk))
+
+
+def _bc7_chunk(px):
+    n = len(px)
+    mean = px.mean(axis=1, keepdims=True)
+    d = px - mean
+    cov = np.einsum("nik,nil->nkl", d, d)
+    ax = np.full((n, 3), 0.577, np.float32)
+    for _ in range(6):
+        ax = np.einsum("nkl,nl->nk", cov, ax) + 1e-6
+        ax /= np.linalg.norm(ax, axis=1, keepdims=True)
+    t = np.einsum("nik,nk->ni", d, ax)
+    e0 = mean[:, 0] + ax * t.min(axis=1, keepdims=True)
+    e1 = mean[:, 0] + ax * t.max(axis=1, keepdims=True)
+    best = None
+    for _ in range(2):
+        for p0 in (0, 1):
+            for p1 in (0, 1):
+                q0 = np.clip(np.round((e0 - p0) / 2), 0, 127)
+                q1 = np.clip(np.round((e1 - p1) / 2), 0, 127)
+                a, b = q0 * 2 + p0, q1 * 2 + p1
+                pal = np.floor(((64 - _W4)[None, :, None] * a[:, None] + _W4[None, :, None] * b[:, None] + 32) / 64)
+                err = ((px[:, :, None] - pal[:, None]) ** 2).sum(axis=3)          # (n, 16, 16)
+                i = err.argmin(axis=2)
+                e = np.take_along_axis(err, i[:, :, None], axis=2)[:, :, 0].sum(axis=1)
+                cur = (e, q0, q1, np.full(n, p0), np.full(n, p1), i)
+                if best is None:
+                    best = cur
+                else:
+                    m = e < best[0]
+                    best = tuple(np.where(m.reshape((n,) + (1,) * (x.ndim - 1)), x, y) for x, y in zip(cur, best))
+        # least-squares endpoints for the indices found, then once more
+        w = _W4[best[5]] / 64
+        aa, bb, ab = ((1 - w) ** 2).sum(1), (w * w).sum(1), ((1 - w) * w).sum(1)
+        det = aa * bb - ab * ab
+        ok = det > 1e-3
+        x0 = np.einsum("ni,nik->nk", 1 - w, px)
+        x1 = np.einsum("ni,nik->nk", w, px)
+        dv = np.where(ok, det, 1)[:, None]
+        e0 = np.where(ok[:, None], (bb[:, None] * x0 - ab[:, None] * x1) / dv, e0)
+        e1 = np.where(ok[:, None], (aa[:, None] * x1 - ab[:, None] * x0) / dv, e1)
+    _, q0, q1, p0, p1, idx = best
+    sw = idx[:, 0] >= 8                                        # the first index is stored without its top bit
+    q0, q1 = np.where(sw[:, None], q1, q0).astype(np.uint64), np.where(sw[:, None], q0, q1).astype(np.uint64)
+    p0, p1 = np.where(sw, p1, p0).astype(np.uint64), np.where(sw, p0, p1).astype(np.uint64)
+    idx = np.where(sw[:, None], 15 - idx, idx).astype(np.uint64)
+    u = np.uint64
+    lo = np.full(n, 0x40, u)
+    pos = 7
+    for c in range(3):
+        lo |= q0[:, c] << u(pos)
+        lo |= q1[:, c] << u(pos + 7)
+        pos += 14
+    lo |= u(127) << u(49)
+    lo |= u(127) << u(56)
+    lo |= p0 << u(63)
+    hi = p1 | (idx[:, 0] << u(1))
+    for k in range(1, 16):
+        hi |= idx[:, k] << u(4 * k)
+    return np.stack([lo, hi], axis=1).astype("<u8").tobytes()
+
+
+def decode_bc7(raw, n, offset=0):
+    """mode 6 blocks (encode_bc7's own output) -> rgb (n, 16, 3) int64"""
+    a = np.frombuffer(raw, dtype="<u8", count=2 * n, offset=offset).reshape(n, 2)
+    lo, hi, u = a[:, 0], a[:, 1], np.uint64
+    if ((lo & u(0x7F)) != 0x40).any():
+        raise ValueError("not a BC7 mode 6 block")
+    p0, p1 = lo >> u(63), hi & u(1)
+    e0 = np.stack([((lo >> u(7 + 14 * c)) & u(127)) * u(2) + p0 for c in range(3)], 1).astype(np.int64)
+    e1 = np.stack([((lo >> u(14 + 14 * c)) & u(127)) * u(2) + p1 for c in range(3)], 1).astype(np.int64)
+    idx = np.stack([(hi >> u(1)) & u(7)] + [(hi >> u(4 * k)) & u(15) for k in range(1, 16)], 1).astype(np.int64)
+    w = _W4.astype(np.int64)[idx][:, :, None]
+    return ((64 - w) * e0[:, None] + w * e1[:, None] + 32) >> 6
+
+
+def bake_lightmap(lp2_tex, scale, om=None, om_blend=0.9, add=None, bc7=False):
+    """= stage_mod.bake_lightmap (same bytes). bc7: the same bake as a format FMT_LM7 texture (encode_bc7, Look7). add: {top-mip texel index: [r, g, b]} as point_light_adds returns, or
     a dense (values (h*w, 3) float64, mask (h*w,) bool) pair."""
     import struct
     a, b, c, fmt = struct.unpack_from("<IIII", lp2_tex, 4)
@@ -144,10 +230,13 @@ def bake_lightmap(lp2_tex, scale, om=None, om_blend=0.9, add=None):
             hit = am[ti]
             ad = av[ti]                                               # (nb, 16, 3)
             cf = np.where(hit[:, :, None], cf + 255.0 * ad * occf[:, :, None], cf)
+        if bc7:
+            out_levels.append(encode_bc7(cf))
+            continue
         px = np.minimum(255, np.trunc(cf).astype(np.int64))
         out_levels.append(encode_bc1(px))
     hdr = bytearray(lp2_tex[:0x14])
-    struct.pack_into("<I", hdr, 0x10, 19)
+    struct.pack_into("<I", hdr, 0x10, FMT_LM7 if bc7 else 19)
     start = 0x14 + 4 * mips
     table, body = bytearray(), bytearray()
     for lv in out_levels:
