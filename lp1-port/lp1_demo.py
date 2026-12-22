@@ -185,6 +185,7 @@ BLOOM_T_SCALE, BLOOM_T_ADD, BLOOM_GAIN = 1.0, 0.5, 1.0 / 3   # door tests: d11x0
 # scale / offset for everything below the offset. LP2's (Lp2Shader PS_BloomExtraction) is a hard knee: c x (max - thr)
 # / max. BLOOM_OFFSET_GAIN > 0: LP2 colour = LP1 colour x scale x BLOOM_OFFSET_GAIN / offset and threshold = LP1 x
 # BLOOM_T_SCALE + BLOOM_OFFSET_T (a linear response like LP1's low end); 0 = Cine2's 11-08 rule above.
+BLOOM_ENABLE_KEYS = os.environ.get("LP1DEMO_BLOOM_KEYS", "1") == "1"   # Cine9 2026-12-22: "0" = EnableBloom only at the colour's own keys
 BLOOM_OFFSET_GAIN, BLOOM_OFFSET_T = [float(x) for x in os.environ.get("LP1DEMO_BLOOM", "0,0.5").split(",")]
 DEMO_FX = True                   # False = no effect records (the old behaviour)
 DEMO_LIGHT_DIR_SIGN = 1          # Cine2 2026-11-08: LP1 uInfiniteLight mDir as is (-1 = the old negation)
@@ -1254,8 +1255,18 @@ def build(name, models_done):
                 of, off = s.field(obj, "mBloomOffset")   # Fog 2026-11-24
                 def gain(f):
                     return BLOOM_OFFSET_GAIN / max(1.0, at(of, off, f, 20.0)) if BLOOM_OFFSET_GAIN > 0 else BLOOM_GAIN
+                cv = list(s.values(j))
+                extra = sorted({f for t_, f_ in ((en, enf), (sc, scf)) if t_ for f in f_} - set(fr)) if BLOOM_ENABLE_KEYS and keys else []
+                if extra:   # Cine9 2026-12-22 (m01-CS28): d22x01 keys the colour once (f0) and EnableBloom 1 / 0 / 1 at
+                    # f0 / 397 / 515: without keys of its own our bloom stayed on and turned the ice spikes and the
+                    # floor into one white block. Step keys at every EnableBloom / BloomScale change
+                    kr = dict(zip(fr, struct.unpack("<%dI" % len(fr), keys)))
+                    cv = [at(cv, fr, f, cv[0]) for f in sorted(fr + extra)]
+                    fr = sorted(fr + extra)
+                    keys = struct.pack("<%dI" % len(fr), *[kr.get(f, f) for f in fr])
+                    kind = (kind & 0xFFFF) | len(fr) << 16   # the record's key count
                 vals = b"".join(struct.pack("<4f", *([c * at(sc, scf, f, 1.0) * gain(f) * (1 if at(en, enf, f, 1) else 0)
-                                                      for c in v[:3]] + [0.0])) for v, f in zip(s.values(j), fr))
+                                                      for c in v[:3]] + [0.0])) for v, f in zip(cv, fr))
             else:
                 vals = struct.pack("<%df" % len(fr), *[v * BLOOM_T_SCALE + (BLOOM_OFFSET_T if BLOOM_OFFSET_GAIN > 0 else BLOOM_T_ADD)
                                                        for v in s.values(j)])
