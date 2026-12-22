@@ -1510,7 +1510,7 @@ bool EnterPlayAt(const Start& s, std::string* where) {
     }
     *where = b;
     if (u8* me = Me()) { UnitPos(me, g_playStart); g_playStartYaw = sp ? sp->yaw : s.yaw; }   // Forge4: kill zones send you back here
-    g_zoneGrace = GameNow() + 3.0;   // Forge8 (ForgeCheck 30)
+    g_zoneGrace = InKillZone(g_playStart) ? GameNow() + 3.0 : 0.0;   // Forge8 (ForgeCheck 30): only a start inside a kill zone waits
     g_playStartAt = GameNow();       // Forge8: a death right at the start is explained (water, a drop)
     if (InKillZone(g_playStart)) *where += " (inside a kill zone: move the zone or the spawn)";
     g_zoneSoftSince = 0; g_tpFrom = 0;
@@ -1610,16 +1610,16 @@ bool InKillZone(const float p[3]) {
         if (z.type == T::Zone && z.cls != "heatzone" && z.cls != "coldzone" && !z.soft && InMode(z) && InZone(z, p)) return true;
     return false;
 }
-double g_zoneGrace;   // Forge8 (ForgeCheck 30): kill zones wait until then (3 s after a send-back / the start)
+double g_zoneGrace;   // Forge8 (ForgeCheck 30): kill zones wait until then (3 s after a send-back / the start into a kill zone)
 double g_playStartAt; // Forge8: when the play-test started (game time; 0 = said already)
 void ZoneRespawn(const char* why) {
     const Item* best = nullptr;   // the first player spawn by order (in mode, not in a kill zone), else where this play-test started
     for (auto& i : g_items)
         if (i.type == T::Spawn && InMode(i) && !InKillZone(i.pos) && (!best || (unsigned)(i.order - 1) < (unsigned)(best->order - 1))) best = &i;   // Forge8: in mode
-    g_zoneGrace = GameNow() + 3.0;
     if (!best && InKillZone(g_playStart)) Toast("Every way back is inside a kill zone: move the zone or the player spawn");
     float pos[3], yaw;
     if (best) { memcpy(pos, best->pos, 12); yaw = best->yaw; } else { memcpy(pos, g_playStart, 12); yaw = g_playStartYaw; }
+    g_zoneGrace = InKillZone(pos) ? GameNow() + 3.0 : 0.0;   // Forge8 (ForgeCheck 30): 3 s only when the way back is inside one (no loop)
     TeleportMe(pos, yaw);
     GatherPartners(pos, yaw);   // Forge8: partners left far behind come along (as at play-test start)
     g_zoneSoftSince = 0;
