@@ -66,7 +66,7 @@ def squad_vs(s, vs, shots, vs04_t, ge):
     # number and not a check: LP1 drifts EAST (squad12\\end_tour1, foes3\\end_a: x 3139..4992), ours WEST (3 of 3 runs, to x < 2900)
     early = [p for t, p in vs04_t if t <= 18.0]
     xs, zs = [p[0] for p in early] or [0], [p[2] for p in early] or [0]
-    moved = sum(1 for i in range(1, len(xs)) if math.hypot(xs[i] - xs[i - 1], zs[i] - zs[i - 1]) > 15)   # LP2's: 5 of 16
+    moved = sum(1 for i in range(1, len(xs)) if math.hypot(xs[i] - xs[i - 1], zs[i] - zs[i - 1]) > 15)   # LP2's brain: 3 of 16
     s.number("uvs04_x_18s", xs[-1], " (LP1 3877 / 4743)")
     s.check("s223-SQ13: uVs04 strafes, not standing (LP2's brain stood)", len(early) >= 8 and
             math.hypot(max(xs) - min(xs), max(zs) - min(zs)) >= 400 and moved >= 0.6 * (len(early) - 1), moved=moved, x=[round(v) for v in xs], z=[round(v) for v in zs])
