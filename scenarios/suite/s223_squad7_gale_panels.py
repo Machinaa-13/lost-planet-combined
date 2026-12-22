@@ -5,10 +5,12 @@ the lock his ACT 0x1100 turns him (13.43 s, yaw 100) for 0.58 s = turn motion 0x
 yaw 165.6 (slid onto the lock 17250 -50100); at the hatch (2, 2) starts at 17442 -53572, yaw 175.8. Ours (before):
 (2, 1) at once at yaw 94-97 (the turn never played: his kneel cut it off), the hatch kneel 60-90 cm short (-53511, the
 move's 90 cm arrival radius). Now LP1's turn act plays first (lp1_leadermot.cpp Lp1SquadTurnMotion, [LP1Test]
-SquadTurnMotion) and his hatch run ends within 10 cm of LP1's spot."""
+SquadTurnMotion) and his hatch run ends within 10 cm of LP1's spot.
+Squad7 2026-12-22 (squad7e): the hatch kneel holds where 0x308's root took him (LP1 37 cm forward, -53609; ours had
+fallen back to 3-15 cm): lp1_leadermot.cpp pins him from 0x308 frame 35 with the layer's root motion off."""
 NAME = "s223 Gale faces the lock panel (LP1 165.6 deg) and kneels at LP1's hatch spot (175.8 deg)"
 NEEDS = None
-TAGS = ("squad7d", "s223")
+TAGS = ("squad7d", "squad7e", "s223")
 XFAIL = None
 
 import math
@@ -44,6 +46,7 @@ def run(s):
     seq = s.event_seq()
     seen = {}   # act -> (t, pos, yaw) at its first sample (the kneels); turns: the last start before the lock kneel
     after = {}  # act -> (pos, yaw) ~0.6 s into it
+    held = {}   # act -> (pos, yaw) ~3 s into it (the hatch hold)
     t0 = time.time()
     cur, lastTurn = None, None
     for (x, y, z, wait) in STEPS:
@@ -62,6 +65,8 @@ def run(s):
                     seen[a] = (t, m.get("pos"), m.get("yaw"))
                 elif a not in after and t - seen[a][0] >= 0.6:
                     after[a] = (m.get("pos"), m.get("yaw"))
+                elif a not in held and t - seen[a][0] >= 3.0:
+                    held[a] = (m.get("pos"), m.get("yaw"))
             s.sleep(0.08)
     if lastTurn:
         seen["0x2002"] = lastTurn
@@ -87,3 +92,8 @@ def run(s):
         s.check("at the hatch he faces it as LP1 (175.8 deg +- 15)", abs(wrap(y - 175.8)) <= 15, yaw=y)
         s.check("he kneels where LP1 starts it (17442 -53572, within 30 cm; was 60-90 cm short)",
                 math.hypot(p[0] - 17442, p[2] + 53572) <= 30, pos=p)
+    if "0x0202" in seen and "0x0202" in held:
+        z0, z1 = seen["0x0202"][1][2], held["0x0202"][0][2]
+        s.number("hatch_hold_fwd_cm", round(z0 - z1), " cm")
+        s.check("the hatch kneel holds where its slide took him (LP1 37 cm forward of the start; ours fell back to 3-15)",
+                25 <= z0 - z1 <= 50, start=seen["0x0202"][1], held=held["0x0202"][0])

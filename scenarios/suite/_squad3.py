@@ -60,6 +60,12 @@ class Flags:
                 return e["tt"]
         return None
 
+    def gwhen(self, kind, no, value=1):   # Squad7 2026-12-10: the event's game time (gt; s), None if unknown
+        for e in self.seen:
+            if e.get("kind") == "lp1_flag" and e.get("fkind") == kind and e.get("no") == no and e.get("value") == value:
+                return e.get("gt")
+        return None
+
     def killed(self, cls):
         for e in self.seen:
             if e.get("kind") == "unit_killed" and e.get("class") == cls:
