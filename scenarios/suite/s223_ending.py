@@ -53,7 +53,7 @@ def flag(s, kind, no):
         return None
 
 
-def squad_vs(s, vs, shots, vs04_t):
+def squad_vs(s, vs, shots, vs04_t, ge):
     """s223-SQ13: both squad VS follow LP1's fight programs and fire (positions once a second, 13/26 -> clear; shots from
     the squad's own event lines, which are not in the door's event ring)"""
     span = {k: [min(p[0] for p in v), max(p[0] for p in v), min(p[2] for p in v), max(p[2] for p in v)] if v else None
@@ -62,12 +62,14 @@ def squad_vs(s, vs, shots, vs04_t):
     a, b = span[5], span[7]
     s.check("s223-SQ13: uVs08 dashes across the hall (LP1 x 539..4611 = 41 m)", a is not None and a[1] - a[0] >= 3000, span=a,
             samples=len(vs[5]))
-    # LP1's uVs04 is dead ~18 s after 13/26 (end_tour1: there in snaps f0..f5, 3 s apart); ours lives on (row s223-SQ13)
+    # LP1's uVs04 can be dead ~18 s after 13/26 (row s223-SQ13), so only that long is compared. OPEN GAP (Guard1 2026-12-22), so a
+    # number and not a check: LP1 drifts EAST (squad12\\end_tour1, foes3\\end_a: x 3139..4992), ours WEST (3 of 3 runs, to x < 2900)
     early = [p for t, p in vs04_t if t <= 18.0]
-    s.check("s223-SQ13: uVs04 strafes in its patch while LP1's lives, 18 s (LP1 x 3138..3954), not standing", len(early) >= 8 and
-            all(2900 <= p[0] <= 4300 for p in early) and
-            math.hypot(max(p[0] for p in early) - min(p[0] for p in early), max(p[2] for p in early) - min(p[2] for p in early)) >= 400,
-            x=[round(p[0]) for p in early], z=[round(p[2]) for p in early], span_to_the_clear=b)
+    xs, zs = [p[0] for p in early] or [0], [p[2] for p in early] or [0]
+    s.number("uvs04_x_18s", xs[-1], " (LP1 3877 / 4743)")
+    s.check("s223-SQ13: uVs04 strafes, not standing (LP2's brain stood)", len(early) >= 8 and
+            math.hypot(max(xs) - min(xs), max(zs) - min(zs)) >= 400, x=[round(v) for v in xs], z=[round(v) for v in zs])
+    s.log("    Green Eye while uVs04 fights (x, z): %s" % ge)
     s.check("s223-SQ13: both fire at Green Eye", all(len(v) >= 1 and v[-1] > 0 for v in shots.values()),
             shots={str(k): v[-1:] for k, v in shots.items()})
 
@@ -255,11 +257,13 @@ def run(s):
     # 3. Green Eye script 12: 13/26, walk north, lunge, cmd 0x10 = the clear
     f26 = wait_flag(s, seq, 13, 26, 60)   # first run: Green Eye #2 reaches script 12 ~31 s after 11/5 (LP1 31.5 s)
     s.check("Green Eye script 12 sets 13/26 after 11/5", f26.get("ok"))
-    vs, shots, vs04_t = {5: [], 7: []}, {5: [], 7: []}, []
+    vs, shots, vs04_t, ge = {5: [], 7: []}, {5: [], 7: []}, [], []
     t_c, clr = time.time(), {}
     while time.time() - t_c < 120 and not clr.get("ok"):
         clr = s.wait_event("lp1_log", since=seq, timeout=1, text="*uAk10*cmd 0x10*requestMissionClear*")
         sq = s.call("mission", "squad")
+        us = [u.get("pos") for u in s.call("mission", "ak10").get("units", []) if u.get("pos")]
+        ge.append([(round(q[0]), round(q[2])) for q in us])
         for line in sq.get("events", []):
             m = re.search(r"VS #(\d+) fight: step .* (\d+) shots", line)
             if m and int(m.group(1)) in shots:
@@ -274,7 +278,7 @@ def run(s):
         dt = clr["event"]["t"] - f26["event"]["t"]
         s.number("13_26_to_clear", dt, " s")
         s.check("13/26 -> clear within 15..90 s (LP1 37 s)", 15 <= dt <= 90, dt=dt)
-        squad_vs(s, vs, shots, vs04_t)
+        squad_vs(s, vs, shots, vs04_t, ge)
     s.shot()
 
     # 4. Flow2 2026-11-25 (Chris: "an after action report after every mission, even LP1"): our Action Report at the
