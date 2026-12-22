@@ -316,6 +316,21 @@ def pick_stops(files, default=DEFAULT_STOPS):
     return ",".join(out), ("from %s" % ", ".join(sorted(set(why))[:6]) if why else "no game code changed: lp1 223 only")
 
 
+MIN_RATE = 10.0       # a level stop's bar: game updates/s and render fps
+RATE_STEADY = 3       # after a reading below it: this many fresh door windows in a row at or above the bar ...
+RATE_WAIT = 15.0      # ... within this many seconds
+RATE_STEP = 1.1       # the door closes a window every second
+
+
+def warp_over(w):
+    """Turbo3 2026-12-22: is the warp just sent over (done / failed)? The door answers `warp` before the game thread
+    takes it, and until then `warp status` still has the PREVIOUS warp's state with the text "queued: <level>": 113 of
+    1,124 recorded stops took that old "done" as theirs (load 0.0 s), so a warp that then failed would have passed
+    unseen. A queued / held request is never over."""
+    return w.get("state") in ("done", "failed") and not w.get("queued") and not w.get("held") and \
+        not str(w.get("text", "")).startswith("queued:")
+
+
 class Smoke:
     def __init__(self, copy, build=None, install=True, stops=DEFAULT_STOPS, keep=False, settle=4.0):
         self.copy, self.build, self.install, self.keep, self.settle = copy, build, install, keep, settle
@@ -581,7 +596,7 @@ class Smoke:
         while time.time() - t0 < 90:
             w = self.call("warp", "status")
             state, text = w.get("state", ""), w.get("text", "")
-            if state in ("done", "failed"):
+            if warp_over(w):
                 break
             if not alive(self.pid):
                 break
@@ -609,9 +624,11 @@ class Smoke:
             r["reasons"].append("door: %d error(s) in the last 60 s" % nerr)
         ups = s.get("game_updates_per_s") or 0
         fps = s.get("render_fps") or 0
-        if ups < 10:
+        if ups < MIN_RATE or fps < MIN_RATE:
+            ups, fps = self.steady_rate(r, ups, fps)
+        if ups < MIN_RATE:
             r["reasons"].append("game updates/s %.1f (< 10)" % ups)
-        if fps < 10:
+        if fps < MIN_RATE:
             r["reasons"].append("render fps %.1f (< 10)" % fps)
         sh = self.call("shot")
         path = sh.get("path") or sh.get("file") or sh.get("png") or ""
@@ -634,9 +651,40 @@ class Smoke:
         if not self.fg_check(stop):
             r["reasons"].append("the copy had the foreground (pushed back)")
         r["verdict"] = "PASS" if not r["reasons"] else "FAIL"
-        self.say("%s: %s, load %.1f s, %s fps, %s updates/s%s" % (
-            stop, r["verdict"], r["load_s"], _f(fps), _f(ups), ("; " + "; ".join(r["reasons"])) if r["reasons"] else ""))
+        self.say("%s: %s, load %.1f s, %s fps, %s updates/s%s%s" % (
+            stop, r["verdict"], r["load_s"], _f(fps), _f(ups), ("; " + "; ".join(r["reasons"])) if r["reasons"] else "",
+            ("; NOTE " + r["hitch"]["note"]) if r.get("hitch") else ""))
         return r
+
+    def steady_rate(self, r, ups, fps):
+        """Turbo3 2026-12-22: the door's rates are ONE window (>= 1 s between two game updates; a hitch stretches it), so
+        a reading below MIN_RATE can be a load hitch and not the level: train 20261222-135010 read 2.9 fps on lp1 223 once
+        while two other copies booted (the next copy took 33 s to gameplay instead of 16), 117 fps in its next smoke.
+        Same bar, more windows: the stop passes only when RATE_STEADY fresh windows in a row are all >= MIN_RATE, within
+        RATE_WAIT s; else the last low reading counts. The low reading stays in the result (r["hitch"]) and is printed."""
+        low = [round(min(ups, fps), 1)]
+        t0, good, last = time.time(), 0, (ups, fps)
+        while time.time() - t0 < RATE_WAIT and alive(self.pid):
+            time.sleep(RATE_STEP)
+            s = self.call("status")
+            u, f = s.get("game_updates_per_s") or 0, s.get("render_fps") or 0
+            if (u, f) == (ups, fps):
+                continue        # the same window as before: the game thread hasn't finished a new one
+            ups, fps = u, f
+            if min(u, f) < MIN_RATE:
+                good = 0
+                low.append(round(min(u, f), 1))
+                last = (u, f)
+            else:
+                good += 1
+                if good >= RATE_STEADY:
+                    r["hitch"] = {"low": low, "after_s": round(time.time() - t0, 1),
+                                  "note": "%s fps / updates/s at first, steady %.1f after %.0f s more (a hitch, not the "
+                                          "level)" % (" / ".join(str(x) for x in low[:4]), min(u, f), time.time() - t0)}
+                    r["status"].update(render_fps=f, game_updates_per_s=u)
+                    return u, f
+        r["low_rates"] = low
+        return last
 
     def do_sync_ini(self):
         """Pipeline 2026-11-29: the copy takes Chris's gameplay keys (gamecopy\\ini_sync.py; train 20261128-125115 lost

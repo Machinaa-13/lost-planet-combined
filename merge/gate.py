@@ -599,6 +599,12 @@ def _args():
                     "running train to reach its retries / bisect before starting (0 = start now)")
     t2.add_argument("--speculate-next", action="store_true", help="--train: when this train reaches its retries, "
                     "start gate.py --speculate for the next one (detached; its log in the train folder)")
+    t3 = ap.add_argument_group("less re-testing (Turbo3 2026-12-22, notes\\merge.md; all on by default)")
+    t3.add_argument("--no-fast-lane", action="store_true", help="--train: always build and run the game tests, also for "
+                    "notes / docs / merge\\ only changes, and never reuse a build of another tree with the same sources")
+    t3.add_argument("--no-suspect-first", action="store_true", help="--train: bisect from the middle, not from the "
+                    "member that brings or owns the failed scenario")
+    t3.add_argument("--no-twins", action="store_true", help="--train: a re-check's second run waits for its first")
     t2.add_argument("--unit-cache", action="store_true", help="--train: reuse passes from "
                     "scratch\\merge\\train\\unit-cache.json (a speculation's / an earlier run's of the same tree + data)")
     a = ap.parse_args()
