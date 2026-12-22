@@ -398,7 +398,9 @@ void Enqueue(Pending& p) {
     ReleaseSRWLockExclusive(&g_pendLock);
 }
 bool Twin(const Rule& r, u8* owner, float* info, unsigned idx, bool main, const float* normal = nullptr) {
-    if (r.mode == M_DROP) { InterlockedIncrement(&g_dropped); return true; }
+    if (r.mode == M_DROP) {   // Dead3 2026-12-10: per rule too (fxtwin status "rules": the drop rules' counts)
+        InterlockedIncrement(&g_dropped); const_cast<Rule&>(r).hits++; return true;
+    }
     if (!r.ok) return false;   // its LP1 file is not installed: LP2's effect
     float pos[3] = {}, dir[3] = {0, 0, 1};
     u8* parent = nullptr;

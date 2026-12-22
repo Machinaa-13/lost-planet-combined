@@ -95,6 +95,12 @@ TWINS = [
     ("grn_ak09_gak_rolllanding", "uAk09", "at", "ak0904", [], "mat=0", "uAk09::vfunc_460 0x00757C30"),
     ("grn_ak09_gak_rolllanding_pc", "uAk09", "at", "ak0904", [], "mat=0", "uAk09::vfunc_460 0x00757C30"),
     ("grn_ak09_gak_apear_dash", "uAk09", "at", "ak0909", [], "", "0x007551D0 (uAk09 appear)"),
+    # Dead3 2026-12-10: LP2's uAk09 drools from its eye when it wakes (requestProviderEffect, s223 tutorial Dongo);
+    # LP1's uAk09 makes no drool set (LP1u s223 fxtrace from the drop to the hold: ak0910, ak0902, ak0900, ak__0b).
+    # ak0910 = uAk09::vfunc_52 0x00754930 (set-up) -> 0x0067CB40(0x600004F, 0, 0, unit, 0, 8, 0, 0x12): group -1 (no
+    # case in the kind-6 switch), but all 6 of its instances (two eye glows, joint 21: sprites + type-12 flares) are
+    # group 1, so buildInstances keeps none at that moment: not twinned (what turns them on is not traced)
+    ("act_ak09_gak_eye_yodare", "uAk09", "drop", "-", [], "", "LP1: no uAk09 drool (s223 fxtrace, Dead2)"),
     # uAk0B (s104) coming out: uAk0B::vfunc_61 0x0076CDA0 -> 0x007681A0 -> 0x0067C1C0(0x5000058, unit pos, dir): ak0b11
     ("act_ak0b_gak_gene_appear", "uAk0B", "at", "ak0b11", [], "", "0x007681A0 (uAk0B::vfunc_61)"),
     # LP2's Akrid step dust: LP1's Akrid feet are the FEET lines below (classes with a FEET line only)

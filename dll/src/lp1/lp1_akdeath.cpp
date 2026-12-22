@@ -20,6 +20,7 @@
 #include "mission.h"
 #include <cmath>
 #include <cstring>
+#include <unordered_map>
 
 bool Lp1BossStageUp();   // lp1_boss.cpp
 int Lp1MissionNumber();  // mission.cpp
@@ -74,10 +75,44 @@ void __fastcall hkIceAct(u8* self, void* edx, float a, float b, float c, float d
     oIceAct(self, edx, a, b, c, d);
 }
 
+// Dead3 2026-12-22 (parity m01-EN02: LP1's frozen Dongo lies on its belly, ours froze standing). The uAk00 death act
+// (LP1 0x007343E0 case 0 / LP2 uAk00::vfunc_96 case 0 = 0x00A002A0) plays the fall motion 0x75 (0x72) at step 0; LP1
+// leaves step 1 for the ice carcass act (4, 0xE) only when motion layer 0 has finished (+0x328 bit 0); LP2 leaves it at
+// once when byte +0x1F14 is 0 (else on its motion end, +0x2A8 & 5), and its ice act stops the motion layers: the body
+// froze in the pose it had. On LP1 stages step 1 waits for the motion's end as LP1 (at most Lp1DongoFallWait s, 8).
+// [LP1Test] Lp1DongoFall=1.
+constexpr uintptr_t kAk00Death = 0x00A002A0;
+using Death_t = void(__fastcall*)(u8* self);
+Death_t oAk00Death;
+int g_fall = 1;
+float g_fallMax = 8.f;
+volatile LONG g_fallWaits, g_fallTimeouts;
+std::unordered_map<u8*, ULONGLONG> g_fallSince;
+SRWLOCK g_fallLock = SRWLOCK_INIT;
+void __fastcall hkAk00Death(u8* self) {
+    uint8_t step = 0, quick = 0, done = 0;
+    if (g_fall > 0 && Rd(self + 0x1B, &step) && step == 1 && Rd(self + 0x1F14, &quick) && quick == 0 &&
+        Rd(self + 0x2A8, &done) && (done & 5) == 0 && Lp1BossStageUp()) {
+        const ULONGLONG now = GetTickCount64();
+        AcquireSRWLockExclusive(&g_fallLock);
+        if (g_fallSince.size() > 256) g_fallSince.clear();
+        auto it = g_fallSince.find(self);
+        if (it == g_fallSince.end()) { it = g_fallSince.emplace(self, now).first; InterlockedIncrement(&g_fallWaits); }
+        const bool wait = (now - it->second) < (ULONGLONG)(g_fallMax * 1000.f);
+        if (!wait) { g_fallSince.erase(it); InterlockedIncrement(&g_fallTimeouts); }
+        ReleaseSRWLockExclusive(&g_fallLock);
+        if (wait) return;   // LP1: stay in step 1 until the fall motion has ended
+    } else if (step != 1) {
+        AcquireSRWLockExclusive(&g_fallLock); g_fallSince.erase(self); ReleaseSRWLockExclusive(&g_fallLock);
+    }
+    oAk00Death(self);
+}
+
 void OnLoad(const char* stage) {
     InterlockedExchange(&g_mission0, Lp1MissionNumber() == 0 ? 1 : 0);   // LP1 stage word bits 20..23 (s223 only in M0-2)
-    Lp1MissionLog("akdeath: %s: LP1 ice-death arguments: calls unscaled %ld, LP1 class numbers %ld, Mission 0 Dongo holds %ld",
-                  stage, (long)g_scaled, (long)g_retuned, (long)g_m0Dongo);
+    Lp1MissionLog("akdeath: %s: LP1 ice-death arguments: calls unscaled %ld, LP1 class numbers %ld, Mission 0 Dongo holds %ld, uAk00 falls waited %ld (timeouts %ld)",
+                  stage, (long)g_scaled, (long)g_retuned, (long)g_m0Dongo, (long)g_fallWaits, (long)g_fallTimeouts);
+    AcquireSRWLockExclusive(&g_fallLock); g_fallSince.clear(); ReleaseSRWLockExclusive(&g_fallLock);
 }
 void OnUnload(const char*) { InterlockedExchange(&g_mission0, 0); }
 const Lp1StageHook kHook = {"akdeath: LP1 Akrid ice death arguments (Foes)", nullptr, OnLoad, nullptr, nullptr, OnUnload};
@@ -93,6 +128,12 @@ void Lp1AkDeathInstall() {
     if (g_on > 0)
         HookCode((void*)kIceAct, (void*)hkIceAct, (void**)&oIceAct,
                  "uCharacterBase::vfunc_321 0x009CA1D0 (LP1 Akrid ice death arguments, Foes)");
+    g_fall = GetPrivateProfileIntW(L"LP1Test", L"Lp1DongoFall", 1, ini.c_str());   // Dead3 2026-12-22
+    { wchar_t v[32] = {}; GetPrivateProfileStringW(L"LP1Test", L"Lp1DongoFallWait", L"8", v, 32, ini.c_str());
+      g_fallMax = (float)_wtof(v); if (!(g_fallMax > 0.f && g_fallMax <= 30.f)) g_fallMax = 8.f; }
+    if (g_fall > 0)
+        HookCode((void*)kAk00Death, (void*)hkAk00Death, (void**)&oAk00Death,
+                 "uAk00 death act 0x00A002A0 (step 1 waits for the fall motion as LP1, Dead3)");
     Lp1MissionAddHook(&kHook);
-    Log("lp1 akdeath: [LP1Test] Lp1AkridIce=%d", g_on);
+    Log("lp1 akdeath: [LP1Test] Lp1AkridIce=%d Lp1DongoFall=%d (%.1f s)", g_on, g_fall, g_fallMax);
 }

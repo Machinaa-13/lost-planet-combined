@@ -22,7 +22,9 @@ ENABLED = os.environ.get("LP1DEMO_FREEZE", "1") == "1"
 STRENGTH = float(os.environ.get("LP1DEMO_FREEZE_STRENGTH", "1.0"))
 # LP1 draws the ice unlit (XfMaterialFreeze: ice colour + reflection), our frozen copy is lit by the demo's hm41 lights
 # (1.0 .. 2.6 at 474..515): the ice colour goes in at this share so the lit result lands near LP1's grey-blue (f476)
-ICE_LIGHT = float(os.environ.get("LP1DEMO_FREEZE_ICE", "0.45"))
+# Dead3 2026-12-22 (m01-CS28): 0.45 -> 1.0: the troopers read dark teal inside the cloud (body luma 82 at f476, LP1's
+# frozen body 178 in its own framing, white-icy in Diff2's shot); 1.0 lifts it to 106 (work\scratch\dead3\cs28_b.png)
+ICE_LIGHT = float(os.environ.get("LP1DEMO_FREEZE_ICE", "1.0"))
 SUFFIX = "_ice"
 ICE_MAP = "ice_BM-01"    # LP1 core.arc model\ice_BM-01 (uPlanetActorModel ctor 0x006A52C0)
 _grid = None

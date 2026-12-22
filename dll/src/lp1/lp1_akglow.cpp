@@ -24,6 +24,7 @@
 #include "mission.h"
 #include "lp1_greeneye.h"
 #include "../lp2_locks.h"
+#include <string>
 #include <unordered_map>
 
 bool Lp1BossStageUp();   // lp1_boss.cpp: an LP1 stage is up
@@ -31,7 +32,15 @@ bool Lp1BossStageUp();   // lp1_boss.cpp: an LP1 stage is up
 namespace {
 
 using u8 = unsigned char;
-struct Mat { float file[3]; float last[3]; };
+struct Mat { float file[3]; float last[3]; float envFile = -1.f, envLast = -1.f; };
+// Dead3 2026-12-22 (parity s223-WC03, the tutorial Dongo's shell): on s223 LP1's Akrid sheen is its reflection only
+// (s223 has no attr-8 specular lights) and LP1 reflects its live uEnvMap cube of that room; ours (lp1_akspec.py: LP1's
+// words 16..19 + VsModel2's neutral cube) read 6-24 % darker at LP1's spot and facing. Same pose, live writes
+// (work\scratch\dead3\sheen_var.py): env power word 19 (material +0x3C) x2 gives far / near / side 68.3 / 70.9 / 45.2
+// vs LP1 61.8 / 77.1 / 42.0 (x1: 57.9 / 58.5 / 34.6). [LP1Look] AkridEnvScale = "stage:factor,..." (default s223:2).
+float g_envScale = 1.f;   // the loaded stage's factor (1 = the file's env power)
+std::wstring g_envTable = L"s223:2";
+volatile LONG g_envWrites;
 std::unordered_map<u8*, Mat> g_mats;
 SRWLOCK g_lock = SRWLOCK_INIT;
 bool g_on = true;
@@ -79,6 +88,21 @@ void __fastcall hkV24(u8* self, void* edx, u8* mat) {
     memcpy(file, it->second.file, sizeof file);
     ReleaseSRWLockExclusive(&g_lock);
     oV24(self, edx, mat);
+    {   // Dead3 2026-12-22: the stage's env power factor (the file value remembered per material)
+        float env = 0.f;
+        const float k = g_envScale;
+        if (Rd(mat + 0x3C, &env)) {
+            AcquireSRWLockExclusive(&g_lock);
+            auto e = g_mats.find(mat);
+            if (e != g_mats.end()) {
+                if (e->second.envLast != env) e->second.envFile = env;   // first sight or a material made anew
+                const float want = e->second.envFile * k;
+                if (want != env) { __try { *(float*)(mat + 0x3C) = want; } __except (EXCEPTION_EXECUTE_HANDLER) {} InterlockedIncrement(&g_envWrites); }
+                e->second.envLast = want;
+            }
+            ReleaseSRWLockExclusive(&g_lock);
+        }
+    }
     float s[3] = {1.f, 1.f, 1.f};
     if (cls == 0x09 && id == 2) {   // LP1 uAk09 0x00754B00 -> FUN_007BBB20(2, life / max life)
         float life = 0.f, maxl = 0.f;
@@ -99,6 +123,25 @@ void __fastcall hkV24(u8* self, void* edx, u8* mat) {
     InterlockedIncrement(&g_writes);
 }
 
+void EnvLoad(const char* stage) {
+    float k = 1.f;
+    std::wstring t = g_envTable + L",";
+    size_t at = 0;
+    while (stage && at < t.size()) {
+        size_t c = t.find(L',', at);
+        std::wstring e = t.substr(at, c - at);
+        at = c + 1;
+        size_t colon = e.find(L':');
+        if (colon == std::wstring::npos) continue;
+        std::string st(e.begin(), e.begin() + colon);
+        if (_stricmp(st.c_str(), stage) == 0) { float v = (float)_wtof(e.c_str() + colon + 1); if (v > 0.f && v <= 8.f) k = v; }
+    }
+    g_envScale = k;
+    Lp1MissionLog("akglow: %s: Akrid env power x %.2f (AkridEnvScale), %ld env writes so far", stage, k, (long)g_envWrites);
+}
+void EnvUnload(const char*) { g_envScale = 1.f; }
+const Lp1StageHook kEnvHook = {"akglow: Akrid env power per stage (Dead3)", nullptr, EnvLoad, nullptr, nullptr, EnvUnload};
+
 }  // namespace
 
 long Lp1AkGlowWrites() { return g_writes; }
@@ -110,6 +153,8 @@ void Lp1AkGlowInstall() {
     done = true;
     g_on = GetPrivateProfileIntW(L"LP1Test", L"AkridGlowLp1", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
     if (!g_on) { Log("lp1 akglow: [LP1Test] AkridGlowLp1=0: LP2's Akrid glow-map scales on LP1 stages"); return; }
+    { wchar_t v[256] = {}; GetPrivateProfileStringW(L"LP1Look", L"AkridEnvScale", L"s223:2", v, 256, (g_gameDir + L"\\LPC.ini").c_str()); g_envTable = v; }   // Dead3
+    Lp1MissionAddHook(&kEnvHook);
     bool ok = HookCode((void*)0x009AF090, (void*)hkV24, (void**)&oV24,
                        "uCharacter::vfunc_24 0x009AF090 (LP1 Akrid glow-map scale x file colour on LP1 stages, Lumen11)");
     Log("lp1 akglow: [LP1Test] AkridGlowLp1=1 (LP1's glow table x file colour for LP2 Akrid on LP1 stages)%s", ok ? "" : ": HOOK FAILED");
