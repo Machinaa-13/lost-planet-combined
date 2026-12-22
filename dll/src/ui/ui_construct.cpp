@@ -171,11 +171,12 @@ std::string LowerS(std::string s) { for (auto& c : s) c = (char)tolower((unsigne
 std::string g_search;
 int g_libSel = -1, g_libScroll;
 float g_libAppear;
+std::string g_libConfirm;   // Forge7: the prefab asking "delete?" (Enter / A yes, Esc / B keep)
 
 void Library(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, float dt) {
     ConstructLibInput in;
     ConstructLibraryTake(&in);
-    if (!ConstructLibraryOpen()) { g_libAppear = 0.f; g_search.clear(); g_libSel = -1; return; }
+    if (!ConstructLibraryOpen()) { g_libAppear = 0.f; g_search.clear(); g_libSel = -1; g_libConfirm.clear(); return; }
     g_libAppear = ReduceMotion() ? 1.f : Approach(g_libAppear, 1.f, 14.f, dt);
     float a = g_libAppear;
     if (in.backspace && !g_search.empty()) g_search.pop_back();
@@ -207,6 +208,17 @@ void Library(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0
     };
     if (in.up) step(-1);
     if (in.down) step(1);
+    // Forge7: prefab rows: Delete / pad Y asks, then Enter / A deletes (Ctrl+Z brings it back); F2 / pad Start renames
+    const ConstructPalView* selPal = g_libSel >= 0 && g_libSel < (int)rows.size() && !rows[g_libSel].head ? &v.palette[rows[g_libSel].pal] : nullptr;
+    bool selPrefab = selPal && selPal->type == kConPrefab;
+    if (!g_libConfirm.empty() && (in.up || in.down || in.click || !selPrefab || selPal->cls != g_libConfirm)) g_libConfirm.clear();
+    if (selPrefab && in.del) g_libConfirm = selPal->cls;
+    if (selPrefab && in.rename) { g_libConfirm.clear(); ConstructPrefabRename(selPal->cls); }
+    if (!g_libConfirm.empty()) {
+        if (in.enter) { ConstructPrefabDelete(g_libConfirm); g_libConfirm.clear(); }
+        in.enter = false;
+        if (in.back) { g_libConfirm.clear(); in.back = false; }
+    }
     // geometry: docked to the left side band when there is one (32:9), else over the view
     float fs = FontSize(Font::Body), sm = FontSize(Font::Small), pad = H * 0.02f;
     float pw = H * 0.40f;
@@ -248,15 +260,27 @@ void Library(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0
         ImU32 tc = i == g_libSel ? col::SelText : col::Ice;
         dl->AddCircleFilled(ImVec2(p0.x + fs * 0.45f, ry + rowH * 0.5f), fs * 0.18f, Alpha(KindCol(p.type, false), a));
         Text(dl, Font::Body, ImVec2(p0.x + fs * 1.0f, ry + (rowH - fs) * 0.5f), Alpha(tc, a), r.text.c_str());
-        if (r.pal == v.pal) {
+        if (i == g_libSel && !g_libConfirm.empty()) {   // Forge7: the delete question, on the row itself
+            const char* ask = "DELETE?";
+            Text(dl, Font::Small, ImVec2(p1.x - TextWidth(Font::Small, ask) - sm * 0.4f, ry + (rowH - sm) * 0.5f), Alpha(col::DangerText, a), ask, sm * 0.08f);
+        } else if (r.pal == v.pal) {
             const char* cur = "PLACING";
             Text(dl, Font::Small, ImVec2(p1.x - TextWidth(Font::Small, cur) - sm * 0.4f, ry + (rowH - sm) * 0.5f), Alpha(col::OrangeText, a), cur);
         }
     }
     if (picks.empty()) Text(dl, Font::Body, ImVec2(x0 + pad, listTop), Alpha(col::Muted, a), "nothing matches");
     float hy = y1 - pad - sm * 1.2f, hx = x0 + pad;
-    hx += Hint(dl, hx, hy, H, v.pad ? "A" : "ENTER", "place this");
-    hx += Hint(dl, hx, hy, H, v.pad ? "B" : "ESC", "close");
+    if (!g_libConfirm.empty()) {   // Forge7
+        hx += Hint(dl, hx, hy, H, v.pad ? "A" : "ENTER", "delete it");
+        hx += Hint(dl, hx, hy, H, v.pad ? "B" : "ESC", "keep it");
+    } else {
+        hx += Hint(dl, hx, hy, H, v.pad ? "A" : "ENTER", "place this");
+        if (selPrefab) {
+            hx += Hint(dl, hx, hy, H, v.pad ? "MENU" : "F2", "rename");
+            hx += Hint(dl, hx, hy, H, v.pad ? "Y" : "DEL", "delete");
+        }
+        hx += Hint(dl, hx, hy, H, v.pad ? "B" : "ESC", "close");
+    }
     if (in.enter && g_libSel >= 0 && g_libSel < (int)rows.size() && !rows[g_libSel].head) {
         ConstructPick(rows[g_libSel].pal);
         ConstructLibraryClose();
@@ -266,6 +290,91 @@ void Library(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0
     float cs = H * 0.016f;
     dl->AddTriangleFilled(m, ImVec2(m.x, m.y + cs * 1.4f), ImVec2(m.x + cs, m.y + cs), col::Ice);
     dl->AddTriangle(m, ImVec2(m.x, m.y + cs * 1.4f), ImVec2(m.x + cs, m.y + cs), col::Steel, 1.f);
+}
+
+// ---------------------------------------------------------------- name field (Forge7; centred, over everything)
+// Ctrl+G / LB+Y: save the selection as a prefab under a name; F2 / Start on a library prefab: rename it. Opens with
+// the suggested name marked: the first key typed replaces it, Backspace clears it. Pad: D-pad up / down change the
+// last letter, right adds one, left removes one; A saves, B cancels
+const char kSpell[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 -_";
+int g_nameMode;
+std::string g_nameText;
+bool g_nameFresh;
+float g_nameAppear, g_nameBlink;
+
+void NameField(ImDrawList* dl, const ConstructView& v, float W, float H, float dt) {
+    int mode = ConstructNameOpen();
+    if (!mode) { g_nameMode = 0; g_nameAppear = 0.f; return; }
+    ConstructLibInput in;
+    ConstructNameTake(&in);
+    if (mode != g_nameMode) { g_nameMode = mode; g_nameText = ConstructNameInitial(); g_nameFresh = true; g_nameBlink = 0.f; }
+    g_nameAppear = ReduceMotion() ? 1.f : Approach(g_nameAppear, 1.f, 16.f, dt);
+    g_nameBlink += dt;
+    float a = g_nameAppear;
+    if (!in.typed.empty()) { if (g_nameFresh) g_nameText.clear(); g_nameText += in.typed; g_nameFresh = false; }
+    if (in.backspace) { if (g_nameFresh) g_nameText.clear(); else if (!g_nameText.empty()) g_nameText.pop_back(); g_nameFresh = false; }
+    if (in.right) { g_nameText += g_nameText.empty() ? 'A' : 'a'; g_nameFresh = false; }
+    if (in.left && !g_nameText.empty()) { g_nameText.pop_back(); g_nameFresh = false; }
+    if ((in.up || in.down) && !g_nameText.empty()) {
+        const char* at = strchr(kSpell, g_nameText.back());
+        int n = (int)sizeof(kSpell) - 1, k = at ? (int)(at - kSpell) : 0;
+        g_nameText.back() = kSpell[(k + (in.down ? 1 : n - 1)) % n];
+        g_nameFresh = false;
+    }
+    if (g_nameText.size() > 40) g_nameText.resize(40);
+    // what the name would do: the same as another prefab (save: replaces it; rename: refused)
+    std::string trimmed = g_nameText;
+    while (!trimmed.empty() && trimmed.back() == ' ') trimmed.pop_back();
+    std::string old = mode == 2 ? ConstructNameOld() : std::string(), clash;
+    for (auto& p : v.palette)
+        if (p.type == kConPrefab && LowerS(p.cls) == LowerS(trimmed) && LowerS(p.cls) != LowerS(old)) clash = p.cls;
+    bool canSave = !trimmed.empty() && !(mode == 2 && !clash.empty());
+    if (in.enter && canSave) { ConstructNameDone(trimmed); g_nameMode = 0; return; }
+    if (in.back) { ConstructNameCancel(); g_nameMode = 0; return; }
+    // the panel
+    float fs = FontSize(Font::Body), sm = FontSize(Font::Small), pad = H * 0.022f;
+    float pw = H * 0.62f, ph = fs * 1.6f + sm * 6.2f + pad * 2.f;
+    float x0 = (W - pw) * 0.5f, y0 = H * 0.36f, x1 = x0 + pw, y1 = y0 + ph;
+    PanelFocus(dl, ImVec2(x0, y0), ImVec2(x1, y1), a, true);
+    float y = y0 + pad;
+    Text(dl, Font::Small, ImVec2(x0 + pad, y), Alpha(col::Heading, a), mode == 2 ? "RENAME PREFAB" : "SAVE AS PREFAB", sm * 0.12f);
+    if (mode == 1) {
+        char b[48];
+        _snprintf_s(b, _TRUNCATE, "%d ITEMS", v.selCount);
+        Text(dl, Font::Small, ImVec2(x1 - pad - TextWidth(Font::Small, b), y), Alpha(col::HeadingDim, a), b);
+    }
+    y += sm * 1.4f;
+    AccentLine(dl, ImVec2(x0 + pad, y), pw - pad * 2.f, a);
+    y += sm * 0.8f;
+    ImVec2 fa(x0 + pad, y), fb(x1 - pad, y + fs * 1.6f);
+    ValueBox(dl, fa, fb, a, true, H);
+    ImVec2 tp(fa.x + fs * 0.45f, fa.y + fs * 0.3f);
+    float tw = TextWidth(Font::Body, g_nameText.c_str());
+    if (g_nameFresh && !g_nameText.empty())   // the suggestion, marked: typing replaces it
+        dl->AddRectFilled(ImVec2(tp.x - fs * 0.1f, tp.y - fs * 0.05f), ImVec2(tp.x + tw + fs * 0.1f, tp.y + fs * 1.05f), Alpha(WithA(col::Orange, 90), a));
+    if (g_nameText.empty()) Text(dl, Font::Body, tp, Alpha(col::Muted, a), "type a name");
+    else Text(dl, Font::Body, tp, Alpha(g_nameFresh ? col::SelText : col::Ice, a), g_nameText.c_str());
+    if (!g_nameFresh && (ReduceMotion() || fmodf(g_nameBlink, 1.f) < 0.6f)) {
+        float cx = tp.x + tw + fs * 0.08f;
+        dl->AddRectFilled(ImVec2(cx, tp.y), ImVec2(cx + fs * 0.08f, tp.y + fs), Alpha(col::Orange, a));
+    }
+    y = fb.y + sm * 0.7f;
+    std::string note;
+    ImU32 nc = col::IceDim;
+    if (mode == 2 && !clash.empty()) { note = "there is a prefab called " + clash + " already"; nc = col::DangerText; }
+    else if (!clash.empty()) { note = "replaces the prefab " + clash + " (Ctrl+Z brings it back)"; nc = col::OrangeText; }
+    else if (mode == 2) note = "was " + old;
+    else note = "letters, digits, space, - and _ (in the library on every map)";
+    Text(dl, Font::Small, ImVec2(x0 + pad, y), Alpha(nc, a), note.c_str());
+    float hy = y1 - pad - sm * 1.1f, hx = x0 + pad;
+    if (v.pad) {
+        hx += Hint(dl, hx, hy, H, "D-PAD", "spell");
+        if (canSave) hx += Hint(dl, hx, hy, H, "A", mode == 2 ? "rename" : "save");
+        hx += Hint(dl, hx, hy, H, "B", "cancel");
+    } else {
+        if (canSave) hx += Hint(dl, hx, hy, H, "ENTER", mode == 2 ? "rename" : "save");
+        hx += Hint(dl, hx, hy, H, "ESC", "cancel");
+    }
 }
 
 // ---------------------------------------------------------------- item settings (Forge3; left band, E on an item)
@@ -292,6 +401,9 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
     ConstructPropsTake(&in);
     const ConstructItemView* it = nullptr;
     for (auto& i : v.items) if (i.id == id) it = &i;
+    bool isMap = id == kConstructMapId;   // Forge7: the map's settings (M, E on nothing, LB + X)
+    ConstructItemView mapIt{kConstructMapId, -1, "", {0, 0, 0}, 0.f, false, false, false, "This map"};
+    if (isMap) it = &mapIt;
     if (!it) { ConstructPropsClose(); return; }
     if (g_propItem != id) { g_propItem = id; g_propSel = 0; g_propEdit.clear(); }
     g_propAppear = ReduceMotion() ? 1.f : Approach(g_propAppear, 1.f, 14.f, dt);
@@ -306,6 +418,30 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
         rows.push_back({kPropRespawn, it->type == kConSpawner ? "RESPAWN (EACH)" : "RESPAWN", b, kRespawnSteps[(std::max)(0, k - 1)],
                         kRespawnSteps[(std::min)((int)(sizeof(kRespawnSteps) / sizeof(float)) - 1, k + 1)], true});
     };
+    static const int kSpeeds[] = {25, 50, 75, 100, 125, 150, 200};
+    static const int kGravities[] = {0, 17, 38, 50, 100, 150, 200, 300};
+    static const int kModePresets[] = {0, 1 << kModeElim, 1 << kModeTeam, 1 << kModePost, 1 << kModeEgg, 1 << kModeFugitive,
+                                       (1 << kModeTeam) | (1 << kModePost) | (1 << kModeEgg), (1 << kModeElim) | (1 << kModeFugitive)};
+    auto stepOf = [](const int* s, int n, int cur, int d) {   // the next step up / down from cur
+        int at = 0;
+        for (int k = 0; k < n; k++) if (abs(s[k] - cur) < abs(s[at] - cur)) at = k;
+        return s[(std::max)(0, (std::min)(n - 1, at + d))];
+    };
+    if (isMap) {   // Forge7: map-wide settings (saved with the layout; one undo step each)
+        const int ns = (int)(sizeof(kSpeeds) / sizeof(int)), ng = (int)(sizeof(kGravities) / sizeof(int));
+        _snprintf_s(b, _TRUNCATE, v.mapSpeed == 100 ? "normal" : "%d %%", v.mapSpeed);
+        rows.push_back({kPropMapSpeed, "GAME SPEED (PLAY)", b, (float)stepOf(kSpeeds, ns, v.mapSpeed, -1), (float)stepOf(kSpeeds, ns, v.mapSpeed, 1), true});
+        if (v.mapGravity == 100) _snprintf_s(b, _TRUNCATE, "normal");
+        else if (v.mapGravity == 0) _snprintf_s(b, _TRUNCATE, "none (floats)");
+        else if (v.mapGravity == 17) _snprintf_s(b, _TRUNCATE, "moon (17 %%)");
+        else if (v.mapGravity == 38) _snprintf_s(b, _TRUNCATE, "mars (38 %%)");
+        else _snprintf_s(b, _TRUNCATE, "%d %%", v.mapGravity);
+        rows.push_back({kPropMapGravity, "PHYSICS GRAVITY", b, (float)stepOf(kGravities, ng, v.mapGravity, -1), (float)stepOf(kGravities, ng, v.mapGravity, 1), true});
+        rows.push_back({kPropMapWeather, "WEATHER", v.mapWeather ? "on" : "off", v.mapWeather ? 0.f : 1.f, v.mapWeather ? 0.f : 1.f, true});
+        rows.push_back({kPropMapFog, "FOG", v.mapFog ? "on" : "off", v.mapFog ? 0.f : 1.f, v.mapFog ? 0.f : 1.f, true});
+        rows.push_back({kPropMapPreview, "PLAY-TEST AS", ConstructModeLabel(v.mapPreview), (float)(v.mapPreview <= -1 ? kModeCount - 1 : v.mapPreview - 1),
+                        (float)(v.mapPreview >= kModeCount - 1 ? -1 : v.mapPreview + 1), true});
+    }
     switch (it->type) {
     case kConSpawn:
         rows.push_back({kPropTeam, "TEAM", it->team ? std::to_string(it->team) : "any", (float)(std::max)(0, it->team - 1), (float)(std::min)(4, it->team + 1), true});
@@ -360,9 +496,17 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
     }
     default: break;
     }
+    if (!isMap) {   // Forge7: gametype labels (later Versus): which modes the item is in
+        const int np = (int)(sizeof(kModePresets) / sizeof(int));
+        int at = 0;
+        for (int k = 0; k < np; k++) if (kModePresets[k] == it->modes) at = k;
+        std::string t = ConstructModesText(it->modes);
+        rows.push_back({kPropModes, "GAMETYPES", t, (float)kModePresets[(at - 1 + np) % np], (float)kModePresets[(at + 1) % np], true});
+    }
     // Forge5: exact coordinates: position in metres (one grid step, 1 cm with Alt; typed: metres), angles in degrees
     // (one rotation step, 1 degree with Alt; typed: degrees), then reset rotation and snap to grid now
-    int firstCoord = (int)rows.size();
+    int firstCoord = isMap ? -1 : (int)rows.size();
+    if (!isMap) {
     float gs = v.noSnap ? 1.f : (v.grid > 0 ? v.grid : 10.f), rs = v.noSnap ? 1.f : (v.rot > 0 ? v.rot : 15.f);
     static const char* axn[3] = {"POSITION X", "POSITION Y (UP)", "POSITION Z"};
     static const int axf[3] = {kPropX, kPropY, kPropZ};
@@ -383,8 +527,9 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
     _snprintf_s(b, _TRUNCATE, "to %.0f cm / %.0f deg", v.grid > 0 ? v.grid : 10.f, v.rot > 0 ? v.rot : 15.f);
     rows.push_back({kPropSnapNow, "SNAP TO GRID NOW", b, 0.f, 0.f, true});
     rows.push_back({kPropFloor, "DROP TO FLOOR", "press to drop", 0.f, 0.f, true});   // Forge6
-    int lastCoord = (int)rows.size();
-    rows.push_back({kPropLock, "LOCKED", it->locked ? "yes" : "no", 0.f, 1.f, true});
+    }
+    int lastCoord = isMap ? -1 : (int)rows.size();
+    if (!isMap) rows.push_back({kPropLock, "LOCKED", it->locked ? "yes" : "no", 0.f, 1.f, true});
     int n = (int)rows.size();
     if (in.field) for (int r = 0; r < n; r++) if (rows[r].field == in.field) { g_propSel = r; g_propEdit.clear(); }
     if (in.up || in.down) g_propEdit.clear();
@@ -414,8 +559,8 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
     float y0 = H * 0.10f, y1 = y0 + pad * 2.f + sm * 2.2f + fs * 1.6f + rowH * n + sm * 2.4f;
     PanelFocus(dl, ImVec2(x0, y0), ImVec2(x1, y1), a, true);
     float y = y0 + pad;
-    Text(dl, Font::Small, ImVec2(x0 + pad, y), Alpha(col::Heading, a), "SETTINGS", sm * 0.12f);
-    _snprintf_s(b, _TRUNCATE, "#%u", it->id);
+    Text(dl, Font::Small, ImVec2(x0 + pad, y), Alpha(col::Heading, a), isMap ? "MAP SETTINGS" : "SETTINGS", sm * 0.12f);
+    if (isMap) _snprintf_s(b, _TRUNCATE, "%s", v.map.c_str()); else _snprintf_s(b, _TRUNCATE, "#%u", it->id);
     Text(dl, Font::Small, ImVec2(x1 - pad - TextWidth(Font::Small, b), y), Alpha(col::OrangeText, a), b);
     y += sm * 1.4f;
     AccentLine(dl, ImVec2(x0 + pad, y), pw - pad * 2.f, a);
@@ -553,7 +698,7 @@ void ConstructUiDraw() {
                 PieceMarker(dl, view, H, lb, i.id, i.pos, i.yaw, i.size, false, true, i.live, i.failed, i.locked, false, i.type, i.pitch, i.roll, own);
                 PieceMarker(dl, view, H, lb, i.id, v.ghost, v.ghostYaw, i.size, true, false, true, false, false, false, i.type, v.ghostPitch, v.ghostRoll, own);
             } else {
-                PieceMarker(dl, view, H, lb, i.id, i.pos, i.yaw, i.size, i.id == v.hover || i.selected, false, i.live, i.failed, i.locked, i.occluded && !i.selected, i.type, i.pitch, i.roll, own);
+                PieceMarker(dl, view, H, lb, i.id, i.pos, i.yaw, i.size, i.id == v.hover || i.selected, false, i.live, i.failed, i.locked, (i.occluded || i.outMode) && !i.selected, i.type, i.pitch, i.roll, own);
             }
         } else if (i.id == v.grab) {
             Marker(dl, view, H, i.type, i.label, i.id, i.pos, i.yaw, false, true, i.live, i.failed, i.locked);
@@ -562,7 +707,7 @@ void ConstructUiDraw() {
             Line3(dl, view, a, b, Alpha(col::Orange, 0.6f), 1.5f);
         } else {
             std::string lb = i.type == kConTeleport ? "Teleporter " + std::to_string(i.channel) : i.label;
-            Marker(dl, view, H, i.type, lb, i.id, i.pos, i.yaw, i.id == v.hover || i.selected, false, i.live, i.failed, i.locked, i.occluded && !i.selected);
+            Marker(dl, view, H, i.type, lb, i.id, i.pos, i.yaw, i.id == v.hover || i.selected, false, i.live, i.failed, i.locked, (i.occluded || i.outMode) && !i.selected);
         }
     }
     const ConstructPalView* placing = v.palette.empty() ? nullptr : &v.palette[(std::min)(v.pal, (int)v.palette.size() - 1)];
@@ -678,6 +823,7 @@ void ConstructUiDraw() {
         } else {
             hx += Hint(dl, hx, hy, H, "A", "place");
             hx += Hint(dl, hx, hy, H, "X", "library");
+            hx += Hint(dl, hx, hy, H, "LB+X", "map settings");   // Forge7
             hx += Hint(dl, hx, hy, H, "LB / RB", "down / up");
             hx += Hint(dl, hx, hy, H, "LT", "fast");
             hx += Hint(dl, hx, hy, H, "UP", v.noSnap ? "snap on" : "snap off");
@@ -711,6 +857,7 @@ void ConstructUiDraw() {
         } else {
             hx += Hint(dl, hx, hy, H, "LMB", "place");
             hx += Hint(dl, hx, hy, H, "TAB", "library");
+            hx += Hint(dl, hx, hy, H, "M", "map settings");   // Forge7
             hx += Hint(dl, hx, hy, H, "WHEEL", "next item");
             hx += Hint(dl, hx, hy, H, "[ ]", "grid");
             hx += Hint(dl, hx, hy, H, "G", v.free ? "surface" : "carry");
@@ -722,4 +869,5 @@ void ConstructUiDraw() {
     (void)fs;
     Props(dl, v, W, H, cx0, dt);
     Library(dl, v, W, H, cx0, dt);
+    NameField(dl, v, W, H, dt);
 }
