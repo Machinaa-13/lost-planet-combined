@@ -100,7 +100,8 @@ def fake_low(smoke):
 
     def call_(self, *a, **k):
         r = call(self, *a, **k)
-        if getattr(self, "_fake", False) and a[:1] == ("status",) and "render_fps" in r:
+        waiting, self._last = getattr(self, "_last", None) == ("read", "player"), a[:2]   # run_stop's wait for the player
+        if getattr(self, "_fake", False) and a[:1] == ("status",) and not waiting and "render_fps" in r:
             self._fake = False
             r = dict(r, render_fps=2.9, game_updates_per_s=2.9)
         return r

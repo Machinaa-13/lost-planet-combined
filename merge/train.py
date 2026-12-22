@@ -2368,7 +2368,7 @@ class Train:
             env = {k: v for k, v in os.environ.items() if k != "LPC_MERGE_WORK"}
             ps = [(f, subprocess.Popen([sys.executable, "-X", "utf8", os.path.join(self.a.wt, "merge", f)],
                                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=self.a.wt, env=env,
-                                       creationflags=0x08000000)) for f in todo]
+                                       creationflags=0x08004000)) for f in todo]   # BELOW_NORMAL: games may be running
             for f, p in ps:
                 try:
                     out = p.communicate(timeout=max(1.0, 300 - (time.time() - t0)))[0]

@@ -304,7 +304,7 @@ def fps_cases():
     """smoke.steady_rate / warp_over with a made-up door"""
     import smoke
     bad = []
-    real = smoke.time, smoke.alive
+    real = smoke.time, smoke.alive, smoke.cpu_times
 
     class Clock:
         t = 0.0
@@ -315,8 +315,15 @@ def fps_cases():
         def sleep(self, s):
             self.t += s
 
-    def go(readings, dead_after=99):
+    def go(readings, dead_after=999, busy_until=0.0):
         c = Clock()
+        st = {"idle": 0.0, "t": 0.0}
+
+        def cpu():
+            dt, st["t"] = c.t - st["t"], c.t
+            st["idle"] += dt * (0.0 if c.t <= busy_until else 0.6)
+            return st["idle"], c.t
+        smoke.cpu_times = cpu
         smoke.time, smoke.alive = c, lambda pid: c.t < dead_after
         sm = smoke.Smoke.__new__(smoke.Smoke)
         sm.pid, it = 1, iter(readings)
@@ -344,8 +351,18 @@ def fps_cases():
         v, r = go([50.0, 51.0, 52.0], dead_after=2.0)
         if min(v) >= 10:
             bad.append("a game that died while measured passed")
+        starved = [3.0 + i / 10 for i in range(22)]
+        v, r = go(starved + [90.0, 91.0, 92.0, 93.0], busy_until=25.0)
+        if min(v) < 10 or "CPU was 100 % busy" not in r.get("hitch", {}).get("note", ""):
+            bad.append("a starved PC that recovers: %s %s" % (v, r))
+        v, r = go(starved + [90.0, 91.0, 92.0, 93.0])
+        if min(v) >= 10:
+            bad.append("the longer wait was given to an idle PC")
+        v, r = go([3.0 + (i % 7) / 10 for i in range(200)], busy_until=500.0)
+        if min(v) >= 10 or r["cpu_busy"] < 0.95:
+            bad.append("a PC that stays starved: %s %s" % (v, r))
     finally:
-        smoke.time, smoke.alive = real
+        smoke.time, smoke.alive, smoke.cpu_times = real
     for w, want in (({"state": "done", "text": "queued: lp1 223"}, False), ({"state": "done", "text": "lp1 223 loaded"}, True),
                     ({"state": "failed", "text": "no such level"}, True), ({"state": "loading", "text": ""}, False),
                     ({"state": "done", "queued": 1}, False)):

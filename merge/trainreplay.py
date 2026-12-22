@@ -383,7 +383,8 @@ def run_one(spec, tool=None, timeout=240):
     """run_lab in its own hidden process; its result, or {"error": text}"""
     p = subprocess.Popen([sys.executable, "-X", "utf8", os.path.abspath(__file__), "--child"] + (["--tool", tool] if tool
                          else []), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                         creationflags=0x08000000 if os.name == "nt" else 0)
+                         creationflags=0x08004000 if os.name == "nt" else 0)   # no window, BELOW_NORMAL: many of these at
+    #                                     once must not starve a running game (smoke.steady_rate)
     try:
         out = p.communicate(json.dumps(spec).encode("utf-8"), timeout=timeout)[0].decode("utf-8", "replace")
     except subprocess.TimeoutExpired:
