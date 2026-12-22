@@ -1732,6 +1732,48 @@ PRINT_SUN_ELEV, PRINT_SUN_AZ = 38.0, 225.0
 PRINT_HEMI, PRINT_SUN = 0.5, 1.0
 
 
+# Cine9 2026-12-22 (m01-CS08): LP1 plane (+0x14C) -> LP2 kind-2 plane, extra turn about Y (rad), anchor mirror (x, y).
+# LP1 corners 0x004F1140, LP2 corners 0x005A7D40; both apply the Y angle first for rotation order 2.
+QUAD_PLANES = {0: (4, math.pi / 2, -1, 1), 1: (4, -math.pi / 2, 1, 1), 2: (2, math.pi, 1, -1), 3: (3, math.pi, -1, -1),
+               4: (4, 0.0, 1, 1), 5: (4, math.pi, -1, 1), 6: (4, 0.0, 1, 1)}
+# anchor byte -> where the quad lies from its point (x, y: -1 / 0 / 1 = left / centred / right, down / centred / up)
+QUAD_ANCHOR_LP1 = {0: (0, 0), 1: (-1, -1), 2: (1, -1), 3: (-1, 1), 4: (1, 1), 5: (0, -1), 6: (0, 1), 7: (-1, 0), 8: (1, 0)}
+QUAD_ANCHOR_LP2 = {(0, 0): 0, (1, -1): 1, (-1, -1): 2, (1, 1): 3, (-1, 1): 4, (0, -1): 5, (0, 1): 6, (1, 0): 7, (-1, 0): 8}
+
+
+def quad_exact(el2, lp1el):
+    """Cine9 2026-12-22: an LP1 type 2 / 14 quad -> LP2 kind 2 with LP1's own plane, angles, rotation order, anchor,
+    corner scales and spin. LP1 never turns these to the camera (quad tick 0x004EF3E0). LP2 draw +0x1A0: bits 0-3
+    plane, 4-7 rotation order, 8-11 direction axis (6 = the emitter's own axes), 16-19 anchor, 28 spin on.
+    Returns el2 unchanged for a layout it can't express."""
+    b, o = lp1el.b, lp1el.o
+    plane, order, anchor = b[o + 0x14C], b[o + 0x14D], b[o + 0x15C]
+    if lp1el.type not in (2, 14) or plane not in QUAD_PLANES or order > 5 or anchor not in QUAD_ANCHOR_LP1:
+        return el2
+    plane2, turn, mx, my = QUAD_PLANES[plane]
+    if turn and order != 2:   # the extra turn only adds to the Y angle when Y comes first
+        return el2
+    ax, ay = QUAD_ANCHOR_LP1[anchor]
+    d = bytearray(0x1F0)
+    d[:0x170] = el2.blocks[1][:0x170]
+    L.setf(d, 0x020, "ff", 1.0, 0.0)                                    # size 1: the quad is scaleX x scaleY
+    L.setf(d, 0x028, "ff", 0.0, 0.0)
+    rot = [v for k in range(3) for v in ang_pair(b, o + 0x140 + 4 * k)]
+    rot[2] += turn
+    spin = [v for k in range(3) for v in ang_pair(b, o + 0x150 + 4 * k)]
+    L.setf(d, 0x170, "6f", *rot)
+    L.setf(d, 0x188, "6f", *spin)
+    L.setf(d, 0x1A0, "I", plane2 | order << 4 | 6 << 8 | QUAD_ANCHOR_LP2[(ax * mx, ay * my)] << 16
+           | (0x10000000 if any(spin) else 0))
+    L.setf(d, 0x1A4, "f", 1.0)
+    L.setf(d, 0x1C0, "ff", *pair(b, o + 0x120))
+    L.setf(d, 0x1C8, "ff", *pair(b, o + 0x128))
+    L.setf(d, 0x1D0, "ff", *pair(b, o + 0x130))
+    L.setf(d, 0x1D8, "ff", *pair(b, o + 0x138))
+    L.setf(d, 0x1E0, "4f", *(lp1el.f(0x160 + 4 * k, "f") for k in range(4)))
+    return L.Element([el2.kinds[0], 2, el2.kinds[2], el2.kinds[3]], [el2.blocks[0], bytes(d), el2.blocks[2], el2.blocks[3]])
+
+
 def quad_lp2(el2, lp1el, tint=None, stand=None):
     """SnowFeel2 2026-11-28: an LP1 type-2 quad lying flat (plane 2 = XZ, normal Y; footprints) -> LP2 draw kind 2
     (oriented quad, the layout of LP2's own ground rings, e.g. aArea_1_01 hit_sh06_ikd_vs_grenad_chaku element 51:
