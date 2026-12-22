@@ -1279,3 +1279,5 @@ address,kind,namespace,name,confidence,evidence
 0x00704020,function,uCharacter,flushVibQuake,medium,Break3 2026-12-10: unit vibration / quake request flush into sVibMgr (from 0x00704470 / 0x007041B0)
 0x00A20A30,function,hkpRigidBody,hkpRigidBody,medium,Break3 2026-12-10: ctor (cinfo) from 0x00666DD0 (Havok library)
 0x00A2E710,function,hkpWorld,addEntity,medium,Break3 2026-12-10: from 0x00666DD0 after the body ctor (Havok library)
+0x004F6B30,function,uEffectEdit,drawGlareSprites,high,Hive6 2026-12-22: type 12 draw: alpha x (1 - 2 acos(axis . to camera) / cone) x (1 - dist / fadeDist); occlusion sphere
+0x004D6330,function,uEffectEdit,rotateBaseAxis,high,Hive6 2026-12-22: base axis (+0xC) turned by the s16 angles in order +0xD (4096 = 360 deg; order 2 = Y X Z 0x00642D80) and by the owner matrix
