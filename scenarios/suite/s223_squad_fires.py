@@ -4,7 +4,13 @@ the squad lands from h22's ledge, targets the uAk09, first round 5.8 s after the
 11.9 s); 13/15 (+ 1/1, 2/1) in the frame of its death, never on the first hits; the leader's 14/1 4 s later (5.2 s with LP1's hint page 2 closed at once).
 Before: 13/15 fired 2 s after the wake with nobody shooting (a life-0 read of another group-20 unit), our squad never
 fired (LP2's brain held the target and idled), so "Finish it off." (2:4 at h11) could not show.
-Ours: LP1's fight commands (lp1_events.cpp) carried out by lp1_squad.cpp (target, aim, fire slot 0, advance, turn)."""
+Ours: LP1's fight commands (lp1_events.cpp) carried out by lp1_squad.cpp (target, aim, fire slot 0, advance, turn).
+Guard1 2026-12-22 (rows that had no test, checked on the way, same run):
+- s223-FL16: you reach h11 10 s after the wake (LP1's tour), before the Akrid dies: "Finish it off." (2:4) + voice 4.
+- s223-AU06: the first door's motor / clunk OM_8317 12 -> 13, played at the door (LP1: 0.83-0.84 s apart, run4 baseline).
+- m01-AU07 / AU08 / AU09: LP1's own banks are heard by then (LP1's cue baseline has every one of them by this step) and
+  none of LP2's player / squad / rifle banks.
+- m01-VI15: the squad's anchor shots and anchor hits make LP1's sets hm__30 / wp0000, human hits hm__04 + em__01."""
 NAME = "s223 squad fires: the tutorial Akrid dies under the squad's fire on LP1's timing, 13/15 at its death"
 NEEDS = None
 TAGS = ("lp1", "s223", "squad")
@@ -15,20 +21,30 @@ import sys
 import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _squad3 as Q  # noqa: E402
+import _guard as G  # noqa: E402
+
+H11 = (16842, -27, -55753)   # LP1's tour point in zone h11
 
 
 def run(s):
     Q.start(s)
     fl = Q.Flags(s)
-    Q.walk(s, Q.TO_S1, fl)
+    s.ok("fxtwin", "census", "reset")
+    cues = G.Cues(s, "s223")
+    Q.walk(s, Q.TO_S1, fl, every=cues.pull)
     t_wake = fl.when(13, 16)
     s.check("s1 woke the tutorial Akrid (13/16)", t_wake is not None)
     if t_wake is None:
         return
     first_shot = None
+    at_h11 = None
     t_end = time.time() + 30
     while time.time() < t_end:
         fl.pull()
+        cues.pull()
+        if at_h11 is None and time.time() - fl.t0 - t_wake >= 9.5:
+            s.teleport(H11[0], H11[1] + 30, H11[2], settle=0)
+            at_h11 = time.time() - fl.t0
         if first_shot is None:
             shots = sum(m.get("shots", 0) for m in Q.squad(s).get("members", []) if not m.get("vs"))
             if shots:
@@ -55,3 +71,47 @@ def run(s):
     s.check("the leader's 14/1 after 13/15 (LP1 4 s of script + its hint page: 5.2 s with the page closed at once)",
             t_141 is not None and t_15 is not None and 2.5 <= t_141 - t_15 <= 9.0,
             gap=(t_141 - t_15) if (t_141 and t_15) else None)
+    cues.wait(1.0)
+    guard_rows(s, cues, at_h11, t_dead)
+
+
+def guard_rows(s, cues, at_h11, t_dead):
+    # s223-FL16. LP1: h11 fires before the kill in every run (kill 12.1-19.0 s after the wake, h11 at ~10 s)
+    s.number("h11_before_kill_s", (t_dead - at_h11) if (t_dead and at_h11) else -1, " s")
+    lines = [e for e in cues.ev if e.get("kind") == "lp1_radio" and e.get("key") == "2:4"]
+    v4 = cues.times("voice 4")
+    s.check("s223-FL16: h11's 'Finish it off.' (2:4) shows, voice 4 with it", len(lines) >= 1 and len(v4) == 1,
+            lines=[e.get("text") for e in lines][:2], voice4=len(v4), h11=at_h11, dead=t_dead)
+    # s223-AU06
+    motor = [e for e in cues.ev if e.get("kind") == "cue_se" and "om_8317" in (e.get("path") or "").lower()]
+    m12 = [e["t"] for e in motor if e.get("request") == 12]
+    m13 = [e["t"] for e in motor if e.get("request") == 13]
+    gap = (m13[0] - m12[0]) if (m12 and m13) else None
+    s.check("s223-AU06: the door's motor (12) then clunk (13) 0.84 s later (LP1 0.83-0.84)", gap is not None and abs(gap - 0.84) <= 0.2,
+            gap=gap, n12=len(m12), n13=len(m13))
+    s.check("s223-AU06: at the door, not flat (positional bank, sub 1)", bool(motor) and all(e.get("sub") == 1 for e in motor),
+            paths=sorted({e.get("path") for e in motor}))
+    # m01-AU07 / AU08 / AU09
+    lp1, lp2 = cues.banks()
+    tot = {b: G.bank_total(lp1, b) for b in ("MT_FOOT_HM41", "MT_FOOT_BOOTS", "MT_CONC", "MT_METAL", "WP_0000", "WP_0100",
+                                             "WP_COMMON_00", "HM_0000", "HM_4100", "HM_COMMON_00")}
+    s.log("    LP1 banks: %s   LP2 banks: %s" % (tot, dict(lp2)))
+    s.check("m01-AU07: LP1's step and floor banks play (LP1: all four by h11)",
+            all(tot[b] > 0 for b in ("MT_FOOT_HM41", "MT_FOOT_BOOTS", "MT_CONC", "MT_METAL")), **{b: tot[b] for b in list(tot)[:4]})
+    s.check("m01-AU08: LP1's weapon banks play (anchor WP_0000, MG shot WP_0100 1, hits WP_COMMON_00 0)",
+            tot["WP_0000"] > 0 and lp1[("WP_0100", 1)] > 0 and lp1[("WP_COMMON_00", 0)] > 0,
+            WP_0000=tot["WP_0000"], WP_0100_1=lp1[("WP_0100", 1)], WP_COMMON_00_0=lp1[("WP_COMMON_00", 0)])
+    s.check("m01-AU09: LP1's human banks play (Wayne HM_0000, squad HM_4100, HM_COMMON_00)",
+            all(tot[b] > 0 for b in ("HM_0000", "HM_4100", "HM_COMMON_00")), **{b: tot[b] for b in list(tot)[7:]})
+    s.check("m01-AU07..09: none of LP2's player / squad / rifle banks (LP1 has none)", not lp2, lp2=dict(lp2))
+    # m01-VI15
+    cen = {r["key"].lower(): r for r in s.ok("fxtwin", "census").get("census", [])}
+
+    def made(name):
+        rs = [r for k, r in cen.items() if name in k]
+        return sum(r["n"] for r in rs), sum(r["twinned"] for r in rs)
+    shot, hit, hurt = made("act_hm___ikd_anchorshot"), made("grn_wp00_ikd_anchor_chikei"), made("dmg_hm___ikd_chakudandmg")
+    s.number("human_hits", hurt[0])
+    s.check("m01-VI15: every anchor shot makes LP1's hm__30", shot[0] > 0 and shot[1] == shot[0], asked=shot[0], lp1=shot[1])
+    s.check("m01-VI15: every anchor hit makes LP1's wp0000", hit[0] > 0 and hit[1] == hit[0], asked=hit[0], lp1=hit[1])
+    s.check("m01-VI15: no human hit keeps LP2's set (LP1 hm__04 + em__01)", hurt[1] == hurt[0], asked=hurt[0], lp1=hurt[1])

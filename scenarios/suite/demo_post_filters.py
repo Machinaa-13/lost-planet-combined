@@ -6,6 +6,9 @@ feedback blur.
 Checks: demopost lists cs / tv / hsv at f806 and LP2's TV draw is skipped; the shot's row means repeat with a 6-row
 period (dark third / light third contrast >= 15 %), and the photo is near grey (mean saturation low); at d22x01 f839 a
 feedback pass is active.
+Guard1 2026-12-22 (m01-CS12, had no test): d22x00 plays on to f6451, the glossy corridor floor (LP1's strip y 650..720 is
+64.9 bright, 48 before the mirrors' cubes; Cine9's fix 63.1), and f1598's right wall as a number (LP1 66.1, fix 43.7: the
+walls stay darker than LP1).
 Data: lp1_demo_post.py (lp1_post.txt per demo), lp1_demo.py build (picture planes after the grade, motion blur)."""
 import time
 
@@ -50,6 +53,44 @@ def _play_to(s, demo, frame):
     return fr
 
 
+def _on_to(s, frame):
+    """the running cut-scene on to `frame` (fast), paused there"""
+    s.call("time", "scale", 8)
+    t0, fr = time.time(), 0
+    while time.time() - t0 < 120:
+        d = s.call("mission", "demo", "status")
+        fr = d.get("frame", 0) or 0
+        if d.get("state") != "playing" or fr >= frame - 1:
+            break
+        if fr >= frame - 100:
+            s.call("time", "scale", 1)
+        s.sleep(0.02)
+    s.pause()
+    s.sleep(0.5)
+    return fr
+
+
+def corridor(s):
+    """m01-CS12 on real LP1's frames (work\\scratch\\cine2\\audit\\d22x00\\lp1_f1598.png, lp1_f6451.png)"""
+    import os
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import _guard as G
+    s.check("full LP1 look on for the LP1 frames", G.full_look(s))
+    fr = _on_to(s, 1598)
+    f = s.shot()
+    _, y, sd = G.region(G.picture(f), (900, 0, 1280, 720))
+    s.number("f1598_right_wall", y, " (LP1 66)")
+    s.call("time", "resume")
+    fr = _on_to(s, 6451)
+    f = s.shot()
+    rgb, y, sd = G.region(G.picture(f), (0, 650, 1280, 720))
+    s.number("f6451_floor", y)
+    s.check("m01-CS12: the corridor floor reflects the lights as in LP1 (f6451: 64.9, +-10 %%; %d before)" % 48,
+            abs(y - 64.9) <= 0.10 * 64.9, luma=y, spread=sd, rgb=rgb, frame=fr, file=f)
+    s.call("time", "resume")
+
+
 def run(s):
     s.warp("lp1 223")
     s.write("shot.hideParty", 1)
@@ -78,6 +119,7 @@ def run(s):
     s.number("mean_saturation", sat)
     s.check("archive footage near grey (mean max-min < 20 levels)", sat < 20, sat=sat)
     s.call("time", "resume")
+    corridor(s)
     s.call("mission", "demo", "skip")
     fr = _play_to(s, "d22x01", 839)
     st = s.call("demopost")

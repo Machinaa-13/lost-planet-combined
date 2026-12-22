@@ -8,7 +8,10 @@ notes\lp1-missions.md "Mission 0's ending (End0, 2026-11-08)"):
      the gate, lunges again, then cmd 0x10 (0x006E8440 = requestMissionClear): the mission clear. LP1: 37 s after 13/26.
   4. Then d22x02 (the flow's next row) and the report.
 Drives our copy through the zones in LP1's order by teleports (cut-scenes skipped), then boards the VS through the
-door (`mission board`: LP2's own ride, cThink::commandRideVs), walks it through the gate and waits."""
+door (`mission board`: LP2's own ride, cThink::commandRideVs), walks it through the gate and waits.
+Guard1 2026-12-22 (s223-SQ13, had no test): between 13/26 and the clear the squad's two VS fight by LP1's programs. LP1
+(squad12\end_tour1, end_tour2): record 5 = uVs08 dashes between points x 539..4611, record 7 = uVs04 strafes round
+(3138..3954, z -51472..-49442); both fire."""
 import json
 import math
 import time
@@ -47,6 +50,26 @@ def flag(s, kind, no):
         return bool(w & (0x80000000 >> no))
     except (IndexError, ValueError):
         return None
+
+
+def squad_vs(s, seq, t26, t_clear, vs):
+    """s223-SQ13: both squad VS follow LP1's fight programs and fire (positions once a second, 13/26 -> clear)"""
+    import re
+    shots = {5: [], 7: []}
+    for e in s.events(seq, "lp1_log"):
+        m = re.search(r"VS #(\d+) fight: step (\d+) .* (\d+) shots", e.get("text") or "")
+        if m and int(m.group(1)) in shots and t26 - 5 <= e["t"] <= t_clear + 1:
+            shots[int(m.group(1))].append(int(m.group(3)))
+    span = {k: [min(p[0] for p in v), max(p[0] for p in v), min(p[2] for p in v), max(p[2] for p in v)] if v else None
+            for k, v in vs.items()}
+    s.log("    squad VS x / z ranges %s, shots %s" % (span, {k: (v[0], v[-1]) if v else None for k, v in shots.items()}))
+    a, b = span[5], span[7]
+    s.check("s223-SQ13: uVs08 dashes across the hall (LP1 x 539..4611 = 41 m)", a is not None and a[1] - a[0] >= 3000, span=a,
+            samples=len(vs[5]))
+    s.check("s223-SQ13: uVs04 strafes in its patch (LP1 x 3138..3954), not standing", b is not None and
+            math.hypot(b[1] - b[0], b[3] - b[2]) >= 400 and 2900 <= vs[7][-1][0] <= 4300, span=b, samples=len(vs[7]))
+    s.check("s223-SQ13: both fire at Green Eye", all(len(v) >= 1 and v[-1] > 0 for v in shots.values()),
+            shots={str(k): v[-1:] for k, v in shots.items()})
 
 
 def wait_flag(s, seq, kind, no, timeout):
@@ -232,12 +255,19 @@ def run(s):
     # 3. Green Eye script 12: 13/26, walk north, lunge, cmd 0x10 = the clear
     f26 = wait_flag(s, seq, 13, 26, 60)   # first run: Green Eye #2 reaches script 12 ~31 s after 11/5 (LP1 31.5 s)
     s.check("Green Eye script 12 sets 13/26 after 11/5", f26.get("ok"))
-    clr = s.wait_event("lp1_log", since=seq, timeout=120, text="*uAk10*cmd 0x10*requestMissionClear*")
+    vs = {5: [], 7: []}
+    t_c, clr = time.time(), {}
+    while time.time() - t_c < 120 and not clr.get("ok"):
+        clr = s.wait_event("lp1_log", since=seq, timeout=1, text="*uAk10*cmd 0x10*requestMissionClear*")
+        for m in s.call("mission", "squad").get("members", []):
+            if m.get("vs") and m.get("id") in vs and m.get("pos"):
+                vs[m["id"]].append(m["pos"])
     s.check("the mission clear comes from Green Eye's cmd 0x10 (LP1 0x006E8440)", clr.get("ok"))
     if f26.get("ok") and clr.get("ok"):
         dt = clr["event"]["t"] - f26["event"]["t"]
         s.number("13_26_to_clear", dt, " s")
         s.check("13/26 -> clear within 15..90 s (LP1 37 s)", 15 <= dt <= 90, dt=dt)
+        squad_vs(s, seq, f26["event"]["t"], clr["event"]["t"], vs)
     s.shot()
 
     # 4. Flow2 2026-11-25 (Chris: "an after action report after every mission, even LP1"): our Action Report at the
