@@ -16,6 +16,7 @@ namespace ui { bool ThemeDoorGet(const char* name, double* v); bool ThemeDoorSet
 #include "../ui/ui_keys.h"    // Keys 2026-11-02: settings pages / keybinds fields (keys.*)
 #include "../dev/bgcopy.h"   // Gate 2026-11-06: background copies (input.*)
 #include "../lp1/lp1_difficulty.h"  // Diff1 2026-12-09: lp1.diff* fields
+#include "../lp1/lp1_demo.h"        // Diff3 2026-12-22: lp1.demoSkip* (cut-scene skip keys, test input)
 #include "../lp1/lp1_hints.h"  // Hint 2026-11-24: lp1.hint*
 #include "../ui/ui.h"          // Hint 2026-11-24: ui.capturing
 #include "../ui/ui_intermission.h"  // Flow 2026-11-24: LP1's InterMission screen (ui.intermission*)
@@ -225,6 +226,11 @@ bool GetLp1DiffCalls(double* v) { return Lp1DifficultyDoorGet("calls", v); }
 bool GetLp1DiffEnemyCalls(double* v) { return Lp1DifficultyDoorGet("enemyCalls", v); }
 bool GetLp1DiffAimCalls(double* v) { return Lp1DifficultyDoorGet("aimCalls", v); }
 bool GetLp1DiffAimMiss(double* v) { return Lp1DifficultyDoorGet("aimMiss", v); }
+bool GetLp1DemoSkipKeys(double* v) { *v = Lp1DemoSkipKeys(); return true; }
+bool SetLp1DemoSkipKeys(double v) { Lp1DemoSetSkipKeys((int)v); return true; }
+bool GetLp1DemoSkipTest(double* v) { *v = Lp1DemoSkipTest(); return true; }
+bool SetLp1DemoSkipTest(double v) { Lp1DemoSetSkipTest((int)v); return true; }
+bool GetLp1DemoSkips(double* v) { *v = Lp1DemoSkipCount(); return true; }
 bool GetLp1DiffAimLp1(double* v) { return Lp1DifficultyDoorGet("aimLp1", v); }
 bool GetLp1DiffAimTable(double* v) { return Lp1DifficultyDoorGet("aimTable", v); }
 bool GetLp1Hint(double* v) { return Lp1HintDoorGet("page", v); }
@@ -306,6 +312,7 @@ MLF(patched) MLF(phantoms) MLF(messages)
 #define TENGF(n) bool GetTeng_##n(double* v) { return TengDoorGet("teng." #n, v); }
 TENGF(mode) TENGF(fromHost) TENGF(level) TENGF(drained) TENGF(emptyLoss) TENGF(healLife) TENGF(healEnergy) TENGF(heals) TENGF(steps)
 TENGF(startSets) TENGF(startWas)   // Flow3 2026-11-25
+TENGF(hitLoss) TENGF(hitDrains)   // Diff2 2026-12-10
 #define MCF(n) bool GetMc_##n(double* v) { return MouseClipDoorGet(#n, v); }
 MCF(confine) MCF(simulateActive) MCF(simulateLoss) MCF(clipTest) MCF(clipMode) MCF(clipHeld) MCF(clipOurs) MCF(clipBy)
 MCF(clipCaller) MCF(clipLastNull) MCF(clipL) MCF(clipT) MCF(clipR) MCF(clipB) MCF(clipNowL) MCF(clipNowT) MCF(clipNowR)
@@ -497,6 +504,8 @@ const Field kFields[] = {
     {"teng.healLife", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 drain: life healed from T-ENG since the start", GetTeng_healLife, NoSet},  // Thermal 2026-11-24
     {"teng.healEnergy", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 drain: T-ENG spent on healing since the start", GetTeng_healEnergy, NoSet},  // Thermal 2026-11-24
     {"teng.heals", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 drain: heals started", GetTeng_heals, NoSet},  // Thermal 2026-11-24
+    {"teng.hitLoss", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 drain: T-ENG lost to hits on you (Extreme: damage x 0.01 of LP1's)", GetTeng_hitLoss, NoSet},  // Diff2
+    {"teng.hitDrains", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 drain: hits on you that cost T-ENG", GetTeng_hitDrains, NoSet},  // Diff2
     {"teng.steps", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 drain: 120 Hz LP1 steps run", GetTeng_steps, NoSet},  // Thermal 2026-11-24
     {"teng.startSets", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 start T-ENG (1000) set at a mission start / Retry: how many times", GetTeng_startSets, NoSet},  // Flow3 2026-11-25
     {"teng.startWas", nullptr, 0, T::Fn, 0, 0, false, "player", "T-ENG just before the last LP1 start value (-1 = none yet)", GetTeng_startWas, NoSet},  // Flow3 2026-11-25
@@ -581,6 +590,9 @@ const Field kFields[] = {
     {"lp1.diffAimCalls", nullptr, 0, T::Fn, 0, 0, false, "lp1", "enemy shell aim scatter calls so far (LP2 0x00E3AE60 uShellAD / 0x00E3CFD0 uShellBB, B6, D5, DB)", GetLp1DiffAimCalls, NoSet},
     {"lp1.diffAimMiss", nullptr, 0, T::Fn, 0, 0, false, "lp1", "... of them that moved the aim 300 cm off (a planned miss)", GetLp1DiffAimMiss, NoSet},
     {"lp1.diffAimLp1", nullptr, 0, T::Fn, 0, 0, false, "lp1", "1 = the aim tables hold LP1's per-level values (an LP1 stage is up)", GetLp1DiffAimLp1, NoSet},
+    {"lp1.demoSkipKeys", nullptr, 0, T::Fn, 0, 1, true, "lp1", "cut-scene skip keys: 0 = LP1's Esc / pad Start (real LP1 skips on nothing else), 1 = also Enter / Space / pad B ([LP1Test] DemoSkipKeys)", GetLp1DemoSkipKeys, SetLp1DemoSkipKeys},
+    {"lp1.demoSkipTest", nullptr, 0, T::Fn, 0, 31, true, "lp1", "test input: skip keys held while set (1 Esc, 2 Enter, 4 Space, 8 pad Start, 16 pad B; 0 = the real keys / pad, which need focus)", GetLp1DemoSkipTest, SetLp1DemoSkipTest},
+    {"lp1.demoSkips", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 cut-scenes skipped so far (any way)", GetLp1DemoSkips, NoSet},
     {"lp1.diffAimTable", nullptr, 0, T::Fn, 0, 0, false, "lp1", "aim threshold now (rand & 15 above it = miss): LP1 Easy 4, Normal 8, Hard 12, Extreme 16", GetLp1DiffAimTable, NoSet},
     // Hint 2026-11-24: LP1's hint screens
     {"lp1.hint", nullptr, 0, T::Fn, 1, 9, true, "lp1", "LP1 hint page on screen (-1 none); write N = show page N (test, no flags; shows when the game may stop)", GetLp1Hint, SetLp1Hint},

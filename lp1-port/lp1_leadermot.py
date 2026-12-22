@@ -42,7 +42,11 @@ LP1_ARC = "m00_s220"               # LP1 Mission 0's stage pack (ZZPack1\\m00_s2
 HM04 = r"motion\hm\hm04\hm04"
 HM00 = r"motion\hm\hm00\hm00_motion"
 OUT_REL = os.path.join("motion", "lp1_hm04.lmt")
-BANK0_SLOTS = {4: 4}               # our slot <- LP1 bank 0 index: (2, 4)'s backward walk
+BANK0_SLOTS = {4: 4, 0xC: 0xC, 0xD: 0xD, 0xE: 0xE, 0xF: 0xF}   # our slot <- LP1 bank 0 index: (2, 4)'s backward walk;
+# Squad7 2026-12-09: uHuman's turn act (0, 0x11) motions (LP1 0x00830F20: 0xC / 0xD = 90 deg left / right, 17 frames,
+# for turns up to 0x500 of 4096; 0xE / 0xF = 180 deg, 25 frames), for the squad's ACT 0x1100 (lp1_leadermot.cpp
+# Lp1SquadTurnMotion). hm04 has nothing in slots 0x09..0x0F.
+TURN_SLOTS = (0xC, 0xD, 0xE, 0xF)  # root rotation (bone 255 track 3) taken out: the DLL turns the unit along LP1's curve
 # LP1 bone id -> LP2 bone id (see the docstring)
 BONE_MAP = {0: 0}
 BONE_MAP.update({b: b + 1 for b in range(1, 21)})
@@ -193,6 +197,13 @@ def build(raw=False):
         n.src_tracks = None
         tracks = m.tracks if raw else retarget(m, b1, b2)
         n.tracks = [t2 for t2 in (lp1_lmt.convert_track(t, m.frames, BONE_MAP, keep_ik=True) for t in tracks) if t2]
+        if len(out.motions) in TURN_SLOTS and m is m00[len(out.motions)]:
+            # Squad7 2026-12-09: the turn's root rotation stays still (identity); the unit itself turns (yaw = LP1's root
+            # yaw curve of this motion, scaled to the turn, Lp1SquadTurnMotion): a root track would turn the drawn body
+            # a second time on top of the unit, and LP2's own turn handling of it is not read (0x009B5B70, Ghidra).
+            n.tracks = [lp1_lmt._track2(2, 3, 0, 255, t2.weight, (0.0, 0.0, 0.0, 1.0)) if (t2.bone == 255 and t2.usage == 3) else t2
+                        for t2 in n.tracks]
+            n.end_rot = (0.0, 0.0, 0.0, 1.0) + tuple(n.end_rot[4:])   # no root turn carried over either
         out.motions.append(n)
     rep = ["LP1 %s (%s, %d motions) + %s motion%s (%s) -> %d slots, %s"
            % (HM04, a1, sum(1 for m in m04 if m), HM00, "".join(" %d" % s for s in BANK0_SLOTS.values()), a0, len(slots),
@@ -217,13 +228,24 @@ def write(path, data):
 def info():
     m04 = lp1_lmt.load(lp1_list(HM04)[0])
     m00 = lp1_lmt.load(lp1_list(HM00)[0])
-    for name, ms, idx in [("hm04", m04, range(len(m04))), ("hm00", m00, BANK0_SLOTS.values())]:
+    for name, ms, idx in [("hm04", m04, range(len(m04))), ("hm00", m00, sorted(BANK0_SLOTS.values()))]:
         for i in idx:
             m = ms[i]
             if m is None:
                 continue
             print("%s 0x%02X: %3d frames, loop %3d, %2d tracks, root %s" % (name, i, m.frames, m.loop, len(m.tracks),
                   tuple(round(v, 1) for v in m.end_trans[:3])))
+            if name == "hm00" and i in TURN_SLOTS:   # Squad7 2026-12-09: the root yaw per frame (lp1_leadermot.cpp kTurnCurve)
+                print("    root yaw per frame: %s" % " ".join("%.0f" % y for y in root_yaw(m)))
+
+
+def root_yaw(m):
+    """Degrees per frame of the motion's root rotation track (bone 255, track 3)."""
+    import math
+    for t in m.tracks:
+        if t.bone == 255 and t.usage == 3:
+            return [math.degrees(2 * math.atan2(q[1], q[3])) for q in qsample(t, m.frames)]
+    return []
 
 
 def main(argv):

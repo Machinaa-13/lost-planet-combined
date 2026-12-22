@@ -39,6 +39,7 @@
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include "lp1_teng.h"       // Tough4: HostRule (EnemyHitReactions)
 void Lp1AkridKnockVolume(double seconds);   // lp1_akreact.cpp (Foes)
+void Lp1AkSoundGreenEyeHit(void* unit, void* hit);   // lp1_aksound.cpp (Sound14)
 #include "lp1_greeneye.h"   // GreenEye2 2026-11-29: Lp1ToughGeState (death only at stage 2)
 #include "lp1_ak10fx.h"      // Hive4 2026-12-02: stomp / rear / beam / foot effects (s223-EN04 / EN05)
 #include "lp1_squad.h"        // Foes3 2026-12-04: the squad uVs04 takes the foot shapes' hits (VsFootHits)
@@ -1454,6 +1455,7 @@ bool LifeSet(u8* u, float life) {   // life is stored XOR-ed: +0x18D8 = bits ^ *
 }
 int __fastcall hk178(u8* self, void* edx, void* hit) {
     int r = g_orig178(self, edx, hit);
+    if (g_active.load() && Find(self)) Lp1AkSoundGreenEyeHit(self, hit);   // Sound14 2026-12-22: LP1's hit SEs
     if (g_active.load() && g_armour) {
         AcquireSRWLockShared(&g_uLock);
         Unit* s = Find(self);

@@ -62,6 +62,11 @@ SET_BRIGHT = {k.lower(): float(v) for k, v in (e.split(":") for e in
               os.environ.get("LP1FX_SET_BRIGHT", "d22x00_03b_v:0.18,d22x02_vs00r4:0.18").split(",") if e)}
 HOLD_WORLD_SETS = [x for x in os.environ.get("LP1FX_HOLD_WORLD_SETS",
                    "d22x00_03_v,d22x02_011_v,d22x02_081_v,d22x02_181_v").lower().split(",") if x]
+# End10 2026-12-22 (m01-CS06, d22x02 f2277): sets on the cockpit model (omc017's mEffectEmitter, every instance joint
+# -1) got the blanket near-camera fade of demo world sets (draw flags04 0x4: alpha 0 closer than 2.56 m); the camera
+# sits < 1 m from the screen, so the screen text / veil (vs00r2) and the lamp sprites (vs00r4) never showed. LP1 fades
+# them only by their own renderFlags 0x10 (none set). These sets keep that, like sets on a joint.
+NO_FADE_SETS = [x for x in os.environ.get("LP1FX_NO_FADE_SETS", "d22x02_vs00r2,d22x02_vs00r4").lower().split(",") if x]
 
 
 def held_static(el2):
@@ -130,7 +135,7 @@ def convert_demo(demo, game, log=print, lpc_out=None):
         joints = [struct.unpack_from("<i", d, 0x20 + 0x40 * k + 0x0C)[0] for k in range(len(s.instances))]
         igroups = [inst["group"] for inst in s.instances]     # Cine2 2026-11-24: ESL instance +0x04
         kept = []                                             # (instance index, element) of the kept ones
-        cv.unit_sets = any(j >= 0 for j in joints)
+        cv.unit_sets = any(j >= 0 for j in joints) or esl.split(B)[-1].lower() in NO_FADE_SETS   # End10 (NO_FADE_SETS)
         cv.element_joints = ej_mode == "1" or (ej_mode == "emitters" and esl.lower() in em_sets)   # Puff 2026-11-24
         cv.keep_strobes = esl.split(B)[-1].lower() in STROBE_SETS.lower().split(",")   # Cine9 (see STROBE_SETS)
         cv.near_fade_all = True   # Blizzard 2026-11-24: stage sets follow LP1's renderFlags 0x10 now; demo world sets keep the blanket fade
