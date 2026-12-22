@@ -51,6 +51,7 @@ enum ConstructProp { kPropTeam = 1, kPropOrder, kPropRespawn, kPropAmmo, kPropCo
                      kPropRate, kPropFloor,   // Forge6: heat / cold zones' T-ENG per second, drop to the floor
                      kPropModes,              // Forge7: gametype labels (mask)
                      kPropMapSpeed, kPropMapGravity, kPropMapWeather, kPropMapFog, kPropMapPreview,   // Forge7: map settings
+                     kPropMapLoad, kPropMapAutoSave,   // Forge8: load the saved layout (pad), auto-save minutes
                      kPropLast };
 struct ConstructPalView { int type; std::string cls, label; float size[3] = {}; };   // size: building blocks (cm)
 struct ConstructView {
@@ -86,7 +87,13 @@ struct ConstructView {
     // the gametype the play-test previews (-1 = everything)
     int mapSpeed = 100, mapGravity = 100, mapPreview = -1;
     bool mapWeather = true, mapFog = true;
+    // Forge8: a question before a load / save replaces something ("" = none; lines split by \n), its two answers
+    std::string ask, askYes, askNo;
+    int autoSaveMin = 3;                  // Forge8: auto-save every n minutes (0 = off)
+    int kept = 0;                         // Forge8: items the last load left out (kept in the file)
 };
+void ConstructSetAutoSave(int minutes);   // Forge8: our menus (also writes LPC.ini [Construct] AutoSaveMinutes)
+int ConstructAutoSaveMinutes();
 void ConstructGetView(ConstructView* v);
 const char* ConstructTypeLabel(int type);   // "Player spawns", "Weapons", ...
 

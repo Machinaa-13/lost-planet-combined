@@ -42,6 +42,7 @@
 #include <deque>
 #include <fstream>
 #include <mutex>
+#include <set>
 #include <sstream>
 
 namespace {
@@ -344,6 +345,86 @@ MapSet MapFromJson(const door::Json* j) {
 unsigned g_editSerial, g_autoSerial;   // Forge4: edits so far / at the last periodic auto-save
 double g_autoSaveEvery = 180.0, g_autoSaveAt;   // [Construct] AutoSaveMinutes (0 = off)
 std::string g_autoSaved;   // when (hh:mm:ss) and where the last periodic auto-save went
+
+// Forge8 (ForgeCheck A 2, 3, 6): saving safely. Every layout / prefab write goes to a new temp file, is flushed to disk
+// and read back; only then does the file it replaces move to lpc\construct\backup\<name>.1.json (the last 5 kept, .1 the
+// newest) and the temp take its place (renames only: pool copies share files as hard links, nothing is written in place).
+// A failure at any step leaves the saved file as it was.
+int g_failWrites;   // door "construct failwrite <n>": the next n writes fail after the temp file is written (tests: a full disk)
+std::set<std::string> g_known;   // layouts loaded or saved this session (saving over any other asks first)
+std::vector<std::pair<std::string, std::string>> g_kept;   // items a load left out: (their JSON, why); saved back as they were
+std::wstring Widen(const std::string& s) { return std::wstring(s.begin(), s.end()); }
+std::wstring BackupDir() { return Dir() + L"\\backup"; }
+std::wstring BackupFile(const std::wstring& stem, int n) { return BackupDir() + L"\\" + stem + L"." + std::to_wstring(n) + L".json"; }
+bool BackupMove(const std::wstring& path, const std::wstring& stem) {   // path -> stem.1 (stem.5 dropped); true when nothing to move
+    if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) return true;
+    CreateDirectoryW(Dir().c_str(), nullptr);
+    CreateDirectoryW(BackupDir().c_str(), nullptr);
+    DeleteFileW(BackupFile(stem, 5).c_str());
+    for (int n = 4; n >= 1; n--) MoveFileExW(BackupFile(stem, n).c_str(), BackupFile(stem, n + 1).c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+    return MoveFileExW(path.c_str(), BackupFile(stem, 1).c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+}
+std::string ErrText(DWORD e) {
+    if (e == ERROR_DISK_FULL || e == ERROR_HANDLE_DISK_FULL) return "the disk is full";
+    if (e == ERROR_ACCESS_DENIED) return "access denied";
+    return "error " + std::to_string(e);
+}
+bool WriteVerified(const std::wstring& path, const std::wstring& stem, const std::string& data, std::string* why) {
+    std::wstring tmp = path + L".tmp";
+    DeleteFileW(tmp.c_str());
+    HANDLE h = CreateFileW(tmp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) { *why = "can't write " + Narrow(tmp) + " (" + ErrText(GetLastError()) + "): nothing changed"; return false; }
+    DWORD put = 0, err = 0;
+    bool ok = WriteFile(h, data.data(), (DWORD)data.size(), &put, nullptr) && put == (DWORD)data.size();
+    if (!ok) err = GetLastError();
+    if (ok && g_failWrites > 0) { g_failWrites--; ok = false; err = ERROR_DISK_FULL; }   // the test's full disk
+    if (ok && !FlushFileBuffers(h)) { ok = false; err = GetLastError(); }
+    CloseHandle(h);
+    if (ok) {   // read it back
+        std::ifstream f(tmp, std::ios::binary);
+        std::string back((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        if (back != data) { ok = false; err = ERROR_CRC; }
+    }
+    if (!ok) { DeleteFileW(tmp.c_str()); *why = "the save failed (" + ErrText(err) + "): the saved file is unchanged"; return false; }
+    bool had = GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES;
+    if (had && !BackupMove(path, stem)) { DeleteFileW(tmp.c_str()); *why = "can't move the old file to the backups (" + ErrText(GetLastError()) + "): unchanged"; return false; }
+    if (!MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        DWORD e = GetLastError();
+        if (had) MoveFileExW(BackupFile(stem, 1).c_str(), path.c_str(), MOVEFILE_WRITE_THROUGH);   // the old one back in place
+        DeleteFileW(tmp.c_str());
+        *why = "the save failed (" + ErrText(e) + "): the saved file is unchanged";
+        return false;
+    }
+    return true;
+}
+// a layout file's item count: -1 no file, -2 there but damaged
+int FileItemCount(const std::wstring& path) {
+    if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) return -1;
+    std::ifstream f(path, std::ios::binary);
+    std::string s((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    door::Json j;
+    if (!door::Json::parse(s, j) || j.str("format") != "lpc-construct") return -2;
+    const door::Json* items = j.get("items");
+    return items && items->type == door::Json::Arr ? (int)items->a.size() : -2;
+}
+ULONGLONG FileTime(const std::wstring& path) {
+    WIN32_FILE_ATTRIBUTE_DATA d;
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &d)) return 0;
+    return ((ULONGLONG)d.ftLastWriteTime.dwHighDateTime << 32) | d.ftLastWriteTime.dwLowDateTime;
+}
+std::string FileClock(const std::wstring& path) {   // "14:05" today, else "21 Dec 14:05"
+    WIN32_FILE_ATTRIBUTE_DATA d;
+    FILETIME lt;
+    SYSTEMTIME t, now;
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &d) || !FileTimeToLocalFileTime(&d.ftLastWriteTime, &lt) || !FileTimeToSystemTime(&lt, &t)) return "?";
+    GetLocalTime(&now);
+    static const char* mon[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+    char b[32];
+    if (t.wYear == now.wYear && t.wMonth == now.wMonth && t.wDay == now.wDay) _snprintf_s(b, _TRUNCATE, "%02d:%02d", t.wHour, t.wMinute);
+    else _snprintf_s(b, _TRUNCATE, "%d %s %02d:%02d", t.wDay, mon[(t.wMonth + 11) % 12], t.wHour, t.wMinute);
+    return b;
+}
+
 bool SaveFile(const std::string& name, std::string* why) {
     CreateDirectoryW(Dir().c_str(), nullptr);
     std::ostringstream o;
@@ -352,17 +433,13 @@ bool SaveFile(const std::string& name, std::string* why) {
     o << "  \"units\": \"centimetres, y up; yaw in degrees\",\n";
     o << "  \"settings\": " << MapJson().dump() << ",\n";   // Forge7
     o << "  \"grid\": " << GridSetting() << ",\n  \"rotStep\": " << RotSetting() << ",\n  \"items\": [";
-    for (size_t k = 0; k < g_items.size(); k++) o << (k ? ",\n    " : "\n    ") << ItemJson(g_items[k], false).dump();
-    o << (g_items.empty() ? "]\n}\n" : "\n  ]\n}\n");
-    std::wstring path = FileOf(name), tmp = path + L".tmp";
-    {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        if (!f) { *why = "can't write " + Narrow(tmp); return false; }
-        f << o.str();
-        if (!f.good()) { *why = "write failed"; return false; }
-    }
-    // a new directory entry, never a write through an existing one (copies share files as hard links)
-    if (!MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) { *why = "rename failed"; DeleteFileW(tmp.c_str()); return false; }
+    size_t n = 0;
+    for (size_t k = 0; k < g_items.size(); k++, n++) o << (n ? ",\n    " : "\n    ") << ItemJson(g_items[k], false).dump();
+    for (auto& kept : g_kept) o << (n++ ? ",\n    " : "\n    ") << kept.first;   // Forge8: what the load left out, as it was
+    o << (n == 0 ? "]\n}\n" : "\n  ]\n}\n");
+    CreateDirectoryW(Dir().c_str(), nullptr);
+    if (!WriteVerified(FileOf(name), Widen(name), o.str(), why)) return false;
+    if (name.find(".autosave") == std::string::npos) g_known.insert(name);
     return true;
 }
 
@@ -621,7 +698,10 @@ bool Do(const std::vector<Edit>& group, std::string* why) {
     std::vector<Edit> inv;
     for (auto& e : group) {
         Edit i;
-        if (!ApplyEdit(e, why, &i)) { if (inv.empty()) return false; break; }
+        if (!ApplyEdit(e, why, &i)) {   // Forge8 (ForgeCheck 8, 16): all or nothing: what this group did is taken back
+            for (auto& r : inv) { std::string w; ApplyEdit(r, &w, nullptr); }
+            return false;
+        }
         inv.insert(inv.begin(), i);
     }
     g_undo.push_back(inv);
@@ -634,30 +714,43 @@ bool UndoRedo(bool undo, std::string* why) {
     auto& to = undo ? g_redo : g_undo;
     if (from.empty()) { *why = undo ? "nothing to undo" : "nothing to redo"; return false; }
     std::vector<Edit> group = from.back(), inv;
+    for (auto& e : group) {
+        Edit i;
+        if (!ApplyEdit(e, why, &i)) {   // Forge8: a step that fails (a prefab file can't be written) is taken back and kept
+            for (auto& r : inv) { std::string w; ApplyEdit(r, &w, nullptr); }
+            return false;
+        }
+        inv.insert(inv.begin(), i);
+    }
     from.pop_back();
-    for (auto& e : group) { Edit i; if (ApplyEdit(e, why, &i)) inv.insert(inv.begin(), i); }
     to.push_back(inv);
     return true;
 }
 
-bool LoadFile(const std::string& name, std::string* why) {
+// Forge8 (ForgeCheck 3, 7): an item that can't be read or placed (budget, no kit, a bad number) is left out, kept as it
+// was (g_kept) and written back by the next save; *note says how many and why. A damaged file changes nothing.
+bool LoadFile(const std::string& name, std::string* why, std::string* note = nullptr) {
     std::ifstream f(FileOf(name), std::ios::binary);
     if (!f) { *why = "no layout " + Narrow(FileOf(name)); return false; }
     std::stringstream ss;
     ss << f.rdbuf();
     door::Json j;
-    if (!door::Json::parse(ss.str(), j) || j.str("format") != "lpc-construct") { *why = "not a Construct layout (format lpc-construct)"; return false; }
+    const char* damaged = "the layout file is damaged (%s): nothing loaded; older copies are in lpc\\construct\\backup";
+    char b[200];
+    if (!door::Json::parse(ss.str(), j) || j.str("format") != "lpc-construct") { _snprintf_s(b, _TRUNCATE, damaged, "not a Construct layout"); *why = b; return false; }
     if (j.num("version", 0) > 1) { *why = "layout version " + j.str("version") + " is newer than this build"; return false; }
     const door::Json* items = j.get("items");
+    if (!items || items->type != door::Json::Arr) { _snprintf_s(b, _TRUNCATE, damaged, "no item list"); *why = b; return false; }
     std::vector<Item> v;
-    if (items && items->type == door::Json::Arr)
-        for (auto& e : items->a) {
-            Item it;
-            std::string w;
-            if (!ItemFromJson(e, &it, &w)) { *why = "item " + std::to_string(v.size()) + ": " + w; return false; }
-            v.push_back(it);
-        }
+    std::vector<std::pair<std::string, std::string>> kept;
+    for (auto& e : items->a) {
+        Item it;
+        std::string w;
+        if (!ItemFromJson(e, &it, &w)) { kept.push_back({e.dump(), w}); Log("construct: load: item left out: %s", w.c_str()); continue; }
+        v.push_back(it);
+    }
     DespawnAll();
+    g_kept.clear();
     g_items.clear();
     g_undo.clear();
     g_redo.clear();
@@ -672,12 +765,19 @@ bool LoadFile(const std::string& name, std::string* why) {
         e.op = Edit::Add;
         e.item = it;
         std::string w;
-        if (!ApplyEdit(e, &w, nullptr)) { skipped++; Log("construct: load: item skipped: %s", w.c_str()); }
+        if (!ApplyEdit(e, &w, nullptr)) { skipped++; kept.push_back({ItemJson(it, false).dump(), w}); Log("construct: load: item left out: %s", w.c_str()); }
     }
+    g_kept = kept;
     for (int k = 0; k < (int)(sizeof(kGrid) / sizeof(kGrid[0])); k++) if (kGrid[k] == (float)j.num("grid", -1)) g_gridIdx = k;
     for (int k = 0; k < 4; k++) if (kRot[k] == (float)j.num("rotStep", -1)) g_rotIdx = k;
     g_dirty = false;
-    if (skipped) Log("construct: load: %d item(s) over budget skipped", skipped);
+    if (name.find(".autosave") == std::string::npos) g_known.insert(name);
+    if (note) {
+        note->clear();
+        if (!g_kept.empty()) {   // "; 2 left out (budget: 120 building blocks): kept in the file"
+            *note = "; " + std::to_string(g_kept.size()) + " left out (" + g_kept[0].second + (g_kept.size() > 1 ? ", ..." : "") + "): kept in the file";
+        }
+    }
     return true;
 }
 
@@ -1502,7 +1602,8 @@ void TurnOff() {
 enum class Act { Toggle, Primary, Secondary, Rotate, RotReset, Delete, Dup, Undo, Redo, GridUp, GridDown, RotUp, RotDown,
                  Carry, Save, Load, PalNext, PalPrev, PalSet, Hold, Nudge, Lock, Prop, Pitch, Roll, NudgeAxes,   // Forge5: tilt, nudge axes
                  SelToggle, SelBox, SelAll, PrefabSave, Floor,   // Forge6: selection, prefabs, drop to floor
-                 PrefabRename, PrefabDelete };                   // Forge7: the library's prefab rows
+                 PrefabRename, PrefabDelete,                     // Forge7: the library's prefab rows
+                 Answer };                                       // Forge8: yes / no to a question (arg 1 / 0, id = the Ask)
 struct Action { Act a; int arg; unsigned id; float val; std::string text; };   // Forge7: text = prefab name(s)
 std::mutex g_actLock;
 std::deque<Action> g_acts;
@@ -1513,7 +1614,76 @@ void PushText(Act a, const std::string& text) { std::lock_guard<std::mutex> l(g_
 bool ResetRotation(unsigned id, std::string* why);   // Forge5 (below)
 bool DropToFloor(unsigned id, std::string* why);   // Forge6 (below)
 bool SnapNow(unsigned id, std::string* why);
+// Forge8 (ForgeCheck A): questions before load / save replace something. The game thread asks (g_ask); the Present
+// thread answers with Act::Answer (Enter / A yes, Esc / B no); the UI draws the panel (ConstructView::ask)
+enum class Ask { None, LoadSaved, Recover, LoadOver, SaveOver, SaveEmpty };
+Ask g_ask = Ask::None;
+std::string g_askText, g_askYes, g_askNo;
+std::atomic<int> g_askAtomic{0};
+void AskFor(Ask k, const std::string& text, const char* yes, const char* no) { g_ask = k; g_askText = text; g_askYes = yes; g_askNo = no; g_askAtomic = (int)k; }
+void AskClear() { g_ask = Ask::None; g_askText.clear(); g_askAtomic = 0; }
+std::string KeptNote() { return g_kept.empty() ? std::string() : ", " + std::to_string(g_kept.size()) + " left out kept"; }
+void Resync(bool killSpawners);
+bool SaveNow(bool sure, std::string* why) {
+    if (g_mode == Mode::Off || g_map.empty()) { *why = "open Construct on a map first (the Construct key)"; return false; }   // ForgeCheck 10
+    int had = FileItemCount(FileOf(g_map));
+    char b[256];
+    if (!sure && had != -1 && !g_known.count(g_map)) {
+        if (had == -2) _snprintf_s(b, _TRUNCATE, "This map has a saved layout that can't be read (damaged).\nReplace it? The old file goes to lpc\\construct\\backup.");
+        else _snprintf_s(b, _TRUNCATE, "This map has a saved layout (%d items, %s)\nthat you haven't loaded. Replace it?\nThe old one goes to lpc\\construct\\backup.", had, FileClock(FileOf(g_map)).c_str());
+        AskFor(Ask::SaveOver, b, "replace it", "keep it");
+        return true;
+    }
+    if (!sure && had > 0 && g_items.empty() && g_kept.empty()) {
+        _snprintf_s(b, _TRUNCATE, "Save an empty layout over the saved one (%d items)?\nThe old one goes to lpc\\construct\\backup.", had);
+        AskFor(Ask::SaveEmpty, b, "save empty", "keep it");
+        return true;
+    }
+    if (!SaveFile(g_map, why)) return false;
+    g_dirty = false;
+    Toast("Saved %s (%u items%s)", g_map.c_str(), (unsigned)g_items.size(), KeptNote().c_str());
+    return true;
+}
+bool LoadNow(bool sure, std::string* why, const std::string& from = std::string()) {
+    if (g_mode == Mode::Off || g_map.empty()) { *why = "open Construct on a map first (the Construct key)"; return false; }
+    std::string name = from.empty() ? g_map : from;
+    if (FileItemCount(FileOf(name)) == -1) { *why = "this map has no saved layout yet (Ctrl+S saves one)"; return false; }
+    if (!sure && g_dirty && !g_items.empty()) {
+        AskFor(Ask::LoadOver, "Load the saved layout?\nYour unsaved changes here go (an auto-save of them is kept).", "load", "keep editing");
+        return true;
+    }
+    if (g_dirty && !g_items.empty()) { std::string w; if (SaveFile(g_map + ".autosave", &w)) Log("construct: unsaved work kept in %s.autosave.json before a load", g_map.c_str()); }
+    std::string note;
+    if (!LoadFile(name, why, &note)) return false;
+    if (name != g_map) { g_dirty = true; g_known.insert(g_map); }   // a recovered auto-save: not yet the map's save
+    if (g_mode == Mode::Edit) Resync(true);
+    Toast("%s %s (%u items%s)", name != g_map ? "Recovered the auto-save of" : "Loaded", g_map.c_str(), (unsigned)g_items.size(), note.c_str());
+    return true;
+}
+// entering edit on a map with nothing placed: offer its auto-save when that is newer, else its saved layout
+void OfferSaved(bool afterRecover = false) {
+    if (!g_items.empty() || g_known.count(g_map)) return;
+    std::wstring sf = FileOf(g_map), af = FileOf(g_map + ".autosave");
+    int n = FileItemCount(sf), na = FileItemCount(af);
+    char b[256];
+    if (!afterRecover && na > 0 && (n == -1 || FileTime(af) > FileTime(sf))) {
+        _snprintf_s(b, _TRUNCATE, "An auto-save of this map (%d items, %s)\nis newer than its saved layout. Load the auto-save?", na, FileClock(af).c_str());
+        AskFor(Ask::Recover, b, "load the auto-save", n == -1 ? "start empty" : "no");
+    } else if (n >= 0) {
+        _snprintf_s(b, _TRUNCATE, "This map has a saved layout (%d items, %s).\nLoad it?", n, FileClock(sf).c_str());
+        AskFor(Ask::LoadSaved, b, "load", "start empty");
+    } else if (n == -2) {
+        AskFor(Ask::LoadSaved, "This map's saved layout can't be read (damaged).\nTry to load what can be read?", "try", "start empty");
+    }
+}
+
 bool SetMap(int field, float val, std::string* why) {   // Forge7: one undoable change of the map settings
+    if (field == kPropMapLoad) return LoadNow(false, why);   // Forge8: pad / mouse way to load (the map settings)
+    if (field == kPropMapAutoSave) {   // Forge8: minutes (0 = off), kept in LPC.ini
+        int m = (std::max)(0, (std::min)(30, (int)lroundf(val)));
+        ConstructSetAutoSave(m);
+        return true;
+    }
     Edit e;
     e.op = Edit::Map;
     e.map = g_mapSet;
@@ -1557,9 +1727,10 @@ bool SetProp(unsigned id, int field, float val, std::string* why) {
         e.item.zsize[field == kPropWidth ? 0 : field == kPropHeight ? 1 : 2] = (std::max)(50.f, (std::min)(20000.f, val));
         break;
     case kPropSoft: if (it->type != T::Zone) { *why = "soft: kill zones only"; return false; } e.item.soft = val != 0.f; break;
-    case kPropX: e.item.pos[0] = val; break;   // Forge5: exact coordinates (cm, degrees)
-    case kPropY: e.item.pos[1] = val; break;
-    case kPropZ: e.item.pos[2] = val; break;
+    case kPropX: case kPropY: case kPropZ:   // Forge8 (ForgeCheck 7): the range a layout file accepts
+        if (!_finite(val) || fabsf(val) > 1e7f) { *why = "out of range: positions go to 100 km (100000 m) either way"; return false; }
+        e.item.pos[field - kPropX] = val;
+        break;
     case kPropPitch: case kPropRoll:
         if (!Tilts(it->type)) { *why = "only building blocks and kill zones tilt"; return false; }
         (field == kPropPitch ? e.item.pitch : e.item.roll) = WrapTilt(val);
@@ -1946,20 +2117,14 @@ bool PrefabRead(const std::string& name, std::string* data) {
     return true;
 }
 bool PrefabWrite(const std::string& name, const std::string& data, std::string* why) {
-    std::wstring path = PrefabFile(name), tmp = path + L".tmp";
-    if (data.empty()) {
-        if (!DeleteFileW(path.c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND) { *why = "can't remove " + Narrow(path); return false; }
+    std::wstring path = PrefabFile(name), stem = L"prefab_" + Widen(name);
+    if (data.empty()) {   // Forge8: a deleted prefab goes to the backups (Ctrl+Z still brings it back from memory)
+        if (!BackupMove(path, stem)) { *why = "can't remove " + Narrow(path) + " (" + ErrText(GetLastError()) + ")"; return false; }
         return true;
     }
     CreateDirectoryW(Dir().c_str(), nullptr);
     CreateDirectoryW(PrefabDir().c_str(), nullptr);
-    {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        if (!f) { *why = "can't write " + Narrow(tmp); return false; }
-        f << data;
-    }
-    if (!MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) { *why = "rename failed"; DeleteFileW(tmp.c_str()); return false; }
-    return true;
+    return WriteVerified(path, stem, data, why);   // Forge8 (ForgeCheck 6): flushed, read back, old one to the backups
 }
 std::string NextPrefabName() {
     std::string name;
@@ -2017,7 +2182,8 @@ bool RenamePrefab(const std::string& from, std::string to, std::string* why, std
     a.file = old;
     b.file = to;
     b.data = data;
-    if (!Do({a, b}, why)) return false;
+    bool caseOnly = door::Lower(to) == door::Lower(old);
+    if (!(caseOnly ? Do({a, b}, why) : Do({b, a}, why))) return false;   // Forge8 (ForgeCheck 8): write the new one first
     if (done) *done = to;
     return true;
 }
@@ -2154,6 +2320,7 @@ void RunAction(const Action& a) {
     std::string why;
     bool ok = true;
     if (g_bake != Bake::Idle && a.a != Act::Toggle) { Toast("Building the nav: a moment (the play key cancels)"); return; }
+    if (g_ask != Ask::None && a.a != Act::Answer) return;   // Forge8: answer the question first
     switch (a.a) {
     case Act::Toggle:
         if (g_bake == Bake::Building) { BakeCancel(); g_bake = Bake::Idle; Toast("Nav build cancelled: still editing"); return; }
@@ -2162,9 +2329,14 @@ void RunAction(const Action& a) {
             std::string where;
             ok = RequestPlay(0, true, false, &why, &where);
             if (ok && g_bake == Bake::Idle) Toast("Play: you start at %s", where.c_str());
-        } else { ok = EnterEdit(&why); if (ok) Toast("Edit: %s (%u items)", g_map.c_str(), (unsigned)g_items.size()); }
+        } else {
+            bool fromOff = g_mode == Mode::Off;
+            ok = EnterEdit(&why);
+            if (ok) Toast("Edit: %s (%u items)", g_map.c_str(), (unsigned)g_items.size());
+            if (ok && fromOff) OfferSaved();   // Forge8 (ForgeCheck 2, 9): a saved layout / newer auto-save is offered
+        }
         break;
-    case Act::Prop: ok = SetProp(a.id, a.arg, a.val, &why); break;
+    case Act::Prop: if (g_mode == Mode::Off) return; ok = SetProp(a.id, a.arg, a.val, &why); break;   // Forge8 (ForgeCheck 10)
     case Act::Primary:
         if (g_mode != Mode::Edit) return;
         if (g_grab) ok = Drop(&why);
@@ -2213,8 +2385,8 @@ void RunAction(const Action& a) {
     case Act::Dup: if (g_mode == Mode::Edit) ok = GroupOp() ? GroupDup(&why) : Dup(0, true, &why, nullptr); break;
     case Act::Nudge: if (g_mode == Mode::Edit) ok = Nudge(0, a.arg, &why); break;
     case Act::Lock: if (g_mode == Mode::Edit) { if (GroupOp()) { ok = GroupLock(&why); break; } bool now = false; ok = Lock(0, -1, &why, &now); if (ok) Toast(now ? "Locked" : "Unlocked"); } break;
-    case Act::Undo: ok = UndoRedo(true, &why); if (ok) Toast("Undone"); break;
-    case Act::Redo: ok = UndoRedo(false, &why); if (ok) Toast("Redone"); break;
+    case Act::Undo: if (g_mode == Mode::Off) return; ok = UndoRedo(true, &why); if (ok) Toast("Undone"); break;
+    case Act::Redo: if (g_mode == Mode::Off) return; ok = UndoRedo(false, &why); if (ok) Toast("Redone"); break;
     case Act::GridUp: case Act::GridDown:
         g_gridIdx = (std::max)(0, (std::min)(kGridN - 1, g_gridIdx + (a.a == Act::GridUp ? 1 : -1)));
         Toast(GridSetting() > 0 ? "Grid %.0f cm" : "Grid off", GridSetting());
@@ -2225,8 +2397,23 @@ void RunAction(const Action& a) {
         return;
     case Act::Carry: g_free = !g_free; Toast(g_free ? "Carry: %.0f m ahead (wheel = distance)" : "Placing on surfaces", g_hold / 100.f); return;
     case Act::Hold: g_hold = (std::max)(150.f, (std::min)(g_reach, g_hold + a.arg * 100.f)); return;
-    case Act::Save: ok = SaveFile(g_map, &why); if (ok) { g_dirty = false; Toast("Saved %s (%u items)", g_map.c_str(), (unsigned)g_items.size()); } break;
-    case Act::Load: ok = LoadFile(g_map, &why); if (ok) { if (g_mode == Mode::Edit) Resync(true); Toast("Loaded %s (%u items)", g_map.c_str(), (unsigned)g_items.size()); } break;
+    case Act::Save: ok = SaveNow(false, &why); break;   // Forge8: asks before replacing a layout not loaded / saved this session
+    case Act::Load: ok = LoadNow(false, &why); break;   // Forge8: asks first when there is unsaved work
+    case Act::Answer: {
+        if ((int)a.id != (int)g_ask || g_ask == Ask::None) return;   // an answer to an older question
+        Ask k = g_ask;
+        AskClear();
+        if (!a.arg) {
+            if (k == Ask::Recover) { OfferSaved(true); if (g_ask == Ask::None) Toast("Starting empty: the auto-save stays in lpc\\construct"); return; }
+            if (k == Ask::LoadSaved) { Toast("Starting empty: Ctrl+S will ask before it replaces the saved layout"); return; }
+            Toast(k == Ask::LoadOver ? "Still editing (nothing loaded)" : "Not saved: the saved layout is as it was");
+            return;
+        }
+        if (k == Ask::LoadSaved || k == Ask::LoadOver) ok = LoadNow(true, &why);
+        else if (k == Ask::Recover) ok = LoadNow(true, &why, g_map + ".autosave");
+        else ok = SaveNow(true, &why);
+        break;
+    }
     case Act::PalNext: case Act::PalPrev:
         if (!g_palette.empty()) { int n = (int)g_palette.size(); g_pal = ((g_pal + (a.a == Act::PalNext ? 1 : -1)) % n + n) % n; }
         return;
@@ -2302,6 +2489,9 @@ void BuildView() {
     v.mapSpeed = g_mapSet.speed; v.mapGravity = g_mapSet.gravity; v.mapPreview = g_mapSet.preview;   // Forge7
     v.mapWeather = g_mapSet.weather; v.mapFog = g_mapSet.fog;
     v.boxing = g_boxing;
+    if (g_ask != Ask::None) { v.ask = g_askText; v.askYes = g_askYes; v.askNo = g_askNo; }   // Forge8
+    v.autoSaveMin = (int)lround(g_autoSaveEvery / 60.0);
+    v.kept = (int)g_kept.size();
     memcpy(v.boxA, g_boxA, 12);
     if (const Item* h = g_grab && !g_follow.empty() ? Find(g_grab) : nullptr) {   // Forge6: the carried group
         bool t = Tilts(h->type);
@@ -2350,6 +2540,13 @@ BYTE g_kb[256], g_kbPrev[256];
 struct PadIn { WORD btn = 0; short lx = 0, ly = 0, rx = 0, ry = 0; BYTE lt = 0, rt = 0; };
 PadIn g_pad, g_padFake;
 double g_padFakeUntil, g_padReadAt;   // fake pad end; the game's last pad read
+// Forge8: a fake keyboard / mouse for tests and the new-user pass (door "construct keys" / "construct mouse"): merged
+// into the device state where real input arrives (ConstructPresent), so every key goes the way a real press does
+BYTE g_kbFake[256];
+double g_kbFakeUntil;
+long g_mFakeDx, g_mFakeDy, g_mFakeDz;
+unsigned g_mFakeBtn;
+double g_mFakeUntil;
 bool g_padToggle = true;            // [Construct] PadToggle (L3 + R3)
 bool g_padNoSnap;                   // D-pad up toggles snap
 std::atomic<long> g_mdx, g_mdy, g_mdz;
@@ -2373,7 +2570,8 @@ std::atomic<double> g_toastSeen{0};
 
 const char* kPropNames[] = {"", "team", "order", "respawn", "ammo", "count", "type", "lock", "yaw", "width", "depth", "height", "soft", "channel",
                             "x", "y", "z", "pitch", "roll", "resetrot", "snapnow", "rate", "floor",
-                            "modes", "speed", "gravity", "weather", "fog", "preview"};   // door names of ConstructProp (Forge7: + labels, map)
+                            "modes", "speed", "gravity", "weather", "fog", "preview",
+                            "load", "autosave"};   // door names of ConstructProp (Forge7: + labels, map; Forge8: + load, autosave)
 int PropField(const std::string& name) { for (int k = 1; k < kPropLast; k++) if (name == kPropNames[k]) return k; return 0; }
 
 char DikChar(int dik) {   // letters / digits / space for the library search
@@ -2445,6 +2643,9 @@ __declspec(noinline) void FrameWork() {
                 g_mapExits = ex;
                 g_later.clear();
                 std::string key = MapKey();
+                { std::lock_guard<std::mutex> al(g_actLock); g_acts.clear(); }   // Forge8 (ForgeCheck 10): keys pressed on the old map
+                AskClear();
+                bool newMap = key != g_map;
                 if (key != g_map || g_mode != Mode::Off) {
                     if (g_dirty && !g_items.empty() && !g_map.empty()) {
                         std::string why;
@@ -2452,12 +2653,13 @@ __declspec(noinline) void FrameWork() {
                     }
                     if (g_mode == Mode::Edit) LeaveEditCamera();
                     g_mode = Mode::Off;
-                    if (key != g_map) { g_items.clear(); g_undo.clear(); g_redo.clear(); g_nextId = 1; g_dirty = false; g_mapSet = MapSet(); }
+                    if (key != g_map) { g_items.clear(); g_undo.clear(); g_redo.clear(); g_nextId = 1; g_dirty = false; g_mapSet = MapSet(); g_kept.clear(); }
                     for (auto& i : g_items) { i.unit.clear(); i.ctrl.clear(); KitRemove(&i.kit); }   // the area took its collision
                     g_hover = g_grab = 0;
                     g_map = key;
                     Log("construct: map '%s'", g_map.c_str());
-                    if (g_autoLoad && GetFileAttributesW(FileOf(g_map).c_str()) != INVALID_FILE_ATTRIBUTES) g_autoLoadAt = Now() + 2.0;
+                    // Forge8 (ForgeCheck 5): only on arriving at another map, never after a play-test's reload of this one
+                    if (newMap && g_autoLoad && FileItemCount(FileOf(g_map)) >= 0) g_autoLoadAt = Now() + 2.0;
                 }
             }
             BakeTick();
@@ -2468,7 +2670,7 @@ __declspec(noinline) void FrameWork() {
             MapTick();   // Forge7
             RefreshPalette();
             // Forge4: unsaved edits go to <map>.autosave.json every few minutes too (not only when you leave the map)
-            if (g_autoSaveEvery > 0 && g_dirty && g_editSerial != g_autoSerial && !g_map.empty() && Now() >= g_autoSaveAt) {
+            if (g_autoSaveEvery > 0 && g_dirty && g_editSerial != g_autoSerial && !g_map.empty() && !g_items.empty() && Now() >= g_autoSaveAt) {
                 g_autoSaveAt = Now() + g_autoSaveEvery;
                 std::string why;
                 if (SaveFile(g_map + ".autosave", &why)) {
@@ -2482,7 +2684,8 @@ __declspec(noinline) void FrameWork() {
             if (g_autoLoadAt > 0 && Now() > g_autoLoadAt) {
                 g_autoLoadAt = 0;
                 std::string why;
-                if (LoadFile(g_map, &why)) { g_mode = Mode::Play; Resync(false); Toast("Layout %s loaded (%u items)", g_map.c_str(), (unsigned)g_items.size()); }
+                std::string note;
+                if (LoadFile(g_map, &why, &note)) { g_mode = Mode::Play; Resync(false); Toast("Layout %s loaded (%u items%s)", g_map.c_str(), (unsigned)g_items.size(), note.c_str()); }
                 else Log("construct: auto-load: %s", why.c_str());
             }
             if (g_mode == Mode::Edit && !FreeCamOn()) {   // someone switched the free camera off (door / photo mode)
@@ -2507,6 +2710,15 @@ void ConstructFrame() {
     g_modeAtomic = (int)g_mode;
     BuildView();
 }
+
+// Forge8: the auto-save interval from our menus (the map settings row, Settings > Gameplay): now and in LPC.ini
+void ConstructSetAutoSave(int minutes) {
+    minutes = (std::max)(0, (std::min)(30, minutes));
+    g_autoSaveEvery = minutes * 60.0;
+    g_autoSaveAt = Now() + g_autoSaveEvery;
+    WritePrivateProfileStringW(L"Construct", L"AutoSaveMinutes", std::to_wstring(minutes).c_str(), (g_gameDir + L"\\LPC.ini").c_str());
+}
+int ConstructAutoSaveMinutes() { return (int)lround(g_autoSaveEvery / 60.0); }
 
 void ConstructGetView(ConstructView* v) {
     std::unique_lock<std::mutex> l(g_mx, std::try_to_lock);
@@ -2644,11 +2856,18 @@ void ConstructPresent() {
     g_last = now;
     if (dt > 0.1f) dt = 0.1f;
     BYTE kb[256], prev[256];
+    long fdx = 0, fdy = 0, fdz = 0;
+    unsigned fbtn = 0;
     {
         std::lock_guard<std::mutex> l(g_inLock);
         memcpy(kb, g_kb, 256);
+        double t = Now();
+        if (t < g_kbFakeUntil) for (int k = 0; k < 256; k++) kb[k] |= g_kbFake[k];   // Forge8: the fake keyboard
+        if (t < g_mFakeUntil) fbtn = g_mFakeBtn;
+        fdx = g_mFakeDx; fdy = g_mFakeDy; fdz = g_mFakeDz;
+        g_mFakeDx = g_mFakeDy = g_mFakeDz = 0;
         memcpy(prev, g_kbPrev, 256);
-        memcpy(g_kbPrev, g_kb, 256);
+        memcpy(g_kbPrev, kb, 256);   // edges against what this frame saw (fake keys included)
     }
     auto down = [&](int dik) { return (kb[dik] & 0x80) != 0; };
     auto press = [&](int dik) { return (kb[dik] & 0x80) && !(prev[dik] & 0x80); };
@@ -2685,12 +2904,23 @@ void ConstructPresent() {
     double tnow = Now();
     static Repeat rUD, rLR, rRot, rHold;
     bool padAny = pb || pad.lt > 30 || pad.rt > 30 || Stick(pad.lx, 7849) || Stick(pad.ly, 7849) || Stick(pad.rx, 8689) || Stick(pad.ry, 8689);
-    long dx = g_mdx.exchange(0), dy = g_mdy.exchange(0), dz = g_mdz.exchange(0);
+    long dx = g_mdx.exchange(0) + fdx, dy = g_mdy.exchange(0) + fdy, dz = g_mdz.exchange(0) + fdz;
     if (padAny) g_padUsed = true;
     else if (dx || dy || dz || memcmp(kb, prev, 256)) g_padUsed = false;
-    unsigned btn = g_mbtn, bprev = g_mbtnPrev;
+    unsigned btn = g_mbtn | fbtn, bprev = g_mbtnPrev;
     g_mbtnPrev = btn;
     if (g_modeAtomic != (int)Mode::Edit || !g_camValid || !FreeCamOn()) { g_libOpen = false; g_propsId = 0; g_nameOpen = 0; return; }
+    if (int k = g_askAtomic.load()) {   // Forge8: a question (load / save): Enter / Y / A yes, Esc / N / B / right click no
+        g_libOpen = false; g_propsId = 0;
+        if (!overlay) {
+            if (press(DIK_RETURN) || press(DIK_NUMPADENTER) || press(DIK_Y) || ppress(XINPUT_GAMEPAD_A)) Push(Act::Answer, 1, (unsigned)k);
+            else if (press(DIK_ESCAPE) || press(DIK_N) || ((btn & 2) && !(bprev & 2)) || ppress(XINPUT_GAMEPAD_B)) Push(Act::Answer, 0, (unsigned)k);
+        }
+        float f[3] = {sinf(g_yaw) * cosf(g_pitch), sinf(g_pitch), cosf(g_yaw) * cosf(g_pitch)}, t[3];
+        for (int i = 0; i < 3; i++) t[i] = g_camPos[i] + f[i] * 1000.f;
+        FreeCamSetPose(g_camPos, t, g_fov);
+        return;
+    }
     if (g_nameOpen) {   // Forge7: the name field has every key; the camera holds still. Pad: D-pad spells (UI), A saves, B cancels
         if (!overlay) {
             if (press(DIK_ESCAPE) || ((btn & 2) && !(bprev & 2)) || ppress(XINPUT_GAMEPAD_B)) g_lib.back = true;
@@ -2725,7 +2955,7 @@ void ConstructPresent() {
         if (id) g_propsId = id; else g_libOpen = true;
         g_mouseCur[0] = -1; g_lib = ConstructLibInput(); return;
     }
-    if (!overlay && !g_libOpen && !g_propsId && (press(DIK_TAB) || press(DIK_O) || press(DIK_1))) { g_libOpen = true; g_mouseCur[0] = -1; g_lib = ConstructLibInput(); return; }
+    if (!overlay && !g_libOpen && !g_propsId && !ctrl && !alt && (press(DIK_TAB) || press(DIK_O) || press(DIK_1))) { g_libOpen = true; g_mouseCur[0] = -1; g_lib = ConstructLibInput(); return; }   // Forge8: not with Ctrl (Ctrl+O loads) or Alt (Alt+Tab)
     if (!overlay && !g_libOpen && !g_propsId && press(DIK_E)) {   // Forge3: the properties of what you point at (or hold)
         unsigned id = 0;
         { std::unique_lock<std::mutex> l(g_mx, std::try_to_lock); if (l.owns_lock()) id = g_view.grab ? g_view.grab : g_view.hover; }
@@ -2963,8 +3193,85 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
         g_autoSaveEvery = m * 60.0;
         g_autoSaveAt = Now() + g_autoSaveEvery;
         Json j = COk();
+        j["note"] = "this session only (the map settings' AUTO-SAVE row and Settings > Gameplay keep it)";
         j["autosave_every_s"] = g_autoSaveEvery;
         return j;
+    }
+    // Forge8: keys <k1+k2+...> [seconds] holds keys (DirectInput names: a..z, 0..9, f1..f12, ctrl, shift, alt, enter,
+    // esc, tab, space, back, del, up, down, left, right, pgup, pgdn, home, end, grave, minus, equals, lbracket, rbracket,
+    // comma, period, slash, semicolon); mouse <dx> <dy> [l|r|lr|none] [seconds] [wheel]: moves once, holds the buttons
+    if (sub == "keys") {
+        static const struct { const char* n; int d; } names[] = {
+            {"ctrl", DIK_LCONTROL}, {"shift", DIK_LSHIFT}, {"alt", DIK_LMENU}, {"enter", DIK_RETURN}, {"esc", DIK_ESCAPE},
+            {"tab", DIK_TAB}, {"space", DIK_SPACE}, {"back", DIK_BACK}, {"del", DIK_DELETE}, {"up", DIK_UP}, {"down", DIK_DOWN},
+            {"left", DIK_LEFT}, {"right", DIK_RIGHT}, {"pgup", DIK_PRIOR}, {"pgdn", DIK_NEXT}, {"home", DIK_HOME}, {"end", DIK_END},
+            {"grave", DIK_GRAVE}, {"minus", DIK_MINUS}, {"equals", DIK_EQUALS}, {"lbracket", DIK_LBRACKET}, {"rbracket", DIK_RBRACKET},
+            {"f1", DIK_F1}, {"f2", DIK_F2}, {"f3", DIK_F3}, {"f4", DIK_F4}, {"f5", DIK_F5}, {"f6", DIK_F6}, {"f7", DIK_F7},
+            {"f8", DIK_F8}, {"f9", DIK_F9}, {"f10", DIK_F10}, {"f11", DIK_F11}, {"f12", DIK_F12}, {"comma", DIK_COMMA},
+            {"period", DIK_PERIOD}, {"slash", DIK_SLASH}, {"semicolon", DIK_SEMICOLON}};
+        static const char* row1 = "qwertyuiop";
+        static const char* row2 = "asdfghjkl";
+        static const char* row3 = "zxcvbnm";
+        BYTE k[256] = {};
+        std::string list = Lower(arg(1)) + "+";
+        for (size_t a0 = 0, b0; (b0 = list.find('+', a0)) != std::string::npos; a0 = b0 + 1) {
+            std::string n = list.substr(a0, b0 - a0);
+            if (n.empty() || n == "none") continue;
+            int d = 0;
+            for (auto& e : names) if (n == e.n) d = e.d;
+            if (!d && n.size() == 1) {
+                char c = n[0];
+                const char *p1 = strchr(row1, c), *p2 = strchr(row2, c), *p3 = strchr(row3, c);
+                if (c >= '1' && c <= '9') d = DIK_1 + (c - '1');
+                else if (c == '0') d = DIK_0;
+                else if (c && p1) d = DIK_Q + (int)(p1 - row1);
+                else if (c && p2) d = DIK_A + (int)(p2 - row2);
+                else if (c && p3) d = DIK_Z + (int)(p3 - row3);
+            }
+            if (!d) return CErr("keys: unknown key '" + n + "'");
+            k[d] = 0x80;
+        }
+        double secs = args.size() > 2 ? atof(arg(2).c_str()) : 0.12;
+        if (secs <= 0 || secs > 30) secs = 0.12;
+        {
+            std::lock_guard<std::mutex> l(g_inLock);
+            memcpy(g_kbFake, k, 256);
+            g_kbFakeUntil = Now() + secs;
+        }
+        Json j = COk();
+        j["seconds"] = secs;
+        return j;
+    }
+    if (sub == "mouse") {
+        std::string b = Lower(arg(3));
+        unsigned btn = (b.find('l') != std::string::npos ? 1u : 0u) | (b.find('r') != std::string::npos ? 2u : 0u);
+        double secs = args.size() > 4 ? atof(arg(4).c_str()) : 0.12;
+        if (secs <= 0 || secs > 30) secs = 0.12;
+        {
+            std::lock_guard<std::mutex> l(g_inLock);
+            g_mFakeDx += atol(arg(1).c_str()); g_mFakeDy += atol(arg(2).c_str()); g_mFakeDz += atol(arg(5).c_str());
+            g_mFakeBtn = btn;
+            g_mFakeUntil = Now() + secs;
+        }
+        return COk();
+    }
+    if (sub == "forget") {   // Forge8 tests: forget which layouts were loaded / saved this session (as after a restart)
+        std::lock_guard<std::mutex> l(g_mx);
+        g_known.clear();
+        return COk();
+    }
+    if (sub == "failwrite") {   // Forge8 tests: the next <n> layout / prefab writes fail after the temp file (a full disk)
+        std::lock_guard<std::mutex> l(g_mx);
+        g_failWrites = (std::max)(0, atoi(arg(1).c_str()));
+        Json j = COk();
+        j["failwrites"] = g_failWrites;
+        return j;
+    }
+    if (sub == "answer") {   // Forge8 tests: answer the open question: answer yes|no (the keys do the same: Enter / Esc)
+        int k = g_askAtomic.load();
+        if (!k) return CErr("no question open");
+        Push(Act::Answer, Lower(arg(1)) == "yes" ? 1 : 0, (unsigned)k);
+        return COk();
     }
     if (sub == "pad") {   // Forge4 tests: a fake controller for pad 0: pad <a+b+x+y+lb+rb+l3+r3+up+down+left+right+start+back|none> [lx ly rx ry lt rt] [seconds]
         static const struct { const char* n; WORD b; } names[] = {
@@ -3098,6 +3405,9 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
             j["autosaved"] = g_autoSaved;
             j["autosave_every_s"] = g_autoSaveEvery;
         }
+        j["ask"] = g_ask == Ask::None ? std::string() : g_askText;   // Forge8: the open question
+        j["kept"] = (int)g_kept.size();                                // Forge8: items the load left out (saved back)
+        j["known"] = g_known.count(g_map) != 0;                         // Forge8: this map's layout loaded / saved this session
         j["budget"] = b;
         j["toast"] = s.toast;
         if (sub == "help")
@@ -3380,12 +3690,18 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
             if (k < 0) { *why = "rotstep 5|15|45|90"; ok = false; } else { g_rotIdx = k; res = arg(1) + " deg"; }
         } else if (sub == "carry" || sub == "free") { g_free = Lower(arg(1)) == "on"; if (a.size() > 2) g_hold = num(2) * 100.f; res = g_free ? "carry" : "surface"; }
         else if (sub == "save") { std::string n = a.size() > 1 ? Sanitize(arg(1)) : g_map; ok = SaveFile(n, why); if (ok) { if (n == g_map) g_dirty = false; res = Narrow(FileOf(n)); } }
-        else if (sub == "load") { std::string n = a.size() > 1 ? Sanitize(arg(1)) : g_map; ok = LoadFile(n, why); if (ok && g_mode == Mode::Edit) Resync(true); res = std::to_string(g_items.size()) + " items from " + n; }
+        else if (sub == "load") {
+            std::string n = a.size() > 1 ? Sanitize(arg(1)) : g_map, note;
+            ok = LoadFile(n, why, &note);
+            if (ok && g_mode == Mode::Edit) Resync(true);
+            res = std::to_string(g_items.size()) + " items from " + n + note;
+        }
         else if (sub == "new") {
             std::vector<Edit> g;
             for (auto& i : g_items) { Edit e; e.op = Edit::Del; e.id = i.id; g.push_back(e); }
             if (!(g_mapSet == MapSet())) { Edit e; e.op = Edit::Map; g.push_back(e); }   // Forge7: map settings to normal
             ok = g.empty() || Do(g, why);
+            if (ok) g_kept.clear();   // Forge8
             res = "empty layout";
         } else if (sub == "cam") {
             if (a.size() < 6) { *why = "cam x y z yaw pitch [fov] (cm, degrees; yaw 0 = +z)"; ok = false; }
