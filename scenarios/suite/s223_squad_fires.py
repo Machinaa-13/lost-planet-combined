@@ -80,6 +80,13 @@ def run(s):
     guard_rows(s, cues, at_h11, t_dead)
 
 
+# LP1's s223 SceneBox zones (SUCCESS 0x80: colour, intensity, rate) at five spots
+ZONES = [("hangar", (3000, 86, -50250), "404038", 0.8, 0.8), ("stair corridor", (10370, 1000, -60630), "dee3e4", 1.17, 0.8),
+         ("hall", (16900, -14, -53500), "4b555f", 0.5, 0.8), ("start yard", (19497, 30, -49331), "686c73", 0.7, 0.9),
+         ("capsule hall", (16900, -27, -54500), "383b3f", 0.33, 0.93)]
+S3 = (18075, 1990, -50250, 17475, 1590, -50850, 50)      # LP1 shot work\\scratch\\lumen9\\lp1probe\\s223_s3_all.jpg
+VOID = (1190, 420, 1275, 600)                            # LP1 there: RGB 0.1 / 1.0 / 1.0
+
 def guard_rows(s, cues, at_h11, t_dead):
     # s223-FL16. LP1: h11 fires before the kill in every run (kill 12.1-19.0 s after the wake, h11 at ~10 s)
     s.number("h11_before_kill_s", (t_dead - at_h11) if (t_dead and at_h11) else -1, " s")
@@ -120,3 +127,16 @@ def guard_rows(s, cues, at_h11, t_dead):
     s.check("m01-VI15: every anchor shot makes LP1's hm__30", shot[0] > 0 and shot[1] == shot[0], asked=shot[0], lp1=shot[1])
     s.check("m01-VI15: every anchor hit makes LP1's wp0000", hit[0] > 0 and hit[1] == hit[0], asked=hit[0], lp1=hit[1])
     s.check("m01-VI15: no human hit keeps LP2's set (LP1 hm__04 + em__01)", hurt[1] == hurt[0], asked=hurt[0], lp1=hurt[1])
+    # s223-VI12 / s223-VI02
+    bad = G.zones(s, ZONES)
+    s.check("s223-VI12: effects take LP1's zone colour at 5 spots", not bad, off=bad)
+    if not s.check("full LP1 look on for the LP1 shot", G.full_look(s)):
+        return
+    s.cleanups.append(lambda: s.call("freecam", "off"))
+    s.write("shot.hideHud", 1)
+    s.ok("freecam", "on")
+    s.ok("freecam", "pose", *S3)
+    s.sleep(3.0)
+    f = s.shot()
+    rgb, _, _ = G.region(G.picture(f), VOID)
+    s.check("s223-VI02: the void beside the walkway is black (LP1 0 / 1 / 1; teal before)", max(rgb) <= 6, rgb=rgb, file=f)

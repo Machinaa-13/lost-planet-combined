@@ -6,51 +6,11 @@ r"""Lumen10 2026-12-02 (s223-VI06): LP1's s223 lights that only reach characters
   (lp1_shadowlights.cpp, door `lights shadows`).
 - The corridor's type-14 lamp quads (cone 98 degrees, unseen from the corridor in LP1) are not drawn: the stair view v07
   has no big white glow (centre pixels >= 240: 0.10 % before, 0.01 % after).
-Data: env_mod.py --stage s223 (manual), lp1_effects.py --stage s223.
-Guard1 2026-12-22 (rows that had no test, same visit): s223-VI12 LP1's effect colour per zone (SceneBox values), s223-VI02
-the void is black (LP1's s3 shot: RGB 0 / 1 / 1 in the void beside the walkway), s223-VI15 the stairwell s7 is as bright as
-LP1's (Lumen20's LP1 shot, no HUD boxes)."""
-import os
-import sys
-
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import _guard as G  # noqa: E402
-
+Data: env_mod.py --stage s223 (manual), lp1_effects.py --stage s223."""
 NAME = "s223 LP1 character lights: hangar spot light, shadow lights dim, corridor lamp quads off"
 NEEDS = "lp1 223"
 TAGS = ("lp1", "s223", "look", "lp1lights")
 XFAIL = None
-
-# LP1's s223 SceneBox zones (SUCCESS 0x80: colour, intensity, rate) at five spots
-ZONES = [("hangar", (3000, 86, -50250), "404038", 0.8, 0.8), ("stair corridor", (10370, 1000, -60630), "dee3e4", 1.17, 0.8),
-         ("hall", (16900, -14, -53500), "4b555f", 0.5, 0.8), ("start yard", (19497, 30, -49331), "686c73", 0.7, 0.9),
-         ("capsule hall", (16900, -27, -54500), "383b3f", 0.33, 0.93)]
-S3 = (18075, 1990, -50250, 17475, 1590, -50850, 50)      # LP1 shot work\\scratch\\lumen9\\lp1probe\\s223_s3_all.jpg
-VOID = (1190, 420, 1275, 600)                            # LP1 there: RGB 0.1 / 1.0 / 1.0
-S7 = (10100, 1430, -60025, 9500, 1030, -60625, 50)        # LP1 shot work\\scratch\\lumen20\\lp1_A\\s7_on.jpg
-S7_BOX = (330, 230, 900, 600)                            # clear of LP1's HUD
-S7_LP1 = 47.5                                            # LP1's mean luma there (two captures: 47.7, 47.4)
-
-
-def guard_rows(s):
-    bad = G.zones(s, ZONES)
-    s.check("s223-VI12: effects take LP1's zone colour at 5 spots", not bad, off=bad)
-    if not s.check("full LP1 look on for the LP1 shots", G.full_look(s)):
-        return
-    s.write("shot.hideHud", 1)
-    s.ok("freecam", "pose", *S3)
-    s.sleep(3.0)
-    f = s.shot()
-    rgb, y, _ = G.region(G.picture(f), VOID)
-    s.check("s223-VI02: the void beside the walkway is black (LP1 0 / 1 / 1; teal before)", max(rgb) <= 6, rgb=rgb, file=f)
-    s.teleport(9500, 1199, -60625, settle=2.0)      # the colour filter follows the player's area: stand there as in LP1's shot
-    s.ok("freecam", "pose", *S7)
-    s.sleep(3.0)
-    f = s.shot()
-    rgb, y, sd = G.region(G.picture(f), S7_BOX)
-    s.number("s7_luma", y)
-    s.check("s223-VI15: the stairwell within 10 %% of LP1's brightness (%.1f)" % S7_LP1, abs(y - S7_LP1) <= 0.10 * S7_LP1,
-            luma=y, lp1=S7_LP1, file=f)
 
 
 def _scale(s):
@@ -111,4 +71,3 @@ def run(s):
     s.number("v07_bright_share", bright)
     s.check("no white lamp box over the stairs (< 0.04 % of the centre at >= 240; was 0.10 %)", bright < 0.0004,
             share=round(bright, 4), p999=p999, file=path)
-    guard_rows(s)

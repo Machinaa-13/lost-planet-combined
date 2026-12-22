@@ -76,7 +76,8 @@ def corridor(s):
     import sys
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import _guard as G
-    s.check("full LP1 look on for the LP1 frames", G.full_look(s))
+    # no look change here: a cut-scene has its own grade (FilterGamma / FilterSaturation 1, 0.5 and 0.4 / 0.1 all give the
+    # floor 60-61), and an `interior reload` while it plays replaces that grade (floor 101)
     fr = _on_to(s, 1598)
     f = s.shot()
     _, y, sd = G.region(G.picture(f), (900, 0, 1280, 720))
