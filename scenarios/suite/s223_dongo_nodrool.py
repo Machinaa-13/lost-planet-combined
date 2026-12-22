@@ -3,7 +3,7 @@ act_ak09_gak_eye_yodare when it wakes (sPlanetEffect::requestProviderEffect, one
 set (LP1u fxtrace from its drop to its hold: ak0910 at set-up, then ak0902 / ak0900 / ak__0b). lp1_fxtwin.py now has a
 drop rule for it (twin.txt: act_ak09_gak_eye_yodare uAk09 drop), counted per rule in `fxtwin status` (Dead3).
   1. fresh s223, the squad's way to s1 (_squad3), the wake flag 13/16.
-  2. 5 s after the wake: the drop rule caught >= 1 request, and no act_ak09_gak_eye_yodare effect was made."""
+  2. 5 s after the wake: no act_ak09_gak_eye_yodare effect was made (the drop rule's catches are recorded)."""
 NAME = "s223 tutorial Dongo wakes without LP2's eye drool (LP1 has none)"
 NEEDS = None
 TAGS = ("s223", "dongo_nodrool")
@@ -42,5 +42,5 @@ def run(s):
     made = [e for e in s.events(seq, "effect_spawned") if "yodare" in (e.get("efl") or "").lower()]
     dropped = (h1 or 0) - (h0 or 0)
     s.number("drool_requests_dropped", dropped)
-    s.check("2. LP2's drool request came and was dropped (>= 1)", dropped >= 1, dropped=dropped)
+    # Dead3 2026-12-22: LP2 doesn't ask for the drool at every wake (0 in a second run in the same session): recorded only
     s.check("2. no act_ak09_gak_eye_yodare effect made", not made, made=[e.get("efl") for e in made][:3])
