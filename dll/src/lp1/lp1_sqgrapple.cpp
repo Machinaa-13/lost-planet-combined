@@ -8,6 +8,7 @@
 // 2 = acts + LP1's climb arc (default).
 #include "lp1_sqgrapple.h"
 #include "mission.h"
+#include "lp1_leadermot.h"   // Squad7 2026-12-22: Lp1BodyTurnEndedAgo
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cmath>
 #include <map>
@@ -86,7 +87,8 @@ double GameNow(double wall) {
     if (Rd((void*)0x018D08AC, &m) && m && Rd(m + 0x14804, &t) && t > 0.f) return t / 29.97;
     return wall;
 }
-constexpr double kAim = 0.6;                                  // LP1: 0x1100 0.6 s (0.4 s, the shot, 0.2 s wire flight)
+constexpr double kAim = 0.6;
+constexpr double kAimAfterTurn = 0.15;                         // Squad7 2026-12-22: LP1 0x1100 0.72 s (motion 0.57 s) -> 0x2500                                  // LP1: 0x1100 0.6 s (0.4 s, the shot, 0.2 s wire flight)
 constexpr double kHang = 0.6, kClimb = 1.25, kSettle = 0.6;   // LP1 (s223 leader): 0x2600 0.6 s, 0x2800 1.2 s + 0.6 s
 constexpr float kPeak = 280.f;                                 // LP1: 1189 over a 882 hang / 941 landing
 // Pace 2026-11-25: LP1's 0x2500 is 1.04 s: the leader stands 0.41 s (fire motion 0x9B, the body sways <= 25 cm), then
@@ -127,6 +129,7 @@ void Lp1SqGrapAim(u8* unit, int recordId, const float aim[3], double now) {
 
 int Lp1SqGrapPreStep(u8* unit, double now) {
     now = GameNow(now);
+    double turnAgo = Lp1BodyTurnEndedAgo(unit);   // Squad7 2026-12-22 (before g_l: lp1_leadermot's own lock)
     std::lock_guard<std::mutex> l(g_l);
     auto it = g_g.find(unit);
     if (it == g_g.end()) return 0;
@@ -135,7 +138,11 @@ int Lp1SqGrapPreStep(u8* unit, double now) {
         float p[3] = {};
         Pos(unit, p);
         Face(unit, atan2f(g.aim[0] - p[0], g.aim[2] - p[2]));
-        if (now - g.at < kAim) return 1;
+        // Squad7 2026-12-22: LP1's 0.6 s "aim" before 0x2500 was its turn act 0x1100 (0.72 s: motion 0xC / 0xD 0.57 s, then
+        // 0x2500 at once: LP1p s223 start, 60 Hz, lp1_startturn.json). Ours plays that turn now (lp1_leadermot.cpp: 0.55 s),
+        // so after one the rest is 0.15 s; without one (no ACT 0x1100 before the wire) the old 0.6 s
+        double aimT = turnAgo < (now - g.at) + 0.3 ? kAimAfterTurn : kAim;
+        if (now - g.at < aimT) return 1;
         g.pre = 2;
         if (!Shoot(unit, g.aim)) return 3;
         Req(unit, 0, 0x25);   // LP2's fire + pull act (motions 0x4A / 0x4C), LP1's 0x2500

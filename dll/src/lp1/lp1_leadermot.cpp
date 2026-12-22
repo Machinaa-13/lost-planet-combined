@@ -47,10 +47,21 @@ struct G {
     bool hasTarget = false;
     int handle = -1;
     unsigned plays = 0;
+    // Squad7 2026-12-09: the turn act (kTurnStep)
+    int turnMot = 0;             // LP1 bank-0 motion 0xC..0xF
+    float side = 1.f;            // +1 right (0xD / 0xF), -1 left
+    float yaw0 = 0.f, corr = 0.f, aim[3] = {};
+    double turnT = 0;            // game time of the last update
+    bool turnDone = false;
+    // Squad7 2026-12-10: the hatch kneel (2, 2): where 0x308's root motion left him (held there through 0x316, x / z)
+    float pin[3] = {};
+    bool pinOn = false;
+    double turnEndAt = -100.0;   // Squad7 2026-12-22: game time its last turn act ended (Lp1BodyTurnEndedAgo)
 };
 std::map<u8*, G> g_g;            // per leader body
 std::map<u8*, bool> g_bank;      // bodies we hung our list on (true) / failed (false)
 unsigned g_hookCalls = 0, g_ours = 0;
+unsigned g_turns = 0, g_turnEnds = 0, g_turnLate = 0, g_turnCut = 0;   // Squad7 2026-12-09: turn acts started / ended / ended by the timeout
 double Now() { return LpcTestNow(); }   // Turbo 2026-11-29: QPC seconds; game time under the door's test-only `time speed` (lpc.h)
 // game time (s): sPlanetMain (0x018D08AC) +0x14804 = the frames' summed delta time (29.97 per s; stops while the game or
 // the door's time is paused), as lp1_sqgrapple.cpp; -1 when unreadable. For the log: LP1's act lengths in game seconds.
@@ -100,12 +111,89 @@ bool Pos(u8* u, float p[3]) { return Rd(u + 0x30, &p[0]) && Rd(u + 0x34, &p[1]) 
 void SetPos(u8* u, const float p[3]) { Wr(u + 0x30, p[0]); Wr(u + 0x34, p[1]); Wr(u + 0x38, p[2]); Wr(u + 0x3C, 0.f); }
 int Mot(int lp1) { return (kBank << 8) | (lp1 & 0xFF); }   // LP1 0x3NN (bank 3) / 0x004 (bank 0, our slot 4) -> 0xENN
 
+// ---------------------------------------------------------------- Squad7 2026-12-09: the squad's turn act
+// LP1's ACT 0x1100 = uHuman act (0, 0x11), 0x00830F20 (work\scratch\codex\humans\act\830f20.c): turn > 0x500 of 4096
+// (112.5 deg): motion 0xE / 0xF (180 deg, 25 frames), else 0xC / 0xD (90 deg, 17 frames), left / right by the side of
+// the move target; blend 10, at mBaseMotSpd; busy (+0xBEC 0x100) until the motion ends; every frame turnTowards
+// 0x00700690(move target +0xC80, 16, ...) (16 of 4096 = 1.4 deg a 1/30 s). LP1's unit yaw = the motion's root turn +
+// that pull toward the move target: at the s223 door lock the leader's turn (0xD, +90 deg from 100) ended at 165.6 with
+// the move target already on the lock (CMD 1 0x22 the same tick: 190 - 17 x 1.4 = 166). LP2's port of the act
+// (uHuman::vfunc_354 0x00C44740) plays LP2's motions 0..3 and does not turn a brain-paused body (Squad7 probe), so
+// ours plays LP1's four motions (lp1_leadermot.py slots 0xC..0xF of bank 0xE, root rotation taken out) as act
+// (2, kTurnStep) through our mode-2 hook and turns the unit itself: yaw = start + the motion's own root yaw curve
+// (below, lp1_leadermot.py info) + LP1's pull toward the aim point, 1.40625 deg per 1/30 s.
+constexpr u8 kTurnStep = 0x20;   // not one of uHm04's / uHm41's own steps (0..7 / 1..6, 0x10..0x16)
+const float kTurn90[17] = {1, 3, 7, 13, 19, 26, 33, 41, 49, 57, 64, 71, 77, 83, 87, 89, 90};
+const float kTurn180[25] = {1, 3, 7, 12, 19, 26, 34, 43, 53, 63, 74, 85, 95, 106, 117, 127, 137, 146, 154, 161, 168, 173, 177, 179, 180};
+constexpr float kTurnPull = 16.f * 360.f / 4096.f;   // deg per 1/30 s
+using SetEuler_t = void(__fastcall*)(u8* coord, void* edx, const float* euler);   // 0x00677B00, RET 4 (radians)
+float YawOf(u8* u) {   // degrees, from the quaternion at +0x40 (forward = +z), as lp1_squad.cpp
+    float q[4] = {};
+    for (int i = 0; i < 4; i++) Rd(u + 0x40 + i * 4, &q[i]);
+    return atan2f(2.f * (q[0] * q[2] + q[3] * q[1]), 1.f - 2.f * (q[0] * q[0] + q[1] * q[1])) * 180.f / 3.14159265f;
+}
+void SetYaw(u8* u, float deg) {
+    __declspec(align(16)) float e[4] = {0.f, deg * 3.14159265f / 180.f, 0.f, 0.f};
+    Lp2LockSnap lp2snap;
+    __try { ((SetEuler_t)0x00677B00)(u, nullptr, e); }
+    __except (Lp2LockFault(GetExceptionCode(), lp2snap, "lp1_leadermot.cpp SetYaw")) {}
+}
+float Wrap(float d) { while (d > 180.f) d -= 360.f; while (d < -180.f) d += 360.f; return d; }
+float TurnCurve(int mot, float f) {   // the motion's root yaw (deg, 0..90 / 180) at frame f
+    const float* t = mot >= 0xE ? kTurn180 : kTurn90;
+    int n = mot >= 0xE ? 25 : 17;
+    if (f <= 0.f) return t[0];
+    if (f >= (float)(n - 1)) return t[n - 1];
+    int i = (int)f;
+    return t[i] + (t[i + 1] - t[i]) * (f - (float)i);
+}
+int TurnFrames(int mot) { return mot >= 0xE ? 25 : 17; }
+bool TurnStep(u8* u, G& g, u8 sub) {
+    auto next = [&](u8 s) { Wr<u8>(u + kSub, s); };
+    double now = GameNow();
+    if (sub == 0) {
+        Play(u, Mot(g.turnMot), 10.f, 0.f, BaseSpd(u), 0);
+        SetBusy(u);
+        next(1);
+        g.plays++;
+        g.corr = 0.f;
+        g.turnT = now;
+        return true;
+    }
+    if (sub != 1) return true;
+    float f = Frame(u);
+    // the motion's end: layer 0's end bits, or its last frame (some bodies held the last frame without the bits: the
+    // act then ran into the 1 s timeout, 6 of 29 in a split-up)
+    bool end = Ended(u) || (f >= (float)(TurnFrames(g.turnMot) - 1) - 0.01f && now - g.gat > 0.3);
+    float mot = g.side * (TurnCurve(g.turnMot, end ? 99.f : f) - TurnCurve(g.turnMot, 0.f));
+    float dt30 = now > 0 && g.turnT > 0 ? (float)((now - g.turnT) * 30.0) : 1.f;
+    if (dt30 < 0.f) dt30 = 0.f;
+    if (dt30 > 4.f) dt30 = 4.f;
+    g.turnT = now;
+    float p[3];
+    if (Pos(u, p)) {
+        float dx = g.aim[0] - p[0], dz = g.aim[2] - p[2];
+        if (dx * dx + dz * dz > 100.f) {
+            // Squad7 2026-12-10: LP1 0x00830F20 pulls toward the target heading + the act's offset +0xB8A (0xC: 0x400 = +90,
+            // 0xD: 0xC00 = -90, 0xE / 0xF: 0x800 = 180), not toward the heading itself: LP1p at 60 Hz, s223 start, -33.5 ->
+            // -100.2 for a -90 motion with the wire at -87 (+23.3 all the way; ours ended -133 pulling toward -87)
+            float off = g.turnMot == 0xC ? 90.f : g.turnMot == 0xD ? -90.f : 180.f;
+            float err = Wrap(atan2f(dx, dz) * 180.f / 3.14159265f + off - (g.yaw0 + mot + g.corr)), st = kTurnPull * dt30;
+            g.corr += err > st ? st : err < -st ? -st : err;
+        }
+    }
+    SetYaw(u, g.yaw0 + mot + g.corr);
+    if (end) { ClearBusy(u); next(2); g.turnDone = true; }
+    return true;
+}
+
 // ---------------------------------------------------------------- uHm04::vfunc_94 (act mode 2), LP1's 0x00824950
 using Mode2_t = void(__fastcall*)(u8* self, void* edx);
 Mode2_t oMode2 = nullptr;
 // one LP1 step; false = not ours (LP2's port runs it)
 bool Step(u8* u, G& g, u8 step, u8 sub) {
     auto next = [&](u8 s) { Wr<u8>(u + kSub, s); };
+    if (step == kTurnStep && g.step == kTurnStep) return TurnStep(u, g, sub);   // Squad7 2026-12-09
     switch (step) {
     case 0:   // 0x00824950 case 0: 0x31D loop, blend 10; not busy
         if (sub == 0) { Play(u, Mot(0x31D), 10.f, 0.f, 1.f, 0); next(1); ClearBusy(u); g.plays++; }
@@ -117,6 +205,7 @@ bool Step(u8* u, G& g, u8 step, u8 sub) {
             SetBusy(u);
             next(1);
             Pos(u, g.from);
+            g.pinOn = false;
             g.plays++;
             return true;
         }
@@ -133,8 +222,22 @@ bool Step(u8* u, G& g, u8 step, u8 sub) {
             }
         } else if (step == 1 && sub != 2) return true;
         if (step == 2 && sub != 1) return true;
+        if (step == 2 && !g.pinOn && Frame(u) >= 35.f && Pos(u, g.pin)) {   // 0x308 frame 35: his spot (LP1's from 0.9 s on)
+            g.pinOn = true;
+            Wr<unsigned short>(u + kL0Attr, 1);
+        }
+        if (step == 2 && g.pinOn) {
+            // Squad7 2026-12-10: LP1 (LP1p trace at the glass hatch): 0x308's root takes him 47 cm forward, back to 37, and he
+            // stays there through 0x316. Ours did the same 0x308 slide (44 -> 34 cm), then fell back 19 cm at once when 0x316
+            // began (LP2 places a root-moved body at the act's start + the new motion's root) and drifted to 3 cm of his
+            // start (the jump begins in 0x308's last frames). Now from 0x308 frame 35 on, and through 0x316, the layer's root
+            // motion is off (as LP1's lock step after its slide) and he is held where 0x308 had taken him (x / z)
+            float p[3];
+            if (Pos(u, p)) { p[0] = g.pin[0]; p[2] = g.pin[2]; SetPos(u, p); }
+        }
         if (Ended(u)) {   // 0x315 / 0x316 blend 5; LP1 starts it again each time it ends (it stays in this sub-step)
             Play(u, Mot(step == 1 ? 0x315 : 0x316), 5.f, 0.f, BaseSpd(u), 4);
+            if (step == 2) Wr<unsigned short>(u + kL0Attr, 1);
             ClearBusy(u);
             g.plays++;
         }
@@ -170,6 +273,7 @@ bool Step(u8* u, G& g, u8 step, u8 sub) {
 //   it is, busy until it ends (0x0082A860). LP2's port (uHm41::vfunc_94 0x00C37BA0) is the same code on LP2's bank 3.
 bool StepMember(u8* u, G& g, u8 step, u8 sub) {
     auto next = [&](u8 s) { Wr<u8>(u + kSub, s); };
+    if (step == kTurnStep && g.step == kTurnStep) return TurnStep(u, g, sub);   // Squad7 2026-12-09
     switch (step) {
     case 0x10: case 0x11:
         if (sub == 0) {
@@ -266,6 +370,27 @@ void OnFrame(const char*, double, float) {
     for (int h = 0; h < n; h++) {
         Lp1SquadMember m;
         u8* u = LeaderBody(h, &m);
+        if (u) {   // Squad7 2026-12-09: a turn act that ended (or ran 1 s past its motion): stand, brain back
+            bool end = false;
+            double since = 0;
+            {
+                std::lock_guard<std::mutex> l(g_l);
+                auto it = g_g.find(u);
+                if (it != g_g.end() && it->second.step == kTurnStep) {
+                    G& g = it->second;
+                    since = GameNow() - g.gat;
+                    unsigned short act = 0xFFFF;
+                    Rd(u + 0xB78, &act);
+                    if ((act & 0xFF) != 2 && Now() - g.at > 0.25) { end = true; g.step = -1; g_turnCut++; }   // a move took the body
+                    else if (g.turnDone || since > TurnFrames(g.turnMot) / 30.0 / BaseSpd(u) + 1.0) { end = true; g.step = -1; g_turnEnds++; if (!g.turnDone) g_turnLate++; }
+                    if (end) g.turnEndAt = GameNow();
+                }
+            }
+            if (end) {
+                Lp1SquadGesture(h, false, "turn act end");
+                Lp1MissionLog("squad turn act: #%d done after %.2f s game time, yaw %.0f", h, since, YawOf(u));
+            }
+        }
         if (!u || !m.leader || !m.awake) continue;
         HangBank(u);
         std::lock_guard<std::mutex> l(g_l);
@@ -284,6 +409,62 @@ const char* Who(const char* w) { return w && *w ? w : "?"; }
 }  // namespace
 
 bool Lp1LeaderMotOn() { return g_on && g_hooked; }
+
+// Squad7 2026-12-09: LP1's turn act (0, 0x11) on a squad body (see TurnStep)
+float Lp1SquadTurnMotion(int handle, float turnYawDeg, const float aim[3], const char* who) {
+    if (!Lp1LeaderMotOn()) return -1.f;
+    u8* u = LeaderBody(handle);
+    if (!u || !HangBank(u)) return -1.f;
+    float y0 = YawOf(u), e = Wrap(turnYawDeg - y0);
+    int mot = fabsf(e) > 112.5f ? (e > 0.f ? 0xF : 0xE) : (e > 0.f ? 0xD : 0xC);
+    {
+        std::lock_guard<std::mutex> l(g_l);
+        G& g = g_g[u];
+        g = G();
+        g.step = kTurnStep;
+        g.at = Now();
+        g.gat = GameNow();
+        g.handle = handle;
+        g.turnMot = mot;
+        g.side = e > 0.f ? 1.f : -1.f;
+        g.yaw0 = y0;
+        for (int i = 0; i < 3; i++) g.aim[i] = aim[i];
+    }
+    if (!Lp1SquadGesture(handle, true, who)) {   // brain paused, the squad driver leaves the body alone
+        std::lock_guard<std::mutex> l(g_l);
+        g_g[u].step = -1;
+        return -1.f;
+    }
+    if (!Req(u, 2, kTurnStep)) return -1.f;
+    g_turns++;
+    float secs = TurnFrames(mot) / 30.f / BaseSpd(u);
+    Lp1MissionLog("squad turn act by %s: #%d %.0f deg from %.0f (LP1 motion 0x%X, %.2f s)", who && *who ? who : "?", handle, e, y0, mot, secs);
+    return secs;
+}
+bool Lp1SquadTurnAim(int handle, const float aim[3]) {   // LP1: the move target changed under the turn (CMD 1 n)
+    u8* u = LeaderBody(handle);
+    if (!u) return false;
+    std::lock_guard<std::mutex> l(g_l);
+    auto it = g_g.find(u);
+    if (it == g_g.end() || it->second.step != kTurnStep) return false;
+    for (int i = 0; i < 3; i++) it->second.aim[i] = aim[i];
+    return true;
+}
+double Lp1BodyTurnEndedAgo(const void* unit) {   // Squad7 2026-12-22
+    std::lock_guard<std::mutex> l(g_l);
+    auto it = g_g.find((u8*)unit);
+    double now = GameNow();
+    if (it == g_g.end() || now < 0 || it->second.turnEndAt < 0) return 1e9;
+    return now - it->second.turnEndAt;
+}
+bool Lp1SquadTurning(int handle) {
+    u8* u = LeaderBody(handle);
+    if (!u) return false;
+    std::lock_guard<std::mutex> l(g_l);
+    auto it = g_g.find(u);
+    return it != g_g.end() && it->second.step == kTurnStep;
+}
+void Lp1SquadTurnCounters(unsigned* started, unsigned* ended, unsigned* late, unsigned* cut) { *started = g_turns; *ended = g_turnEnds; *late = g_turnLate; *cut = g_turnCut; }
 
 bool Lp1LeaderGesture(int handle, int step, const float target[3], const char* who) {
     if (!Lp1LeaderMotOn()) return false;

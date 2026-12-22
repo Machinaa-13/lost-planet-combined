@@ -158,6 +158,12 @@ SPLIT_FX_JOINTS = os.environ.get("LP1FX_SPLIT_JOINTS", "1") == "1"   # Cine2 202
 # per record (its last mGroupNo), emitters all instances
 KEY_GROUPS = os.environ.get("LP1FX_KEY_GROUPS", "1") == "1"
 SPLIT_JNT_RECORDS = os.environ.get("LP1FX_SPLIT_JNT_RECORDS", "1") == "1"   # Cine3 2026-11-24: records with mJntNo too
+# End10 2026-12-22 (m01-CS06, d22x02 f2277): the cockpit's mEffectEmitters (no mJointNo) sit on joint 0 of omc017 as
+# d22x00's uEffectEdit records on that model do (instance joint -1 -> the record's joint, default 0, LP1 0x00509210);
+# ours wrote no mParentNo (-1 = the unit's own origin), and the screen text / veil (d22x02_vs00r2) landed off the screen.
+# Actors listed here get mParentNo 0 on their jointless emitters. Only the cockpit so far: other jointless emitters
+# (humans, VSs: joint 0 = the hips, not the feet) are not checked against LP1. "" = the old behaviour.
+EMITTER_JOINT0 = [x for x in os.environ.get("LP1DEMO_EMITTER_JOINT0", "omc017_cockpit").lower().split(",") if x]
 TRANS_SETS = os.environ.get("LP1FX_TRANS_SETS", "0") == "1"   # Cine3 2026-11-24: 1 = an effect record's set is off while its Trans is 0 (test: LP2 already hides a Trans-0 effect unit, d22x01 f843 eye glow; it keeps simulating it)
 KEEP_FIELDS = {"uEffectEdit": {"mpSetDataList"}, "uEffectGenerator": {"mpSetDataList"}}   # despite DROP_FIELDS["*"]
 KEEP_ONLY = {"uToneMapFilter": {"Move", "Trans", "Fix", "mBloomThreshold", "mBloomOffset", "mBloomColor"}}
@@ -1437,6 +1443,8 @@ def build(name, models_done):
                         emit_emitter_sets(k, e, gf)
                     else:
                         emit_field(k, e, "emitter")
+                if s.name(i).lower() in EMITTER_JOINT0 and not any(s.name(k) == "mJointNo" for k in kids):
+                    w.add(0x00010606, e, "mParentNo", 0, struct.pack("<I", 0), struct.pack("<i", 0))   # End10
                 n_em += 1
                 report["objects"].append("%s emitter %d (mEffectEmitter -> uPlanetEffectEmitter)" % (s.name(i), s.recs[g][3]))
         if n_em:
