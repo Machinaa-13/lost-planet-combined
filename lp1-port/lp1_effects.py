@@ -117,6 +117,21 @@ def fixed_sort(el2, el):
 # = demo sets only (as SPEED_CURVE; ~300 instances in the six M0/M1 demos: cockpit lamps, arm / helmet lights), "all" =
 # stage and event sets too (not checked yet), "0" = the old file colour.
 COLOUR_KEYS = os.environ.get("LP1FX_COLOUR_KEYS", "demo")
+# End9 2026-12-10 (m01-CS06): LP1 type 2 / 14 quads have a half width (+0x120) and a half height (+0x128); the sprite
+# took the height only and the cell's own shape, so d22x00_03_v's screen veil (16.1 x 8.5) drew as a dark round patch
+# mid-screen and the text lines (3.5 x 0.5 on 96 x 32 cells) came out a third as long. The sprite aspect now gives
+# LP1's width, camera-facing quads (+0x14C plane 4) take LP1's roll (+0x140: the screen's bar graph lies on its side)
+# and lp1_demo_fx draws plane 2 / 3 quads flat (quad_lp2: the light streak over the screen was a big diagonal band).
+# "demo" (default) = demo sets only, "all" = stages too (not checked; quad_lp2 stays demo / unit sets), "0" = before.
+QUAD_ASPECT = os.environ.get("LP1FX_QUAD_ASPECT", "demo")
+# Only quads up to QUAD_MAX_CM half width / height: d22x02_181_v's 40-80 cm black shading quads, widened and stood
+# up, blacked out the cockpit at f2277 (LP1 shows it); they keep the old square sprite. The screen quads are <= 16.1.
+QUAD_MAX_CM = float(os.environ.get("LP1FX_QUAD_MAX_CM", "20"))
+
+
+def quad_ok(el):
+    """End9 2026-12-10: an LP1 type 2 / 14 quad that QUAD_ASPECT / quad_lp2's stand apply to (size cap)."""
+    return el.type in (2, 14) and max(el.f(0x120, "f"), el.f(0x128, "f")) <= QUAD_MAX_CM
 
 
 def colour_key_mean(keys):
@@ -1032,6 +1047,13 @@ class Converter:
                 if ln > 0.0 and rect[2]:
                     aspect = (min(15.9, (ln / 2.0) / size[0] * h / rect[2]), 0.0)
             size, sizev = (size[0] * k, size[1] * k), (sizev[0] * k, sizev[1] * k)
+            qa_on = QUAD_ASPECT == "all" or (QUAD_ASPECT == "demo" and getattr(self, "demo_sets", False))
+            if qa_on and not ray and quad_ok(el) and rect[2] and size[0] > 0:   # End9 2026-12-10 (see QUAD_ASPECT)
+                w = el.f(0x120, "f")
+                if w > 0.0:
+                    aspect = (max(0.05, min(15.9, w * h / (el.f(0x128, "f") * rect[2]))), 0.0)
+                if b[o + 0x14C] == 4:   # facing the camera: LP1's first angle pair (+0x140) is the roll (d22x00 bars -90)
+                    roll = ang_pair(b, o + 0x140)
         if force_sprite:                                            # flare sub-sprite at the light
             size, sizev = (force_sprite["size"], 0.0), (0.0, 0.0)
             seq, seqr, anim = force_sprite["seq"], 0, 0
@@ -1683,13 +1705,14 @@ PRINT_SUN_ELEV, PRINT_SUN_AZ = 38.0, 225.0
 PRINT_HEMI, PRINT_SUN = 0.5, 1.0
 
 
-def quad_lp2(el2, lp1el, tint=None):
+def quad_lp2(el2, lp1el, tint=None, stand=None):
     """SnowFeel2 2026-11-28: an LP1 type-2 quad lying flat (plane 2 = XZ, normal Y; footprints) -> LP2 draw kind 2
     (oriented quad, the layout of LP2's own ground rings, e.g. aArea_1_01 hit_sh06_ikd_vs_grenad_chaku element 51:
     orient 0x642 = flat, emitter axes; rot = 3 x (base, rand) radians; scaleX / scaleY = the quad's size; size 1).
     The common / envelope / motion blocks stay the sprite conversion's. Other planes stay sprites (no LP2 sample)."""
     b, o = lp1el.b, lp1el.o
-    if lp1el.type not in (2, 14) or b[o + 0x14C] not in (2, 3):
+    plane = b[o + 0x14C]
+    if lp1el.type not in (2, 14) or plane not in ((2, 3) if stand is None else (0, 1, 2, 3)):
         return el2
     d0 = bytearray(el2.blocks[1])
     d = bytearray(0x1F0)
@@ -1700,6 +1723,9 @@ def quad_lp2(el2, lp1el, tint=None):
     rot = []
     for k in range(3):
         rot += list(ang_pair(b, o + 0x140 + 4 * k))
+    if stand is not None and plane in (0, 1):   # End9 2026-12-10: a standing quad = the flat one turned (degrees x, y, z)
+        for k in range(3):
+            rot[2 * k] += math.radians(stand[plane][k])
     L.setf(d, 0x170, "6f", *rot)
     L.setf(d, 0x188, "6f", 0, 0, 0, 0, 0, 0)
     L.setf(d, 0x1A0, "I", 0x642)

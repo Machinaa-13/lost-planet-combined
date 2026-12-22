@@ -827,6 +827,11 @@ const VsRoute kVsRoutes[] = {
     {7, {{689.f, 1722.f, -53411.f}, false}, {{{670.f, 67.f, -50647.f}, true}, {{3184.f, 56.f, -51500.f}, false}}, 0.f, 150.f, 10.f, true, {476.f, 56.f, -52000.f}},  // uVs04 (via: past the gate, below the drop: a goal up on 1722 read as 'up a grapple')
 };
 int g_vs04Straight = -1;   // [LP1Test] SquadVs04Straight (End9)
+int g_vs04Hold = -1;       // [LP1Test] SquadVs04Hold (End9 2026-12-10)
+bool Vs04Hold() {
+    if (g_vs04Hold < 0) g_vs04Hold = GetPrivateProfileIntW(L"LP1Test", L"SquadVs04Hold", 1, (g_gameDir + L"\\LPC.ini").c_str());
+    return g_vs04Hold != 0;
+}
 bool OutStraight(const VsRoute* r) {
     if (g_vs04Straight < 0) g_vs04Straight = GetPrivateProfileIntW(L"LP1Test", L"SquadVs04Straight", 1, (g_gameDir + L"\\LPC.ini").c_str());
     return r && r->outStraight && g_vs04Straight;
@@ -1005,6 +1010,11 @@ void VsFrame(Member& m, float dt, double now) {
         if (m.vsLeg == 3) m.vsLeg = 4;
         m.vsMoving = false;
         if (m.vsLeg == 1) { SafeReq(m.unit, 0, 0); return; }   // Squad5 2026-11-25: LP1 waits at point 0 for 13/8 (LP2's brain walked it 4.6 m on)
+        // End9 2026-12-10 (s223-EN08): LP1's uVs04 stands still at its stand from arrival to 13/26 (End0's LP1 run 4: there
+        // at +28 s, act 0 / 0x01000001 until 13/26 at +55 s, the player in the hall the whole time). LP2's brain, resumed
+        // here, walked it on toward the player (8 m by 13/26, out of the Green Eye's lunge path). Held as at point 0;
+        // VsFightFrame takes it at 13/26. [LP1Test] SquadVs04Hold=1 (0 = resume the brain, before).
+        if (m.vsLeg == 4 && m.recordId == 7 && OutStraight(r) && Vs04Hold()) { SafeReq(m.unit, 0, 0); return; }
         ResumeBrain(m);
     }
 }

@@ -85,6 +85,23 @@ def run(s):
     s.teleport(*E.BEFORE_GATE, settle=2.0)
     E.walk(s, (480, 1745, -51900), 15)
     E.wait_flag(s, seq, 11, 5, 20)
+    # End9 2026-12-10: LP1's uVs04 is at its stand ~27 s before 13/26 (the player walks to the hall); our jump to the
+    # hall can fire 13/26 before ours arrives, so wait up to 45 s for it first (stops early if 13/26 comes on its own)
+    t_a, arrived, closest = time.time(), None, None
+
+    def near(p):   # metres from LP1's stand; keeps the closest seen before 13/26
+        nonlocal closest
+        d = ((p[0] - 3184) ** 2 + (p[2] + 51500) ** 2) ** 0.5 / 100.0
+        closest = d if closest is None else min(closest, d)
+        return d
+    while time.time() - t_a < 45:
+        p = (vs7(s) or {}).get("pos")
+        if p and near(p) <= 4.0:
+            arrived = round(time.time() - t_a, 1)
+            break
+        if E.wait_flag(s, seq, 13, 26, 0.5).get("ok"):
+            break
+    s.number("vs7_arrive_wait_s", arrived if arrived is not None else -1, " s")
     s.teleport(*E.HALL, settle=1.0)
     m0 = vs7(s)
     life0 = (m0 or {}).get("life")
@@ -92,6 +109,8 @@ def run(s):
     trail, t_w, f26 = [], time.time(), {}
     while time.time() - t_w < 60:
         m = vs7(s) or {}
+        if m.get("pos"):
+            near(m["pos"])
         trail.append((round(time.time() - t_w, 1), m.get("pos"), m.get("actNo"), m.get("vsLeg"), m.get("vsMoving"),
                       m.get("driving"), m.get("path"), m.get("pathI")))
         f26 = E.wait_flag(s, seq, 13, 26, 0.5)
@@ -103,8 +122,11 @@ def run(s):
     if at26:
         d = ((at26[0] - 3184) ** 2 + (at26[2] + 51500) ** 2) ** 0.5 / 100.0
         s.number("vs7_from_lp1_stand_m", round(d, 1), " m")
+        # End9 2026-12-10: LP1 holds it there from arrival to 13/26 (End0's LP1 run 4: +28 s .. +55 s, act 0); ours
+        # walked on toward the player after arriving (8-11.5 m by 13/26, train 1210d) until lp1_squad SquadVs04Hold
         s.check("the squad uVs04 stands at LP1's spot at 13/26 (3184, -51500; LP1 end_b 3179, -51217) within 6 m", d <= 6.0,
-                at=at26, d_m=round(d, 1))
+                at=at26, d_m=round(d, 1), closest_m=round(closest, 1) if closest is not None else None)
+    s.number("vs7_closest_to_stand_m", round(closest, 1) if closest is not None else -1, " m")
     if not s.check("13/26 (Green Eye script 12)", f26.get("ok")):
         return
     t26 = time.time()

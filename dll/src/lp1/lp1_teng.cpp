@@ -193,7 +193,7 @@ Track& T(u8* u) {
 }
 
 // stats for the door / scenario
-struct Stats { double drained = 0, emptyLoss = 0, healLife = 0, healEnergy = 0; int heals = 0, steps = 0; } g_st;
+struct Stats { double drained = 0, emptyLoss = 0, healLife = 0, healEnergy = 0, hitLoss = 0; int heals = 0, steps = 0, hits = 0; } g_st;
 
 // ---- Flow3 2026-11-25: LP1's start T-ENG after a rebuild of your character (mission start, Retry)
 constexpr float kLp1StartEnergy = 1000.f;
@@ -283,6 +283,29 @@ int __fastcall hkEnergy(u8* u, void* edx, int a) {
 }
 
 bool Lp1Heal(u8* u) { return IsLocal(u) && TengModeNow() == TengMode::Lp1Drain; }
+
+}  // namespace
+
+// Diff2 2026-12-10: LP1 damageCore 0x00716950 at 0x007172CF: a hit on the unit the local player controls (not invincible)
+// costs it damage x 0.01 (0x00C5CE00) T-ENG (addEnergy 0x00701AB0) when it is a VS (category 2) or the level is Extreme.
+// Measured in real LP1 (LP1b, s104, the mound uAk00 on you; work\scratch\diff2\hitdrain_*.json): Normal 500 life ->
+// T-ENG only the drain's step, Extreme 450 / 450 / 1050 life -> 4.5 / 4.5 / 10.5 T-ENG at the hit frame. LP1 drain mode.
+// Called by lp1_tough.cpp's damage rules with the damage as dealt (our units = LP1's / 10).
+void Lp1TengOnHit(void* unit, float dmg) {
+    u8* u = (u8*)unit;
+    if (!(dmg > 0.f) || !IsLocal(u) || TengModeNow() != TengMode::Lp1Drain) return;
+    u8 cat = 0;
+    if (!Rd(u + kCat, &cat) || !(cat == 2 || Lp1Level() == 3)) return;
+    float e = 0.f;
+    if (!Rd(u + kEnergy, &e)) return;
+    float loss = dmg * 10.f * 0.01f;   // our damage = LP1's / 10 (the [Melee] / [Blast] tables), whatever your mLifeMax
+    float ne = e - loss;
+    Wr(u + kEnergy, ne > 0.f ? ne : 0.f);
+    g_st.hitLoss += e - (ne > 0.f ? ne : 0.f);
+    g_st.hits++;
+}
+
+namespace {
 
 // ---- 0x00C54E50 heal start test (thiscall, one stack arg, RET 4)
 typedef bool(__fastcall* HealStart_t)(u8*, void*, int);
@@ -395,6 +418,8 @@ bool TengDoorGet(const char* name, double* v) {
     if (!strcmp(name, "teng.healEnergy")) { *v = g_st.healEnergy; return true; }
     if (!strcmp(name, "teng.heals")) { *v = g_st.heals; return true; }
     if (!strcmp(name, "teng.steps")) { *v = g_st.steps; return true; }
+    if (!strcmp(name, "teng.hitLoss")) { *v = g_st.hitLoss; return true; }   // Diff2: T-ENG lost to hits (Extreme / VS)
+    if (!strcmp(name, "teng.hitDrains")) { *v = g_st.hits; return true; }
     if (!strcmp(name, "teng.startSets")) { *v = g_startSets; return true; }   // Flow3: LP1 start values set
     if (!strcmp(name, "teng.startWas")) { *v = g_startWas; return true; }     // Flow3: T-ENG before the last one
     if (!strcmp(name, "teng.startArmed")) { *v = g_startAt.load() ? 1 : 0; return true; }

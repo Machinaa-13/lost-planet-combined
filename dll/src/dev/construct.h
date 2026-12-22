@@ -35,12 +35,23 @@ struct ConstructItemView {
     float pitch = 0, roll = 0;                                        // Forge5: building blocks' tilt (degrees)
     bool selected = false;                                            // Forge6: in the selection
     float rate = 50.f;                                                // Forge6: heat / cold zones: T-ENG per second
+    int modes = 0;                                                    // Forge7: gametype labels (bit per ConstructMode; 0 = every mode)
+    bool outMode = false;                                             // Forge7: not in the mode the play-test previews (drawn faint)
 };
+// Forge7: gametype labels for later Versus (LP2's Versus modes): an item can be limited to some of them; the map's
+// "PLAY-TEST AS" setting previews one (items not labelled for it stay out of the play-test)
+enum ConstructMode { kModeElim, kModeTeam, kModePost, kModeEgg, kModeFugitive, kModeCount };
+const char* ConstructModeLabel(int mode);   // "Elimination", ...
+std::string ConstructModesText(int mask);   // "every mode", "Post Grab", "team modes", ...
+constexpr unsigned kConstructMapId = 0xFFFFFF00u;   // Forge7: the properties panel shows the map's settings (M, E on nothing)
 // Forge3: the properties panel's fields (ConstructSetProp)
 enum ConstructProp { kPropTeam = 1, kPropOrder, kPropRespawn, kPropAmmo, kPropCount, kPropType, kPropLock, kPropYaw,
                      kPropWidth, kPropDepth, kPropHeight, kPropSoft, kPropChannel,   // Forge4: zones, teleporters
                      kPropX, kPropY, kPropZ, kPropPitch, kPropRoll, kPropResetRot, kPropSnapNow,   // Forge5: exact coordinates
-                     kPropRate, kPropFloor, kPropLast };   // Forge6: heat / cold zones' T-ENG per second, drop to the floor
+                     kPropRate, kPropFloor,   // Forge6: heat / cold zones' T-ENG per second, drop to the floor
+                     kPropModes,              // Forge7: gametype labels (mask)
+                     kPropMapSpeed, kPropMapGravity, kPropMapWeather, kPropMapFog, kPropMapPreview,   // Forge7: map settings
+                     kPropLast };
 struct ConstructPalView { int type; std::string cls, label; float size[3] = {}; };   // size: building blocks (cm)
 struct ConstructView {
     int mode = 0;                // 0 off, 1 edit, 2 play
@@ -71,17 +82,32 @@ struct ConstructView {
     int bakePieces = 0;
     std::string bakeErr;         // the last bake's failure ("" = fine)
     std::string nav;             // Forge3, the status panel: "up to date", "rebuilt on play", "no blocks", "not this map", "off"
+    // Forge7: map settings (saved with the layout): game speed % (play-test), physics gravity %, weather / fog drawn,
+    // the gametype the play-test previews (-1 = everything)
+    int mapSpeed = 100, mapGravity = 100, mapPreview = -1;
+    bool mapWeather = true, mapFog = true;
 };
 void ConstructGetView(ConstructView* v);
 const char* ConstructTypeLabel(int type);   // "Player spawns", "Weapons", ...
 
 // the library (palette) panel: open / closed and its input live on the Present thread
 struct ConstructLibInput { float mx = 0, my = 0; bool click = false; int wheel = 0; bool up = false, down = false, left = false, right = false, enter = false, back = false, backspace = false; std::string typed;
-                           int field = 0; };   // Forge5: the settings row to select (door props <id> <field> ...; 0 = none)
+                           int field = 0;      // Forge5: the settings row to select (door props <id> <field> ...; 0 = none)
+                           bool del = false, rename = false; };   // Forge7: the library's prefab rows (Delete / F2; pad Y / Start)
 bool ConstructLibraryOpen();
 void ConstructLibraryTake(ConstructLibInput* in);   // this frame's input (consumed)
 void ConstructLibraryClose();
 void ConstructPick(int palIndex);                   // select a palette entry (queued to the game thread)
+// Forge7: the name field (Ctrl+G / LB+Y: save the selection as a prefab under a name; F2 / Start on a prefab: rename)
+int ConstructNameOpen();                            // 0 closed, 1 save, 2 rename
+std::string ConstructNameInitial();                 // the text it opens with (the next "Prefab N", or the old name)
+std::string ConstructNameOld();                     // rename: the prefab's name now
+void ConstructNameTake(ConstructLibInput* in);      // this frame's input (consumed)
+void ConstructNameDone(const std::string& text);    // Enter: queued to the game thread (one undo step)
+void ConstructNameCancel();
+void ConstructPrefabRename(const std::string& name);   // opens the name field for this prefab
+void ConstructPrefabDelete(const std::string& name);   // after the library's confirm; Ctrl+Z brings it back
+void ConstructUndo(bool redo);
 
 // Forge3: the properties panel (E on an item in edit mode): its input lives on the Present thread like the library's
 bool ConstructPropsOpen();
