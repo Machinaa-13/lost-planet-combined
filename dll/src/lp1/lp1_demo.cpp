@@ -929,6 +929,13 @@ bool Lp1DemoNow(char* name, size_t n, float* frame) {   // Fog 2026-11-24 (game 
 
 int Lp1DemoSkipCount() { return g_skipCount.load(); }   // Cine2 2026-11-08 (any thread)
 
+// Break4 2026-12-22 (s223-WC04): the demo's own scene is on screen (not the fade-out / resource load before it)
+bool Lp1DemoScenePlaying() {
+    std::lock_guard<std::mutex> l(g_m);
+    if (g_stale || !InGameScene()) return false;
+    return g_st == St::Playing;
+}
+
 bool Lp1DemoPlaying() {
     std::lock_guard<std::mutex> l(g_m);
     if (g_stale || !InGameScene()) return false;

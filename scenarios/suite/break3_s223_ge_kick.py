@@ -10,6 +10,7 @@ Ours: lp1_ak10_body.cpp (Lp1Ak10BodyMake / Key / Drop), [LP1Test] Ak10Spheres=1.
   2. the spheres are made (door `mission ak10`: spheres.made) and end at the Green Eye.
   3. piece speeds: none > 30 m/s before +2.3 s; >= 40 samples > 30 m/s in +2.5..3.5 s; max < 250 m/s; mean vz < 0."""
 import math
+import re
 import os
 import sys
 import time
@@ -39,6 +40,7 @@ def run(s):
     s.sleep(2.0)
     s.check("the live pieces are loaded (lp1_crumble.py live)", C.live_ready(s, "uOm8604"))
     s.teleport(11900, 69, -53750)
+    seq = s.event_seq()
     brk = {}
     prev = {}
     samples = []   # (t after the break, speed cm/s, vz cm/s)
@@ -50,15 +52,19 @@ def run(s):
                 continue
             brk.setdefault(h["n"], now - h["t"])
             cur = {p[0]: p[1:4] for p in h["pieces"]}
+            # Break4 2026-12-22: time the samples by the host's own clock (h["t"], seconds since the break, from the
+            # same frame as the piece positions), not the wall clock when the door answered: under PC load a late
+            # answer made the pieces "fly" 300..415 m/s at +0.6 / +1.45 s (over Havok's 200 cap: train 12-22 LP2t)
+            th = float(h["t"])
             if h["n"] in prev:
                 tp, pp = prev[h["n"]]
-                if now - tp < 0.08:
+                if th - tp < 0.08:
                     continue
                 for k, v in cur.items():
                     if k in pp:
-                        dt = now - tp
-                        samples.append((tp - brk[h["n"]], math.dist(v, pp[k]) / dt, (v[2] - pp[k][2]) / dt))
-            prev[h["n"]] = (now, cur)
+                        dt = th - tp
+                        samples.append((tp, math.dist(v, pp[k]) / dt, (v[2] - pp[k][2]) / dt))
+            prev[h["n"]] = (th, cur)
         if brk and now - min(brk.values()) > 5.0:
             break
         s.sleep(0.05)
@@ -87,3 +93,16 @@ def run(s):
     s.check("3. kick speeds stay under 250 m/s (LP1 max 186; Havok's cap 200)", top < 25000, max_cms=round(top))
     vz = sum(x[2] for x in kick) / len(kick) if kick else 0
     s.check("3. kicked mostly towards -z (LP1: -z and away from x 14446)", vz < 0, mean_vz=round(vz))
+    # Break4 2026-12-22: LP1 keeps drawing the pieces through d22x01's fade-out / load: they stop 4.29 s after the
+    # break (LP1o), ~0.9 s after 13/13. Ours hid them at the request (+3.39 s), 0.5 s into the kick.
+    hid = None
+    for _ in range(30):
+        r = s.call("events", "since", seq, "--kind", "lp1_log", "--match", "text=*pieces hidden + frozen at*", "--limit", "50")
+        ts = [float(re.search(r"frozen at ([0-9.]+) s", e.get("text", "")).group(1)) for e in r.get("events", [])
+              if re.search(r"frozen at ([0-9.]+) s", e.get("text", ""))]
+        if ts:
+            hid = min(ts)
+            break
+        s.sleep(0.5)
+    s.number("pieces_hidden_s", hid if hid is not None else -1, " s")
+    s.check("4. the pieces fly until d22x01's scene starts (LP1 4.29 s, our demo load varies; > 3.6 s, was 3.39)", hid is not None and hid > 3.6, hidden_at=hid)

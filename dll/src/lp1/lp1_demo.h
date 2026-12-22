@@ -21,6 +21,7 @@ void Lp1DemoFrame(float dt);                 // Lp1MissionFrame (mission.cpp): e
 // Start an LP1 demo by name ("d22x01" or LP1's table entry "event\d22x01\d22x01"). Fades to black, then plays it.
 // false = not started (off, unknown demo, files missing, another one playing): the caller goes on at once.
 bool Lp1DemoPlay(const char* name, const char* who);
+bool Lp1DemoScenePlaying();                  // Break4 2026-12-22: only once the demo's scene plays (after the fade-out + load)
 bool Lp1DemoPlaying();                       // true from Lp1DemoPlay until the demo's last frame (or a skip): LP1's
                                              // system flag 0x8000000 that the event op 0x1F (wait demo) waits on
 void Lp1DemoSkip(const char* who);           // end the demo now (as the skip button)
