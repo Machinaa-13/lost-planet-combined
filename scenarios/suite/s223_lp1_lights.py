@@ -43,6 +43,7 @@ def guard_rows(s):
     f = s.shot()
     rgb, y, _ = G.region(G.picture(f), VOID)
     s.check("s223-VI02: the void beside the walkway is black (LP1 0 / 1 / 1; teal before)", max(rgb) <= 6, rgb=rgb, file=f)
+    s.teleport(9500, 1199, -60625, settle=2.0)      # the colour filter follows the player's area: stand there as in LP1's shot
     s.ok("freecam", "pose", *S7)
     s.sleep(3.0)
     f = s.shot()

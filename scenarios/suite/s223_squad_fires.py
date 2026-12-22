@@ -71,6 +71,11 @@ def run(s):
     s.check("the leader's 14/1 after 13/15 (LP1 4 s of script + its hint page: 5.2 s with the page closed at once)",
             t_141 is not None and t_15 is not None and 2.5 <= t_141 - t_15 <= 9.0,
             gap=(t_141 - t_15) if (t_141 and t_15) else None)
+    # LP1's tour teleport makes Wayne land and turn (his boot steps); the door's doesn't: walk him 1.5 s instead
+    s.cleanups.append(lambda: s.call("write", "dev.keys", 0))
+    s.call("write", "dev.keys", 1)
+    cues.wait(1.5)
+    s.call("write", "dev.keys", 0)
     cues.wait(1.0)
     guard_rows(s, cues, at_h11, t_dead)
 
