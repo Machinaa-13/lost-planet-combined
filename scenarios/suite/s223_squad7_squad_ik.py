@@ -16,6 +16,16 @@ import _squad3 as Q  # noqa: E402
 
 
 def run(s):
+    # Squad7 2026-12-10: the rule is off by default since squad7d (LP1's act-start plant table, SquadActPlants); this
+    # scenario turns it on for itself (ini + the stage load in Q.start: ReadLiveSettings) and off again at the end
+    s.write("ini:LP1Test.SquadIkFeet", 1)
+    try:
+        body(s)
+    finally:
+        s.write("ini:LP1Test.SquadIkFeet", 0)
+
+
+def body(s):
     Q.start(s)
     sq0 = Q.squad(s)
     ik0 = sq0.get("ik") or {}
@@ -33,6 +43,11 @@ def run(s):
     s.number("ik_moving_skipped", ik.get("moving", -1))
     s.number("hm__50", (sn.get("sets") or {}).get("hm__50", -1))
     s.check("IK edges seen on the squad (slot 236 chained)", ik.get("edges", 0) >= 20, ik=ik)
-    s.check("plants while standing (LP1: ~126 per whole tour; this part ~20 or more)", ik.get("plants", 0) >= 10, ik=ik)
+    # Squad7 2026-12-10: since squad7d the turns play LP1's turn motions (both feet stay up, as LP1's) and LP1's act-start
+    # table makes the standing plants (SquadActPlants); with the rule turned on here it still plants 6-9 in this part (LP2f).
+    # This bar only checks that the off-by-default rule still works; it is NOT a parity number: LP1 makes 132 squad plants
+    # in acts that don't travel per s223 tour (Fx5's trace, 19 by 75 s, 73 by 120 s), ours ~44-60 (act table) in
+    # s223_squad7_turn_motion's part: a gap, parity row s223-SQ24
+    s.check("plants while standing (the rule still works: 3 or more in this part)", ik.get("plants", 0) >= 3, ik=ik)
     s.check("moving edges left to LP2's contacts (no double plants)", ik.get("moving", 0) >= 1, ik=ik)
     s.check("no failed foot calls", ik.get("fail", 1) == 0, ik=ik)

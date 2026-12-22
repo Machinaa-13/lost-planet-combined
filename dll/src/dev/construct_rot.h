@@ -30,6 +30,25 @@ struct ConRot {
         out[0] = o[0]; out[1] = o[1]; out[2] = o[2];
     }
     bool level() const { return fabsf(m[1][1] - 1.f) < 1e-5f; }
+    // Forge6: groups and magnets
+    ConRot operator*(const ConRot& o) const {   // this then o's frame: (A * B) x = A (B x)
+        ConRot r;
+        for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) { r.m[i][j] = 0; for (int k = 0; k < 3; k++) r.m[i][j] += m[i][k] * o.m[k][j]; }
+        return r;
+    }
+    ConRot transposed() const { ConRot r; for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) r.m[i][j] = m[j][i]; return r; }
+    // back to yaw / pitch / roll (degrees) for R = Ry(yaw) Rx(pitch) Rz(roll): row 1 = (cp sr, cp cr, sp), column 2 =
+    // (cp sy, sp, cp cy); straight up / down (cp ~ 0): roll 0, yaw from column 0
+    void euler(float* yaw, float* pitch, float* roll) const {
+        const float r2d = 180.f / 3.14159265f;
+        float sp = m[1][2] < -1.f ? -1.f : m[1][2] > 1.f ? 1.f : m[1][2];
+        *pitch = asinf(sp) * r2d;
+        if (fabsf(sp) > 0.9999f) { *roll = 0.f; *yaw = atan2f(-m[2][0], m[0][0]) * r2d; }
+        else { *roll = atan2f(m[1][0], m[1][1]) * r2d; *yaw = atan2f(m[0][2], m[2][2]) * r2d; }
+        if (*yaw < 0.f) *yaw += 360.f;
+        if (fabsf(*pitch) < 1e-3f) *pitch = 0.f;
+        if (fabsf(*roll) < 1e-3f) *roll = 0.f;
+    }
     void quat(float q[4]) const {   // (x, y, z, w); yaw only gives (0, sin(yaw/2), 0, cos(yaw/2)) as before
         float t = m[0][0] + m[1][1] + m[2][2];
         if (t > 0) {

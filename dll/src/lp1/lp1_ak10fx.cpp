@@ -44,6 +44,7 @@ bool Lp1FxLoadResList(const char* rel);                         // lp1_fx.cpp
 bool Lp1FxSpawnUnit(const char* efl, const float pos[3], float yaw);
 void* Lp1FxSpawnOn(const char* efl, void* parent, int joint);
 void* Lp1FxSpawnFree(const char* efl, const float pos[3]);
+bool Lp1FloorBelow(const float q[3], float down, float hit[3]);   // lp1_fxtwin.cpp (Dead2)
 bool Lp1FxUnitLive(void* u);
 void Lp1FxEnd(void* u);
 bool Lp1UnitSfxPlayClass(void* unit, int slot, int req, const float* pos);   // lp1_unitsfx.cpp
@@ -132,6 +133,7 @@ struct Beam {
     bool rayOk = false;
     double since = 0;
     bool landed = false;      // Hive4 round 2: the stream reached the ground (LP1 +0x1A1): no more ground hits
+    int landTick = 0;         // Dead2 2026-12-10: the last 20-tick landing test
 };
 std::mutex g_beamLock;                  // g_beams (Lp1Ak10FxBeamRay reads it from the unit step)
 std::map<u8*, Beam> g_beam;
@@ -224,15 +226,34 @@ bool SetDir(u8* fx, const float d[3]) {
 // (node 0) within +-20 cm of the owner's height; a hit -> its own list's group 10 there (dir = the beam's, flat) + two
 // kind-6 shells 10 m beside (0x0091B120, not ported). vfunc_41 (modes 4 / 6) sets +0x1A1 when a ray ahead of the head
 // hits geometry. LP1h: mode 4 lands 1.36 / 1.42 s in (the head on the floor ~37 m out), mode 5 never reaches the floor.
-// Ours: the head = origin + dir x the stream's length (70 t + t^2 / 2, 30 ticks a second); when it crosses the owner's
-// height -> `beamhit` there once.
+// Dead2 2026-12-10 (s223-EN04): LP1's rule itself, for modes 4 and 5: every 20 ticks the head (origin + dir x (70 t +
+// t^2 / 2), 30 ticks a second) casts down onto our LP1 floor; a floor within +-20 cm of the owner's height lands
+// (`beamhit` = ak1010 group 10 there, once). LP1u s7 (path beams 0x13 / 0x14 over the corridor floor): LP1's ice
+// crystal clusters (group 10's type-5 meshes effect\efm_AK\efm2000\efm_2000_02, hold 200 frames) cover the stairs in
+// front of the Green Eye; ours made none (the old rule only let a downward stream land, when it crossed the owner's
+// height). Hive4's LP1h cliff site: the floor under the head is not at the owner's height there, so no landing (as LP1).
+// Mode 4 now samples at 0.67 / 1.33 s (LP1h lands 1.36 / 1.42 s; the old rule 1.8 s).
+int g_landRule = 1;   // [LP1Test] Ak10LandRule (0 = the old crossing rule, mode 4 only)
 void GroundHit(u8* u, Beam& b, const float o[3], const float d[3], double now) {
-    if (b.landed || d[1] > -0.01f) return;
+    if (b.landed) return;
     float oy = 0.f;
     if (!Rd(u + 0x34, &oy)) return;
     const float t = (float)(now - b.since) * 30.f;
     float len = 70.f * t + 0.5f * t * t;
     if (len > 15600.f) len = 15600.f;
+    if (g_landRule > 0) {
+        const int tick = (int)(t / 20.f);
+        if (tick <= b.landTick) return;
+        b.landTick = tick;
+        const float head[3] = {o[0] + d[0] * len, o[1] + d[1] * len, o[2] + d[2] * len};
+        float hit[3];
+        if (!Lp1FloorBelow(head, 5000.f, hit) || fabsf(hit[1] - oy) > 20.f) return;
+        b.landed = true;
+        const char* e = Efl("beamhit");
+        if (g_fxOn && e) { if (!Lp1FxSpawnUnit(e, hit, atan2f(d[0], d[2]))) g_spawnFail++; else g_groundHits++; }
+        return;
+    }
+    if (b.mode != 4 || d[1] > -0.01f) return;
     const float need = (oy - o[1]) / d[1];   // distance along the beam to the owner's height
     if (need <= 0.f || len < need) return;
     b.landed = true;
@@ -253,7 +274,7 @@ void BeamFrame(u8* u, Beam& b) {
         std::lock_guard<std::mutex> l(g_beamLock);
         memcpy(b.origin, o, sizeof(o)); memcpy(b.dir, d, sizeof(d)); b.rayOk = true;
     }
-    if (b.mode == 4) GroundHit(u, b, o, d, g_frameNow);
+    if (b.mode == 4 || (b.mode == 5 && g_landRule > 0)) GroundHit(u, b, o, d, g_frameNow);   // Dead2: + mode 5
     if (!b.fx || !Lp1FxUnitLive(b.fx)) return;
     // Hive4 round 2: the effect unit is free (not parented: a unit on joint 50 took the joint's scale and its stream all
     // but vanished): world position = the origin, every frame, as LP1's shell does (+0x40 from the joint each update)
@@ -404,6 +425,7 @@ void Lp1Ak10FxInstall() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_fxOn = GetPrivateProfileIntW(L"LP1Test", L"Ak10Fx", 1, ini.c_str()) != 0;
     g_feetOn = GetPrivateProfileIntW(L"LP1Test", L"Ak10Feet", 1, ini.c_str()) != 0;
+    g_landRule = GetPrivateProfileIntW(L"LP1Test", L"Ak10LandRule", 1, ini.c_str());   // Dead2 2026-12-10
     g_footHz = (float)GetPrivateProfileIntW(L"LP1Test", L"Ak10FootHz", 120, ini.c_str());
     if (g_footHz < 10.f) g_footHz = 120.f;
     Lp1MissionAddHook(&kHook);
