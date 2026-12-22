@@ -14,7 +14,8 @@
 // keeps its life FRACTION and gets the new max; enemies created later start at the new max. No player count limit.
 // Enemies: units with category (+0x1F) 1 human / 2 VS / 3 Akrid and control status (+0xCD0) 3 (computer side), alive.
 // [LP1Test] Toughness=1 (0 = off: LP2's class values everywhere); door `mission tough [humans N|bots N|auto]`.
-#include "lp1_difficulty.h"   // Diff1 2026-12-10: Green Eye part lives x0.8 on Easy
+#include "lp1_difficulty.h"
+#include "lp1_teng.h"   // Diff1 2026-12-10: Green Eye part lives x0.8 on Easy
 #include "../lpc.h"
 #include "../door/json.h"
 #include "mission.h"
@@ -485,6 +486,8 @@ void GeFrame(u8* u, double now) {
 }
 using V174_t = float(__fastcall*)(u8* self, void* edx, float dmg, int shape, u8* hit);
 V174_t oV174Ak09, oV174Ak00, oV174Ak0B, oV174Base;
+bool Enemy(u8* u);
+long g_levelHits;   // Diff2: hits scaled by LP1's enemy damage per level
 float WeakAdjust(u8* self, float in, float out, int shape, u8* hit) {
     if (!g_lp1Stage) return out;
     std::lock_guard<std::recursive_mutex> l(g_lock);
@@ -573,6 +576,14 @@ float WeakAdjust(u8* self, float in, float out, int shape, u8* hit) {
         if (m == g_melee.end() && !rootCls.empty()) m = g_melee.find(rootCls);
         if (m != g_melee.end()) { res = m->second < 0.f ? 0.f : out * m->second; g_meleeHits++; rule = "melee " + m->first; if (object) g_objMeleeHits++; }
         if (SquadGuarded(self)) { res = 0.f; g_squadGuarded++; rule = "squad guard (13/10 clear)"; }   // Tough4
+        // Diff2 2026-12-10: LP1 damageCore 0x00716BA4: a hit by an enemy unit itself (control status 3; not its shell or
+        // weapon) goes through 0x009A33C0: x0.8 Easy / 1 Normal / 1.2 Hard / 1.5 Extreme (real LP1, s104 mound uAk00:
+        // Extreme 450 / 1050 = 300 / 700 x 1.5, Normal 500).
+        if (res > 0.f && a && a != self && Enemy(a)) {
+            float f = Lp1DifficultyEnemyDamageScale();
+            if (f != 1.f) { res *= f; g_levelHits++; rule += rule.empty() ? "level" : " + level"; }
+        }
+        if (res > 0.f && self == Me()) Lp1TengOnHit(self, res);   // Diff2: LP1's T-ENG loss on hits (Extreme, LP1 drain)
     }
     // Tough5: LP1's distance falloff k for this shot (see g_falloff); LP2's own falloff runs after this virtual returns
     float k2 = -1.f, k1 = -1.f, shotDist = -1.f;
@@ -1110,6 +1121,7 @@ Json ToughCommand(const std::vector<std::string>& args, const std::string&) {
     j["blast_rules"] = (double)g_blast.size(); j["melee_rules"] = (double)g_melee.size();
     // Tough4: Green Eye parts
     j["part_rules"] = (double)g_parts.size(); j["part_hits"] = (double)g_partHits; j["parts_broken"] = (double)g_partBroken;
+    j["level_hits"] = (double)g_levelHits;   // Diff2
     j["armour_hits"] = (double)g_armourHits; j["melee_blocked"] = (double)g_meleeBlocked; j["part_held"] = (double)g_partHeld;
     j["squad_guard"] = g_squadGuard; j["squad_guarded"] = (double)g_squadGuarded; j["leaving_guard"] = g_leavingGuard; j["leaving_guarded"] = (double)g_leavingGuarded;   // Squad10
     j["ge_look"] = g_geLookOn; j["ge_swaps"] = (double)g_geSwaps; j["ge_gated"] = (double)g_geGated;   // Tough5

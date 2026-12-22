@@ -1,11 +1,13 @@
-"""Diff1 2026-12-10 (P9, other difficulties): shared check for the four per-difficulty scenarios (helper, not a scenario).
+r"""Diff1 2026-12-10 (P9, other difficulties): shared check for the four per-difficulty scenarios (helper, not a scenario).
 LP1 at each level (real LP1 via lp1door, work\scratch\diff1\lp1_sets.json; LP1 code in notes\engine\ai-and-think.md
 "Difficulty: what LP1 changes per level") vs ours with game.difficulty set:
 - difficulty-masked objects (ObjSet userData[15], lp1_match.cpp): s104 uOm7003 3/3/3/4, uOm7100 2/2/2/0, uAk00 2/2/2/3,
   uAk09 5/5/6/6, uAk0E 8/8/8/10; s111 uOm7003 2/2/2/1, uOm7100 2/2/2/0, uVs04 2/2/1/0, uAk09 0/0/2/4 (Easy..Extreme)
 - enemy senses x0.8 / 1 / 2 / 2, Extreme: enemies sense you outright (lp1_difficulty.cpp)
 - enemy shell aim threshold 4 / 8 / 12 / 16 (LP1 tables by level; LP2 indexed them by its own value)
-- your damage from the s104 mound uAk00 = LP1 / 10 per act on every level (LP1 does not scale it)."""
+- your damage from the s104 mound uAk00 = LP1 / 10 per act x LP1's enemy damage by level (0x009A33C0: 0.8 / 1 / 1.2
+  / 1.5; Diff2: real LP1 Extreme 450 / 1050 = 300 / 700 x 1.5)
+- LP1 drain T-ENG: a hit on you costs LP1's damage x 0.01 T-ENG on Extreme only (Diff2, LP1 damageCore 0x007172CF)."""
 LEVELS = ("Easy", "Normal", "Hard", "Extreme")
 LP2_VALUE = {0: 3, 1: 0, 2: 1, 3: 2}   # LP1 level -> LP2 cInfoGame difficulty
 SETS = {"s104": {"uOm7003": (3, 3, 3, 4), "uOm7100": (2, 2, 2, 0), "uAk00": (2, 2, 2, 3), "uAk09": (5, 5, 6, 6),
@@ -13,6 +15,7 @@ SETS = {"s104": {"uOm7003": (3, 3, 3, 4), "uOm7100": (2, 2, 2, 0), "uAk00": (2, 
         "s111": {"uOm7003": (2, 2, 2, 1), "uOm7100": (2, 2, 2, 0), "uVs04": (2, 2, 1, 0), "uAk09": (0, 0, 2, 4)}}
 FACTOR = (0.8, 1.0, 2.0, 2.0)
 AIM = (4, 8, 12, 16)
+DMG = (0.8, 1.0, 1.2, 1.5)
 MELEE = {(1, 0): 40.0, (1, 1): 40.0, (1, 2): 70.0, (1, 3): 70.0, (1, 0xA): 50.0, (1, 0xB): 50.0, (1, 0x10): 30.0}
 
 
@@ -30,6 +33,7 @@ def run_level(s, lv):
     s.cleanups.append(lambda: s.call("write", "player.mLife", "100", unsafe=True))
     s.cleanups.append(lambda: s.call("write", "player.mLifeMax", "100", unsafe=True))
     s.write("game.difficulty", LP2_VALUE[lv])
+    s.ini("Rules.ThermalEnergy", "LP1 drain")
     for st in ("s111", "s104"):   # s104 last: the senses / damage part runs there
         s.warp("lp1 " + st[1:], fresh=True)
         s.wait_frames(60)
@@ -61,6 +65,8 @@ def run_level(s, lv):
     s.ok("write", "player.mLifeMax", "10000", unsafe=True)
     s.ok("write", "player.mLife", "10000", unsafe=True)
     nxt = s.call("mission", "tough", "dmglog", "on").get("next", 0)
+    s.write("player.mEnergy", 9000, unsafe=True)
+    hl0, hd0 = s.read("teng.hitLoss"), s.read("teng.hitDrains")
     for i in range(8):
         s.sleep(6.0)
         s.teleport(-6168 + (1200 if i % 2 == 0 else 0), -17900, 2125)
@@ -85,7 +91,16 @@ def run_level(s, lv):
     for d in calls:
         a = int(d.get("att_act", -1))
         want = MELEE.get((a >> 8, a & 0xFF))
+        want = None if want is None else want * DMG[lv]
         if want is None or abs(d["out"] - want) > 0.05:
             bad.append((hex(a), d["in"], d["out"], want))
-    s.check("uAk00 hits on you = LP1 / 10 per act on %s (LP1 does not scale them)" % LEVELS[lv], not bad,
+    s.check("uAk00 hits on you = LP1 / 10 per act x %.1f on %s (LP1's enemy damage by level)" % (DMG[lv], LEVELS[lv]), not bad,
             hits=[(hex(int(d.get("att_act", -1))), d["in"], d["out"]) for d in calls][:12], bad=bad[:6])
+    hl, hd = s.read("teng.hitLoss") - hl0, s.read("teng.hitDrains") - hd0
+    dealt = sum(d["out"] for d in calls)
+    s.number("teng_hit_loss", round(hl, 2))
+    if lv == 3:
+        s.check("Extreme: each hit on you cost LP1's damage x 0.01 T-ENG (LP1 drain)", hd == len(calls) and abs(hl - dealt * 0.1) < 0.05,
+                drains=hd, hits=len(calls), loss=hl, want=dealt * 0.1)
+    else:
+        s.check("%s: hits cost no T-ENG (Extreme only)" % LEVELS[lv], hd == 0, drains=hd, loss=hl)

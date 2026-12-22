@@ -295,6 +295,7 @@ MLF(patched) MLF(phantoms) MLF(messages)
 #define TENGF(n) bool GetTeng_##n(double* v) { return TengDoorGet("teng." #n, v); }
 TENGF(mode) TENGF(fromHost) TENGF(level) TENGF(drained) TENGF(emptyLoss) TENGF(healLife) TENGF(healEnergy) TENGF(heals) TENGF(steps)
 TENGF(startSets) TENGF(startWas)   // Flow3 2026-11-25
+TENGF(hitLoss) TENGF(hitDrains)   // Diff2 2026-12-10
 #define MCF(n) bool GetMc_##n(double* v) { return MouseClipDoorGet(#n, v); }
 MCF(confine) MCF(simulateActive) MCF(simulateLoss) MCF(clipTest) MCF(clipMode) MCF(clipHeld) MCF(clipOurs) MCF(clipBy)
 MCF(clipCaller) MCF(clipLastNull) MCF(clipL) MCF(clipT) MCF(clipR) MCF(clipB) MCF(clipNowL) MCF(clipNowT) MCF(clipNowR)
@@ -486,6 +487,8 @@ const Field kFields[] = {
     {"teng.healLife", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 drain: life healed from T-ENG since the start", GetTeng_healLife, NoSet},  // Thermal 2026-11-24
     {"teng.healEnergy", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 drain: T-ENG spent on healing since the start", GetTeng_healEnergy, NoSet},  // Thermal 2026-11-24
     {"teng.heals", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 drain: heals started", GetTeng_heals, NoSet},  // Thermal 2026-11-24
+    {"teng.hitLoss", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 drain: T-ENG lost to hits on you (Extreme: damage x 0.01 of LP1's)", GetTeng_hitLoss, NoSet},  // Diff2
+    {"teng.hitDrains", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 drain: hits on you that cost T-ENG", GetTeng_hitDrains, NoSet},  // Diff2
     {"teng.steps", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 drain: 120 Hz LP1 steps run", GetTeng_steps, NoSet},  // Thermal 2026-11-24
     {"teng.startSets", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 start T-ENG (1000) set at a mission start / Retry: how many times", GetTeng_startSets, NoSet},  // Flow3 2026-11-25
     {"teng.startWas", nullptr, 0, T::Fn, 0, 0, false, "player", "T-ENG just before the last LP1 start value (-1 = none yet)", GetTeng_startWas, NoSet},  // Flow3 2026-11-25
