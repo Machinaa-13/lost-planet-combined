@@ -70,7 +70,9 @@ bool Lp1ReadyListed();           // ready.txt exists (a kit build)
 //   (sGameManager +0x50870 bit 3, read by 0x007E66E0); -1 = as the save has it.
 struct WarpStartOptions { int difficulty = -1; int pad = -1; bool direct = true; int friendlyFire = -1; int character = -1; };
 void WarpSetStartOptions(const WarpStartOptions& o);
-int WarpDifficultyFromMenu(int menuIndex);  // our menus' Easy/Normal/Hard/Extreme (0..3) -> LP2's value
+int WarpDifficultyFromMenu(int menuIndex);  // (comment kept below)
+bool WarpApplyDifficulty(int lp2Value);      // Diff1 2026-12-09: set LP2's difficulty now (all three copies; door game.difficulty)
+int WarpDifficultyNow();                     // Diff1: cInfoGame mDifficulty (LP2's value), -1 unknown  // our menus' Easy/Normal/Hard/Extreme (0..3) -> LP2's value
 struct WarpProgressInfo {
     WarpState state = WarpState::Idle;
     int step = 0, steps = 3;   // 1 session set-up (title, save), 2 loading the area, 3 in the level

@@ -21,6 +21,7 @@ enum Tok : int {
     TokOk, TokSelText, TokHeading, TokHeadingDim,
     // Construct (Forge1 2026-12-08): in-world marker colours per item kind
     TokConSpawn, TokConWeapon, TokConVs, TokConObject, TokConSpawner, TokConLocked, TokConPiece, TokConZone, TokConTeleport,
+    TokConHeat, TokConCold,   // Forge6: heat / cold zones
     TokAcc2,  // resolved, not read from the file: Acc2Lp1 or Acc2Lp2 by the game the menu is on
     TokCount
 };
