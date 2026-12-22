@@ -248,6 +248,25 @@ std::string Narrow(const wchar_t* w) {
 
 bool Lp1TablesLoaded() { return g_mapSize != 0; }  // used by lp1_area_script.cpp, dev\warp.cpp
 
+// Hive2 2026-11-24: a stage's own extra table (src\lp1\lp1_boss.cpp: lpc\boss\redirect_<stage>.txt), for a loaded LP1 set.
+// Map111 2026-12-02: its lines go FIRST on a shared key (the most specific table wins): s111's nest bake overrides
+// lpc\akrid\redirect_lp1_akrid.txt's self-line for lpc\akrid\ak0d_BM-00.
+// Hive7 2026-12-22: at launch too. warp.cpp saves the last stage's tables in LPC.ini and doesn't switch when they are
+// already loaded, so quitting in s111, starting again and continuing there drew the raw nests and eggs.
+// Test: scenarios\relaunch_stage_tables.py.
+static void AddStageTable(const std::string& tables, Map& m, const char* when) {
+    if (m.empty()) return;
+    std::string st = Lp1BossStageTable(tables);
+    size_t keys = m.size();
+    Map extra;
+    if (st.empty() || !LoadTable(g_gameDir + L"\\nativePC\\" + std::wstring(st.begin(), st.end()), extra)) return;
+    for (auto& kv : extra) {
+        auto& v = m[kv.first];
+        v.insert(v.begin(), kv.second.begin(), kv.second.end());
+    }
+    Log("lp1: stage extra table %s (+%zu keys, %zu lines first)%s", st.c_str(), m.size() - keys, extra.size(), when);
+}
+
 // Warp (src\dev\warp.cpp): use these tables instead of the current ones, from the next resource request on.
 // `tables` = the [LP1Test] Redirect format ("lpc\\a.txt;lpc\\b.txt", relative to nativePC); "" = no LP1 tables
 // (plain LP2). Returns false and keeps the old tables if a named table is missing. RedirectScene is unchanged.
@@ -268,20 +287,7 @@ bool Lp1SetTable(const std::string& tables) {
             if (LoadTable(g_gameDir + L"\\nativePC\\" + wt, fresh)) Log("lp1: extra table %s (+%zu keys)", t.c_str(), fresh.size() - keys);
             else Log("lp1: extra table not found: %s", t.c_str());
         }
-    if (!fresh.empty()) {   // Hive2 2026-11-24: a stage's own extra table (src\lp1\lp1_boss.cpp: lpc\boss\redirect_<stage>.txt)
-        std::string st = Lp1BossStageTable(tables);
-        size_t keys = fresh.size();
-        // Map111 2026-12-02: its lines go FIRST on a shared key (the most specific table wins): s111's nest bake
-        // overrides lpc\akrid\redirect_lp1_akrid.txt's self-line for lpc\akrid\ak0d_BM-00
-        Map extra;
-        if (!st.empty() && LoadTable(g_gameDir + L"\\nativePC\\" + std::wstring(st.begin(), st.end()), extra)) {
-            for (auto& kv : extra) {
-                auto& v = fresh[kv.first];
-                v.insert(v.begin(), kv.second.begin(), kv.second.end());
-            }
-            Log("lp1: stage extra table %s (+%zu keys, %zu lines first)", st.c_str(), fresh.size() - keys, extra.size());
-        }
-    }
+    AddStageTable(tables, fresh, "");
     AcquireSRWLockExclusive(&g_mapLock);
     g_map.swap(fresh);
     g_tableNames = tables;
@@ -346,6 +352,7 @@ void Lp1RedirectInstall() {
             if (LoadTable(g_gameDir + L"\\nativePC\\" + wt, g_map)) Log("lp1: %zu resource redirects from %s (extra)", g_lines - before, t.c_str());
             else Log("lp1: extra table not found: %s", t.c_str());
         }
+    AddStageTable(Narrow(rel), g_map, " at launch");
     wchar_t always[4096] = {};
     GetPrivateProfileStringW(L"Redirect", L"Always", L"", always, 4096, ini.c_str());
     for (auto& t : SplitList(Narrow(always), ';')) {
@@ -356,6 +363,7 @@ void Lp1RedirectInstall() {
     }
     g_tableNames = Narrow(rel);  // Warp
     InterlockedExchange(&g_mapSize, (LONG)g_map.size());
+    if (!g_map.empty()) Log("lp1: tables at launch '%s' (%ld keys)", g_tableNames.c_str(), g_mapSize);
     if (!g_map.empty())
         Log("lp1: default scene scope: %s", g_defaultScenes.empty() ? "every scene" : Narrow(scope).c_str());
     if (prefix[0] && pool[0]) {
