@@ -113,4 +113,7 @@ def zones(s, points):
         h = s.call("zonecolor", "at", *p).get("here") or {}
         if h.get("color") != col or abs(h.get("intensity", -9) - inten) > 0.01 or abs(h.get("rate", -9) - rate) > 0.01:
             bad.append((name, h.get("color"), h.get("intensity"), h.get("rate"), "LP1 %s x%.2f %.2f" % (col, inten, rate)))
+    st = s.call("zonecolor")      # `at` answers from the table even with ZoneEffectColor=0: effects must really have got it
+    if not st.get("active") or st.get("zoned", 0) < 1:
+        bad.append(("no effect takes a zone colour", "active %s" % st.get("active"), "effects coloured %s" % st.get("zoned")))
     return bad
