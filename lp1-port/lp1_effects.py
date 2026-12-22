@@ -906,6 +906,10 @@ class Converter:
         trail_sprite = (t == 6 and getattr(self, "type6_sprites", False)) or \
             (t == 1 and getattr(self, "trail_mode2_sprites", False) and el.b[el.o + 0xB1] == 2)
         ray = t == 6 and trail_sprite
+        if ray and getattr(self, "type6_skip_ribbon_cells", False) and any("lp2000" in x for x in el.textures):
+            # Break4 2026-12-10: lp2000's cells are ribbon cross-sections (256 x 256, sampled along LP1's strand); as a
+            # camera-facing square sprite cell 0 is a purple spiky disc (ak0020 on s104's roof Akrid, parity s104-WC02)
+            return None, "type 6 ribbon on lp2000's strand cells (as a sprite: a disc)"
         if trail_sprite:
             t = 1
         if t == 14 and GLARE_CONE_SKIP and not force_sprite and 0.0 < el.f(0x170, "f") < math.pi:

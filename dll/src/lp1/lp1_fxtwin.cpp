@@ -1286,3 +1286,14 @@ extern "C" void Lp1FxTwinRockSetup(void* unit) {
     q.owner.set(u);
     Enqueue(q);
 }
+
+// Break4 2026-12-10: a whole twin set (lp1_fxtwin.py WHOLE) at a world point, for other DLL code on the game thread
+// (lp1_audit.cpp: the s104 roof uAk00's landing, LP1 uAk00::state10 step 7 vfunc_467 = 0x4000042 ak0018). Upright, no
+// parent; `around` is only the spawn's owner for LP2's bookkeeping. nullptr when off, missing or refused.
+extern "C" void* Lp1FxTwinSpawnAt(const char* set, void* around, const float* pos) {
+    if (g_on <= 0 || g_stage.empty() || !set || !pos) return nullptr;
+    std::string e = kTwinDir + set;
+    if (!EflThere(e)) { Log("lp1 fxtwin: %s.efl missing (rerun lp1_fxtwin.py)", e.c_str()); return nullptr; }
+    float up[3] = {0, 1, 0};
+    return SpawnAt(e, (u8*)around, pos, up);
+}
