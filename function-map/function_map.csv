@@ -17840,7 +17840,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x009bac80,17,FUN_009bac80,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x009baca0,24,FUN_009baca0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x009bacc0,603,FUN_009bacc0,,DEFAULT,0,18,1,0,,,game,default (no library evidence),,
-0x009baf20,47,FUN_009baf20,,DEFAULT,0,6,0,0,,,game,default (no library evidence),Enemy,all 6 callers are Enemy
+0x009baf20,47,actIceCarcassB,uCharacterBase,USER_DEFINED,0,6,0,0,,,game,default (no library evidence),Enemy,all 6 callers are Enemy
 0x009baf50,97,FUN_009baf50,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x009bafc0,217,FUN_009bafc0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x009bb0a0,644,FUN_009bb0a0,,DEFAULT,0,1,5,0,,,game,default (no library evidence),,
@@ -18363,7 +18363,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x009ff6d0,72,newInstance,uAk74::MyDTI,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT DTI uAk74 new_instance,Enemy,class uAk74::MyDTI
 0x009ff720,34,newInstance,uAk76::MyDTI,USER_DEFINED,0,0,2,1,Info:LPC MT DTI,,game,MT DTI uAk76 new_instance,Enemy,class uAk76::MyDTI
 0x009ff750,2852,vfunc_162,uAk00,USER_DEFINED,0,0,16,13,Info:LPC MT DTI,,game,MT vtable uAk00 slot 162,Enemy,class uAk00
-0x00a002a0,198,FUN_00a002a0,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
+0x00a002a0,198,actDeath,uAk00,USER_DEFINED,0,1,2,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00a00370,194,vfunc_428,uAk00,USER_DEFINED,0,0,3,9,Info:LPC MT DTI,,game,MT vtable uAk00 slot 428,Enemy,class uAk00
 0x00a00440,146,FUN_00a00440,,DEFAULT,0,1,2,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
 0x00a004e0,974,FUN_00a004e0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Enemy,all 1 callers are Enemy
