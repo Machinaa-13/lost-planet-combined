@@ -1360,6 +1360,10 @@ void WarpSetStartOptions(const WarpStartOptions& o) {  // Relay 2026-11-02
     LeaveCriticalSection(&g_lock);
 }
 
+bool WarpApplyDifficulty(int d) { return ApplyDifficulty(d); }   // Diff1 2026-12-09
+int WarpDifficultyNow() {
+    __try { BYTE* info = *g_ppInfo; return info ? info[0x5E0] : -1; } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+}
 int WarpDifficultyFromMenu(int i) {  // Easy, Normal, Hard, Extreme -> LP2's 3, 0, 1, 2
     static const int k[] = {3, 0, 1, 2};
     return i >= 0 && i < 4 ? k[i] : -1;
