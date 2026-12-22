@@ -626,6 +626,7 @@ bool LifeOf(u8* u, float* out) {   // 0x009B6F80 (as lp1_squad.cpp's GetLife), t
     __try { *out = ((GetLife_t)0x009B6F80)(u); return true; }
     __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_unitsfx.cpp LifeOf")) { return false; }
 }
+bool g_firstSight = true;   // [LP1Test] AkridFirstSight
 void MotionSe(u8* u, const AkClass& K) {
     unsigned short mot = 0xFFFF; float fr = 0.f;
     if (!Rd(u + 0x2A4, &mot) || !Rd(u + 0x2B8, &fr) || (mot >> 8) != 0) return;   // bank 0 only (the class's own list)
@@ -635,6 +636,9 @@ void MotionSe(u8* u, const AkClass& K) {
     auto rm = K.remap.find(m);
     int lp1 = rm != K.remap.end() ? rm->second : m;
     float from = st.mot == m ? st.frame : -1.f;
+    // Sound14 2026-12-22: a unit first seen deep in a motion (or a motion started deep in) doesn't fire the events it
+    // never passed: LP1 only fires on the frame (s104's nests played AK_0D00 4 + 5 at once per tour, LP1 never)
+    if (st.mot != m && g_firstSight && fr > 6.f) from = fr - 1.f;
     bool wrap = st.mot == m && fr + 0.5f < st.frame;
     st.mot = m; st.frame = fr;
     auto it = K.ev.find(lp1);
@@ -1484,7 +1488,12 @@ void OnFrame(const char*, double now, float dt) {
                 L.cls = c->second; L.seen = g_tick;
                 Rd(u + 0x30, &L.pos[0]); Rd(u + 0x34, &L.pos[1]); Rd(u + 0x38, &L.pos[2]);
                 float life = 1.f;
-                if (!L.down && LifeOf(u, &life) && life <= 0.f) {
+                // Sound14 2026-12-22: a unit its script group deletes leaves without a sound in LP1 (delete request only);
+                // ours: +0x1938 mIsDeleteUnitReq, or LP2's "deleted by its group" death mark +0xCC4 & 0x800 (s111 group 5:
+                // one uAk01 died audibly at the boss's wake in every tour, LP1 never)
+                u8 del = 0; uint32_t st2 = 0;
+                bool quiet = (Rd(u + 0x1938, &del) && del) || (Rd(u + 0xCC4, &st2) && (st2 & 0x800));
+                if (!L.down && !quiet && LifeOf(u, &life) && life <= 0.f) {
                     L.down = true;
                     unsigned char var = 0;
                     Rd(u + 0xB88, &var);   // uAk09: variants 16..18 die without it (LP1 0x00757D60)
@@ -1798,8 +1807,11 @@ bool Lp1UnitSfxPlayClass(void* unit, int slot, int req, const float* pos) {
     return PlayAt(slot == 0 ? k->second.se0 : slot == 3 ? k->second.se3 : std::string(), req, pos);
 }
 
+void Lp1AkSoundInstall();   // lp1_aksound.cpp (Sound14)
+
 void Lp1UnitSfxInstall() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
+    g_firstSight = GetPrivateProfileIntW(L"LP1Test", L"AkridFirstSight", 1, ini.c_str()) != 0;
     g_on = GetPrivateProfileIntW(L"LP1Test", L"UnitSfx", 1, ini.c_str()) != 0;
     g_cull = (float)GetPrivateProfileIntW(L"LP1Test", L"UnitSfxCull", 2500, ini.c_str());
     if (!g_on) { Log("lp1 unitsfx: off ([LP1Test] UnitSfx=0)"); return; }
@@ -1825,6 +1837,7 @@ void Lp1UnitSfxInstall() {
     bool rl = HookCode((void*)0x00C77C10, (void*)hkReload, (void**)&oReload, "uWeapon::vfunc_344 0x00C77C10 (LP1 reload SE 5 / 6 on the wire, Sound12)");
     bool va = HookCode((void*)0x00B67EF0, (void*)hkVsArmor, (void**)&oVsArmor, "uVs04::vfunc_745 0x00B67EF0 (LP1 VS_COMMON 0x59, Sound12)");
     Log("lp1 unitsfx: LP1 reload SEs %s, VS armour hit SE %s", rl ? "on" : "NOT HOOKED", va ? "on" : "NOT HOOKED");
+    Lp1AkSoundInstall();   // Sound14 2026-12-22: Akrid hit / death / nest / part sounds
     g_actLog = GetPrivateProfileIntW(L"LP1Test", L"ActLog", 0, ini.c_str()) != 0;   // Sound12 (research)
     bool gc = HookCode((void*)0x00DF52C0, (void*)hkShellContact, (void**)&oShellContact, "uShell01::vfunc_35 0x00DF52C0 (LP1 grenade contact SEs, Sound12)");
     bool gb = HookCode((void*)0x00DFABD0, (void*)hkShellBlast, (void**)&oShellBlast, "uShell01::vfunc_111 0x00DFABD0 (LP1 grenade blast SE, Sound12)");
