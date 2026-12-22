@@ -6,7 +6,7 @@ the squad's slot 236 is chained, and a down edge while the member stands calls i
 LP1's footstep sound). Moving, LP2's own contacts plant (no double plants)."""
 NAME = "s223 squad: snow steps while standing (LP1's IK foot rule)"
 NEEDS = None
-TAGS = ("s223", "squad", "squad7c")
+TAGS = ("s223", "squad", "squad7c", "squad7e")
 XFAIL = None
 
 import os

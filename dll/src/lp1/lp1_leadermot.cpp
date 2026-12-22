@@ -56,6 +56,7 @@ struct G {
     // Squad7 2026-12-10: the hatch kneel (2, 2): where 0x308's root motion left him (held there through 0x316, x / z)
     float pin[3] = {};
     bool pinOn = false;
+    double turnEndAt = -100.0;   // Squad7 2026-12-22: game time its last turn act ended (Lp1BodyTurnEndedAgo)
 };
 std::map<u8*, G> g_g;            // per leader body
 std::map<u8*, bool> g_bank;      // bodies we hung our list on (true) / failed (false)
@@ -382,6 +383,7 @@ void OnFrame(const char*, double, float) {
                     Rd(u + 0xB78, &act);
                     if ((act & 0xFF) != 2 && Now() - g.at > 0.25) { end = true; g.step = -1; g_turnCut++; }   // a move took the body
                     else if (g.turnDone || since > TurnFrames(g.turnMot) / 30.0 / BaseSpd(u) + 1.0) { end = true; g.step = -1; g_turnEnds++; if (!g.turnDone) g_turnLate++; }
+                    if (end) g.turnEndAt = GameNow();
                 }
             }
             if (end) {
@@ -447,6 +449,13 @@ bool Lp1SquadTurnAim(int handle, const float aim[3]) {   // LP1: the move target
     if (it == g_g.end() || it->second.step != kTurnStep) return false;
     for (int i = 0; i < 3; i++) it->second.aim[i] = aim[i];
     return true;
+}
+double Lp1BodyTurnEndedAgo(const void* unit) {   // Squad7 2026-12-22
+    std::lock_guard<std::mutex> l(g_l);
+    auto it = g_g.find((u8*)unit);
+    double now = GameNow();
+    if (it == g_g.end() || now < 0 || it->second.turnEndAt < 0) return 1e9;
+    return now - it->second.turnEndAt;
 }
 bool Lp1SquadTurning(int handle) {
     u8* u = LeaderBody(handle);

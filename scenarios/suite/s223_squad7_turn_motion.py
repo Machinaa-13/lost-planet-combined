@@ -9,7 +9,7 @@ makes at the start of acts that don't travel.
   (SquadIkFeet=0): its standing edges would double them (ik.would / ik.dup)."""
 NAME = "s223 squad: LP1's turn motions on every turn act, LP1's act-start plants"
 NEEDS = None
-TAGS = ("s223", "squad", "squad7d")
+TAGS = ("s223", "squad", "squad7d", "squad7e")
 XFAIL = None
 
 import os
