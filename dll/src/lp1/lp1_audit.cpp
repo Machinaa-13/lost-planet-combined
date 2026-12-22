@@ -38,6 +38,7 @@ bool Lp1BossStageUp();   // lp1_boss.cpp: an LP1 stage is up (aArea_1_08 + an LP
 void Lp1FxDepthOffsetUnit(void* unit);   // lp1_fx.cpp (Crumble7 2026-12-02): LP1's sprite depth offset for our event units
 
 extern "C" void* Lp1FxTwinSpawnAt(const char* set, void* around, const float* pos);   // lp1_fxtwin.cpp (Break4)
+void Lp1FxWindUnit(void* unit);   // lp1_fx.cpp (Break4)
 
 namespace {
 
@@ -570,7 +571,10 @@ void OnFrame(const char* stage, double now, float) {
     KeepFrame(now);
     for (size_t i = 0; i < g_live.size();) {
         if (now >= g_live[i].until) { if (g_live[i].exits == AreaExitCount()) Kill(g_live[i].unit); g_live.erase(g_live.begin() + i); }
-        else i++;
+        else {   // Break4 2026-12-22: LP1's zone wind, not the borrowed area's (lp1_fx.cpp Lp1FxWindUnit)
+            if (g_live[i].exits == AreaExitCount() && UnitAlive(g_live[i].unit)) Lp1FxWindUnit(g_live[i].unit);
+            i++;
+        }
     }
 }
 

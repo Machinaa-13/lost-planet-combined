@@ -1082,6 +1082,15 @@ void Lp1FxDepthOffsetUnit(void* unit) {
     if (!have && free) { free->unit = (u8*)unit; free->exits = AreaExitCount(); }
     ReleaseSRWLockExclusive(&g_extraLock);
 }
+// Break4 2026-12-22 (s223-WC02): an LP1 effect unit another file spawned gets LP1's zone wind as its mWindForceVec
+// (+0x200), as lp1_fx's own sets do each frame. Without it the borrowed area's wind (1-08, outdoors) blew sh0100's
+// hatch smoke (LP1 windMode 1, k 0.575) out of the room at ~29 cm per tick; in LP1 it stays (s223 zone wind 0).
+// Game thread; the caller checks the unit is alive.
+void Lp1FxWindUnit(void* unit) {
+    if (!unit || g_noWind) return;
+    __try { float* w = (float*)((u8*)unit + kOffWind); w[0] = g_wind[0]; w[1] = g_wind[1]; w[2] = g_wind[2]; }
+    __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
 // lp1_weather.cpp: while converted LP1 effects run, 1-08's LP2 weather stays hidden (LP1 draws its own).
 bool Lp1FxOwnsWeather() { return g_active && g_enabled > 0; }
 // Flake3 2026-11-07: lp1_weather.cpp: LP1's ScrList for this stage has no core weather set (s121): LP1 has no falling snow

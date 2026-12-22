@@ -41,6 +41,9 @@ bool Lp1DoorCommandNow(int n, const std::string& what, std::string* result, std:
 
 using door::Json;
 
+extern "C" bool LpcClockField(const char* name, double* v);   // door\clock.cpp (time.* fields; Break4)
+void Lp1FxWindUnit(void* unit);   // lp1_fx.cpp (Break4): LP1's zone wind on an effect unit
+
 namespace {
 
 typedef unsigned char u8;
@@ -211,6 +214,14 @@ bool UnitOnLine(u8* unit, int line) {
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
     return false;
 }
+// Break4 2026-12-22: effect lives count game time where the door's game clock runs (time.gameSeconds: frozen while
+// the game is paused, e.g. the door's `time pause` of a same-moment capture, which cut sh0100's smoke at +1.5 s game
+// time); otherwise (no door) the mission clock as before.
+double FxClock() {
+    double v = 0;
+    if (LpcClockField("gameSeconds", &v) && v > 0) return v;
+    return g_now;
+}
 void KillFx(u8* unit) {
     if (!UnitOnLine(unit, kEffectLine)) return;
     Lp2LockSnap lp2snap207;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
@@ -218,8 +229,8 @@ void KillFx(u8* unit) {
 }
 void StepFx() {
     for (size_t i = 0; i < g_live.size();) {
-        if (g_now >= g_live[i].until) { KillFx(g_live[i].unit); g_live.erase(g_live.begin() + i); }
-        else i++;
+        if (FxClock() >= g_live[i].until) { KillFx(g_live[i].unit); g_live.erase(g_live.begin() + i); }
+        else { if (UnitOnLine(g_live[i].unit, kEffectLine)) Lp1FxWindUnit(g_live[i].unit); i++; }   // Break4: LP1's zone wind
     }
 }
 bool PlayFx(const std::string& name, const float pos[3], float yawRad) {
@@ -234,7 +245,7 @@ bool PlayFx(const std::string& name, const float pos[3], float yawRad) {
             Lp2LockSnap lp2snap224;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
             __try { u = ((Spawn_t)kSpawn)(mgr, x.res, p, r, 0, 0.f); } __except (Lp2LockFault(GetExceptionCode(), lp2snap224, "lp1_crumble.cpp:224")) { u = nullptr; }
         }
-        if (u) { g_fxSpawned++; g_live.push_back({u, g_now + FxLife(name)}); } else g_fxFailed++;
+        if (u) { g_fxSpawned++; g_live.push_back({u, FxClock() + FxLife(name)}); } else g_fxFailed++;
         if (pos[0] == 0.f && pos[1] == 0.f && pos[2] == 0.f)   // Crumble2: a stage set (s22302): its elements are world-placed
             Event("LP1 effect %s (world-placed stage set, spawned at the origin as LP1 does; its elements carry LP1's world positions): %s",
                   name.c_str(), u ? "spawned" : "FAILED");
