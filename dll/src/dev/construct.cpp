@@ -1489,7 +1489,7 @@ void DeleteOlderBakes(const std::string& map, const std::string& keepStem) {
 }
 
 bool InKillZone(const float p[3]);   // Forge8 (ForgeCheck 30): below
-extern double g_zoneGrace;
+extern double g_zoneGrace, g_playStartAt;
 bool EnterPlayAt(const Start& s, std::string* where) {
     if (!Me()) { *where = "not in gameplay"; return false; }
     const Item* sp = s.spawn ? Find(s.spawn) : nullptr;
@@ -1510,6 +1510,7 @@ bool EnterPlayAt(const Start& s, std::string* where) {
     *where = b;
     if (u8* me = Me()) { UnitPos(me, g_playStart); g_playStartYaw = sp ? sp->yaw : s.yaw; }   // Forge4: kill zones send you back here
     g_zoneGrace = GameNow() + 3.0;   // Forge8 (ForgeCheck 30)
+    g_playStartAt = GameNow();       // Forge8: a death right at the start is explained (water, a drop)
     if (InKillZone(g_playStart)) *where += " (inside a kill zone: move the zone or the spawn)";
     g_zoneSoftSince = 0; g_tpFrom = 0;
     g_fxEpoch++;     // Forge8: effects and sounds fire again for the play-test
@@ -1609,6 +1610,7 @@ bool InKillZone(const float p[3]) {
     return false;
 }
 double g_zoneGrace;   // Forge8 (ForgeCheck 30): kill zones wait until then (3 s after a send-back / the start)
+double g_playStartAt; // Forge8: when the play-test started (game time; 0 = said already)
 void ZoneRespawn(const char* why) {
     const Item* best = nullptr;   // the first player spawn by order (in mode, not in a kill zone), else where this play-test started
     for (auto& i : g_items)
@@ -1629,6 +1631,15 @@ void ZoneTick() {
     u8* me = Me();
     float p[3];
     if (!me || !UnitPos(me, p)) return;
+    // Forge8 (new-user pass, aArea_2_01): a player spawn on the sea's surface (the cursor lands on its Havok plane)
+    // kills you and the partners the moment the play-test starts. LP2 does the dying; we say why
+    if (g_playStartAt > 0 && GameNow() - g_playStartAt < 4.0) {
+        float life = 1.f;
+        if (CharLife(me, &life) && life <= 0.f) {
+            g_playStartAt = 0;
+            Toast("You died right at the start: the player spawn is over water or a drop (both kill). Move it and play again");
+        }
+    } else g_playStartAt = 0;
     bool soft = false;
     float teng = 0.f;   // Forge6: heat / cold zones: T-ENG per second, summed
     const Item* tz = nullptr;
@@ -1927,7 +1938,7 @@ void OfferSaved(bool afterRecover = false) {
     char b[256];
     if (!afterRecover && na > 0 && (n == -1 || FileTime(af) > FileTime(sf))) {
         _snprintf_s(b, _TRUNCATE, "An auto-save of this map (%d items, %s)\nis newer than its saved layout. Load the auto-save?", na, FileClock(af).c_str());
-        AskFor(Ask::Recover, b, "load the auto-save", n == -1 ? "start empty" : "no");
+        AskFor(Ask::Recover, b, "load the auto-save", n == -1 ? "start empty" : "not this one");   // Forge8: then the saved layout is offered
     } else if (n >= 0) {
         _snprintf_s(b, _TRUNCATE, "This map has a saved layout (%d items, %s).\nLoad it?", n, FileClock(sf).c_str());
         AskFor(Ask::LoadSaved, b, "load", "start empty");

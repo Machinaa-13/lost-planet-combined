@@ -42,11 +42,11 @@ def run(s):
     # --- a light
     li = new_id(s.ok("construct", "place", lights[0]["class"], 0, 0, 600, 0))
     s.ok("construct", "prop", li, "colour", 4)
-    s.ok("construct", "prop", li, "bright", 150)
+    s.ok("construct", "prop", li, "bright", 1.5)   # x the colour preset (0.05 - 8)
     s.ok("construct", "prop", li, "range", 1500)
     s.sleep(0.5)
     it = items(s)[li]
-    s.check("a light stands with its colour, brightness and reach", it.get("live") and it.get("colour") == 4 and it.get("bright") == 150 and it.get("range") == 1500,
+    s.check("a light stands with its colour, brightness and reach", it.get("live") and it.get("colour") == 4 and abs(it.get("bright", 0) - 1.5) < 0.01 and it.get("range") == 1500,
             item=it)
 
     # --- an effect: prefer a fire / smoke one (they show); else the first
@@ -73,7 +73,7 @@ def run(s):
     its = items(s)
     l2 = next((i for i in its.values() if i["type"] == "light"), {})
     s2 = next((i for i in its.values() if i["type"] == "sound"), {})
-    s.check("save / load keeps the light's colour / brightness / reach and the emitter's repeat", l2.get("colour") == 4 and l2.get("bright") == 150
+    s.check("save / load keeps the light's colour / brightness / reach and the emitter's repeat", l2.get("colour") == 4 and abs(l2.get("bright", 0) - 1.5) < 0.01
             and l2.get("range") == 1500 and abs(s2.get("respawn", 0) - 3) < 0.01 and l2.get("live"), light=l2, sound=s2)
 
     # --- the light budget

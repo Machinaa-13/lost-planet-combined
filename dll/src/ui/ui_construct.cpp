@@ -422,11 +422,11 @@ const HelpLine kHelpKeys[] = {
 };
 const HelpLine kHelpPad[] = {
     {"LEFT STICK / RIGHT STICK", "fly / look"}, {"LB / RB", "down / up"}, {"LT", "fast (holding: precise)"},
-    {"A", "place, pick up, put down"}, {"B", "cancel / clear"}, {"X", "settings of what you aim at, else library"},
+    {"A", "place, pick up, put down"}, {"B", "cancel / clear"}, {"X", "settings (aimed at) / library"},
     {"LB+X", "map settings: load, auto-save, leave"}, {"Y", "delete"}, {"LB+A", "select"}, {"LB+Y", "save as prefab"},
     {"D-PAD DOWN", "duplicate"}, {"D-PAD LEFT / RIGHT", "lock / level"}, {"D-PAD UP", "snap on / off"},
     {"RT + RIGHT STICK", "turn / nearer, farther"}, {"RT + D-PAD", "tilt"},
-    {"LB+RB + D-PAD", "left undo, right redo, up save, down carry"}, {"LB+RB + X", "nudge on world axes"},
+    {"LB+RB + LEFT / RIGHT", "undo / redo"}, {"LB+RB + UP / DOWN", "save / carry mode"}, {"LB+RB + X", "nudge on world axes"},
     {"L3+R3", "play-test / edit"}, {"BACK", "this help"},
 };
 float g_helpAppear;
@@ -436,9 +436,10 @@ void HelpPanel(ImDrawList* dl, const ConstructView& v, float W, float H, float d
     float a = g_helpAppear, sm = FontSize(Font::Small), pad = H * 0.022f, rowH = sm * 1.42f;
     const int nk = (int)(sizeof(kHelpKeys) / sizeof(kHelpKeys[0])), np = (int)(sizeof(kHelpPad) / sizeof(kHelpPad[0]));
     int rows = (std::max)((nk + 1) / 2, np);
-    float pw = (std::min)(W * 0.94f, H * 1.70f), colW = (pw - pad * 3.f) / 3.f;
+    float pw = (std::min)(W * 0.94f, H * 1.74f), inner = pw - pad * 2.f;
     float ph = pad * 2.f + sm * 2.4f + sm * 1.6f + rows * rowH + sm * 1.8f;
     float x0 = (W - pw) * 0.5f, y0 = (std::max)(H * 0.04f, (H - ph) * 0.5f), x1 = x0 + pw, y1 = y0 + ph;
+    dl->AddRectFilled(ImVec2(0.f, 0.f), ImVec2(W, H), Alpha(WithA(col::Shade, 170), a));   // the scene dims behind (readable over anything)
     PanelFocus(dl, ImVec2(x0, y0), ImVec2(x1, y1), a, true);
     float y = y0 + pad;
     Text(dl, Font::Small, ImVec2(x0 + pad, y), Alpha(col::Heading, a), "CONSTRUCT  -  KEYS", sm * 0.12f);
@@ -447,7 +448,8 @@ void HelpPanel(ImDrawList* dl, const ConstructView& v, float W, float H, float d
     y += sm * 1.4f;
     AccentLine(dl, ImVec2(x0 + pad, y), pw - pad * 2.f, a);
     y += sm * 1.0f;
-    float cx[3] = {x0 + pad, x0 + pad * 1.5f + colW, x0 + pad * 2.f + colW * 2.f};
+    float cw[3] = {inner * 0.30f, inner * 0.31f, inner * 0.39f};   // keyboard, keyboard, controller
+    float cx[3] = {x0 + pad, x0 + pad + cw[0], x0 + pad + cw[0] + cw[1]};
     Text(dl, Font::Small, ImVec2(cx[0], y), Alpha(col::OrangeText, a), "KEYBOARD AND MOUSE", sm * 0.08f);
     Text(dl, Font::Small, ImVec2(cx[2], y), Alpha(col::OrangeText, a), "CONTROLLER", sm * 0.08f);
     y += sm * 1.6f;
@@ -455,9 +457,8 @@ void HelpPanel(ImDrawList* dl, const ConstructView& v, float W, float H, float d
         Text(dl, Font::Small, ImVec2(x, yy), Alpha(col::Ice, a), l.key);
         Text(dl, Font::Small, ImVec2(x + kw, yy), Alpha(col::IceDim, a), l.what);
     };
-    float kw = colW * 0.42f;
-    for (int k = 0; k < nk; k++) line(cx[k < (nk + 1) / 2 ? 0 : 1], y + (k % ((nk + 1) / 2)) * rowH, kHelpKeys[k], kw);
-    for (int k = 0; k < np; k++) line(cx[2], y + k * rowH, kHelpPad[k], colW * 0.50f);
+    for (int k = 0; k < nk; k++) { int c = k < (nk + 1) / 2 ? 0 : 1; line(cx[c], y + (k % ((nk + 1) / 2)) * rowH, kHelpKeys[k], cw[c] * 0.40f); }
+    for (int k = 0; k < np; k++) line(cx[2], y + k * rowH, kHelpPad[k], cw[2] * 0.45f);
     float hy = y1 - pad - sm * 1.1f, hx = x0 + pad;
     Hint(dl, hx, hy, H, v.pad ? "B / BACK" : "H / ESC", "close");
 }
@@ -918,6 +919,9 @@ void ConstructUiDraw() {
 
     // key hints along the bottom of the centre 16:9
     float hy = H - H * 0.05f, hx = cx0 + H * 0.04f;
+    // Forge8 (new-user pass): a soft dark band under the hints, so they read over bright sand / snow too
+    dl->AddRectFilledMultiColor(ImVec2(cx0, hy - H * 0.03f), ImVec2(W - cx0, H), WithA(col::Shade, 0), WithA(col::Shade, 0),
+                                WithA(col::Shade, 150), WithA(col::Shade, 150));
     char play[16];
     _snprintf_s(play, _TRUNCATE, "%s", v.keyVk == 0xC0 ? "`" : (v.keyVk >= 'A' && v.keyVk <= 'Z') ? std::string(1, (char)v.keyVk).c_str() : "KEY");
     if (v.keyVk != 0xC0 && !(v.keyVk >= 'A' && v.keyVk <= 'Z')) {   // Forge8 (ForgeCheck minor): Windows' name of the key, not "KEY"

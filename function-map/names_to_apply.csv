@@ -102974,3 +102974,6 @@ address,kind,namespace,name,confidence,evidence
 0x008081a0,function,sHavok,setWorldGravity,high,"Forge7 2026-12-10: thiscall (char own, float g[4]) RET 8: own 0 = sGameManager mHavokGravity (+0x511D0), else g; writes the hkpWorld gravity via 0x01067E10 (notes/engine/physics-havok.md)"
 0x007e1750,function,sGameManager,evSetGravity,high,"Forge7 2026-12-10: reflected event Set Gravity (createProperty seq 11): calls 0x008081A0(0, zero)"
 0x01067e10,function,hkpWorld,setGravity,medium,"Forge7 2026-12-10: writes 4 floats at this+0x10, RET 4; only caller sHavok 0x008081A0"
+0x008424a0,function,sPlanetEffectVFR,createEffect,high,"Forge8: thiscall on *0x018DE7F0 (rEffectList*, pos[4], euler[4], 0, loopFrame), RET 0x14; returns the effect unit (Construct places effects)"
+0x005776e0,function,sSound,stopSeAt,medium,"Forge8: (rSoundRequest*, request, owner, 1), RET 0x10: stops what requestSeAt 0x00577060 started (Construct sound emitters)"
+0x00843120,function,sPlanetEffectVFR,lightLineA,medium,"Forge8: vtable slot 15, returns the effect light line 0x3A (point lights from effects; Construct's lights go there)"
