@@ -1010,6 +1010,7 @@ void Lp1EventsInstall();   // lp1_events.cpp (Script 2026-11-02)
 void Lp1FxInstall();       // Flake 2026-11-04: lp1_fx.cpp
 void ProbeLp1Install();    // Probe 2026-11-06: door/probe.cpp (door events: LP1 stage load / unload)
 void Lp1AuditInstall();    // Audit 2026-11-06: lp1_audit.cpp (LP1 entrances LP2 half runs: s104 roof Akrid)
+void Lp1DifficultyInstall();   // Diff1 2026-12-09: lp1_difficulty.cpp (LP1 enemy senses per level)
 void Lp1MatchInstall();    // Match 2026-11-07: lp1_match.cpp (LP1 placement rules: difficulty sets)
 void Lp1ObjectivesInstall(); // Brief 2026-11-07: lp1_objectives.cpp (objective steps for the Tab / Start menu)
 void Lp1LP2ClearInstall();  // Fence 2026-11-07: lp1_lp2clear.cpp (LP2's own area clear dropped on LP1 stages)
@@ -1039,6 +1040,7 @@ void Lp1MissionInstall() {
     { void Lp1TengLandInstall(); Lp1TengLandInstall(); }   // Steps3 2026-12-08: LP1 T-ENG pickup landing resize (lp1_tengland.cpp), [LP1Test] TengLanding
     ProbeLp1Install();     // Probe 2026-11-06: door event ring hook (door/probe.cpp)
     Lp1AuditInstall();     // Audit 2026-11-06: s104 roof Akrid SE / effects / flags (lp1_audit.cpp), [LP1Test] Entrances
+    Lp1DifficultyInstall();   // Diff1 2026-12-09: LP1 enemy senses per level, [LP1Test] DifficultySenses
     Lp1MatchInstall();     // Match 2026-11-07: LP1 difficulty sets userData[15] (lp1_match.cpp), [LP1Test] DifficultySets
     { void Lp1ObjWakeInstall(); Lp1ObjWakeInstall(); }   // Objects 2026-11-26: LP1 objects of a group made at its wake (lp1_objwake.cpp), [LP1Test] ObjWakeSpawn
     Lp1ObjectivesInstall(); // Brief 2026-11-07: LP1 objective steps (lp1_objectives.cpp, lpc\lp1_objectives.json)
