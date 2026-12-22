@@ -6,7 +6,7 @@ parity\run4_retour2_a..d). They matched LP1 on their fix branches and had no tes
 - s104-AU03: BGM00005 starts at the mound and is off ~2.05 s after zone 5.
 - m01-HU03: LP1's radio window (orange bands, steel box) at LP1's place.
 - s104-AU06: the roof's OM_8601 12 at 13/1, 12 at +2.3 s and 13 at +2.38 s (LP1: 5 of 5 tours).
-- m01-VI16: the rock fall's contact dust is made (LP1 rule), no contact without its set.
+- m01-VI16: the rock fall's contact dust is made (LP1 rule), LP1's 12 dust sets are there.
 - m01-AU07 / AU09: LP1's step, floor and human banks play, none of LP2's player / squad / rifle banks.
 - m01-AU12: the stage music gets LP1's level past LP2's cap (gain 6 + 1.9 dB, matrix over 2.0). The recorded loudness
   itself needs an audible copy (Sound4: -3.07 dB, LP1 -3.12).
@@ -223,8 +223,13 @@ def run(s):
     st = s.ok("fxtwin", "status")
     dust = st.get("dust", 0) - dust0.get("dust", 0)
     s.number("debris_dust", dust, " (LP1 550-800 in a whole tour)")
-    s.check("m01-VI16: the debris makes LP1's dust, none is missed", dust > 0 and st.get("dust_none", 0) == dust0.get("dust_none", 0),
-            dust=dust, contacts=st.get("dust_contacts", 0) - dust0.get("dust_contacts", 0), none=st.get("dust_none"))
+    # "none" = contacts on ground LP1's own sets have no dust for (om__0030..32 hold ground variants 0..3 only): LP1 makes
+    # nothing there either, so it is a number; the 12 sets LP1 has must be there
+    twin = os.path.join(os.path.dirname(G.WORK), "game", s.copy, "nativePC", "lpc", "fx", "twin")
+    lost = [n for n in ("om__003%d_v%d.efl" % (k, v) for k in range(3) for v in range(4)) if not os.path.exists(os.path.join(twin, n))]
+    s.number("debris_no_dust_ground", st.get("dust_none", 0) - dust0.get("dust_none", 0))
+    s.check("m01-VI16: the debris makes LP1's dust, LP1's 12 dust sets are there", dust >= 50 and not lost, dust=dust, lost=lost,
+            contacts=st.get("dust_contacts", 0) - dust0.get("dust_contacts", 0))
     lp1, lp2 = cues.banks()
     tot = {b: G.bank_total(lp1, b) for b in ("MT_FOOT_BOOTS", "MT_SNOW", "MT_HAVOK_ROCK", "HM_0000")}
     s.log("    LP1 banks: %s   LP2 banks: %s" % (tot, dict(lp2)))
