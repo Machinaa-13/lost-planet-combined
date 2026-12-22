@@ -1372,6 +1372,7 @@ void Step(Unit& s) {
         SetScript(s, g_d.start);
         StartAct(s, 0, 0);
         s.done = true;
+        Lp1Ak10BodyMake(u);   // Break3 2026-12-10: LP1 uAk10::setup's two Havok spheres (lp1_ak10_body.cpp)
     }
     // Flow4 2026-11-26 (s223-TI03): LP1's think runs its script only while the unit's act isn't busy (cThinkEnemy::vfunc_06
     // 0x006FDA30: slot 41 -> cThinkEmAk10::script only when unit +0xBEC bit 0x100 is clear, or think +0x20EC is set by
@@ -1403,6 +1404,10 @@ void Step(Unit& s) {
         s.turnCheck--;
     }
     StepAct(s, dt);
+    // Break3 2026-12-10 (s223-WC04): LP1 uAk10::vfunc_21 keyframes the two Havok spheres to this unit's joints every
+    // update; the carcass switch (vfunc_327, our act 0x16) removes them
+    if (s.dying && s.act >= 0x16) Lp1Ak10BodyDrop(true);
+    else Lp1Ak10BodyKey(u);
     if (s.dying) { g_steps++; return; }   // GreenEye2: dead: no body contact / foot attacks; the carcass owns +0x19..+0x1B
     if (g_stage == "s223") BodyContact(s, dt * g_d.K("lp1_frame_scale", 1.f));
     FootShapes(s, ev, evWas);   // Crumble2 2026-11-26
@@ -1599,6 +1604,7 @@ void Scan() {
     for (int i = 0; i < 4; i++) g_u[i] = i < n ? fresh[i] : Unit();
     g_count = n;
     ReleaseSRWLockExclusive(&g_uLock);
+    if (n == 0 && before > 0) Lp1Ak10BodyDrop(true);   // Break3: no uAk10 left (LP1: the last one's dtor)
     if (n != before) {
         char b[200];
         _snprintf_s(b, _TRUNCATE, "ak10: %d uAk10 unit(s) on the host uAk20 (records %s%s%s)", n, n > 0 ? std::to_string(g_u[0].id).c_str() : "-",
@@ -1613,6 +1619,7 @@ void Scan() {
         if (!s.killed && Rd(s.unit + 0xCC4, &fl) && (fl & 0x800)) {
             s.killed = true;
             bool ok = SafeKill12(s.unit);
+            Lp1Ak10BodyDrop(true);   // Break3: LP1's dtor (FUN_007748C0 -> FUN_0067F660) removes the spheres
             char b[160];
             _snprintf_s(b, _TRUNCATE, "ak10 #%d (group %d): deleted by the mission (LP1 kill group): unit removed %s", s.id, s.group, ok ? "(slot 12)" : "FAILED");
             g_pendingLog.push_back(b);
@@ -1779,6 +1786,7 @@ void WatchPlayer() {
 }
 
 void OnUnload(const char*) {
+    Lp1Ak10BodyDrop(false);   // Break3: the area's Havok world is gone by now
     g_active = false;
     AcquireSRWLockExclusive(&g_uLock);
     for (auto& u : g_u) u = Unit();
@@ -1791,6 +1799,7 @@ const Lp1StageHook kHook = {"uAk10 (Ak10)", "s223", OnLoad, OnFrame, nullptr, On
 // LiveUnit 2026-11-30: forget the uAk10 units (and their controllers / paused brains) at the area exit, before LP2 frees
 // them: OnUnload runs only in the next stage's first mission frame, and the door's strike reads g_u[0] at any time.
 void AreaExit() {
+    Lp1Ak10BodyDrop(true);   // Break3: before LP2 frees the area's Havok world
     if (!g_count.load()) return;
     OnUnload(nullptr);
 }
@@ -1883,6 +1892,22 @@ Json Ak10Command(const std::vector<std::string>& args, const std::string&) {
     j["steps"] = (double)g_steps.load();
     j["set_13_13"] = g_set1313;
     j["foot_tests"] = (double)g_footTests; j["vs_foot_hits"] = (double)g_vsFootHits;   // Foes3
+    {   // Break3 2026-12-10: LP1's two Havok spheres (lp1_ak10_body.cpp)
+        void* b[2] = {}; long made = 0, keys = 0;
+        bool any = Lp1Ak10BodyState(b, &made, &keys);
+        char t0[24], t1[24];
+        _snprintf_s(t0, _TRUNCATE, "%p", b[0]); _snprintf_s(t1, _TRUNCATE, "%p", b[1]);
+        Json sp = Json::Object();
+        sp["live"] = any; sp["made"] = (double)made; sp["keys"] = (double)keys; sp["body0"] = std::string(t0); sp["body1"] = std::string(t1);
+        for (int i = 0; i < 2; i++) {
+            float p[3];
+            if (!Lp1Ak10BodyPos(i, p)) continue;
+            Json v = Json::Array();
+            for (float x : p) v.push(Json((double)x));
+            sp[i ? "pos1" : "pos0"] = v;
+        }
+        j["spheres"] = sp;
+    }
     if (args.size() >= 2 && _stricmp(args[1].c_str(), "strike") == 0) {   // test only (see StrikeReq)
         StrikeReq r = {9, 0, -1.f, {0.f, 100.f, 0.f}, 0x00CA4288};
         if (args.size() > 2) r.kind = atoi(args[2].c_str());
