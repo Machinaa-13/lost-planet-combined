@@ -52,14 +52,30 @@ bool AfterCall(DWORD r) {   // a return address: a call instruction ends right b
     return false;
 }
 
+// Roar3 2026-12-22: the debug registers stay armed while this handler runs, so its own read of a "rw" slot's
+// address (the value below) trapped again inside the handler, which read it again ... -> stack overflow on the
+// first hit (LP2v, Handler+0x13A = the value read). A trap raised while this thread is already in the handler is
+// ours: swallow it.
+thread_local int t_inHandler;
+
+LONG HandleHit(CONTEXT* c, DWORD bits);
+
 LONG CALLBACK Handler(EXCEPTION_POINTERS* e) {
     if (e->ExceptionRecord->ExceptionCode != EXCEPTION_SINGLE_STEP) return EXCEPTION_CONTINUE_SEARCH;
     CONTEXT* c = e->ContextRecord;
     DWORD bits = c->Dr6 & 0xF;
     if (!bits) return EXCEPTION_CONTINUE_SEARCH;
+    if (t_inHandler) { c->Dr6 = 0; return EXCEPTION_CONTINUE_EXECUTION; }
     // a trap still armed on a thread the helper hasn't cleared yet (just switched off): swallow it, never let it
     // reach LP2 as an unhandled 0x80000004
     if (!g_active) { c->Dr6 = 0; c->Dr7 &= ~0xFFu; return EXCEPTION_CONTINUE_EXECUTION; }
+    ++t_inHandler;
+    LONG r = HandleHit(c, bits);
+    --t_inHandler;
+    return r;
+}
+
+LONG HandleHit(CONTEXT* c, DWORD bits) {
     DWORD chain[6] = {};
     int n = 0;
     __try {
