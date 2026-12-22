@@ -1279,3 +1279,4 @@ address,kind,namespace,name,confidence,evidence
 0x00704020,function,uCharacter,flushVibQuake,medium,Break3 2026-12-10: unit vibration / quake request flush into sVibMgr (from 0x00704470 / 0x007041B0)
 0x00A20A30,function,hkpRigidBody,hkpRigidBody,medium,Break3 2026-12-10: ctor (cinfo) from 0x00666DD0 (Havok library)
 0x00A2E710,function,hkpWorld,addEntity,medium,Break3 2026-12-10: from 0x00666DD0 after the body ctor (Havok library)
+0x008DCEA0,function,uOm862e,getUserWord,medium,"Break4 2026-12-22: returns the rock's user word (kind in the low byte); vtable +0x14C (2) in uOm862e vfunc_29 0x008DD790, vfunc_59 0x008DD570, break tree 0x008DF0A0"
