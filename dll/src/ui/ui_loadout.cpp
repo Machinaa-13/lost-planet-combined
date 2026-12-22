@@ -53,6 +53,7 @@ BYTE* RawSlot(BYTE* u, int slot) {
     __try { return *(BYTE**)(u + 0x1688 + slot * 4); } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
 }
 uint32_t RawTypeId(BYTE* w) {
+    if (w && Lp1BanderoIs(w)) return kBanderoId;   // Bandero 2026-12-22: its unit carries variant 0 (LP2's handgun holds)
     __try { return w ? *(uint32_t*)(w + 0x1C) : 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 BYTE* RawCreate(BYTE* me, uint32_t id) {

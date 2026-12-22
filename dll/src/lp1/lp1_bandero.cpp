@@ -67,6 +67,8 @@ using Spend_t = void(__fastcall*)(u8* w, void* edx);   // 0x00C7CE40 spendShot (
 
 int g_on = 1;
 volatile long g_adopted = 0, g_fires = 0, g_shells = 0, g_se = 0, g_models = 0, g_noModel = 0;
+BYTE* const kTexDti = (BYTE*)0x018E16B0;   // rTexture::DTI
+const char* const kTextures[] = {"wp0b-01_BM", "wp0b-01_NM", "wp0b-01_MM", "wp0b-00_BM", "wp0b-00_NM", "wp0b-00_MM"};
 BYTE* g_model = nullptr;      // our own references (getResource), kept for the session
 BYTE* g_bank = nullptr;
 bool g_modelTried = false, g_bankTried = false;
@@ -100,8 +102,16 @@ bool NativeFile(const std::string& rel) {
 void LoadModel() {
     if (g_modelTried) return;
     g_modelTried = true;
+    // textures first (Bandero 2026-12-22): the model asks for its textures cache-only (construct_kit.cpp), so without
+    // these the gun drew with no textures bound: black from one side, see-through from the right and the front
+    int tex = 0;
+    for (const char* t : kTextures) {
+        std::string p = std::string("lpc\\wp\\wp0b\\") + t;
+        if (NativeFile(p + ".tex") && RawGet(kTexDti, p.c_str())) tex++;
+    }
     if (NativeFile(std::string(kModelPath) + ".mod")) g_model = RawGet(kModelDti, kModelPath);
-    Log("lp1 bandero: model %s %s", kModelPath, g_model ? "loaded" : "MISSING (run lp1-port\\lp1_bandero.py; LP2's handgun look stays)");
+    Log("lp1 bandero: model %s %s (%d of %d textures held)", kModelPath,
+        g_model ? "loaded" : "MISSING (run lp1-port\\lp1_bandero.py; LP2's handgun look stays)", tex, (int)(sizeof(kTextures) / sizeof(kTextures[0])));
 }
 void LoadBank() {
     if (g_bankTried) return;
@@ -152,7 +162,17 @@ bool BuildShot() {
 }
 
 bool IsWp0C(const void* w) { uintptr_t vt = 0; return w && Rd(w, &vt) && vt == kVtWp0C; }
-bool IsBandero(const void* w) { u8 v = 0; return IsWp0C(w) && Rd((const u8*)w + kTypeId, &v) && v == kVariant; }
+// Identity (Bandero 2026-12-22): the variant byte 0x0B only says "make this one Bandero's" at creation (give, spawn,
+// loadout, a cPlayer record slot). LP2's uHuman motion code compares the hand weapon's FULL type id with 0x040C0000
+// (isPistolHoldWeapon 0x00C39BD0, vfunc_427, walk / run motions 0x00C423D0 / 0x00C426C0, the reloads 0x00C47EC0 / 0x00C482F0 /
+// 0x00C48720): with 0x040C000B the body used the two-hand rifle hold (open hands, the gun not in them). So Adopt puts
+// the variant back to 0 once our rows are in, and from then on the unit is known by its parameter rows pointer
+// (+0x2180 == g_rows: LP2 points it at 0x018799E0 for every new uWp0C, so a reused address can't look like ours).
+bool IsBandero(const void* w) {
+    if (!IsWp0C(w)) return false;
+    u8* rows = nullptr; u8 v = 0;
+    return (g_rowsBuilt && Rd((const u8*)w + kRows, &rows) && rows == g_rows) || (Rd((const u8*)w + kTypeId, &v) && v == kVariant);
+}
 
 bool SetModel(u8* w, BYTE* m) {
     Lp2LockSnap snap;
@@ -161,9 +181,9 @@ bool SetModel(u8* w, BYTE* m) {
 }
 void Adopt(u8* w) {
     if (!g_on || !IsWp0C(w)) return;
-    Wr<u8>(w + kTypeId, kVariant);
     u8* rows = nullptr;
-    if (BuildRows() && Rd(w + kRows, &rows) && rows != g_rows) {
+    if (!BuildRows()) { Wr<u8>(w + kTypeId, kVariant); return; }   // keep the creation mark until our rows can go in
+    if (Rd(w + kRows, &rows) && rows != g_rows) {
         Wr<u8*>(w + kRows, g_rows);
         Lp2LockSnap snap;
         __try { ((Refill_t)0x00C86160)(w, nullptr, 1); }   // row in use + magazine / rounds from our rows
@@ -171,6 +191,8 @@ void Adopt(u8* w) {
         long n = InterlockedIncrement(&g_adopted);
         if (n <= 3 || n % 50 == 0) Log("lp1 bandero: weapon %p is Bandero's pistol (%ld so far)", w, n);
     }
+    u8 v = 0;
+    if (Rd(w + kTypeId, &v) && v == kVariant && Rd(w + kRows, &rows) && rows == g_rows) Wr<u8>(w + kTypeId, (u8)0);   // LP2's handgun holds
     LoadModel();
     BYTE* cur = nullptr;
     if (g_model && Rd(w + kModel, &cur) && cur != g_model) {
@@ -179,7 +201,7 @@ void Adopt(u8* w) {
 }
 
 // ---- hooks (all on uWp0C's own functions or filtered to a Bandero shot)
-Plain_t oInit = nullptr, oReset = nullptr, oFire = nullptr;
+Plain_t oInit = nullptr, oReset = nullptr, oFire = nullptr, oFlash = nullptr;
 ShellMake_t oShell = nullptr;
 Se_t oSe = nullptr;
 __declspec(thread) u8* t_firing = nullptr;   // the Bandero weapon whose vfunc_356 runs on this thread
@@ -189,8 +211,9 @@ void __fastcall hkInit(u8* w, void* edx) {   // uWp0C::vfunc_52 0x00C91EC0: firs
     if (IsBandero(w)) Adopt(w);
 }
 void __fastcall hkReset(u8* w, void* edx) {  // uWp0C::vfunc_339 0x00C91F00: (re)spawn / drop reset
+    bool b = IsBandero(w);   // before: in case LP2's reset points +0x2180 back at its own rows
     oReset(w, edx);
-    if (IsBandero(w)) Adopt(w);
+    if (b) Adopt(w);
 }
 void __fastcall hkFire(u8* w, void* edx) {   // uWp0C::vfunc_356 0x00C91F20: one shot (shell, SEs)
     if (!g_on || !IsBandero(w)) { oFire(w, edx); return; }
@@ -201,6 +224,18 @@ void __fastcall hkFire(u8* w, void* edx) {   // uWp0C::vfunc_356 0x00C91F20: one
     t_firing = w;
     oFire(w, edx);
     t_firing = nullptr;
+}
+// The muzzle flash (Bandero 2026-12-22): uWp0C::vfunc_357 0x00C92710 (thiscall, plain RET) asks the effect providers
+// 0x40 / 0x41 (+ 0x42) for LP2's handgun flash, a big fireball. It does not follow the model's joints: with our joint 2
+// (mMuzzleJntNo), joint 1, joint ids 1 <-> 4 swapped, or every joint matrix (+0x254) moved forward for the call, the
+// flash stayed where wp0c's barrel front is, ~15 cm behind our suppressor's tip, over the slide (sheets 3-7 in
+// work\scratch\bandero). A suppressor hides the flash, so Bandero's pistol fires without it by default (the shell's
+// tracer and the suppressed SE stay); [LP1Test] BanderoFlash=1 brings LP2's flash back where LP2 puts it.
+int g_flashOn = 0;
+volatile long g_flashSkipped = 0;
+void __fastcall hkFlash(u8* w, void* edx) {
+    if (!g_on || g_flashOn || !IsBandero(w)) { oFlash(w, edx); return; }
+    InterlockedIncrement(&g_flashSkipped);
 }
 u8* __fastcall hkShell(u8* sh, void* edx, void* a1, void* a2, void* a3, void* a4, int type, int a6) {
     int row = (type & 0xFF) - kShotRow;
@@ -289,7 +324,60 @@ bool Lp1BanderoAllowed() {
     s_at = now;
     return s_ok.load();
 }
+// Carry (Bandero 2026-12-22): LP2 keeps your weapons in the cPlayer record (sGameManager +0x28 + idx x 4; +0x10 + slot
+// x 4 = the type id per slot 0..7) and spawnBody 0x008FB130 makes them again
+// from it at a level start, a checkpoint restart and LP1's Retry (teng_supplier.cpp). LP2 stores the live body back
+// into the record at every area change (lp1_loadout.cpp), with the unit's id: 0x040C0000 for ours. So four times a
+// second we note which players hold Bandero's pistol (and keep their record slot at 0x040C000B while they do), and
+// right before a keep-0 spawnBody (teng_supplier.cpp's hook calls Lp1BanderoBeforeSpawn) the slot LP2 rewrote to
+// 0x040C0000 gets 0x040C000B again: spawnBody creates 0x040C000B and the set-up hook adopts it.
+volatile long g_carry = 0;
+bool g_held[16];
+void Lp1BanderoFrame() {
+    if (!g_on) return;
+    static ULONGLONG s_at;
+    ULONGLONG now = GetTickCount64();
+    if (now - s_at < 250) return;
+    s_at = now;
+    u8* gm = nullptr;
+    if (!Rd((const void*)0x018520C0, &gm) || !gm) return;
+    for (int i = 0; i < 16; i++) {
+        u8* rec = nullptr, * ctrl = nullptr, * body = nullptr;
+        if (!Rd(gm + 0x28 + i * 4, &rec) || !rec || !Rd(rec + 0x480, &ctrl) || !ctrl || !Rd(ctrl + 0x40, &body) || !body)
+            continue;
+        // matched by value, not by slot: the record and the body don't always agree (supplier slot 5)
+        bool held = false;
+        for (int s = 0; s < 8 && !held; s++) {
+            u8* w = nullptr;
+            held = Rd(body + 0x1688 + s * 4, &w) && w && IsBandero(w);
+        }
+        g_held[i] = held;
+        for (int s = 0; s < 8; s++) {
+            uint32_t id = 0;
+            if (!Rd(rec + 0x10 + s * 4, &id)) continue;
+            if (held && id == 0x040C0000u) { Wr<uint32_t>(rec + 0x10 + s * 4, kBanderoId); InterlockedIncrement(&g_carry); break; }
+            if (!held && id == kBanderoId) Wr<uint32_t>(rec + 0x10 + s * 4, 0x040C0000u);
+        }
+    }
+}
+
+void Lp1BanderoBeforeSpawn(int idx, void* recv) {
+    u8* rec = (u8*)recv;
+    if (!g_on || idx < 0 || idx >= 16 || !rec || !g_held[idx]) return;
+    for (int s = 0; s < 8; s++) {
+        uint32_t id = 0;
+        if (Rd(rec + 0x10 + s * 4, &id) && (id == 0x040C0000u || id == kBanderoId)) {
+            if (id != kBanderoId) Wr<uint32_t>(rec + 0x10 + s * 4, kBanderoId);
+            long n = InterlockedIncrement(&g_carry);
+            if (n <= 5) Log("lp1 bandero: player %d's record slot %d -> 0x%08X for the spawn (carried, %ld so far)", idx, s, kBanderoId, n);
+            return;
+        }
+    }
+}
+
 bool Lp1BanderoDoorGet(const char* name, double* v) {
+    if (!strcmp(name, "carry")) { *v = (double)g_carry; return true; }
+    if (!strcmp(name, "flash")) { *v = (double)g_flashSkipped; return true; }
     if (!strcmp(name, "on")) { *v = g_on; return true; }
     if (!strcmp(name, "adopted")) { *v = (double)g_adopted; return true; }
     if (!strcmp(name, "fires")) { *v = (double)g_fires; return true; }
@@ -311,10 +399,12 @@ void Lp1BanderoInstall() {
     done = true;
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_on = GetPrivateProfileIntW(L"LP1Test", L"Bandero", 1, ini.c_str());
+    g_flashOn = GetPrivateProfileIntW(L"LP1Test", L"BanderoFlash", 0, ini.c_str());
     if (g_on) {
         HookCode((void*)0x00C91EC0, (void*)hkInit, (void**)&oInit, "uWp0C::vfunc_52 0x00C91EC0 (Bandero's pistol set-up)");
         HookCode((void*)0x00C91F00, (void*)hkReset, (void**)&oReset, "uWp0C::vfunc_339 0x00C91F00 (Bandero's pistol reset)");
         HookCode((void*)0x00C91F20, (void*)hkFire, (void**)&oFire, "uWp0C::vfunc_356 0x00C91F20 (Bandero's pistol shot)");
+        HookCode((void*)0x00C92710, (void*)hkFlash, (void**)&oFlash, "uWp0C::vfunc_357 0x00C92710 (Bandero's pistol: no flash, suppressed)");
         HookCode((void*)0x00DEED20, (void*)hkShell, (void**)&oShell, "uShell00 make 0x00DEED20 (Bandero's pistol shot rows)");
         HookCode((void*)0x00834940, (void*)hkSe, (void**)&oSe, "unit SE request 0x00834940 (Bandero's suppressed shot)");
         HookCode((void*)0x00C7CE40, (void*)hkSpend, (void**)&oSpend, "uWeapon::spendShot 0x00C7CE40 (Bandero's carried rounds)");

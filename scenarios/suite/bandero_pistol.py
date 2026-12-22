@@ -1,16 +1,18 @@
 """Bandero 2026-12-10 (lp1\\lp1_bandero.cpp, lp1-port\\lp1_bandero.py; notes\\engine\\weapons.md "Bandero's pistol"):
 Bandero's pistol (LP1's wp0b, never a weapon in LP1) as a new weapon: LP2's handgun class uWp0C with the variant byte
 0x0B (type id 0x040C000B), so LP2's handgun motions, its own model, rows, shot damage and a suppressed shot SE.
-1. given (door give bandero): variant 0x0B in your hand, its own model (lpc\\wp\\wp0b\\wp0b), its own parameter rows
-   (magazine 12, carried 36 of max 48, slower fire and reload than the handgun);
+1. given (door give bandero): created as 0x040C000B, in your hand as a uWp0C with variant 0 again (LP2's motion code
+   tests the full id for its pistol holds) and Bandero's own parameter rows (+0x2180: its identity), its own model
+   (lpc\\wp\\wp0b\\wp0b), magazine 12, carried 36 of max 48, slower fire and reload than the handgun;
 2. fired: one shell per shot with its own hit rows (damage x1.25 of the handgun's), the suppressed SE bank, the
    magazine counts down;
 3. a kill: a spawned target dies to Bandero's shots; LP2's plain handgun on the same kind of target does less per hit;
 4. reload: rc.press 7 refills the magazine from the carried rounds (12 back, carried total unchanged);
 5. where it shows up: Construct's library (spawn list "bandero"), the loadout screen's Primary list (selectable with
-   LOADOUTS = All); host rule ARSENAL = LP2 only takes it out of both.
+   LOADOUTS = All); host rule ARSENAL = LP2 only takes it out of both;
+6. carry: after a level start (spawnBody from the cPlayer record) it is in your hand again.
 Needs the converted data: python lp1-port/lp1_bandero.py."""
-NAME = "Bandero's pistol: uWp0C variant 0x0B with its own model, rows, damage, suppressed SE, loadout/library entry"
+NAME = "Bandero's pistol: uWp0C with its own rows, model, damage, suppressed SE, loadout/library entry, carry"
 NEEDS = "dev"            # the dev room: a quiet floor and Dongos (uAk09) to spawn
 TAGS = ("bandero",)
 XFAIL = None
@@ -22,6 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _aim  # noqa: E402
 
 VT_WP0C = 0x01529640
+LP2_ROWS = 0x018799E0      # uWp0C's own parameter rows (+0x2180 of every plain handgun)
 TARGET = "uAk09"          # a Dongo (life 1980): the dev room's uHm41 is a 999-life dummy that takes no hits
 
 
@@ -104,8 +107,11 @@ def run(s):
     w = give(s, "bandero")
     vt = raw(s, w, "u32") if w else 0
     var, mdl = (raw(s, w + 0x1C, "u8"), raw(s, w + 0x1E, "u8")) if w else (None, None)
-    s.check("in your hand: LP2's handgun class uWp0C, variant 0x0B", vt == VT_WP0C and var == 0x0B and mdl == 0x0C,
-            hand=hex(w), vtable=hex(vt or 0), variant=var, model=mdl)
+    rows = raw(s, w + 0x2180, "u32") if w else None
+    # created as 0x040C000B, then the variant goes back to 0: LP2's hold / walk / reload motions test the full id
+    s.check("in your hand: LP2's handgun class uWp0C, variant back to 0 (LP2's pistol holds), Bandero's own rows",
+            vt == VT_WP0C and var == 0 and mdl == 0x0C and rows not in (None, 0, LP2_ROWS),
+            hand=hex(w), vtable=hex(vt or 0), variant=var, model=mdl, rows=hex(rows or 0))
     if vt != VT_WP0C:
         return
     s.check("its own model (lpc\\wp\\wp0b\\wp0b) set on it", s.read("lp1.banderoModel") == 1 and
@@ -122,6 +128,7 @@ def run(s):
 
     # 2. fired (into the snow ahead)
     f0, sh0, se0 = s.read("lp1.banderoFires"), s.read("lp1.banderoShells"), s.read("lp1.banderoSe")
+    fl0 = s.read("lp1.banderoFlash")
     for _ in range(3):
         s.write("dev.fire", 1, undo=False)
         s.sleep(0.12)
@@ -134,6 +141,9 @@ def run(s):
             fires=fires, shells=shells, se=se, bank=s.read("lp1.banderoBank"))
     s.check("ammo counts down: magazine 12 -> 9, carried 36 -> 33 (LP2's handgun never spends carried rounds)",
             num1 == 9 and carried1 == 33, num=num1, carried=carried1, spent=s.read("lp1.banderoSpent"))
+    fl = s.read("lp1.banderoFlash") - fl0
+    s.check("no muzzle flash (suppressed: LP2's flash would sit over the slide; [LP1Test] BanderoFlash=0)", fl >= 3,
+            skipped=fl)
 
     # 4. reload
     s.write("rc.press", 7)
@@ -163,8 +173,8 @@ def run(s):
     s.check("Bandero's pistol kills the target (life 40: 3 hits of 13.75)", (left or 0) <= 0 and kill_shots == 3,
             shots=kill_shots, life=left)
     hg = give(s, "uWp0C")
-    hv = raw(s, hg + 0x1C, "u8") if hg else None
-    s.check("LP2's plain handgun is still LP2's (variant 0)", hv == 0, variant=hv)
+    hr = raw(s, hg + 0x2180, "u32") if hg else None
+    s.check("LP2's plain handgun is still LP2's (its own rows)", hr == LP2_ROWS, rows=hex(hr or 0))
     u2 = target(s)
     hits2 = []
     if u2:
@@ -194,3 +204,16 @@ def run(s):
     s.check("ARSENAL LP2 only: listed but locked, and gone from the library", locked == 0 and "bandero" not in names2,
             loadout=locked, library="bandero" in names2, allowed=s.read("lp1.banderoAllowed"))
     s.ini("Rules.Arsenal", "Full")
+
+    # 6. carried to the next spawn (Chris 2026-12-02: picked-up guns carry over): LP2 makes your weapons again from
+    # the cPlayer record; lp1_bandero.cpp keeps 0x040C000B in the slot that holds Bandero's pistol
+    w = give(s, "bandero")
+    s.sleep(1.0)
+    c0 = s.read("lp1.banderoCarry")
+    s.warp("dev", fresh=True)
+    s.sleep(2.0)
+    h = hand(s)
+    hrows = raw(s, h + 0x2180, "u32") if h else None
+    s.check("after a level start (dev room reload) Bandero's pistol is in your hand again",
+            h and raw(s, h, "u32") == VT_WP0C and hrows not in (None, 0, LP2_ROWS) and raw(s, h + 0x1C, "u8") == 0,
+            hand=hex(h), rows=hex(hrows or 0), carry=s.read("lp1.banderoCarry") - (c0 or 0))

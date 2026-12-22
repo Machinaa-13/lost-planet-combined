@@ -203,6 +203,8 @@ bool GetBanderoOn(double* v) { return Lp1BanderoDoorGet("on", v); }
 bool GetBanderoAdopted(double* v) { return Lp1BanderoDoorGet("adopted", v); }
 bool GetBanderoFires(double* v) { return Lp1BanderoDoorGet("fires", v); }
 bool GetBanderoSpent(double* v) { return Lp1BanderoDoorGet("spent", v); }
+bool GetBanderoCarry(double* v) { return Lp1BanderoDoorGet("carry", v); }
+bool GetBanderoFlash(double* v) { return Lp1BanderoDoorGet("flash", v); }
 bool GetBanderoShells(double* v) { return Lp1BanderoDoorGet("shells", v); }
 bool GetBanderoSe(double* v) { return Lp1BanderoDoorGet("se", v); }
 bool GetBanderoModels(double* v) { return Lp1BanderoDoorGet("models", v); }
@@ -644,6 +646,8 @@ const Field kFields[] = {
     {"lp1.banderoAdopted", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "uWp0C units made Bandero's pistol (rows, model) since the start", GetBanderoAdopted, NoSet},
     {"lp1.banderoFires", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "Bandero's pistol shots (uWp0C::vfunc_356 on a variant 0x0B unit) since the start", GetBanderoFires, NoSet},
     {"lp1.banderoSpent", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "rounds taken off Bandero's carried stock after LP2's spend (model 0x0C never spends them) since the start", GetBanderoSpent, NoSet},
+    {"lp1.banderoFlash", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "Bandero's pistol shots fired without LP2's muzzle flash (suppressed; [LP1Test] BanderoFlash=1 keeps it) since the start", GetBanderoFlash, NoSet},
+    {"lp1.banderoCarry", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "cPlayer record slots set to 0x040C000B (Bandero's pistol carried to the next spawn) since the start", GetBanderoCarry, NoSet},
     {"lp1.banderoShells", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "Bandero's pistol shells made with its own hit rows since the start", GetBanderoShells, NoSet},
     {"lp1.banderoSe", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "suppressed shot SEs played (lpc\\voice\\sound\\WP_0B_SUPP) since the start", GetBanderoSe, NoSet},
     {"lp1.banderoModels", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "setModel calls with lpc\\wp\\wp0b\\wp0b since the start", GetBanderoModels, NoSet},

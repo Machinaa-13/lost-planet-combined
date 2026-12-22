@@ -9,4 +9,6 @@ bool Lp1BanderoIs(const void* weapon);                 // a uWp0C unit with vari
 bool Lp1BanderoIsId(uint32_t typeId);                  // == kBanderoId
 void Lp1BanderoAdopt(void* weapon);                    // make a uWp0C unit Bandero's (variant, rows, model); idempotent
 bool Lp1BanderoAllowed();                              // host rule ARSENAL lets an LP1 weapon in (not "LP2 only")
-bool Lp1BanderoDoorGet(const char* name, double* v);   // door lp1.bandero* fields
+bool Lp1BanderoDoorGet(const char* name, double* v);
+void Lp1BanderoFrame();
+void Lp1BanderoBeforeSpawn(int idx, void* rec);   // teng_supplier.cpp hkSpawn, keep 0: put 0x040C000B back in the record                 // game thread, every frame (dev\warp.cpp hkAreaMove): the carry record   // door lp1.bandero* fields

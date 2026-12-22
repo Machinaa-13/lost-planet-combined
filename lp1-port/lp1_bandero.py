@@ -55,6 +55,8 @@ SHIFT = (0.0, -7.25, -3.35)            # LP1 wp0b model space -> LP2 wp0c model 
 SLIDE_BONE_LP1, SLIDE_JOINT_LP2 = 2, 4
 DROP_GROUPS = {100}
 TEMPLATE_PRIM = {0: 1, 1: 3, 2: 5}      # material -> wp0c mesh whose record / layout / run it takes
+MUZZLE_JOINTS = (1, 2)  # wp0c's barrel front and mMuzzleJntNo (the shot): both to the suppressor's tip
+MUZZLE_BACK = 0.0       # cm behind the tip
 SHOT_REQUESTS = (1, 0x15, 0x16)         # uWp0C::vfunc_356: 1 = your own shot, 0x15 + 0x16 = someone else's
 
 
@@ -145,6 +147,25 @@ def build_model(lp1_data, lp2_data):
         stats["tris"] += len(p.tris)
     # keep wp0c's mesh order by run (vertex buffers per layout), LP1's order inside a run
     prims.sort(key=lambda p: p.run)
+    # the muzzle: uWp0C's mMuzzleJntNo is joint 2 (vfunc_52 +0x2102 = 2; uWeapon::getMuzzlePos 0x00C7B470 gives its world
+    # position to the shot) and joint 1 is wp0c's barrel front; both go to the suppressor's tip (no vertex is skinned to
+    # either: LP1 bones -> 0 and the slide's 4). The flash effect does not follow them (sheets 2026-12-22): its spawn
+    # is moved in lp1_bandero.cpp (hkFlash, uWp0C::vfunc_357).
+    tip = [v["pos"] for p in prims for v in p.verts if v["pos"][2] > 33.0]
+    if tip:
+        ax = [sum(q[a] for q in tip) / len(tip) for a in range(2)]
+        zmax = max(q[2] for q in tip)
+        new = [ax[0], ax[1], zmax - MUZZLE_BACK]
+        for j in MUZZLE_JOINTS:
+            b2 = tpl.bones[j]
+            delta = [new[a] - b2.local[12 + a] for a in range(3)]
+            b2.local[12:15] = new
+            b2.offset = tuple(new)
+            b2.length = math.sqrt(sum(x * x for x in new))
+            if b2.inv is not None:
+                for a in range(3):
+                    b2.inv[12 + a] -= delta[a]
+        stats["muzzle"] = [round(x, 2) for x in new]
     tpl.textures = [B.join(("lpc", OUT_DIR, n)) for n in
                     ("wp0b-01_BM", "wp0b-01_NM", "wp0b-01_MM", "wp0b-00_BM", "wp0b-00_NM", "wp0b-00_MM")]
     tpl.tex_raw = []
@@ -279,6 +300,7 @@ def main():
     man["model"] = st
     log("model: %d meshes, %d vertices, %d triangles (%d dropped), %d bytes, bounds %s .. %s" % (
         st["meshes"], st["verts"], st["tris"], st["dropped"], st["bytes"], st["bmin"], st["bmax"]))
+    log("muzzle joints 1 + 2 at %s (the suppressor's tip)" % st.get("muzzle"))
     if os.path.exists(STOP):
         print("work\\STOP: stopping before the textures")
         return
