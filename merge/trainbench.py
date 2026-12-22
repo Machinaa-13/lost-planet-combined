@@ -83,6 +83,30 @@ def suspend(pid):
     return r != -1 and r != 0xFFFFFFFF
 
 
+def fake_low(smoke):
+    n = {"stop": 0, "status": 0}
+    stop, call = smoke.Smoke.run_stop, smoke.Smoke.call
+
+    def run_stop(self, name, *a, **k):
+        n["stop"] += 1
+        me = n["stop"]
+        self._fake = me == 2
+        r = stop(self, name, *a, **k)
+        self._fake = False
+        if me == 1:
+            r["reasons"].append("render fps 2.9 (< 10) (made up by trainbench --fake-low)")
+            r["verdict"] = "FAIL"
+        return r
+
+    def call_(self, *a, **k):
+        r = call(self, *a, **k)
+        if getattr(self, "_fake", False) and a[:1] == ("status",) and "render_fps" in r:
+            self._fake = False
+            r = dict(r, render_fps=2.9, game_updates_per_s=2.9)
+        return r
+    smoke.Smoke.run_stop, smoke.Smoke.call = run_stop, call_
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--mode", choices=("static", "pulled"), required=True)
@@ -94,6 +118,9 @@ def main():
     ap.add_argument("--commit", default="main")
     ap.add_argument("--wedge", type=float, default=0.0)
     ap.add_argument("--no-retry", action="store_true")
+    ap.add_argument("--fake-low", action="store_true", help="Turbo3: the first run of the level stop gets a made-up FAIL "
+                    "(so it is retried), the next one a made-up first reading of 2.9 fps (so it is measured again); then "
+                    "both named failures once more the way a bisect does (run_twins)")
     ap.add_argument("--json")
     a = ap.parse_args()
     import pool
@@ -103,6 +130,7 @@ def main():
     T.CLAIMANT = "merge-bench"
     T.SHARD_COPIES = ()
     T._queue_done = lambda branch: None
+    T.record_flake = lambda *x, **k: None      # a bench's results are no evidence about a scenario
     smoke.SCEN_STAGE = smoke.SCEN_STAGE + "-bench-" + a.mode   # two benches at once never share a stage
     steps.STAGE = steps.STAGE + "-bench-" + a.mode
     pool.train_reserve = lambda *x, **k: None
@@ -121,7 +149,11 @@ def main():
     class BenchTrain(T.SpecTrain):
         def status(self, stage=None):
             self.save()
+        def save_cache(self):      # a running train owns the build cache file
+            pass
     t = BenchTrain(ns)
+    if a.fake_low:
+        fake_low(smoke)
     t.ctx_kind = "bench"   # flaketrack.py leaves bench results out (a suspended copy is made to fail)
     if a.mode == "static":
         t.run_args = ["--no-bail"]   # the old runner: a hung copy's scenarios all time out one by one
@@ -169,6 +201,10 @@ def main():
         t0 = time.time()
         t.run_sharded(commit, "default", tree, "", stage, ["lp1 223"], files, "bench")
         res["round_and_retries_s"] = round(time.time() - t0, 1)
+        if a.fake_low:
+            t1 = time.time()
+            t.run_twins(commit, "default", tree, "again", stage, ["lp1 223"], files[:1])
+            res["twins_s"] = round(time.time() - t1, 1)
         res["phases"] = t.phases
         res["stats"] = t.stats
         res["unit"] = {k[3]: v[0] for k, v in t.unit.items()}
