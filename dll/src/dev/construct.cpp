@@ -26,6 +26,7 @@
 #include "construct_kit.h"
 #include "construct_bake.h"
 #include "construct_rot.h"
+#include "construct_fx.h"
 #include "warp.h"
 #include "freecam.h"
 #include "spawn.h"
@@ -70,11 +71,16 @@ bool g_autoLoad;
 bool g_autoBake = true;        // Forge3: [Construct] AutoBake: entering play-test rebuilds the nav when blocks changed
 
 // ---------------------------------------------------------------- the layout
-enum class T { Spawn, Weapon, Vs, Object, Spawner, Piece, Zone, Teleport, Prefab, Count };   // Forge4: kill zones, teleporters; Forge6: prefabs (palette only)
-const char* kTypeName[] = {"spawn", "weapon", "vs", "object", "spawner", "piece", "zone", "teleport", "prefab"};
-const char* kTypeLabel[] = {"Player spawns", "Weapons", "Vital Suits", "Objects", "Enemy spawners", "Building blocks", "Kill zones", "Teleporters", "Prefabs"};
-const float kPickRadius[] = {90.f, 90.f, 320.f, 160.f, 110.f, 80.f, 120.f, 100.f, 100.f};
-const float kCentreUp[] = {90.f, 25.f, 220.f, 100.f, 90.f, 40.f, 0.f, 60.f, 60.f};   // pieces / zones: above their top
+enum class T { Spawn, Weapon, Vs, Object, Spawner, Piece, Zone, Teleport, Prefab, Light, Effect, Sound, Count };   // Forge4: kill zones, teleporters; Forge6: prefabs (palette only); Forge8: lights, effects, sounds
+const char* kTypeName[] = {"spawn", "weapon", "vs", "object", "spawner", "piece", "zone", "teleport", "prefab", "light", "effect", "sound"};
+const char* kTypeLabel[] = {"Player spawns", "Weapons", "Vital Suits", "Objects", "Enemy spawners", "Building blocks", "Kill zones", "Teleporters", "Prefabs",
+                            "Lights", "Effects", "Sound emitters"};
+const float kPickRadius[] = {90.f, 90.f, 320.f, 160.f, 110.f, 80.f, 120.f, 100.f, 100.f, 80.f, 80.f, 80.f};
+const float kCentreUp[] = {90.f, 25.f, 220.f, 100.f, 90.f, 40.f, 0.f, 60.f, 60.f, 60.f, 60.f, 60.f};   // pieces / zones: above their top
+constexpr float kLightUp = 100.f;   // Forge8: a light shines 1 m above its marker's ground point
+int g_maxLights = 16;               // Forge8: [Construct] MaxLights (each is a per-pixel light on everything in range)
+unsigned g_fxEpoch = 1;             // Forge8: +1 at each edit / play-test start: one-shot effects and sounds fire again
+bool IsFx(T t) { return t == T::Light || t == T::Effect || t == T::Sound; }
 
 struct Item {
     unsigned id = 0;
@@ -96,6 +102,12 @@ struct Item {
     int channel = 1;            // Forge4: teleporters: pads with the same channel send you on to each other (1..9)
     float rate = 50.f;          // Forge6: heat / cold zones (class heatzone / coldzone): T-ENG per second in / out
     int modes = 0;              // Forge7: gametype labels: bit per ConstructMode (construct.h); 0 = every mode
+    int colour = 0;             // Forge8: lights: colour preset (construct_fx.cpp)
+    float bright = 1.f;         // Forge8: lights: brightness (x the colour)
+    float range = 1000.f;       // Forge8: lights: reach, cm (full inside a quarter of it, none past it)
+    int request = 0;            // Forge8: sound emitters: the bank's request number
+    unsigned fxEpoch = 0;       // Forge8: effects / sounds: the g_fxEpoch they last fired in
+    double firedAt = 0;         // Forge8: sounds: when they last played (repeat)
     LiveUnit unit, ctrl;        // live unit (weapons / VS / objects; spawners in Play)
     std::vector<std::pair<LiveUnit, LiveUnit>> more;   // spawners: the enemies after the first (count > 1): unit, ctrl
     double goneAt = 0;          // Play: when the live unit (or a spawner's enemy) went (respawn timer)
@@ -207,6 +219,8 @@ void MarkerCentre(const Item& i, float c[3]) {   // Forge5: a piece's marker sta
 bool PieceLive(const Item& i) { return i.kit.col > 0 && i.kit.exits == AreaExitCount(); }
 bool IsLive(const Item& i) {
     if (i.type == T::Zone || i.type == T::Teleport) return true;   // Forge4: our own runtime, nothing to spawn
+    if (i.type == T::Sound) return i.why.empty();                  // Forge8: a sound has no unit: fine unless it failed
+    if (i.type == T::Effect) return i.unit.getQuick() != nullptr || (i.fxEpoch != 0 && i.why.empty());   // a one-shot that ended is fine
     return i.type == T::Piece ? PieceLive(i) : i.unit.getQuick() != nullptr;
 }
 
@@ -274,6 +288,8 @@ door::Json ItemJson(const Item& i, bool live) {
         if (i.cls != "killzone") j["rate"] = (double)i.rate;   // Forge6: heat / cold zones
     }
     if (i.type == T::Teleport) j["channel"] = i.channel;
+    if (i.type == T::Light) { j["colour"] = i.colour; j["bright"] = (double)i.bright; j["range"] = (double)i.range; }   // Forge8
+    if (i.type == T::Sound) j["request"] = i.request;
     if (i.modes) {   // Forge7: gametype labels
         door::Json m = door::Json::Array();
         for (int k = 0; k < kModeCount; k++) if ((i.modes >> k) & 1) m.push(door::Json(kModeKey[k]));
@@ -316,6 +332,10 @@ bool ItemFromJson(const door::Json& j, Item* it, std::string* why) {
     it->soft = j.flag("soft", false);
     it->rate = (float)(std::max)(1.0, (std::min)(1000.0, j.num("rate", 50)));
     it->channel = (std::max)(1, (std::min)(9, (int)j.num("channel", 1)));
+    it->colour = (std::max)(0, (std::min)(ConstructFxColourCount() - 1, (int)j.num("colour", 0)));   // Forge8
+    it->bright = (float)(std::max)(0.05, (std::min)(8.0, j.num("bright", 1)));
+    it->range = (float)(std::max)(100.0, (std::min)(5000.0, j.num("range", 1000)));
+    it->request = (std::max)(0, (std::min)(65535, (int)j.num("request", 0)));
     it->modes = 0;
     if (const door::Json* m = j.get("modes"))   // Forge7: gametype labels (unknown names ignored)
         if (m->type == door::Json::Arr)
@@ -474,6 +494,14 @@ void KillLater() {
 void DropUnit(Item& i, LiveUnit& U, LiveUnit& C);
 void Despawn(Item& i) {
     if (i.type == T::Piece) { KitRemove(&i.kit); return; }
+    if (IsFx(i.type)) {   // Forge8: our light / effect unit goes; a sound is stopped
+        if (u8* u = i.unit.get()) ConstructFxKill(u);
+        i.unit.clear();
+        if (i.type == T::Sound && i.fxEpoch) ConstructFxSoundStop(i.cls, i.request);
+        i.fxEpoch = 0;
+        i.goneAt = 0;
+        return;
+    }
     DropUnit(i, i.unit, i.ctrl);
     for (auto& m : i.more) DropUnit(i, m.first, m.second);
     i.more.clear();
@@ -506,8 +534,34 @@ void DropUnit(Item& i, LiveUnit& U, LiveUnit& C) {
     if (!SpawnKillNow(u, c, &why)) Log("construct: #%u %s: kill: %s", i.id, i.cls.c_str(), why.c_str());
 }
 
+// Forge8: lights stand while the layout is shown (edit and play-test); an effect and a sound fire once per edit /
+// play-test start (and again after a change), then RespawnTick repeats them when "AGAIN AFTER" is set
+void FxLive(Item& i) {
+    if (!Me()) { i.why = "not in gameplay"; return; }
+    float p[3] = {i.pos[0], i.pos[1], i.pos[2]};
+    std::string why;
+    if (i.type == T::Light) {
+        if (i.unit.getQuick()) return;
+        p[1] += kLightUp;
+        void* u = ConstructFxLight(p, i.colour, i.bright, i.range, &why);
+        if (u) { i.unit.set(u); i.why.clear(); } else { i.why = why; Log("construct: #%u light: %s", i.id, why.c_str()); }
+        return;
+    }
+    if (i.fxEpoch == g_fxEpoch || i.unit.getQuick()) return;
+    i.fxEpoch = g_fxEpoch;
+    i.goneAt = 0;
+    if (i.type == T::Effect) {
+        void* u = ConstructFxEffect(i.cls, p, i.yaw, &why);
+        if (u) { i.unit.set(u); i.why.clear(); } else { i.why = why; Log("construct: #%u effect %s: %s", i.id, i.cls.c_str(), why.c_str()); }
+    } else {
+        i.firedAt = Now();
+        if (ConstructFxSound(i.cls, i.request, p, &why)) i.why.clear(); else { i.why = why; Log("construct: #%u sound %s %d: %s", i.id, i.cls.c_str(), i.request, why.c_str()); }
+    }
+}
+
 void SpawnLive(Item& i) {
     if (g_mode == Mode::Play && i.type != T::Piece && !InMode(i)) return;   // Forge7: not in the previewed gametype
+    if (IsFx(i.type)) { if (g_mode != Mode::Off) FxLive(i); return; }      // Forge8
     if (i.type == T::Piece) {   // building block: collision + look, no unit of LP2's own
         if (PieceLive(i)) return;
         if (!Me()) { i.why = "not in gameplay"; return; }
@@ -570,9 +624,24 @@ void RespawnTick() {
     if (now < next) return;
     next = now + 0.25;
     for (auto& i : g_items) {
-        if (i.type == T::Spawn || i.type == T::Piece || i.type == T::Zone || i.type == T::Teleport) continue;
+        if (i.type == T::Spawn || i.type == T::Piece || i.type == T::Zone || i.type == T::Teleport || i.type == T::Light) continue;
         KeepAmmo(i);
-        if (i.respawn <= 0.f || g_mode != Mode::Play) continue;
+        if (i.respawn <= 0.f || (g_mode != Mode::Play && !(IsFx(i.type) && g_mode == Mode::Edit))) continue;   // Forge8: effects / sounds repeat in edit too
+        if (i.type == T::Sound) {   // Forge8: a sound plays again every "AGAIN AFTER" seconds (it has no end we see)
+            if (!InMode(i) || now - i.firedAt < i.respawn) continue;
+            i.fxEpoch = 0;
+            FxLive(i);
+            continue;
+        }
+        if (i.type == T::Effect) {   // Forge8: an effect fires again that long after it ended (a looping one never ends)
+            if (!InMode(i)) continue;
+            if (i.unit.getQuick()) { i.goneAt = 0; continue; }
+            if (i.goneAt == 0) { i.goneAt = now; continue; }
+            if (now - i.goneAt < i.respawn) continue;
+            i.fxEpoch = 0;
+            FxLive(i);
+            continue;
+        }
         bool gone;
         if (i.type == T::Spawner) {
             gone = !i.unit.getQuick();
@@ -599,7 +668,7 @@ void Resync(bool killSpawners) {
         if (g_mode == Mode::Play && i.type != T::Piece && !InMode(i)) { Despawn(i); continue; }   // Forge7
         u8* u = i.unit.get();
         if (u && Taken(i, u)) { i.unit.clear(); i.ctrl.clear(); u = nullptr; }   // Forge4: in someone's hands: theirs now
-        if (u && i.type != T::Spawn) {
+        if (u && i.type != T::Spawn && !IsFx(i.type)) {   // Forge8: lights / effects keep their own position fields
             float p[3];
             bool moved = UnitPos(u, p) && (fabsf(p[0] - i.pos[0]) + fabsf(p[2] - i.pos[2]) > 300.f || fabsf(p[1] - i.pos[1]) > 600.f);
             if (moved) Despawn(i);
@@ -617,6 +686,7 @@ bool Budget(const Item& it, std::string* why) {
     if (it.type == T::Piece && !KitFind(it.cls)) { *why = "no building block '" + it.cls + "' (kit not installed: work\\lp1-port\\construct_kit.py)"; return false; }
     if (it.type == T::Piece && CountType(T::Piece) >= g_maxPieces) { *why = "budget: " + std::to_string(g_maxPieces) + " building blocks ([Construct] MaxPieces)"; return false; }
     if (it.type == T::Spawner && CountType(T::Spawner) >= g_maxSpawners) { *why = "budget: " + std::to_string(g_maxSpawners) + " spawners ([Construct] MaxSpawners)"; return false; }
+    if (it.type == T::Light && CountType(T::Light) >= g_maxLights) { *why = "budget: " + std::to_string(g_maxLights) + " lights ([Construct] MaxLights)"; return false; }   // Forge8
     return true;
 }
 
@@ -627,6 +697,7 @@ Item Data(const Item& i) {
     memcpy(d.zsize, i.zsize, sizeof(d.zsize)); d.soft = i.soft; d.channel = i.channel;
     d.pitch = i.pitch; d.roll = i.roll; d.rate = i.rate;
     d.modes = i.modes;   // Forge7
+    d.colour = i.colour; d.bright = i.bright; d.range = i.range; d.request = i.request;   // Forge8
     return d;
 }
 
@@ -670,7 +741,9 @@ bool ApplyEdit(const Edit& e, std::string* why, Edit* inverse) {
         if (inverse) { inverse->op = Edit::Set; inverse->id = e.id; inverse->item = Data(*it); }
         bool respawn = it->cls != e.item.cls || it->type != e.item.type || memcmp(it->pos, e.item.pos, sizeof(it->pos)) || it->yaw != e.item.yaw ||
                        it->pitch != e.item.pitch || it->roll != e.item.roll ||
-                       it->count != e.item.count || (it->type == T::Weapon && it->ammo != e.item.ammo) || it->modes != e.item.modes;
+                       it->count != e.item.count || (it->type == T::Weapon && it->ammo != e.item.ammo) || it->modes != e.item.modes ||
+                       it->colour != e.item.colour || it->bright != e.item.bright || it->range != e.item.range || it->request != e.item.request ||
+                       (IsFx(it->type) && it->respawn != e.item.respawn);   // Forge8: lights / effects / sounds show the change at once
         if (respawn) Despawn(*it);
         it->type = e.item.type; it->cls = e.item.cls; memcpy(it->pos, e.item.pos, sizeof(it->pos)); it->yaw = WrapYaw(e.item.yaw); it->team = e.item.team; it->locked = e.item.locked;
         it->order = e.item.order; it->respawn = e.item.respawn; it->ammo = e.item.ammo; it->count = (std::max)(1, (std::min)(8, e.item.count));
@@ -678,6 +751,7 @@ bool ApplyEdit(const Edit& e, std::string* why, Edit* inverse) {
         it->pitch = Tilts(it->type) ? WrapTilt(e.item.pitch) : 0.f; it->roll = Tilts(it->type) ? WrapTilt(e.item.roll) : 0.f;
         it->rate = e.item.rate;
         it->modes = e.item.modes;   // Forge7
+        it->colour = e.item.colour; it->bright = e.item.bright; it->range = e.item.range; it->request = e.item.request;   // Forge8
         SpawnLive(*it);
     } else {
         auto f = std::find_if(g_items.begin(), g_items.end(), [&](const Item& i) { return i.id == e.id; });
@@ -934,7 +1008,7 @@ void UpdatePlacement() {   // end of UpdateCursor: what a click places / where t
     g_magnet = false;
     if (!g_palette.empty()) {
         const Pal& p = g_palette[(std::min)(g_pal, (int)g_palette.size() - 1)];
-        g_placeYaw = WrapYaw(p.type == T::Spawn || p.type == T::Piece || p.type == T::Teleport || p.type == T::Zone || p.type == T::Prefab ? y : y + 180.f);
+        g_placeYaw = WrapYaw(p.type == T::Spawn || p.type == T::Piece || p.type == T::Teleport || p.type == T::Zone || p.type == T::Prefab || IsFx(p.type) ? y : y + 180.f);
         if (!g_grab && !g_hover && p.type == T::Piece) g_magnet = MagnetSnap(p.cls, g_cur.place, &g_placeYaw, 0);
     }
     if (const Item* h = g_grab ? Find(g_grab) : nullptr)
@@ -1039,6 +1113,23 @@ void RefreshPalette() {
     v.push_back({T::Zone, "heatzone", "Heat zone (T-ENG in)"});    // Forge6: LP: thermal energy flows in
     v.push_back({T::Zone, "coldzone", "Cold zone (T-ENG out)"});   // Forge6: LP1's cold: thermal energy drains
     v.push_back({T::Teleport, "teleporter", "Teleporter"});
+    // Forge8: a light (our own uPointLight), and what this map has loaded: its effect lists and its SE banks
+    // (the cache walk runs every 2 s, not every frame)
+    v.push_back({T::Light, "pointlight", "Point light"});
+    {
+        static double at = -1e9;
+        static std::vector<std::string> fx, banks;
+        static unsigned exits = ~0u;
+        if (Now() - at > 2.0 || exits != AreaExitCount()) { at = Now(); exits = AreaExitCount(); fx = ConstructFxEffects(); banks = ConstructFxBanks(); }
+        auto label = [](const std::string& path) {   // "effect\efl\om\om831700" -> "om831700  (om)"
+            size_t s = path.find_last_of("\\/");
+            std::string name = s == std::string::npos ? path : path.substr(s + 1), dir;
+            if (s != std::string::npos && s > 0) { size_t t = path.find_last_of("\\/", s - 1); dir = path.substr(t == std::string::npos ? 0 : t + 1, s - (t == std::string::npos ? 0 : t + 1)); }
+            return dir.empty() ? name : name + "  (" + dir + ")";
+        };
+        for (auto& p : fx) v.push_back({T::Effect, p, label(p)});
+        for (auto& p : banks) v.push_back({T::Sound, p, label(p)});
+    }
     for (auto& p : g_prefabs) v.push_back({T::Prefab, p.name, p.name + " (" + std::to_string(p.items.size()) + ")"});   // Forge6
     bool same = v.size() == g_palette.size();
     for (size_t k = 0; same && k < v.size(); k++) same = v[k].cls == g_palette[k].cls && v[k].type == g_palette[k].type;
@@ -1091,6 +1182,7 @@ bool EnterEdit(std::string* why) {
     if (!g_hudSaved) { g_hudWas = g_shotCam.hideHud; g_hudSaved = true; }
     g_shotCam.hideHud = 1;
     g_mode = Mode::Edit;
+    g_fxEpoch++;     // Forge8
     Resync(true);
     // Forge3: the last bake's Havok body goes while you edit (pieces move; the cursor tests the pieces' own boxes).
     // Play puts it back when the blocks still match that bake (EnsureHavok), else the next bake makes a new one
@@ -1325,6 +1417,7 @@ bool EnterPlayAt(const Start& s, std::string* where) {
     *where = b;
     if (u8* me = Me()) { UnitPos(me, g_playStart); g_playStartYaw = sp ? sp->yaw : s.yaw; }   // Forge4: kill zones send you back here
     g_zoneSoftSince = 0; g_tpFrom = 0;
+    g_fxEpoch++;     // Forge8: effects and sounds fire again for the play-test
     Resync(false);   // spawners come alive now
     EnsureHavok();
     return true;
@@ -1390,6 +1483,20 @@ double g_tengAt;              // Forge6: heat / cold zones: last tick, the rate 
 float g_tengRate;
 unsigned g_tengZone;
 struct TengMate { u8* unit; float rate, teng; };
+int g_partnerSaves;    // Forge8: partners a kill zone sent back (status partner_saves)
+bool g_frozenShown;    // Forge8: the "cold takes your life" toast is up
+using LifeGet_t = float(__fastcall*)(void* chr, void* edx);
+using LifeSet_t = void(__fastcall*)(void* chr, void* edx, float v);
+bool CharLife(u8* c, float* v) {   // uCharacterBase mLife getter 0x009B6F80 (stored XORed; cheats.cpp)
+    Lp2LockSnap snap;
+    __try { *v = ((LifeGet_t)0x009B6F80)(c, nullptr); return true; }
+    __except (Lp2LockFault(GetExceptionCode(), snap, "construct.cpp:CharLife")) { return false; }
+}
+bool SetCharLife(u8* c, float v) {   // setter 0x009B6FA0 (thiscall float, RET 4)
+    Lp2LockSnap snap;
+    __try { ((LifeSet_t)0x009B6FA0)(c, nullptr, v); return true; }
+    __except (Lp2LockFault(GetExceptionCode(), snap, "construct.cpp:SetCharLife")) { return false; }
+}
 std::vector<TengMate> g_tengMates;   // Forge7: AI partners standing in a heat / cold zone this tick (status)
 bool InZone(const Item& z, const float p[3]) {
     float d[3] = {p[0] - z.pos[0], p[1] - z.pos[1], p[2] - z.pos[2]}, l[3];
@@ -1399,10 +1506,11 @@ bool InZone(const Item& z, const float p[3]) {
 void ZoneRespawn(const char* why) {
     const Item* best = nullptr;   // the first player spawn by order, else where this play-test started
     for (auto& i : g_items)
-        if (i.type == T::Spawn && (!best || (unsigned)(i.order - 1) < (unsigned)(best->order - 1))) best = &i;
+        if (i.type == T::Spawn && InMode(i) && (!best || (unsigned)(i.order - 1) < (unsigned)(best->order - 1))) best = &i;   // Forge8: in mode
     float pos[3], yaw;
     if (best) { memcpy(pos, best->pos, 12); yaw = best->yaw; } else { memcpy(pos, g_playStart, 12); yaw = g_playStartYaw; }
     TeleportMe(pos, yaw);
+    GatherPartners(pos, yaw);   // Forge8: partners left far behind come along (as at play-test start)
     g_zoneSoftSince = 0;
     g_zoneSoftShown = -1;
     g_zoneKills++;
@@ -1430,12 +1538,24 @@ void ZoneTick() {
         float en = 0.f, mx = 0.f;
         if (teng != 0.f && dt > 0.f && Rd(me + 0x18E4, &en) && Rd(me + 0x18E0, &mx) && mx > 0.f)   // uCharacterBase mEnergy / mEnergyMax (f32)
             Wr(me + 0x18E4, (std::max)(0.f, (std::min)(mx, en + teng * dt)));
+        // Forge8: LP1's empty gauge: in a cold zone with no T-ENG left your life drains (10 % of the most a second);
+        // when it would run out you are sent back like a kill zone, with your life full again (LP2's own death would
+        // end a borrowed chapter)
+        if (teng < 0.f && dt > 0.f && Rd(me + 0x18E4, &en) && en <= 0.f) {
+            float life = 0.f, lmax = 0.f;
+            if (CharLife(me, &life) && Rd(me + 0x18D4, &lmax) && lmax > 0.f) {
+                float next = life - lmax * 0.10f * dt;
+                if (next <= 1.f) { ZoneRespawn("Frozen"); SetCharLife(me, lmax); return; }
+                SetCharLife(me, next);
+                if (!g_frozenShown) { g_frozenShown = true; Toast("No T-ENG left: the cold takes your life"); }
+            }
+        } else g_frozenShown = false;
         // Forge7: AI partners (line 13, the party) take the same flow while they stand in the zone. Solo / offline
         // only: in co-op each player's own game runs its zones for its own character
         g_tengMates.clear();
-        bool thermal = false;
-        for (auto& z : g_items) if (z.type == T::Zone && InMode(z) && (z.cls == "heatzone" || z.cls == "coldzone")) thermal = true;
-        if (thermal && dt > 0.f && !NetOnline())
+        bool thermal = false, kills = false;
+        for (auto& z : g_items) if (z.type == T::Zone && InMode(z)) { if (z.cls == "heatzone" || z.cls == "coldzone") thermal = true; else kills = true; }
+        if ((thermal || kills) && dt > 0.f && !NetOnline())
             for (auto& h : SpawnHumans()) {
                 u8* u = (u8*)h.unit;
                 if (h.line != 13 || u == me) continue;
@@ -1443,8 +1563,20 @@ void ZoneTick() {
                 float q[3];
                 if (!Rd(u + 4, &f) || !(f & 0x400) || !UnitPos(u, q)) continue;   // frozen (party off)
                 float r = 0.f;
-                for (auto& z : g_items)
-                    if (z.type == T::Zone && InMode(z) && (z.cls == "heatzone" || z.cls == "coldzone") && InZone(z, q)) r += z.cls == "heatzone" ? z.rate : -z.rate;
+                bool dead = false;
+                for (auto& z : g_items) {
+                    if (z.type != T::Zone || !InMode(z) || !InZone(z, q)) continue;
+                    if (z.cls == "heatzone" || z.cls == "coldzone") r += z.cls == "heatzone" ? z.rate : -z.rate;
+                    else dead = true;   // Forge8: a kill zone (hard or soft) sends a partner back at once
+                }
+                float mp[3];
+                if (dead && UnitPos(me, mp)) {   // back beside you (you stand on a floor; LP2 settles them from there)
+                    float to[3] = {mp[0] + 60.f * (float)(g_partnerSaves % 3 - 1), mp[1] + 20.f, mp[2] + 60.f};
+                    Wr(u + 0x30, to[0]); Wr(u + 0x34, to[1]); Wr(u + 0x38, to[2]);
+                    g_partnerSaves++;
+                    Log("construct: partner %p in a kill zone -> back to the start", u);
+                    continue;
+                }
                 if (r == 0.f) continue;
                 float pe = 0.f, pm = 0.f;
                 if (!Rd(u + 0x18E4, &pe) || !Rd(u + 0x18E0, &pm) || pm <= 0.f) continue;
@@ -1481,6 +1613,7 @@ void ZoneTick() {
         const Item& d = g_items[(at + n) % g_items.size()];
         if (d.type != T::Teleport || d.channel != on->channel || !InMode(d)) continue;
         TeleportMe(d.pos, d.yaw);
+        GatherPartners(d.pos, d.yaw);   // Forge8: partners take the teleporter with you
         g_tpFrom = d.id;
         g_teleports++;
         Log("construct: teleporter #%u -> #%u (channel %d)", on->id, d.id, on->channel);
@@ -1741,6 +1874,17 @@ bool SetProp(unsigned id, int field, float val, std::string* why) {
     case kPropFloor: if (g_grab == id) g_grab = 0; return DropToFloor(id, why);
     case kPropChannel: if (it->type != T::Teleport) { *why = "channel: teleporters only"; return false; } e.item.channel = (std::max)(1, (std::min)(9, (int)val)); break;
     case kPropModes: e.item.modes = (int)val & ((1 << kModeCount) - 1); break;   // Forge7: gametype labels
+    case kPropColour: if (it->type != T::Light) { *why = "colour: lights only"; return false; } e.item.colour = ((int)lroundf(val) % ConstructFxColourCount() + ConstructFxColourCount()) % ConstructFxColourCount(); break;   // Forge8
+    case kPropBright: if (it->type != T::Light) { *why = "brightness: lights only"; return false; } e.item.bright = (std::max)(0.05f, (std::min)(8.f, val)); break;
+    case kPropRange: if (it->type != T::Light) { *why = "range: lights only"; return false; } e.item.range = (std::max)(100.f, (std::min)(5000.f, val)); break;
+    case kPropRequest: {
+        if (it->type != T::Sound) { *why = "request: sound emitters only"; return false; }
+        e.item.request = (std::max)(0, (std::min)(65535, (int)lroundf(val)));
+        bool have = false;
+        for (auto& r : ConstructFxRequests(it->cls)) have = have || r.number == e.item.request;
+        if (!have) { *why = "the bank has no request " + std::to_string(e.item.request); return false; }
+        break;
+    }
     default: *why = "unknown setting"; return false;
     }
     return Do({e}, why);
@@ -2204,7 +2348,7 @@ std::vector<Item> PrefabItems(const Prefab& p, const float pos[3], float yaw, in
     float o[3] = {0, 0, 0};
     int n = 0;
     for (auto it : p.items) {
-        bool ok = it.type == T::Spawn || it.type == T::Zone || it.type == T::Teleport || (it.type == T::Piece && KitFind(it.cls));
+        bool ok = it.type == T::Spawn || it.type == T::Zone || it.type == T::Teleport || it.type == T::Light || (it.type == T::Piece && KitFind(it.cls));
         if (!ok) for (auto& q : g_palette) if (q.type == it.type && q.cls == it.cls) ok = true;
         if (!ok) { n++; continue; }
         TurnItem(&it, G, o, pos);
@@ -2425,6 +2569,12 @@ void RunAction(const Action& a) {
 // ---------------------------------------------------------------- the view for the UI (built on the game thread)
 ConstructView g_view;            // under g_mx
 
+std::string FxLabel(const Item& i) {   // Forge8: "Light: warm", "Effect: om831700", "Sound: OM_8601 #12"
+    if (i.type == T::Light) return std::string("Light: ") + ConstructFxColourName(i.colour);
+    size_t s = i.cls.find_last_of("\\/");
+    std::string n = s == std::string::npos ? i.cls : i.cls.substr(s + 1);
+    return i.type == T::Effect ? "Effect: " + n : "Sound: " + n + " #" + std::to_string(i.request);
+}
 ConstructItemView ItemView(const Item& i) {   // Forge6: one item for the UI (the layout's, or a ghost)
     const KitPieceInfo* k = i.type == T::Piece ? KitFind(i.cls) : nullptr;
     ConstructItemView iv{i.id, (int)i.type, i.cls, {i.pos[0], i.pos[1], i.pos[2]}, i.yaw, IsLive(i), !IsLive(i) && !i.why.empty(), i.locked,
@@ -2432,11 +2582,17 @@ ConstructItemView ItemView(const Item& i) {   // Forge6: one item for the UI (th
     if (k) memcpy(iv.size, k->size, 12);
     if (i.type == T::Zone) memcpy(iv.size, i.zsize, 12);
     iv.soft = i.soft; iv.channel = i.channel; iv.pitch = i.pitch; iv.roll = i.roll; iv.rate = i.rate;
+    iv.colour = i.colour; iv.bright = i.bright; iv.range = i.range; iv.request = i.request; iv.respawn = i.respawn;   // Forge8
+    if (IsFx(i.type)) iv.label = FxLabel(i);
     return iv;
 }
+extern std::atomic<unsigned> g_propsId;   // (below)
 void BuildView() {
     ConstructView v;
     v.mode = (int)g_mode;
+    v.maxLights = g_maxLights;   // Forge8
+    if (const Item* s = Find(g_propsId))   // Forge8: the sound emitter in the properties panel: its bank's requests
+        if (s->type == T::Sound) for (auto& r : ConstructFxRequests(s->cls)) { v.reqNums.push_back(r.number); v.req3d.push_back(r.pos3d ? 1 : 0); }
     SelPrune();
     for (auto& i : g_items) {
         const KitPieceInfo* k = i.type == T::Piece ? KitFind(i.cls) : nullptr;
@@ -2452,6 +2608,8 @@ void BuildView() {
         iv.rate = i.rate;
         iv.modes = i.modes;   // Forge7
         iv.outMode = !InMode(i);
+        iv.colour = i.colour; iv.bright = i.bright; iv.range = i.range; iv.request = i.request;   // Forge8
+        if (IsFx(i.type)) iv.label = FxLabel(i);
         v.items.push_back(iv);
         if (i.type != T::Piece && i.type != T::Spawn) {
             v.liveUnits += i.unit.getQuick() ? 1 : 0;
@@ -2572,7 +2730,7 @@ std::atomic<double> g_toastSeen{0};
 const char* kPropNames[] = {"", "team", "order", "respawn", "ammo", "count", "type", "lock", "yaw", "width", "depth", "height", "soft", "channel",
                             "x", "y", "z", "pitch", "roll", "resetrot", "snapnow", "rate", "floor",
                             "modes", "speed", "gravity", "weather", "fog", "preview",
-                            "load", "autosave"};   // door names of ConstructProp (Forge7: + labels, map; Forge8: + load, autosave)
+                            "load", "autosave", "colour", "bright", "range", "request"};   // door names of ConstructProp (Forge7: + labels, map; Forge8: + load, autosave, lights, sounds)
 int PropField(const std::string& name) { for (int k = 1; k < kPropLast; k++) if (name == kPropNames[k]) return k; return 0; }
 
 char DikChar(int dik) {   // letters / digits / space for the library search
@@ -2618,6 +2776,7 @@ void ConstructInstall() {
     g_maxVs = GetPrivateProfileIntW(L"Construct", L"MaxVs", 12, ini.c_str());
     g_maxSpawners = GetPrivateProfileIntW(L"Construct", L"MaxSpawners", 32, ini.c_str());
     g_maxPieces = GetPrivateProfileIntW(L"Construct", L"MaxPieces", 120, ini.c_str());
+    g_maxLights = GetPrivateProfileIntW(L"Construct", L"MaxLights", 16, ini.c_str());   // Forge8
     g_reach = 100.f * GetPrivateProfileIntW(L"Construct", L"ReachMetres", 300, ini.c_str());
     g_autoLoad = GetPrivateProfileIntW(L"Construct", L"AutoLoad", 0, ini.c_str()) != 0;
     g_autoBake = GetPrivateProfileIntW(L"Construct", L"AutoBake", 1, ini.c_str()) != 0;
@@ -2655,6 +2814,7 @@ __declspec(noinline) void FrameWork() {
                     if (g_mode == Mode::Edit) LeaveEditCamera();
                     g_mode = Mode::Off;
                     if (key != g_map) { g_items.clear(); g_undo.clear(); g_redo.clear(); g_nextId = 1; g_dirty = false; g_mapSet = MapSet(); g_kept.clear(); }
+                    ConstructFxForget();   // Forge8: our references to the old map's effect lists / SE banks
                     for (auto& i : g_items) { i.unit.clear(); i.ctrl.clear(); KitRemove(&i.kit); }   // the area took its collision
                     g_hover = g_grab = 0;
                     g_map = key;
@@ -3378,6 +3538,8 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
             { Json o = Json::Object(); for (auto& p : g_prefabs) o[p.name] = (int)p.items.size(); j["prefab_items"] = o; }   // Forge7
             j["carrying"] = (int)(g_grab ? 1 + g_follow.size() : 0);
             j["teng_rate"] = (double)g_tengRate;
+            j["partner_saves"] = g_partnerSaves;   // Forge8
+            { u8* me = Me(); float l = 0.f; if (me && CharLife(me, &l)) j["life"] = (double)l; }
             j["map_settings"] = MapJson();   // Forge7: + what is at work now
             {
                 u8* m = nullptr;

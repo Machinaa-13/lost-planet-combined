@@ -20,7 +20,7 @@ namespace {
 using namespace ui;
 
 constexpr float kPi = 3.14159265f, kDeg = kPi / 180.f;
-const float kCentreUp[] = {90.f, 25.f, 220.f, 100.f, 90.f, 40.f, 0.f, 60.f, 60.f};   // Forge4: + zones, teleporters; Forge6: + prefabs
+const float kCentreUp[] = {90.f, 25.f, 220.f, 100.f, 90.f, 40.f, 0.f, 60.f, 60.f, 60.f, 60.f, 60.f};   // Forge4: + zones, teleporters; Forge6: + prefabs; Forge8: + lights, effects, sounds
 
 ImU32 KindCol(int t, bool locked) {
     if (locked) return col::ConLocked;
@@ -33,6 +33,9 @@ ImU32 KindCol(int t, bool locked) {
     case kConZone: return col::ConZone;
     case kConTeleport: return col::ConTeleport;
     case kConPrefab: return col::ConPiece;   // Forge6
+    case kConLight: return col::ConHeat;      // Forge8
+    case kConEffect: return col::ConObject;
+    case kConSound: return col::ConCold;
     default: return col::ConSpawner;
     }
 }
@@ -513,6 +516,33 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
     case kConTeleport:
         rows.push_back({kPropChannel, "CHANNEL", std::to_string(it->channel), (float)(std::max)(1, it->channel - 1), (float)(std::min)(9, it->channel + 1), true});
         break;
+    case kConLight: {   // Forge8: colour preset, brightness, reach
+        static const float kBright[] = {0.25f, 0.5f, 0.75f, 1.f, 1.5f, 2.f, 3.f, 4.f, 6.f, 8.f};
+        const int nb = (int)(sizeof(kBright) / sizeof(float));
+        int at = 0;
+        for (int k = 0; k < nb; k++) if (fabsf(kBright[k] - it->bright) < fabsf(kBright[at] - it->bright)) at = k;
+        rows.push_back({kPropColour, "COLOUR", ConstructFxColourName(it->colour), (float)(it->colour - 1), (float)(it->colour + 1), true});
+        _snprintf_s(b, _TRUNCATE, "x %.2g", it->bright);
+        rows.push_back({kPropBright, "BRIGHTNESS", b, kBright[(std::max)(0, at - 1)], kBright[(std::min)(nb - 1, at + 1)], true});
+        _snprintf_s(b, _TRUNCATE, "%.0f m", it->range / 100.f);
+        rows.push_back({kPropRange, "REACH", b, (std::max)(100.f, it->range - 100.f), (std::min)(5000.f, it->range + 100.f), true});
+        break;
+    }
+    case kConEffect: case kConSound: {   // Forge8: the request (sounds), then how soon it fires again
+        if (it->type == kConSound) {
+            int n = (int)v.reqNums.size(), at = 0;
+            for (int k = 0; k < n; k++) if (v.reqNums[k] == it->request) at = k;
+            std::string t = "#" + std::to_string(it->request);
+            if (n) t += v.req3d[at] ? "  (at the spot)" : "  (heard everywhere)";
+            rows.push_back({kPropRequest, "REQUEST", t, n ? (float)v.reqNums[(at - 1 + n) % n] : 0.f, n ? (float)v.reqNums[(at + 1) % n] : 0.f, n > 1});
+        }
+        int k = StepIndex(kRespawnSteps, it->respawn);
+        if (it->respawn <= 0) _snprintf_s(b, _TRUNCATE, it->type == kConEffect ? "never (once)" : "never (once)");
+        else _snprintf_s(b, _TRUNCATE, "%.0f s", it->respawn);
+        rows.push_back({kPropRespawn, it->type == kConEffect ? "AGAIN AFTER IT ENDS" : "PLAY AGAIN EVERY", b, kRespawnSteps[(std::max)(0, k - 1)],
+                        kRespawnSteps[(std::min)((int)(sizeof(kRespawnSteps) / sizeof(float)) - 1, k + 1)], true});
+        break;
+    }
     case kConSpawner: {
         std::vector<int> types;
         int at = -1;

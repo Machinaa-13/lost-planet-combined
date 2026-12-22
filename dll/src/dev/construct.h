@@ -26,7 +26,8 @@ void ConstructUiDraw();          // ui\ui_construct.cpp, inside the overlay's Im
 void ConstructPanel();           // F11 overlay section (debug readout)
 
 // ---- what the UI draws (Present thread)
-enum ConstructType { kConSpawn, kConWeapon, kConVs, kConObject, kConSpawner, kConPiece, kConZone, kConTeleport, kConPrefab, kConTypes };   // Forge6: prefabs (palette only)   // Forge4: zones, teleporters
+enum ConstructType { kConSpawn, kConWeapon, kConVs, kConObject, kConSpawner, kConPiece, kConZone, kConTeleport, kConPrefab,
+                     kConLight, kConEffect, kConSound, kConTypes };   // Forge8: lights, effects, sound emitters   // Forge6: prefabs (palette only)   // Forge4: zones, teleporters
 struct ConstructItemView {
     unsigned id; int type; std::string cls; float pos[3]; float yaw; bool live, failed, locked; std::string label; float size[3] = {};
     int team = 0, order = 0, ammo = 0, count = 1; float respawn = 0;   // Forge3: the item's settings (properties panel)
@@ -37,6 +38,8 @@ struct ConstructItemView {
     float rate = 50.f;                                                // Forge6: heat / cold zones: T-ENG per second
     int modes = 0;                                                    // Forge7: gametype labels (bit per ConstructMode; 0 = every mode)
     bool outMode = false;                                             // Forge7: not in the mode the play-test previews (drawn faint)
+    int colour = 0; float bright = 1.f, range = 1000.f;               // Forge8: lights: colour preset, brightness, reach (cm)
+    int request = 0;                                                  // Forge8: sound emitters: the bank's request number
 };
 // Forge7: gametype labels for later Versus (LP2's Versus modes): an item can be limited to some of them; the map's
 // "PLAY-TEST AS" setting previews one (items not labelled for it stay out of the play-test)
@@ -52,6 +55,7 @@ enum ConstructProp { kPropTeam = 1, kPropOrder, kPropRespawn, kPropAmmo, kPropCo
                      kPropModes,              // Forge7: gametype labels (mask)
                      kPropMapSpeed, kPropMapGravity, kPropMapWeather, kPropMapFog, kPropMapPreview,   // Forge7: map settings
                      kPropMapLoad, kPropMapAutoSave,   // Forge8: load the saved layout (pad), auto-save minutes
+                     kPropColour, kPropBright, kPropRange, kPropRequest,   // Forge8: lights, sound emitters
                      kPropLast };
 struct ConstructPalView { int type; std::string cls, label; float size[3] = {}; };   // size: building blocks (cm)
 struct ConstructView {
@@ -91,9 +95,14 @@ struct ConstructView {
     std::string ask, askYes, askNo;
     int autoSaveMin = 3;                  // Forge8: auto-save every n minutes (0 = off)
     int kept = 0;                         // Forge8: items the last load left out (kept in the file)
+    int maxLights = 0;                    // Forge8
+    std::vector<int> reqNums;             // Forge8: the properties panel's sound emitter: its bank's request numbers
+    std::vector<char> req3d;              //   and whether each is positional (1) or heard everywhere (0)
 };
 void ConstructSetAutoSave(int minutes);   // Forge8: our menus (also writes LPC.ini [Construct] AutoSaveMinutes)
 int ConstructAutoSaveMinutes();
+const char* ConstructFxColourName(int k);   // Forge8 (dev\construct_fx.cpp): a light's colour preset
+int ConstructFxColourCount();
 void ConstructGetView(ConstructView* v);
 const char* ConstructTypeLabel(int type);   // "Player spawns", "Weapons", ...
 
