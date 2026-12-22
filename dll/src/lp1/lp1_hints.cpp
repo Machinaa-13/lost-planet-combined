@@ -286,7 +286,7 @@ void SetWanted(int bit, const char* who) {   // a player-owned trigger of THIS p
     Lp1MissionFlag(1, bit, 1, who);
 }
 
-void WatchPosts() {   // uOm7100::captureUpdate 0x00878011
+void WatchPosts(bool hints) {   // uOm7100::captureUpdate 0x00878011
     u8* gm = nullptr;
     int cnt = 0;
     if (!Rd((void*)kGameManager, &gm) || !gm || !Rd(gm + 0x52E0, &cnt)) return;
@@ -317,6 +317,13 @@ void WatchPosts() {   // uOm7100::captureUpdate 0x00878011
             Lp1MissionLog("hints: data post %d captured; userData[3] 2 in mission 0: no LP1 hint (0x00877DA0)", i + 1);
             continue;
         }
+        // Diff3 2026-12-22 (parity s223-FL10): the same branch of captureUpdate (0x00877DA0) then, in mission 0 (stage
+        // group 0), sets mission [5] 0x10 = 13/27 (setMissionFlag(0x10, 5)). s223's real-time event kind 0 no 8 waits
+        // for 13/12 (zone h0) OR 13/27 before its quake and 13/1, so capturing one of s223's two other posts first is
+        // LP1's other way in. Ours never set 13/27 (the event waited for h0 only). Not a hint: set even with hints off.
+        if (Lp1MissionNumber() == 0 && !Lp1MissionTest(13, 27))
+            Lp1MissionFlag(13, 27, 1, "LP1 uOm7100::captureUpdate 0x00877DA0 (mission 0 data post captured: 13/27)");
+        if (!hints) continue;
         SetWanted(0, "LP1 uOm7100::captureUpdate 0x00878011 (data post captured: hint 1/0)");
     }
     g_postsSeen = true;
@@ -365,8 +372,8 @@ void OnLoad(const char*) {
 }
 void OnFrame(const char*, double, float) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
+    WatchPosts(g_on);   // Diff3: also when hints are off (13/27 in mission 0)
     if (!g_on) return;
-    WatchPosts();
     WatchVs();
     if (Coop()) {   // world triggers: each player who hasn't seen the page (also when a host sync brings 1/n with 2/n)
         unsigned w = Lp1MissionWord(1) & kWorldBits;
