@@ -253,7 +253,12 @@ def props2_extra(stage, cls, rec, kind, extra):
 # are walked on through their OBJA box (cObjAdj), not stage collision; LP2 has no such object here, so the box becomes
 # its own walk collision (rCollision, ScrList mType 2 slot WALK_SLOT, walk) and the DLL switches that slot off when the
 # bridge collapses (sCollision 0x004C0AB0, the id from g_sScrEditData +0x1CC0 + slot * 4: what aArea_5_04 does).
-WALK_FROM_OBJA = {"uOm8637"}
+WALK_FROM_OBJA = {"uOm8637", "uOm8200"}
+# Break2 2026-12-09 (parity s104-OB02): s104's five uOm8200 gas canisters (s102 has four) are no Havok props: LP1 only
+# pushes you off their rObjAdj, ONE capsule (r 40, segment (0, 0, -80)..(0, 0, 60): a lying canister, flat in y). As a
+# walk box that capsule would be 0 cm high, so it becomes a column +-WALK_OBJA_TOP (model y; door 7 lies upside down):
+# LP1's push keeps you off the canister at any height (you never stand on one), a low box would let you step onto it.
+WALK_OBJA_TOP = {"uOm8200": 250.0}
 WALK_SLOT = 2
 # Flicker2 2026-11-24 (WP-D, parity s223-CO02 / OB03): s223's 12 uOm8604 NEVEC structures stop you at their LP1
 # push box (rObjAdj "OBJA", cObjAdj: box 1 = 13.7 x 20.7 x 18.7 m body, box 2 = the 7.3 x 1.8 x 11.4 m roof block; LP1
@@ -322,16 +327,26 @@ def props2_walk(stage, nat, out_root, boxes, dry, name="walk_props", slot=None, 
         s.parts.append(p)
     s.rebuild()
     rel = B.join(("lpc", stage, "doors", name))
-    write(os.path.join(nat, rel + ".sbc"), s.write(), dry)
-    # the stage's ScrList (the one its redirect table names): one walk row for our file
+    write(_lpc(out_root, rel + ".sbc"), s.write(), dry)
     rep = dict(file=rel + ".sbc", boxes=[n for n, _, _ in boxes], slot=slot)
+    return rel, walk_row(stage, nat, out_root, rel, slot, rep, redirect, dry)
+
+
+def walk_row(stage, nat, out_root, rel, slot, rep, redirect, dry):
+    """The stage's ScrList (the one its redirect table names): one walk row (mType 2, mPara2 1) for our collision file
+    `rel` in `slot`, and `rel` in the stage's redirect_doors.txt. Returns rep (with "scrlist" / "redirect").
+    (Roar2 2026-12-22: split out of props2_walk for the LP1 code-loaded collisions, code_cols.)"""
+    sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "xfs"))
+    import xfs8
     if redirect is not None:
         redirect.append(rel)
     tab = os.path.join(out_root, "redirect_env_full_%s.txt" % stage)
-    line = next((l for l in open(tab, encoding="latin1").read().splitlines() if l.startswith("rScrList\t")), None) if os.path.exists(tab) else None
+    if not os.path.exists(tab):   # Break2 2026-12-09: --out is an empty train dir: the copy's own table
+        tab = os.path.join(nat, "lpc", "redirect_env_full_%s.txt" % stage)
+    line =next((l for l in open(tab, encoding="latin1").read().splitlines() if l.startswith("rScrList\t")), None) if os.path.exists(tab) else None
     if not line:
         rep["scrlist"] = "no rScrList line in %s: not added" % tab
-        return rel, rep
+        return rep
     # the loader only finds loose lpc\ collision files a redirect table names (like the stage's own atari / tama).
     # Props2 2026-11-08 (evening): in our own table lpc\<stage>\doors\redirect_doors.txt, which the DLL puts in front of
     # the stage's tables (lp1_break.cpp Lp1BreakPrefix): env_mod.py rewrites redirect_env_full_<stage>.txt, and its
@@ -340,18 +355,21 @@ def props2_walk(stage, nat, out_root, boxes, dry, name="walk_props", slot=None, 
     if redirect is None:
         write_redirect(stage, out_root, [rel], dry)
     rep["redirect"] = dtab
-    sl = os.path.join(nat, line.split("\t")[2] + ".rsl")
-    j = xfs8.to_json(xfs8.XFS(open(sl, "rb").read()))
+    sl = _lpc(out_root, line.split("\t")[2] + ".rsl")   # Break2 2026-12-09: written under --out (the train's copies)
+    src = sl if os.path.exists(sl) else os.path.join(nat, line.split("\t")[2] + ".rsl")
+    j = xfs8.to_json(xfs8.XFS(open(src, "rb").read()))
     rows = j["root"]["mpArray"]
     mine = B.join(("lpc", stage, "doors", "walk_")).lower()   # Ledge 2026-11-24: rows of our own walk files
+    ours = lambda r: (r.get("mListName") or "").lower().startswith(mine) or \
+        (r.get("mListName") or "").lower() in CODE_COL_PATHS   # Roar2: the code-loaded LP1 collisions are ours too
     have = [r for r in rows if r and r.get("mType") == 2 and (r.get("mListName") or "").lower() == rel.lower()]
     if have and have[0].get("mPara1") == slot:
         rep["scrlist"] = "already has the row: " + sl
-        return rel, rep
+        return rep
     taken = [r for r in rows if r and r.get("mType") == 2 and r.get("mPara1") == slot and r not in have]
-    if taken and not all((r.get("mListName") or "").lower().startswith(mine) for r in taken):
+    if taken and not all(ours(r) for r in taken):
         rep["scrlist"] = "slot %d taken in %s: not added" % (slot, sl)
-        return rel, rep
+        return rep
     # Ledge 2026-11-24: an older run gave our walk files other slots (uOm863f joined WALK_SEPARATE and shifted the
     # structures by one): free the slot from our own older row, move our row to its slot
     for r in taken:
@@ -366,8 +384,43 @@ def props2_walk(stage, nat, out_root, boxes, dry, name="walk_props", slot=None, 
         how = "row %d added" % k
     write(sl, xfs8.from_json(j), dry)
     rep["scrlist"] = "%s%s to %s" % (how, " (freed from %d older row(s))" % len(taken) if taken else "", sl)
-    return rel, rep
+    return rep
 
+
+
+# Roar2 2026-12-22: walk collision LP1 loads from code, not from the stage's ScrList: cScrNNN::vfunc_05 calls
+# FUN_009c9b90(slot, path, type) (type 1 walk, 2 bullet, 3 both). s111: cScr111::vfunc_05 (LP1 0x009C4E20) puts
+# scr\stage1\s111\ataris111_e3 (in m10_s110.arc; 450 faces, 323 copies of ataris111's, the rest smooth the dome) in
+# slot 5 as walk. The boss's ceiling crawl (uAk40, probe ray + walk adjust) climbs the dome on it; without it ours got
+# stuck at (-950, 3540, -30960). (LP1 stage, LP1 path, arc that holds it, LP1 slot, kind 1 walk / 2 bullet)
+CODE_COLS = {"s111": [("scr\\stage1\\s111\\ataris111_e3", "m10_s110", 5, 1)]}
+CODE_COL_PATHS = set(("lpc" + B + p).lower() for v in CODE_COLS.values() for p, _, _, _ in v)
+
+
+def code_cols(stage, nat, out_root, dry, redirect):
+    """CODE_COLS of `stage`: LP1 collision -> lpc\\<LP1 path>.sbc (lp1_sbc, as build_stage.py converts the stage's own)
+    + a ScrList row in LP1's slot + the path in redirect_doors.txt. Returns [rep]."""
+    import lp1_sbc
+    out = []
+    for path, arc, slot, kind in CODE_COLS.get(stage, []):
+        e = find_entry([arc], path, mtlib.lp1_type_id("rCollision"))
+        if e is None:
+            out.append(dict(file=path, scrlist="not found in %s.arc: not added" % arc))
+            continue
+        sb, info = lp1_sbc.from_lp1(e.data, "tama" if kind == 2 else "atari")
+        data = sb.write(keep_garbage=False)
+        probs = lp1_sbc.verify(lp1_sbc.Sbc.read(data))
+        if probs:
+            raise RuntimeError("%s: %s" % (path, probs[:3]))
+        rel = "lpc" + B + path
+        write(_lpc(out_root, rel + ".sbc"), data, dry)
+        rep = dict(file=rel + ".sbc", slot=slot, faces=info.get("polys"), why="LP1 loads it from code (cScr vfunc_05)")
+        if kind == 1:
+            walk_row(stage, nat, out_root, rel, slot, rep, redirect, dry)
+        else:
+            rep["scrlist"] = "bullet collision: no row written (walk rows only so far)"
+        out.append(rep)
+    return out
 
 def write_redirect(stage, out_root, rels, dry):
     """Flicker2 2026-11-24: lpc\\<stage>\\doors\\redirect_doors.txt with every collision file of the stage's props
@@ -873,6 +926,18 @@ def stage_scr_dir(stage):
     return None
 
 
+def _lpc(out_root, rel):
+    r"""Break2 2026-12-09: where an in-game path lpc\<x> goes under --out (the output root IS lpc\). Was
+    os.path.join(dirname(out_root), rel): with the merge train's --out <copy>\nativePC\lpc-train-data the models and
+    walk files went into the copy's own nativePC\lpc and never reached the train's other copies (lp1_crumble.py had
+    the same: Break1's panel FAILed on them). Reads of existing files (the stage's ScrList, shared textures) still look
+    in nativePC."""
+    parts = rel.split(B)
+    if parts and parts[0].lower() == "lpc":
+        parts = parts[1:]
+    return os.path.join(out_root, *parts)
+
+
 def write(path, data, dry):
     if dry:
         return
@@ -917,12 +982,12 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
             flat_nm = (scr + "\\lpc_flat_NM") if scr else None
             black_mm = (scr + "\\lpc_black_MM") if scr else None
             data, mrep = convert_model(e.data, "lpc\\", lm, cm, flat_nm, black_mm)
-            write(os.path.join(nat, mpath + ".mod"), data, dry)
-            write(os.path.join(nat, lm + ".tex"), grey_lm_tex(GLOW_MODELS.get(mname, {}).get("lm", lm_grey)), dry)   # Map111 2026-12-02
+            write(_lpc(out_root, mpath + ".mod"), data, dry)
+            write(_lpc(out_root, lm + ".tex"), grey_lm_tex(GLOW_MODELS.get(mname, {}).get("lm", lm_grey)), dry)   # Map111 2026-12-02
             if cls in LIT_PROPS and obj_lights:   # Lumen13 2026-12-02: LP1's object lighting baked per vertex (LIT_PROPS)
                 lmr = "lpc\\doors\\%s\\lpc_door_LMramp_%s" % (mname, stage)
                 data, _ = convert_model(e.data, "lpc\\", lmr, cm, flat_nm, black_mm, lm_scale=PROP_LM_RANGE)
-                write(os.path.join(nat, lmr + ".tex"), ramp_lm_tex(light_tints(obj_lights)), dry)
+                write(_lpc(out_root, lmr + ".tex"), ramp_lm_tex(light_tints(obj_lights)), dry)
                 rep["files"].append(lmr + ".tex")
                 mrep["lit"] = dict(ramp=lmr, lights=[L["name"] for L in obj_lights], gain=PROP_LIGHT_GAIN,
                                    range=PROP_LM_RANGE)
@@ -943,11 +1008,11 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
                     if how:
                         mrep.setdefault("texture_formats_fixed", []).append("%s %s" % (t.split(B)[-1], how))
                 conv[tag] = (t, tdata)   # Map111 2026-12-02: GLOW_MODELS bake below
-                write(os.path.join(nat, t + ".tex"), tdata, dry)
+                write(_lpc(out_root, t + ".tex"), tdata, dry)
                 rep["files"].append(t + ".tex")
             g = GLOW_MODELS.get(mname)
             if g and 0 in conv and 2 in conv:   # Map111 2026-12-02: LP1's lit look baked into the _BM
-                write(os.path.join(nat, conv[0][0] + ".tex"), glow_bm(conv[0][1], conv[2][1], g["kd"], g["ks"], g["tint"]), dry)
+                write(_lpc(out_root, conv[0][0] + ".tex"), glow_bm(conv[0][1], conv[2][1], g["kd"], g["ks"], g["tint"]), dry)
                 mrep["glow"] = dict(g, tint=list(g["tint"]))
             ob = find_entry(packs, "collision\\om\\%s\\%s" % (mname, mname), T_OBA1)
             box = oba_box(ob.data) if ob else None
@@ -973,13 +1038,17 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
         if cls in WALK_FROM_OBJA:   # Props2 2026-11-08: LP1 walks on its OBJA box -> our walk collision slot
             ob2 = find_entry(packs, "collision\\om\\%s\\%s" % (mname, mname), T_OBA1)
             if ob2 and oba_box(ob2.data):
-                walk_boxes.append((n, oba_box(ob2.data), mat))
+                wb = oba_box(ob2.data)
+                if cls in WALK_OBJA_TOP:   # Break2 2026-12-09: a flat capsule -> a column (above)
+                    top = WALK_OBJA_TOP[cls]   # both ways: s104's door 7 lies upside down (z 170 deg)
+                    wb = ([wb[0][0], -top, wb[0][2]], [wb[1][0], top, wb[1][2]])
+                walk_boxes.append((n, wb, mat))
                 extra = dict(extra, walkslot=WALK_SLOT)
         wpath = B.join(("lpc", stage, "doors", "door%d_%s" % (n, mname)))       # this door's model, baked into world space
         lit_fn = (lambda c: obj_light_fn(obj_lights, c)) if cls in LIT_PROPS and obj_lights else None   # Lumen13
-        write(os.path.join(nat, wpath + ".mod"), bake(local, mat, lit_fn), dry)
+        write(_lpc(out_root, wpath + ".mod"), bake(local, mat, lit_fn), dry)
         rep["files"].append(wpath + ".mod")
-        extra = hive2_anim(stage, packs, cls, kind, extra, n, mname, local, mat, nat, scr, rep, dry)   # Hive2 2026-11-24
+        extra = hive2_anim(stage, packs, cls, kind, extra, n, mname, local, mat, nat, scr, rep, dry, out_root)   # Hive2 2026-11-24
         f = lambda v: ",".join("%.1f" % x for x in v)
         ex = " ".join("%s=%s" % (k, v) for k, v in extra.items())
         lines.append("door %d kind=%s cls=%s rec=Om[%d] model=%s pos=%s ang=%s box=%s,%s mat=%s ud=%s %s" % (
@@ -989,6 +1058,9 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
                                  angle=r["angle"], box=box, userData=r["userData"][:4], model=wpath, local_model=mpath, model_report=mrep, **extra))
     rels = []         # Flicker2 2026-11-24: every walk collision file of the stage -> redirect_doors.txt
     wrel, wrep = props2_walk(stage, nat, out_root, walk_boxes, dry, redirect=rels)   # Props2 2026-11-08
+    for cr in code_cols(stage, nat, out_root, dry, rels):   # Roar2 2026-12-22: LP1's code-loaded collision
+        lines.append("# LP1 code-loaded collision %s (ScrList slot %d): %s" % (cr["file"], cr.get("slot", -1), cr.get("scrlist")))
+        rep.setdefault("code_cols", []).append(cr)
     if wrel:
         lines.append("# walk collision %s (ScrList slot %d): %s" % (wrel, WALK_SLOT, wrep.get("scrlist")))
         rep["walk"] = wrep
@@ -1011,7 +1083,7 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
     return rep
 
 
-def hive2_anim(stage, packs, cls, kind, extra, n, mname, local, mat, nat, scr, rep, dry):
+def hive2_anim(stage, packs, cls, kind, extra, n, mname, local, mat, nat, scr, rep, dry, out_root=None):
     """Hive2 2026-11-24: moving doors as flipbooks (lp1_iris.py): the uOm8300 iris (LP1 motion 0, closed -> open
     frames) and the uOm8318 gate (rises 5 m at 30 cm per 1/30 s = 0.56 s). anim=<path with %03d> nanim=N
     animdur=<s for closed -> open>; frame 0 = closed, N-1 = open."""
@@ -1027,7 +1099,7 @@ def hive2_anim(stage, packs, cls, kind, extra, n, mname, local, mat, nat, scr, r
                 sub("lpc_black_MM"))
         frames = lp1_iris.iris_frames(sys.modules[__name__], md.data, lm.data, args, n=41)
         for k, (f, data) in enumerate(frames):
-            write(os.path.join(nat, prefix + "%03d.mod" % k), bake(data, mat), dry)
+            write(_lpc(out_root, prefix + "%03d.mod" % k), bake(data, mat), dry)
         rep["files"].append(prefix + "000..%03d.mod" % (len(frames) - 1))
         # LP1: 80 motion frames at speed 2 = 40 frames of 1/30 s
         return dict(extra, anim=prefix + "%03d", nanim=len(frames), animdur="%.3f" % ((frames[-1][0] + 1) / 2.0 / 30.0))
@@ -1035,7 +1107,7 @@ def hive2_anim(stage, packs, cls, kind, extra, n, mname, local, mat, nat, scr, r
         rise = float(extra.get("rise", 500))
         steps = max(2, int(round(abs(rise) / 30.0)) + 1)             # LP1 30 cm per frame
         for k in range(steps):
-            write(os.path.join(nat, prefix + "%03d.mod" % k), bake(local, lp1_iris.rise_matrix(mat, rise * k / (steps - 1))), dry)
+            write(_lpc(out_root, prefix + "%03d.mod" % k), bake(local, lp1_iris.rise_matrix(mat, rise * k / (steps - 1))), dry)
         rep["files"].append(prefix + "000..%03d.mod" % (steps - 1))
         return dict(extra, anim=prefix + "%03d", nanim=steps, animdur="%.3f" % ((steps - 1) / 30.0))
     return extra

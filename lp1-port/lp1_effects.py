@@ -194,6 +194,19 @@ def line_fit(vs):
     return s0, a
 
 
+def lp1_axis(b, off):
+    """LP1 axis block (s16 angX / angY / angZ at +0 / +4 / +8, base axis +0xC, order +0xD) -> unit vector (0x004D6330,
+    row vectors). Only order 2 (Y, X, Z) is decoded (0x00642D80), the only one LP1's glow sprites use."""
+    if b[off + 0xD] != 2 or b[off + 0xC] > 6:
+        return None
+    ax, ay, az = (struct.unpack_from("<h", b, off + k)[0] * TWO_PI / 4096.0 for k in (0, 4, 8))
+    x, y, z = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1), (0, 0, 1))[b[off + 0xC]]
+    x, z = x * math.cos(ay) + z * math.sin(ay), z * math.cos(ay) - x * math.sin(ay)
+    y, z = y * math.cos(ax) - z * math.sin(ax), y * math.sin(ax) + z * math.cos(ax)
+    x, y = x * math.cos(az) - y * math.sin(az), x * math.sin(az) + y * math.cos(az)
+    return x, y, z
+
+
 def ang_pair(b, off):
     """LP1 s16 (base, +-r), 4096 = 360 deg -> LP2 radians (base - r, 2r)."""
     v, r = R(b, off, "2h")
@@ -457,6 +470,11 @@ TRAILS_AS_SPRITES = False   # Flake2 2026-11-06: LP1 type 1 trails (ribbons) are
 TRAILS_LP2 = os.environ.get("LP1FX_TRAILS", "1") != "0"
 TYPE13_TRAIL = os.environ.get("LP1FX_TYPE13", "1") != "0"
 GLARE_CONE_SKIP = os.environ.get("LP1FX_GLARE_CONE", "1") != "0"   # Lumen10 2026-12-02 (type 14 view cone)   # Lumen10 2026-12-02: LP1 type 13 drawn as its type-1 trail
+# Hive6 2026-12-22: LP1 type 12 (glow sprite) fades with the view: alpha x (1 - 2 acos(axis . to camera) / cone), hidden
+# past it, and x (1 - distance / fadeDist) (draw 0x004F6B30; axis = base axis turned by the s16 angles, 0x004D6330).
+# s111's 7 hive glows (s11104, cone 3.6 rad, axes pointing back into the chamber) are invisible from the front; ours
+# were always on and filled the hive's sac holes with haze. Written as fx.txt "cone" lines, applied in lp1_fx.cpp.
+GLARE_FADE = os.environ.get("LP1FX_GLARE_FADE", "1") != "0"
 TRAIL_BLOCK = 0x1C0
 # Cine9 2026-12-02: LP1 trail build mode 2 (init 0x004E3920, per tick 0x004E99D0) = LP2 history mode 2 (init
 # 0x005CDD90, per tick 0x005E5EB0), the same code: the history shifts one point a tick from the particle, and each
@@ -868,7 +886,7 @@ class Converter:
                 L.setf(e, 0x004, "HH", min(65535, h + total - t1), hr)
                 blocks[2] = bytes(e)
             e3 = L.Element(list(el2.kinds), blocks)
-            for a in ("lp1_gpu", "lp1_layer"):
+            for a in ("lp1_gpu", "lp1_layer", "lp1_cone"):
                 if hasattr(el2, a):
                     setattr(e3, a, getattr(el2, a))
             out.append(e3)
@@ -1009,7 +1027,7 @@ class Converter:
             sf, rm = b[o + 0x114], b[o + 0x115]
         else:                                                       # 1 / 2 / 14 share the 0x110.. anim fields
             seq, seqr, st, str_, sf, rm = b[o + 0x110], b[o + 0x111], b[o + 0x112], b[o + 0x113], b[o + 0x114], b[o + 0x115]
-        if t in (0, 12):                                            # 12 = glow sprite (type 0 + view-cone / distance fades, not kept)
+        if t in (0, 12):                                            # 12 = glow sprite (type 0 + view-cone / distance fades: GLARE_FADE)
             size, sizev = pair(b, o + 0x120), pair(b, o + 0x128)
             aspect, aspectv = pair(b, o + 0x130), pair(b, o + 0x138)
             roll, rollv = ang_pair(b, o + 0x118), ang_pair(b, o + 0x11C)
@@ -1214,6 +1232,10 @@ class Converter:
             if fi + ho + fo < QUAD_MIN_LIFE:
                 return None, "type %d quad of size %.1f living %d ticks: a screen-filling strobe as a sprite (skipped)" % (t, size[0], fi + ho + fo)
         el2 = L.Element([2, 0, ek, lk], [bytes(c), bytes(d), bytes(env) if ek else None, bytes(m)])
+        if t == 12 and GLARE_FADE and not force_sprite:   # Hive6 2026-12-22 (see GLARE_FADE)
+            cone, fade, axis = el.f(0x140, "f"), el.f(0x144, "f"), lp1_axis(b, o + 0x150)
+            if (cone > 0.0 or fade > 0.0) and (axis or cone <= 0.0):
+                el2.lp1_cone = (cone, fade) + (axis or (0.0, 0.0, 1.0))
         el2.lp1_gpu = t == 9 and not force_sprite   # Blizzard 2026-11-24: fx.txt "gpu" (LP1's clip-space flake size, lp1_fx.cpp)
         return el2, warn
 
@@ -1365,6 +1387,7 @@ def split_big(el2):
         L.setf(b, 0x0A8, "HH", max(1, (base + i) // n), (rnd + i) // n)
         e3 = L.Element(list(el2.kinds), [bytes(b)] + list(el2.blocks[1:]))
         e3.lp1_gpu = getattr(el2, "lp1_gpu", False)   # Blizzard 2026-11-24
+        e3.lp1_cone = getattr(el2, "lp1_cone", None)   # Hive6 2026-12-22
         if hasattr(el2, "lp1_layer"):
             e3.lp1_layer = el2.lp1_layer   # Cine7 2026-11-26
         out.append(e3)
@@ -1458,6 +1481,7 @@ def convert_stage(stage, out, only=None, log=print):
              "# set <efl> <kind scenery|core> <cullDist cm, 0 = none> <prewarm ticks> <flags: 1 horizontal cull, 2 static (no indoor cull)>",
              "# gpu <i,j,...>                           elements converted from LP1 type-9 GPU flakes (LP1's clip-space size)",
              "# flare <el> <scale> <tpos> <fade cm> <edge cm> <occlusion cm> <x y z> <streak>  LP1 screen-space lens flare sub-sprite (Lumen11)",
+             "# cone <el> <full cone rad> <fade cm> <axis xyz>   LP1 type-12 glow sprite: view-cone and distance fade (Hive6)",
              "# group <bit> <x> <y> <z> <radius>        scenery: elements of that group bit are near this point",
              "# tile <bit> <ox> <oy> <oz> <half>         core: tile offset in the camera-yaw frame, half size (zone test)",
              "# res <class> <path>                       loaded (flag 1) before any set is spawned",
@@ -1569,6 +1593,9 @@ def convert_stage(stage, out, only=None, log=print):
                 if fl:
                     # el scale tpos fade edge occlusion x y z streak (lp1_fx.cpp hides ghosts / streaks when FxFlareScreen=0)
                     body.append("flare %d %.4f %.4f %.1f %.1f %.1f %.1f %.1f %.1f %d" % ((i,) + tuple(fl[:5]) + tuple(fl[5]) + (fl[6],)))
+            for i, e in enumerate(els):   # Hive6 2026-12-22: LP1 glow sprites' view-cone / distance fade (lp1_fx.cpp)
+                if getattr(e, "lp1_cone", None):
+                    body.append("cone %d %.4f %.1f %.4f %.4f %.4f" % ((i,) + tuple(e.lp1_cone)))
         cv.report["sets"].append(dict(set=name, kind=kind, instances=len(s.instances), elements=len(els),
                                       skipped=skipped, notes=sorted(set(warns))))
         for k2, v2 in skipped.items():
@@ -1703,6 +1730,48 @@ PRINT_LIT = os.environ.get("LP1FX_PRINT_LIT", "1") != "0"
 PRINT_CELLS = (0, 256, 512, 896)          # lp0100_BM texels of the six print cells (x0, x1, y0, y1)
 PRINT_SUN_ELEV, PRINT_SUN_AZ = 38.0, 225.0
 PRINT_HEMI, PRINT_SUN = 0.5, 1.0
+
+
+# Cine9 2026-12-22 (m01-CS08): LP1 plane (+0x14C) -> LP2 kind-2 plane, extra turn about Y (rad), anchor mirror (x, y).
+# LP1 corners 0x004F1140, LP2 corners 0x005A7D40; both apply the Y angle first for rotation order 2.
+QUAD_PLANES = {0: (4, math.pi / 2, -1, 1), 1: (4, -math.pi / 2, 1, 1), 2: (2, math.pi, 1, -1), 3: (3, math.pi, -1, -1),
+               4: (4, 0.0, 1, 1), 5: (4, math.pi, -1, 1), 6: (4, 0.0, 1, 1)}
+# anchor byte -> where the quad lies from its point (x, y: -1 / 0 / 1 = left / centred / right, down / centred / up)
+QUAD_ANCHOR_LP1 = {0: (0, 0), 1: (-1, -1), 2: (1, -1), 3: (-1, 1), 4: (1, 1), 5: (0, -1), 6: (0, 1), 7: (-1, 0), 8: (1, 0)}
+QUAD_ANCHOR_LP2 = {(0, 0): 0, (1, -1): 1, (-1, -1): 2, (1, 1): 3, (-1, 1): 4, (0, -1): 5, (0, 1): 6, (1, 0): 7, (-1, 0): 8}
+
+
+def quad_exact(el2, lp1el):
+    """Cine9 2026-12-22: an LP1 type 2 / 14 quad -> LP2 kind 2 with LP1's own plane, angles, rotation order, anchor,
+    corner scales and spin. LP1 never turns these to the camera (quad tick 0x004EF3E0). LP2 draw +0x1A0: bits 0-3
+    plane, 4-7 rotation order, 8-11 direction axis (6 = the emitter's own axes), 16-19 anchor, 28 spin on.
+    Returns el2 unchanged for a layout it can't express."""
+    b, o = lp1el.b, lp1el.o
+    plane, order, anchor = b[o + 0x14C], b[o + 0x14D], b[o + 0x15C]
+    if lp1el.type not in (2, 14) or plane not in QUAD_PLANES or order > 5 or anchor not in QUAD_ANCHOR_LP1:
+        return el2
+    plane2, turn, mx, my = QUAD_PLANES[plane]
+    if turn and order != 2:   # the extra turn only adds to the Y angle when Y comes first
+        return el2
+    ax, ay = QUAD_ANCHOR_LP1[anchor]
+    d = bytearray(0x1F0)
+    d[:0x170] = el2.blocks[1][:0x170]
+    L.setf(d, 0x020, "ff", 1.0, 0.0)                                    # size 1: the quad is scaleX x scaleY
+    L.setf(d, 0x028, "ff", 0.0, 0.0)
+    rot = [v for k in range(3) for v in ang_pair(b, o + 0x140 + 4 * k)]
+    rot[2] += turn
+    spin = [v for k in range(3) for v in ang_pair(b, o + 0x150 + 4 * k)]
+    L.setf(d, 0x170, "6f", *rot)
+    L.setf(d, 0x188, "6f", *spin)
+    L.setf(d, 0x1A0, "I", plane2 | order << 4 | 6 << 8 | QUAD_ANCHOR_LP2[(ax * mx, ay * my)] << 16
+           | (0x10000000 if any(spin) else 0))
+    L.setf(d, 0x1A4, "f", 1.0)
+    L.setf(d, 0x1C0, "ff", *pair(b, o + 0x120))
+    L.setf(d, 0x1C8, "ff", *pair(b, o + 0x128))
+    L.setf(d, 0x1D0, "ff", *pair(b, o + 0x130))
+    L.setf(d, 0x1D8, "ff", *pair(b, o + 0x138))
+    L.setf(d, 0x1E0, "4f", *(lp1el.f(0x160 + 4 * k, "f") for k in range(4)))
+    return L.Element([el2.kinds[0], 2, el2.kinds[2], el2.kinds[3]], [el2.blocks[0], bytes(d), el2.blocks[2], el2.blocks[3]])
 
 
 def quad_lp2(el2, lp1el, tint=None, stand=None):

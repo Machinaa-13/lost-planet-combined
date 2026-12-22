@@ -177,6 +177,17 @@ int16_t g_flareOf[kBiasUnits][4096];        // [set][element] -> g_flares index,
 float g_flareVis[kFlares]; volatile LONG g_flareVisFrame[kFlares];
 int g_flareOn = -1; float g_flareRefH = 1440.f;
 volatile LONG g_flareDrawn, g_flareHidden;
+// Hive6 2026-12-22: LP1 type-12 glow sprites (type 0 + a 0x20 glare block, draw 0x004F6B30) fade with the view: alpha x
+// (1 - 2 acos(axis . to camera) / cone), hidden past it, x (1 - distance / fade). lp1_effects.py writes them as fx.txt
+// 'cone' lines. s111's 7 hive glows shine only toward the back of the chamber; always on, they filled the hive's sac
+// holes with haze. [LP1Test] FxGlareCone=1 (0 = always on as before). Door: fx test cone 0|1; fx status cones /
+// cone_faded / cone_hidden.
+struct Cone { float cone, fade, ax[3]; };
+constexpr int kCones = 256;
+Cone g_cones[kCones]; volatile LONG g_coneN;
+int16_t g_coneOf[kBiasUnits][4096];         // [set][element] -> g_cones index, -1 = none
+int g_coneOn = 1;
+volatile LONG g_coneFaded, g_coneHidden;
 // Cine4 2026-11-25: LP1 cut-scenes (lp1_demo.cpp) draw their flakes from units LP2's scheduler spawns, not from our stage
 // sets, so the rule above didn't reach them (d22x06's snow). lp1_demo hands over its timeline's effect units every frame
 // (Lp1FxDemoUnits); the ones whose effect list has a line in lpc\fx\demo\<demo>\gpu.txt (lp1_demo_fx.py) join the table
@@ -572,6 +583,7 @@ void LoadList(const std::string& stage) {
     g_sets.clear();
     memset(g_gpuFlags, 0, sizeof g_gpuFlags);   // Blizzard 2026-11-24
     memset(g_flareOf, 0xFF, sizeof g_flareOf); g_flareN = 0;   // Lumen11 2026-12-02
+    memset(g_coneOf, 0xFF, sizeof g_coneOf); g_coneN = 0;      // Hive6 2026-12-22
     g_res.clear();
     g_zones.clear();
     std::wstring file = g_gameDir + L"\\nativePC\\lpc\\fx\\" + std::wstring(stage.begin(), stage.end()) + L"\\fx.txt";
@@ -606,6 +618,13 @@ void LoadList(const std::string& stage) {
                 fl.row = (int)row; fl.el = e;
                 g_flares[g_flareN] = fl; g_flareVis[g_flareN] = 1.f; g_flareVisFrame[g_flareN] = -1;
                 g_flareOf[row][e] = (int16_t)g_flareN; g_flareN = g_flareN + 1;
+            }
+        } else if (!g_sets.empty() && !strncmp(line, "cone ", 5)) {   // Hive6 2026-12-22: el cone fade axis
+            Cone cn{}; int e = -1;
+            size_t row = g_sets.size() - 1;
+            if (sscanf_s(line, "cone %d %f %f %f %f %f", &e, &cn.cone, &cn.fade, &cn.ax[0], &cn.ax[1], &cn.ax[2]) == 6 &&
+                row < (size_t)kBiasUnits && e >= 0 && e < 4096 && g_coneN < kCones) {
+                g_cones[g_coneN] = cn; g_coneOf[row][e] = (int16_t)g_coneN; g_coneN = g_coneN + 1;
             }
         } else if (!g_sets.empty() && sscanf_s(line, "group %d %f %f %f %f", &bit, &g.x, &g.y, &g.z, &g.r) == 5) {
             if (bit >= 0 && bit < 32) { g_sets.back().groups.resize((std::max<size_t>)(g_sets.back().groups.size(), bit + 1)); g_sets.back().groups[bit] = g; }
@@ -850,7 +869,7 @@ void BiasFrame() {   // Flicker2 2026-11-24: our LP1 units for the depth-offset 
         }
         ReleaseSRWLockExclusive(&g_extraLock);
     }
-    if (g_biasOn > 0 || g_gpuOn >= 0 || g_flareN > 0)   // Blizzard 2026-11-24: also for the GPU flake size rule; Lumen11: flares
+    if (g_biasOn > 0 || g_gpuOn >= 0 || g_flareN > 0 || g_coneN > 0)   // Blizzard 2026-11-24: also for the GPU flake size rule; Lumen11: flares
         for (size_t i = 0; i < g_sets.size() && n < kBiasUnits; i++) {
             Set& s = g_sets[i];
             if (!s.unit || s.muted) continue;
@@ -1439,6 +1458,25 @@ static void FlareRecords(uint32_t* recs, int n, int fi, const float* vx) {
         InterlockedIncrement(&g_flareDrawn);
     }
 }
+// Hive6 2026-12-22: one LP1 glow sprite's view-cone / distance fade (see g_cones). cp = the camera position.
+static void ConeRecords(uint32_t* recs, int n, const Cone& c, const float* cp) {
+    for (int i = 0; i < n; i++) {
+        u8* v = (u8*)(uintptr_t)recs[i * 10 + 5];
+        if (!v || recs[i * 10 + 7] != 4) continue;
+        const float* p = (const float*)v;
+        float d[3] = {cp[0] - p[0], cp[1] - p[1], cp[2] - p[2]};
+        float len = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), k = 1.f;
+        if (c.fade > 0.f) k = len < c.fade ? 1.f - len / c.fade : 0.f;
+        if (k > 0.f && c.cone > 0.f && len > 1e-3f) {
+            float dot = (d[0] * c.ax[0] + d[1] * c.ax[1] + d[2] * c.ax[2]) / len;
+            float a = 2.f * acosf(dot < -1.f ? -1.f : dot > 1.f ? 1.f : dot);
+            k = a < c.cone ? k * (1.f - a / c.cone) : 0.f;
+        }
+        unsigned keep = (unsigned)(k * 256.f);
+        for (int q = 0; q < 4; q++) v[q * 0x20 + 0xF] = (u8)((v[q * 0x20 + 0xF] * keep) >> 8);
+        InterlockedIncrement(keep ? &g_coneFaded : &g_coneHidden);
+    }
+}
 // Flicker2 2026-11-24: LP1's depth offset per sprite (see g_biasTab). Vertex +0x14 = the s16 offset (negative = toward
 // the camera), the same in all 4 vertices of a sprite (all at its centre; the shader expands them).
 static void Lp1DepthOffset(uint32_t* recs, int n) {
@@ -1463,6 +1501,8 @@ static void Lp1DepthOffset(uint32_t* recs, int n) {
                     if (v && recs[i * 10 + 7] == 4) for (int q = 0; q < 4; q++) v[q * 0x20 + 0xF] = 0;
                 }
         }
+        int ci = bu->row >= 0 && bu->row < kBiasUnits && el < 4096 ? g_coneOf[bu->row][el] : -1;   // Hive6 2026-12-22
+        if (g_coneOn && ci >= 0 && ci < g_coneN) ConeRecords(recs, n, g_cones[ci], vx + 16 + 12);
         const uint8_t* gf = bu->row < 0 ? nullptr : bu->row < kBiasUnits ? g_gpuFlags[bu->row]
                           : bu->row < kTabUnits ? g_demoGpu[bu->row - kBiasUnits] : nullptr;   // Cine4 2026-11-25: + demo rows
         if (g_gpuOn >= 0 && gf && el < 4096 && gf[el]) {
@@ -1708,6 +1748,7 @@ void Lp1FxInstall() {
         GetPrivateProfileStringW(L"LP1Test", L"FxHazeNear1", L"512", w, 32, ini.c_str()); g_hazeNear1 = (float)_wtof(w);
         if (g_hazeNear1 > 0.f && g_hazeNear1 < g_hazeNear0 + 1.f) g_hazeNear1 = g_hazeNear0 + 1.f;
         g_flareOn = GetPrivateProfileIntW(L"LP1Test", L"FxFlareScreen", 1, ini.c_str());   // Lumen11 2026-12-02
+        g_coneOn = GetPrivateProfileIntW(L"LP1Test", L"FxGlareCone", 1, ini.c_str());   // Hive6 2026-12-22
         GetPrivateProfileStringW(L"LP1Test", L"FxFlareRefHeight", L"1440", w, 32, ini.c_str()); g_flareRefH = (float)_wtof(w);
         if (!(g_flareRefH >= 240.f && g_flareRefH <= 8640.f)) g_flareRefH = 1440.f;
     }
@@ -1943,6 +1984,8 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         j["freecam_weather"] = (double)g_freecamWeather;
         j["flare_screen"] = (double)g_flareOn; j["flare_ref_height"] = (double)g_flareRefH; j["flares"] = (double)g_flareN;   // Lumen11 2026-12-02
         j["flare_drawn"] = (double)InterlockedExchange(&g_flareDrawn, 0); j["flare_hidden"] = (double)InterlockedExchange(&g_flareHidden, 0);
+        j["cone_fade"] = (double)g_coneOn; j["cones"] = (double)g_coneN;   // Hive6 2026-12-22
+        j["cone_faded"] = (double)InterlockedExchange(&g_coneFaded, 0); j["cone_hidden"] = (double)InterlockedExchange(&g_coneHidden, 0);
         j["lp1_depth_offset"] = (double)g_biasOn; j["depth_offset_sprites"] = (double)InterlockedExchange(&g_biasFixed, 0);   // Flicker2 2026-11-24
         j["depth_offset_behind"] = (double)InterlockedExchange(&g_biasBehind, 0); j["depth_offset_noview"] = (double)InterlockedExchange(&g_biasNoView, 0);
         {   // Crumble7 2026-12-02: other files' LP1 event units drawn without a depth shift (lp1_audit's s104 roof sets)
@@ -2043,6 +2086,7 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         else if (what == "lp1scale") { float f = (float)atof(arg(2).c_str()); if (f > 0.05f && f <= 4.f) g_flakeLp1 = f; }   // Lumen5 2026-11-26: LP1-mode flake scale (A/B)
         else if (what == "hazenear") { float f = (float)atof(arg(2).c_str()); g_hazeNear1 = f > 0.f ? (std::max)(f, g_hazeNear0 + 1.f) : 0.f; }   // Lumen6 2026-11-26: Small haze near fade (0 = off)
         else if (what == "flare") g_flareOn = v != 0;   // Lumen11 2026-12-02: LP1 screen-space lens flares on / off
+        else if (what == "cone") g_coneOn = v != 0;   // Hive6 2026-12-22: LP1 glow sprites' view-cone fade on / off
         else if (what == "flareh") { float f = (float)atof(arg(2).c_str()); if (f >= 240.f && f <= 8640.f) g_flareRefH = f; }
         else if (what == "ray") g_tileRay = v != 0;   // Flake4 2026-11-08: LP1 camera ray for the core tiles
         else if (what == "rayzone") g_tileRayInZone = v != 0;   // Indoor 2026-11-28: LP1's no-zone rule on / off

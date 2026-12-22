@@ -348,6 +348,46 @@ Crawl g_crawl[4];
 volatile LONG g_drops;
 volatile LONG g_dropLent;   // Board3: frames the drop bit was lent but the drop didn't start
 
+// Roar1 2026-12-10: the drop distance. Step 3 of the ceiling act drops the boss once cThink::findNearestPlayer's
+// distance is under 13 m (LP2 call 0x00A72076 in 0x00A718E0 = LP1 0x0079EB00 step 3, the same test). LP1's search
+// 0x00710C60 answers the true 3D distance (unit +0x30 to +0x30). LP2's 0x009AF120 answers a weighted one: x 0.5 for
+// nearly every player (x 0.8 more in one state), so ours dropped in step 3's first frame from ~28 m (LP1: after
+// crawling to 13 m), landed 10-24 m from you facing ~95 deg away, and the roar after the landing (cThinkEmAk15's
+// watcher 0x01780B98: facing within 6 deg, in range, 4 in 5) came late or not at all. Ours: that one call goes through
+// CeilNearest, which keeps LP2's pick and answers its true distance, on LP1 stages. [LP1Test] BossDropDistance=1.
+constexpr uintptr_t kCeilNearestSite = 0x00A72076, kFindNearestPlayer = 0x009AF120;
+bool g_dropDist = true;
+volatile LONG g_dropDistFixed;
+using FindNearest_t = BYTE*(__cdecl*)(BYTE* searcher, float* dist, char mustSee, int mode);
+BYTE* __cdecl CeilNearest(BYTE* s, float* d, char see, int mode) {
+    BYTE* r = ((FindNearest_t)kFindNearestPlayer)(s, d, see, mode);   // through any hook on it (dev notarget)
+    if (!r || !d || !g_dropDist || !Lp1StageUp()) return r;
+    float was = 0.f, t = 0.f;
+    __try {
+        const float* a = (const float*)(s + 0x30);
+        const float* c = (const float*)(r + 0x30);
+        float dx = a[0] - c[0], dy = a[1] - c[1], dz = a[2] - c[2];
+        t = std::sqrt(dx * dx + dy * dy + dz * dz);
+        was = *d;
+        *d = t;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return r; }
+    if (InterlockedIncrement(&g_dropDistFixed) <= 3)
+        Log("lp1 boss: uAk40 %p drop distance %.0f cm (LP2's weighted %.0f; LP1 drops under 1300)", s, t, was);
+    return r;
+}
+bool PatchCallSite(uintptr_t at, uintptr_t expectTo, void* to) {
+    __try {
+        if (*(BYTE*)at != 0xE8 || at + 5 + *(int32_t*)(at + 1) != expectTo) return false;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    int32_t rel = (int32_t)((uintptr_t)to - (at + 5));
+    DWORD old = 0;
+    if (!VirtualProtect((void*)at, 5, PAGE_EXECUTE_READWRITE, &old)) return false;
+    memcpy((void*)(at + 1), &rel, 4);
+    VirtualProtect((void*)at, 5, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), (void*)at, 5);
+    return true;
+}
+
 bool WantDrop(BYTE* self, const char** why) {
     if (!g_dropAssist || !Lp1StageUp()) return false;
     // VsMove2 2026-11-28: the dev cheat notarget (tests) keeps the boss off you too: the assist dropped it onto a VS
@@ -463,9 +503,25 @@ volatile LONG g_iceLit;
 constexpr DWORD kPlanetMain = 0x018D08AC, kPlanetUnit = 0x018D0CD0;
 constexpr int kEnemySetFlag = 0x14680;
 std::vector<BYTE*> g_hiddenBoss;
+// Roar2 2026-12-10: the pose LP2 made it with (the ObjSet record: (-222, 3134, -30680), yaw 180). LP1 creates the boss at
+// the wake, so its ceiling act starts from that pose; ours ran (fell and was pushed out of the wall) while hidden and
+// started the crawl from (-258, 3411, -31110) instead of LP1's (-460, 3241, -31090). [LP1Test] BossHoldAsleep=1
+struct HeldPose { BYTE* u; float pos[3], quat[4]; };
+std::vector<HeldPose> g_held;
+bool g_holdAsleep = true;
+constexpr int kPosOfs = 0x30, kQuatOfs = 0x40, kOldPosOfs = 0xC20, kJumpSpdOfs = 0x17BC + 8;   // uCoord mPos / mQuat, uCharacter mOldPos, cJump mSpd
+void HoldPose(const HeldPose& h) {
+    __try {
+        float* pos = (float*)(h.u + kPosOfs); float* old = (float*)(h.u + kOldPosOfs); float* q = (float*)(h.u + kQuatOfs);
+        for (int i = 0; i < 3; i++) pos[i] = old[i] = h.pos[i];
+        for (int i = 0; i < 4; i++) q[i] = h.quat[i];
+        *(float*)(h.u + kJumpSpdOfs) = 0.f;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
 bool g_hideScanned;
 double g_stageAt;
 template <class T> bool RdT(const void* p, T* out) { __try { *out = *(const T*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+bool RdArr(const void* p, float* out, int n) { __try { for (int i = 0; i < n; i++) out[i] = ((const float*)p)[i]; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 bool WrU(void* p, DWORD v) { __try { *(DWORD*)p = v; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 bool GroupWoken(int g) {
     BYTE* pm = nullptr; DWORD w = 0;
@@ -499,10 +555,19 @@ void HideAsleepBoss(const char* stage, double now) {
             RdT(u + 0xCD1, &g);
             if (g != 6) return;
             if (WrU(u + 4, fl & ~0x800u)) {
-                if (std::find(g_hiddenBoss.begin(), g_hiddenBoss.end(), u) == g_hiddenBoss.end()) g_hiddenBoss.push_back(u);
+                if (std::find(g_hiddenBoss.begin(), g_hiddenBoss.end(), u) == g_hiddenBoss.end()) {
+                    g_hiddenBoss.push_back(u);
+                    HeldPose h{u};
+                    if (g_holdAsleep && RdArr(u + kPosOfs, h.pos, 3) && RdArr(u + kQuatOfs, h.quat, 4)) {
+                        g_held.push_back(h);
+                        Lp1MissionLog("hive2: s111's uAk40 held at its set pose (%.0f %.0f %.0f) until group 6 wakes (LP1 creates it then)",
+                                      h.pos[0], h.pos[1], h.pos[2]);
+                    }
+                }
                 n++;
             }
         });
+        for (auto& h : g_held) HoldPose(h);
         if (n && !g_hideScanned) {
             g_hideScanned = true;
             Lp1MissionLog("hive2: s111's uAk40 made at the load by LP2 is hidden until group 6 wakes (LP1 creates it at the wake, zone s0)");
@@ -510,6 +575,12 @@ void HideAsleepBoss(const char* stage, double now) {
         return;
     }
     if (g_hiddenBoss.empty()) return;
+    for (auto& h : g_held) {
+        DWORD vt = 0;
+        if (RdT(h.u, &vt) && vt == kAk40Vtable) HoldPose(h);
+    }
+    if (!g_held.empty()) Lp1MissionLog("hive2: s111 group 6 woke: uAk40 starts from its set pose (%.0f %.0f %.0f)", g_held[0].pos[0], g_held[0].pos[1], g_held[0].pos[2]);
+    g_held.clear();
     int n = 0;
     for (BYTE* u : g_hiddenBoss) {
         DWORD vt = 0, fl = 0;
@@ -561,6 +632,7 @@ void BossUnload(const char*) {
     for (auto& c : g_crawl) c.unit = nullptr;   // Hive2
     ReleaseSRWLockExclusive(&g_deadLock);
     g_hiddenBoss.clear();
+    g_held.clear();
     g_hideScanned = false;
     g_stageAt = 0;
     g_iceLit = 0;
@@ -632,6 +704,7 @@ void Lp1BossInstall() {
     g_deathMode = GetPrivateProfileIntW(L"LP1Test", L"BossDeath", 2, ini.c_str());   // Hive2: 2 = LP1's own death
     g_deathFix = g_deathMode != 0;
     g_hideAsleep = GetPrivateProfileIntW(L"LP1Test", L"BossHideAsleep", 1, ini.c_str()) != 0;
+    g_holdAsleep = GetPrivateProfileIntW(L"LP1Test", L"BossHoldAsleep", 1, ini.c_str()) != 0;   // Roar2 2026-12-10
     g_iceLight = GetPrivateProfileIntW(L"LP1Test", L"BossIceLight", 0, ini.c_str()) != 0;
     wchar_t w[32] = {};
     GetPrivateProfileStringW(L"LP1Test", L"BossLandAfter", L"8", w, 32, ini.c_str());
@@ -652,6 +725,11 @@ void Lp1BossInstall() {
     GetPrivateProfileStringW(L"LP1Test", L"BossDropEvery", L"3.6", w, 32, ini.c_str());
     g_dropEvery = (float)_wtof(w);
     if (!(g_dropEvery > 0.f && g_dropEvery < 600.f)) g_dropEvery = 3.6f;
+    g_dropDist = GetPrivateProfileIntW(L"LP1Test", L"BossDropDistance", 1, ini.c_str()) != 0;   // Roar1 2026-12-10
+    if (g_dropDist)
+        Log("lp1 boss: ceiling drop distance %s (0x%08X; [LP1Test] BossDropDistance)",
+            PatchCallSite(kCeilNearestSite, kFindNearestPlayer, (void*)CeilNearest) ? "LP1's (true 3D)" : "NOT patched (call site differs)",
+            (unsigned)kCeilNearestSite);
     Lp1Ak40Install();                // Foes 2026-12-02: uAk40 whole-class pilot (lp1_ak40.cpp)
     Lp1AkDeathInstall();             // Foes 2026-12-02: LP1's Akrid ice-death arguments (lp1_akdeath.cpp)
     Lp1AkReactInstall();             // Foes 2026-12-02: no Akrid reactions to Green Eye knocks (lp1_akreact.cpp)

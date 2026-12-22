@@ -70,6 +70,13 @@ HOLD_WORLD_SETS = [x for x in os.environ.get("LP1FX_HOLD_WORLD_SETS",
 NO_FADE_SETS = [x for x in os.environ.get("LP1FX_NO_FADE_SETS", "d22x02_vs00r2,d22x02_vs00r4,d22x02_182").lower().split(",") if x]
 
 
+# Cine9 2026-12-22 (m01-CS08): sets (name prefixes) whose LP1 quads keep LP1's own plane, angles and rotation order
+# (lp1_effects.quad_exact). d22x06's sky: the cloud sheets, the 900 m sunrise glare and the lightning's sky flashes lie
+# flat overhead in LP1; as camera-facing sprites they stood up as white and pink blobs. d22x01_03_s (m01-CS28): the ice
+# wave's 450 white mist sheets, 3 m wide, lie on the road in LP1; standing they walled the frozen troopers in. "" = off.
+EXACT_QUADS = [x for x in os.environ.get("LP1FX_EXACT_QUADS", "d22x06_3,d22x06_5,d22x01_03_s").lower().split(",") if x]
+
+
 def held_static(el2):
     """Cine9: element that emits every tick forever (LP2 cycles 0 / pause 0), whose particle stays on the emitter
     (motion kind 0) and holds 'while the emitter runs' (envelope flag bit 0): a lamp / glow in LP1."""
@@ -160,7 +167,11 @@ def convert_demo(demo, game, log=print, lpc_out=None):
             except Exception as ex:      # noqa: BLE001 - one odd element must not stop the set
                 el2, w = None, "error: %s" % ex
             lq = s.elements[inst["elem"]]
-            if (el2 and X.QUAD_ASPECT in ("demo", "all") and X.quad_ok(lq) and lq.b[lq.o + 0x14C] in (0, 1, 2, 3)
+            exact = bool(el2) and el2.kinds[1] == 0 and lq.type in (2, 14) and any(
+                esl.split(B)[-1].lower().startswith(p) for p in EXACT_QUADS)
+            if exact:   # Cine9 2026-12-22 (EXACT_QUADS)
+                el2 = X.quad_exact(el2, lq)
+            if (el2 and not exact and X.QUAD_ASPECT in ("demo", "all") and X.quad_ok(lq) and lq.b[lq.o + 0x14C] in (0, 1, 2, 3)
                     and el2.kinds[1] == 0):
                 el2 = X.quad_lp2(el2, lq, stand=QUAD_STAND)   # End9 2026-12-10: LP1 quads lying flat stay flat (lp1_effects QUAD_ASPECT)
             ka = SET_BRIGHT.get(esl.split(B)[-1].lower(), 1.0)   # End9 2026-12-10 (SET_BRIGHT): colour alpha

@@ -22,5 +22,13 @@ int Lp1Ak10Units(void** out, int max);
 bool Lp1Ak10DataMask(const void* data, unsigned* mask);
 // Squad12 2026-12-02: the Green Eye's stomp / landing volume (LP1 data 0x00CA4188): count so far and where the last was
 bool Lp1Ak10LastStomp(unsigned* seq, float pos[3]);
+// Break3 2026-12-10 (s223-WC04): LP1 uAk10's two keyframed Havok spheres (lp1_ak10_body.cpp; [LP1Test] Ak10Spheres=1):
+// made at a unit's set-up (one pair, as LP1's sPlanetMain +0x315160 / +0x315164), keyframed to each unit's joints 0 / 0x33
+// every unit step, removed at the carcass switch / unit delete / area exit (worldAlive = false: only forget them)
+void Lp1Ak10BodyMake(void* unit);
+void Lp1Ak10BodyKey(void* unit);
+void Lp1Ak10BodyDrop(bool worldAlive);
+bool Lp1Ak10BodyState(void* out[2], long* made, long* keys);
+bool Lp1Ak10BodyPos(int i, float out[3]);   // body i's centre (cm)
 
 namespace door { struct Json; Json Ak10Command(const std::vector<std::string>& args, const std::string& agent); }

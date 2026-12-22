@@ -207,6 +207,14 @@ bool Focused() {
     if (w) GetWindowThreadProcessId(w, &pid);
     return pid == GetCurrentProcessId();
 }
+// Diff2 2026-12-10 (P8, m01-CS19): which keys skip. Real LP1 (LP1b, d11x00, one key at a time): only Esc skips;
+// Enter, Space, Backspace, Tab, E, F, Q, numpad Enter and both mouse buttons do not. LP1's flow demo (0x009D0420) and
+// puppet demo (0x009A1910) test pad bit 8 (sPad +0x5E0; MT's pad order: 0x8 = Start, which Esc is on the keyboard).
+// [LP1Test] DemoSkipKeys=0 (default) = LP1's: Esc / pad Start; 1 = the old wider set (Esc / Enter / Space / pad B / Start).
+int g_skipKeys = 0;
+// Diff3 2026-12-22: test input for the skip keys (door lp1.demoSkipTest; copies run unfocused, so the real keys can't
+// be pressed there): bits 1 Esc, 2 Enter, 4 Space, 8 pad Start, 16 pad B, held while set. 0 = the real keys / pad.
+std::atomic<int> g_skipTest{0};
 using XGet_t = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
 bool PadSkip() {
     static XGet_t get = nullptr;
@@ -220,12 +228,17 @@ bool PadSkip() {
     if (!get) return false;
     XINPUT_STATE s = {};
     if (get(0, &s) != ERROR_SUCCESS) return false;
-    return (s.Gamepad.wButtons & (XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_START)) != 0;
+    return (s.Gamepad.wButtons & (g_skipKeys ? (XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_START) : XINPUT_GAMEPAD_START)) != 0;
 }
 bool SkipPressed() {
+    if (int t = g_skipTest.load()) {
+        bool k = (t & 1) || (g_skipKeys && (t & 6));
+        bool p = (t & 8) || (g_skipKeys && (t & 16));
+        return k || p;
+    }
     if (!Focused()) return false;
-    bool k = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) || (GetAsyncKeyState(VK_RETURN) & 0x8000) ||
-             (GetAsyncKeyState(VK_SPACE) & 0x8000);
+    bool k = (GetAsyncKeyState(VK_ESCAPE) & 0x8000) ||
+             (g_skipKeys && ((GetAsyncKeyState(VK_RETURN) & 0x8000) || (GetAsyncKeyState(VK_SPACE) & 0x8000)));
     return k || PadSkip();
 }
 
@@ -795,10 +808,15 @@ int IniInt(const wchar_t* sec, const wchar_t* key, int def) {
 }  // namespace
 
 // ---------------------------------------------------------------- API
+int Lp1DemoSkipKeys() { return g_skipKeys; }
+void Lp1DemoSetSkipKeys(int v) { g_skipKeys = v ? 1 : 0; Log("lp1 demo: skip keys %s (door)", g_skipKeys ? "Esc / Enter / Space / pad B / Start" : "LP1's Esc / pad Start"); }
+int Lp1DemoSkipTest() { return g_skipTest.load(); }
+void Lp1DemoSetSkipTest(int bits) { g_skipTest = bits & 31; }
 void Lp1DemoInstall() {
     g_on = IniInt(L"LP1Test", L"Demos", 1) != 0;
     g_aspect = IniInt(L"LP1Test", L"DemoAspect", 0);
     g_skipOn = IniInt(L"LP1Test", L"DemoSkip", 1) != 0;
+    g_skipKeys = IniInt(L"LP1Test", L"DemoSkipKeys", 0);   // Diff2: 0 = LP1's Esc / Start
     g_intro = IniInt(L"LP1Test", L"DemoIntro", 1) != 0;
     g_debug = IniInt(L"LP1Test", L"DemoDebug", 0);
     g_orphanFix = IniInt(L"LP1Test", L"DemoOrphanFix", 1) != 0;   // Cine2 2026-11-06

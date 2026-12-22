@@ -607,7 +607,7 @@ address,kind,namespace,name,confidence,evidence
 0x0069DB80,function,,targetMarkLetter,high,"SnowCover 2026-11-28: (mission, n) -> word[mission][n-1] - 'A' (table 0x00B581F0)"
 0x00422040,function,,setSamplerTexture,medium,"SnowCover 2026-11-28: thiscall(renderer state; sampler id, rTexture*): stores rTexture+0xCC draw texture into the sampler slot table +0x2A94, dirty bit 0x20000000 in +0x2AA4"
 0x009CB680,function,cScr,loadScrList,high,"Indoor 2026-11-28: walks the stage rScrList (0x009EB650 row getter: name, mType, mPara1..4); mType 2 = collision via 0x009C9B90 with list mask from mPara2 (1->1, 2->2, else 3), 3 = createCoreWeather, 4 = createScrSet, 5/6 start pos/angle"
-0x009C9B90,function,cScr,loadCollision,high,"Indoor 2026-11-28: getResource rCollision(path) -> sCollision add-slot 0x00438680(res, list mask); slot vtable +0x14(1)"
+0x009C9B90,function,cScr,loadCollision,high,"Indoor 2026-11-28: getResource rCollision(path) -> sCollision add-slot 0x00438680(res, list mask); slot vtable +0x14(1); Roar2 2026-12-22: 14 cScrNNN::vfunc_05 call it too (stage collision loaded from code: s111 ataris111_e3 slot 5 walk; the others name files in no LP1 arc)"
 0x00438680,function,sCollision,addSlot,high,"Indoor 2026-11-28: (res, mask, reuse) -> one of 32 slots at +0x1C4 (0x1C each): +0x08 res, +0x0C list mask (tested by 0x0043B7D0 against the query mask)"
 0x009EB650,function,rScrList,getRow,medium,"Indoor 2026-11-28: (index, out) -> out = name ref, mType, mPara1, mPara2, mPara3, mPara4 (row +4 .. +0x18)"
 0x00774660,function,uAk10,partBreakStep,high,"GreenEye 2026-11-28: DmgPartsBreakControl step (12 per frame from vfunc_53): counts +0xC down by sPlanetMain +0x68; at 0: group +0x10 hidden, +0x14 shown, effect +8 (0x0067DFB0) with keep mask +0x18"
@@ -1259,3 +1259,33 @@ address,kind,namespace,name,confidence,evidence
 0x00698490,function,sSeGenerator,setupShutout,medium,"Sound13 2026-12-09: builds the shut-out boxes (CHECK bit 1 zones, +0xD0, 0x1B0 each) and their pair boxes (+0xD4, 0x30 each, count +0xD8 = ceil(n/2))"
 0x00697EC0,function,sSeGenerator,shutoutFactor,medium,"Sound13 2026-12-09: (sourcePos): volume factor; listener +0xE0 -> source segment vs each pair box, x SHUTOUT VOLUME (rSoundSeg +0x148) / 100 per zone crossed; from 0x0068C7C0"
 0x0079CEB0,function,uAk15,actRoar,medium,"Sound13 2026-12-09: act (1, 0x40) from uAk15::vfunc_60 0x007A3210: motion 0x50 at step 0, effect 0x5000081, quake 0x007041B0 at event +1000 & 0x100"
+
+0x00710C60,function,cThink,findNearestPlayer,medium,"Roar1 2026-12-10: cdecl (unit, float* dist, mustSee, mode): true 3D distance unit +0x30 to each player +0x30 (LP2 0x009AF120 answers a weighted one, x 0.5); uAk15 ceiling act step 3 drops under 1300"
+0x006C4580,function,cThink,condTargetInRange,medium,"Roar1 2026-12-10: condition 0x60000027: 2D distance to think +0x38 target < unit range (0x00701EC0)"
+0x006C4430,function,cThink,condFacingTarget,medium,"Roar1 2026-12-10: condition 0x6000001F b: yawAngleTo(unit +0x40, +0x30, target +0x30) <= b"
+0x006C43B0,function,cThink,condTargetDist2D,medium,"Roar1 2026-12-10: condition 0x6000001E b: 2D distance to the target < b"
+0x00701EC0,function,uCharacterBase,getAttackRange,low,"Roar1 2026-12-10: +0x1124 record -> +0x15C"
+0x0068C7C0,function,sSound,seVoiceVolumeUpdate,low,"Roar1 2026-12-10: per SE voice: shut-out factor 0x00697EC0 (no cut-scene check: LP1 keeps shut-out zones in cut-scenes), x 0.2 / x 0.05 by 0x00657E20"
+0x0067F7A0,function,uAk10,makeBodySpheres,high,"Break3 2026-12-10: (sPlanetMain, unit) from uAk10::setup 0x0077E7CF: sPlanetMain +0x315160 = sphere r 950 cm at joint 0 x (0,484,0), +0x315164 = r 500 cm at joint 0x33 x (0,420,0) via 0x00665040 (material 0xD, mass 500), both setMotionType(1) keyframed; joints not posed yet -> they start at the origin and fly in (the s223 NEVEC kick)"
+0x0067F9D0,function,uAk10,keyBodySpheres,high,"Break3 2026-12-10: from uAk10::vfunc_21 0x00774BAA: both spheres hard-keyframed (0x006610D0) to joint 0 / 0x33 points, unit quaternion +0x40; skipping it removes the kick (LP1o kick14)"
+0x0067F660,function,uAk10,dropBodySpheres,high,Break3 2026-12-10: removes sPlanetMain +0x315160 / +0x315164 (0x00660910); from uAk10::vfunc_327 (carcass) and dtor 0x007748C0
+0x00665040,function,sHavok,createSphereBodyLocked,high,"Break3 2026-12-10: thiscall (material, radius cm, mass, pos* cm, flags, 4 floats) RET 0x24: descriptor 0x0065FAB0 filled (+0x10 pos, +0x30 flags, +0x34 material, +0x38 mass, +0x3C..+0x48) under sHavok's lock -> 0x00662FC0"
+0x00662FC0,function,sHavok,createSphereBody,high,"Break3 2026-12-10: thiscall (radius cm, descriptor) RET 8: hkpSphereShape 0x00A51430 (r x 0.01), cinfo 0x00662D10, add 0x00662970; = LP2 0x0080AA40"
+0x0065FAB0,function,HavokInfo,HavokInfo,medium,"Break3 2026-12-10: body descriptor ctor (0x50 bytes: pos +0x10, scale 1 +0x20.., mass +0x38 1, 0.1 / 0.05 / 0.5 / 0.4 +0x3C..+0x48, filter 0x100 +0x4C); = LP2 0x00806090"
+0x006610D0,function,sHavok,keyframeBodyLocked,high,"Break3 2026-12-10: thiscall (pos* cm, quat*, body) RET 0xC: applyHardKeyFrame 0x00A81510 (pos x 0.01, invDt 29.97) under sHavok's lock"
+0x00A81510,function,hkpKeyFrameUtility,applyHardKeyFrame,medium,"Break3 2026-12-10: cdecl (pos m, quat, invDt, body wrapper): linear velocity (target - centre) x invDt (motion vtable +0x54), angular +0x58; = LP2 0x0111C6B0 (Havok utility, not ours)"
+0x00662A00,function,uModel,getJointMatrixById,medium,"Break3 2026-12-10: thiscall (out mat4, joint id): remap +0x2D8, joints +0x2D4 (0x90, rows +0x50..+0x8C); identity (0x00CD23C0) when missing"
+0x007740D0,function,uAk10,stompShakeRequest,medium,Break3 2026-12-10: actStomp's camera shake / pad rumble request (-> 0x00704470 / 0x007041B0 -> 0x00704020 sVibMgr); not the kick (LP1o noshake)
+0x00704020,function,uCharacter,flushVibQuake,medium,Break3 2026-12-10: unit vibration / quake request flush into sVibMgr (from 0x00704470 / 0x007041B0)
+0x00A20A30,function,hkpRigidBody,hkpRigidBody,medium,Break3 2026-12-10: ctor (cinfo) from 0x00666DD0 (Havok library)
+0x00A2E710,function,hkpWorld,addEntity,medium,Break3 2026-12-10: from 0x00666DD0 after the body ctor (Havok library)
+0x004F6B30,function,uEffectEdit,drawGlareSprites,high,Hive6 2026-12-22: type 12 draw: alpha x (1 - 2 acos(axis . to camera) / cone) x (1 - dist / fadeDist); occlusion sphere
+0x004D6330,function,uEffectEdit,rotateBaseAxis,high,Hive6 2026-12-22: base axis (+0xC) turned by the s16 angles in order +0xD (4096 = 360 deg; order 2 = Y X Z 0x00642D80) and by the owner matrix
+0x00726EC0,function,uAk00,onPartHit,high,"slot 164: armour AK_COMMON_00 2; else 4 + 0 (soft core out) / 4 + 10; LP2 twin 0x009F1730 (Sound14 2026-12-22)"
+0x00763500,function,uAk0B,onPartHit,high,"slot 164: soft shape AK_COMMON_00 0; else 4 + 7; LP2 twin 0x00A374E0 (Sound14 2026-12-22)"
+0x007741C0,function,uAk10,onPartHit,high,"slot 164: shapes 0x30..0x3D AK_COMMON_00 5 + 0; else 2; silent when the attack doesn't hurt it (Sound14 2026-12-22)"
+0x00757700,function,uAk09,partsBreak,high,"slot 151: per part request byte +0x1264[n] AK_COMMON_00 4; LP2 twin 0x00A2AC60 (Sound14 2026-12-22)"
+0x00731330,function,uAk00,partsBreak,high,"slot 151: arms AK_COMMON_00 4 + 11 attached, armour 4..6 AK_0000 0x31; LP2 twin 0x009FF750 (Sound14 2026-12-22)"
+0x007BA520,function,uAkrid,playHitSe,high,"slot 436 (kind, pos): AK_COMMON_00 2/0/4/5/7/8/10/11/13/14/16/17/19/20 for kinds 1..14; LP2's twin is an empty stub 0x008CD240 (Sound14 2026-12-22)"
+0x007BA660,function,uAkrid,playHitSeAt,high,"slot 435 (kind, unit, joint, volume): the same table, attached to a joint (Sound14 2026-12-22)"
+0x0076D360,function,uAk0D,actDie,high,"death act (4, 0) step 0: AK_0D00 6 + AK_COMMON_00 5 + 11; LP2 twin 0x00A44370 (Sound14 2026-12-22)"

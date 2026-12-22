@@ -27,4 +27,12 @@ bool Lp1LeaderGesture(int handle, int step, const float target[3], const char* w
 bool Lp1LeaderGestureBusy(int handle);                     // LP1's busy bit: the script waits while it is set
 int Lp1LeaderGestureStep(int handle);                      // the running (2, n) step, -1 = none
 void Lp1LeaderGestureEnd(int handle, const char* who);     // a later act (ACT 0, a move): stand, brain back
+// Squad7 2026-12-09: LP1's turn act (ACT 0x1100 = (0, 0x11), 0x00830F20) on a squad body: LP1's motion 0xC..0xF by the
+// turn to turnYawDeg, the unit turned along the motion + LP1's 1.4 deg / frame pull toward aim; ends on its own (stand,
+// brain back). Returns the act's length (s), < 0 = not started.
+float Lp1SquadTurnMotion(int handle, float turnYawDeg, const float aim[3], const char* who);
+bool Lp1SquadTurnAim(int handle, const float aim[3]);       // the move target changed under the turn
+bool Lp1SquadTurning(int handle);
+double Lp1BodyTurnEndedAgo(const void* unit);              // Squad7 2026-12-22: game seconds since its last turn act ended (1e9 = none)
+void Lp1SquadTurnCounters(unsigned* started, unsigned* ended, unsigned* late, unsigned* cut);
 void Lp1LeaderMotInstall();                                // from Lp1MissionInstall (mission.cpp)
