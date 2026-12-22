@@ -1480,7 +1480,7 @@ class Train:
                 return set(dfails), dfails
             nitems = len(todo_scens) + (1 if todo_stops else 0)
             # (on main always: one failure there would excuse the scenario, for this train and the next ones)
-            if named and not getattr(self.a, "no_twins", False) and (getattr(self, "_main_check", False) or
+            if named and not getattr(self.a, "no_twins", False) and not getattr(self.a, "no_retry", False) and (getattr(self, "_main_check", False) or
                                                                      nitems <= len(self.acquire_copies())):
                 self.run_twins(commit, kind, tree, data, stage, todo_stops, todo_scens)
             else:
@@ -1888,7 +1888,7 @@ class Train:
 
         def note(i, copy, sm, rc):
             """One finished run (under lock)"""
-            got, crash = {}, []
+            got = {}
             for st in sm.res.get("stops", []):
                 if st.get("stop") == "scenarios":
                     for r in st.get("results") or []:
@@ -1908,6 +1908,9 @@ class Train:
             if i["stops"] and sm.res.get("exit_crash"):   # every stop passed, then the game crashed at exit: not a pass
                 why = "crash file at exit on game\\%s: %s" % (copy, ", ".join(sm.res.get("crash_files_at_end") or []))
                 got = {k: (False, "FAIL", why) for k in got}
+            elif sm.res.get("exit_crash"):
+                self.warns.append("game\\%s crashed at exit after %s passed: %s" % (copy, i["name"], ", ".join(
+                    sm.res.get("crash_files_at_end") or [])))
             if rc == 2 or not got:
                 return False
             bad = {}
