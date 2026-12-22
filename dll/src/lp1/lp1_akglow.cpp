@@ -18,7 +18,11 @@
 // +0xD84 bit 28), +0x60..+0x68 becomes LP1's scale x the material's file colour after LP2's own write. The file colour is
 // remembered per material the first time it is seen (before LP2's first write) and again whenever the slot holds
 // something other than the value written last (a material made anew). Left alone: the Green Eye and uAk40 (their own
-// LP1 rules in the vfunc_77 hook) and the nests uAk0D (Map111 bakes their look into the stage table: no double apply).
+// LP1 rules in the vfunc_77 hook).
+// The nests uAk0D (Hive7 2026-12-22, s111-OB04): were left alone while Map111's bake stood in for LP1's glow. But LP2 writes
+// its own pulsing orange, up to (2.7, 1.2, 0), into the nests near the player (LP1: file colour (0.8, 0.24, 0)), so on
+// s111 they follow the same rule now and lp1_boss.py's bake is refitted for it. Other stages' nests have no bake and keep
+// LP2's glow: LP1's weaker one alone would leave them nearly black. [LP1Test] NestGlowLp1=0: LP2's value on the nests.
 // [LP1Test] AkridGlowLp1=1 (0 = LP2's values). Counters: Lp1AkGlowWrites() / Lp1AkGlowMaterials().
 #include "../lpc.h"
 #include "mission.h"
@@ -34,7 +38,7 @@ using u8 = unsigned char;
 struct Mat { float file[3]; float last[3]; };
 std::unordered_map<u8*, Mat> g_mats;
 SRWLOCK g_lock = SRWLOCK_INIT;
-bool g_on = true;
+bool g_on = true, g_nest = true;
 volatile LONG g_writes, g_skipped;
 
 template <class T> bool Rd(const void* p, T* out) {
@@ -58,7 +62,7 @@ void __fastcall hkV24(u8* self, void* edx, u8* mat) {
     DWORD flag2 = 0, type = 0;
     unsigned cls = 0;
     bool mine = g_on && mat && self && Rd(self + 0xD84, &flag2) && (flag2 & 0x10000000) && Rd(self + 0x1C, &type) &&
-                (type >> 24) == 3 && (cls = (type >> 16) & 0xFF) != 0x40 && cls != 0x0D && Lp1BossStageUp();
+                (type >> 24) == 3 && (cls = (type >> 16) & 0xFF) != 0x40 && (cls != 0x0D || (g_nest && Lp1MissionStage() == "s111")) && Lp1BossStageUp();
     if (!mine) { oV24(self, edx, mat); return; }
     float cur[3] = {};
     DWORD w0 = 0;
@@ -109,6 +113,7 @@ void Lp1AkGlowInstall() {
     if (done) return;
     done = true;
     g_on = GetPrivateProfileIntW(L"LP1Test", L"AkridGlowLp1", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
+    g_nest = GetPrivateProfileIntW(L"LP1Test", L"NestGlowLp1", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
     if (!g_on) { Log("lp1 akglow: [LP1Test] AkridGlowLp1=0: LP2's Akrid glow-map scales on LP1 stages"); return; }
     bool ok = HookCode((void*)0x009AF090, (void*)hkV24, (void**)&oV24,
                        "uCharacter::vfunc_24 0x009AF090 (LP1 Akrid glow-map scale x file colour on LP1 stages, Lumen11)");

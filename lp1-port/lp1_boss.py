@@ -46,11 +46,13 @@ EGG = P("model", "om", "om860f")
 # BM x (kd + kt x TM) + add x (0.4 + 0.6 TM) and LP1's own _MM (specular mask) replaces LP2's
 # dummy. Fitted on LP1r's route views r16 / w4 (egg mean RGB LP1 192 / 135 / 71, LP2 107 / 44 / 10, now 166 / 98 / 26).
 BAKE = {"egg": dict(tm=P("model", "om", "om860f", "om860f_TM-00"), kd=1.2, kt=1.4, add=(40, 80, 64)),
-        # Map111 2026-12-02 (parity s111-VI06, the bridge / chamber nests uAk0D = LP1's ak0d via lp1_akrid.py): LP1's
-        # deep red ring is ak0d_TM's vein glow as a light map over the albedo; ours was orange-brown and dim
-        # (work\scratch\map111\ab\nest.jpg). Same bake; LP1 source pack m10_s100 (lp1_akrid.ARC1).
+        # Map111 2026-12-02 (parity s111-VI06, the bridge / chamber nests uAk0D = LP1's ak0d via lp1_akrid.py; source
+        # pack m10_s100, lp1_akrid.ARC1). Hive7 2026-12-22 (s111-OB04): the old bake (1 + 1.6 TM) x (1, 0.62, 0.55) made
+        # the ring red against LP2's orange glow and the hair black. lp1_akglow.cpp now gives the nests LP1's own glow
+        # ([LP1Test] NestGlowLp1), so the bake is the albedo lifted for s111's dark look curve, a touch redder where the
+        # glow map is and less blue. Fitted on real LP1 at b02 / a_nests / r11 (work\scratch\hive6\nest_final.jpg).
         "nest": dict(arc="m10_s100", bm=P("model", "ak", "ak0d", "ak0d_BM-00"), tm=P("model", "ak", "ak0d", "ak0d_TM-00"),
-                     kd=1.0, kt=1.6, mul=(1.0, 0.62, 0.55))}
+                     kd=6.0, kt=(1.0, 0.0, 0.0), mul=(1.0, 1.0, 0.85))}
 AK15 = P("model", "ak", "ak15")
 # table -> (what, switch, [(texture path the LP2 model names, LP1 texture to use or None = the same path)])
 GROUPS = {
@@ -87,13 +89,14 @@ def bake_tm(bm_tex, tm_tex, b):
     tw, th, _, tm = dec(tm_tex)
     add = b.get("add", (0, 0, 0))   # LP1's warm specular / blue hemisphere: the egg's highlights are gold, not red
     mul = b.get("mul", (1.0, 1.0, 1.0))
+    kt = b["kt"] if isinstance(b["kt"], tuple) else (b["kt"],) * 3   # Hive7: per channel
 
     def px(x, y):
         o = (y * w + x) * 4
         to = ((y * th // h) * tw + x * tw // w) * 4
         t = (tm[to] + tm[to + 1] + tm[to + 2]) / 765.0
-        k = b["kd"] + b["kt"] * t
-        return tuple(max(0, min(255, int(bm[o + i] * k * mul[i] + add[i] * (0.4 + 0.6 * t) + 0.5))) for i in range(3))
+        k = [b["kd"] + g * t for g in kt]
+        return tuple(max(0, min(255, int(bm[o + i] * k[i] * mul[i] + add[i] * (0.4 + 0.6 * t) + 0.5))) for i in range(3))
     if fmt in (19, 25):
         return dev_room.tex_bc1(w, h, px, fmt=19, group=1)
     cur = bytearray(w * h * 4)
@@ -169,7 +172,7 @@ def build(native, dry=False):
             data, note = A.convert_texture(src, base)
             if bake:   # Map111 2026-12-02
                 data = bake_tm(data, A.convert_texture(lp1_tex(bake.get("arc", ARC1), bake["tm"]), bake["tm"].split(B)[-1])[0], bake)
-                note = note + ["baked BM x (%g + %g x TM) + %s" % (bake["kd"], bake["kt"], bake.get("add"))]
+                note = note + ["baked BM x (%g + %s x TM) + %s" % (bake["kd"], bake["kt"], bake.get("add"))]
             ours = P("lpc", "boss", base)
             changed = write(join(ours + ".tex"), data, dry)
             lp2 = p
