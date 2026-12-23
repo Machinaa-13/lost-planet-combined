@@ -7,6 +7,7 @@
 #include "lp1_flow.h"
 #include "../dev/warp.h"   // Warp2 2026-12-03: WarpRequests (a warp the flow didn't make ends it)
 #include "../ui/ui_ingame.h"   // Warp2: ReportLp1ClearHandled
+#include "../dev/construct_profile.h"   // Forge9m 2026-12-22: CProfileGateRequestArea
 #include <atomic>
 #include <intrin.h>
 #include <cstdint>
@@ -99,6 +100,11 @@ using RequestArea_t = void(__fastcall*)(void* self, void* edx, unsigned episode,
 RequestArea_t oRequestArea;
 
 void __fastcall hkRequestArea(void* self, void* edx, unsigned episode, unsigned chapter) {
+    {   // Forge9m 2026-12-22: in a Construct profile LP2's own area requests (a chapter's next area, its restart) are
+        // dropped: you stay on the map (MISSION: the end callback). Warp's requests come from our DLL and pass.
+        DWORD caller = (DWORD)(uintptr_t)_ReturnAddress();
+        if (CProfileGateRequestArea(episode, chapter, caller >= 0x00400000 && caller < 0x00400000 + kExeSizeOfImage)) return;
+    }
     u8* main = nullptr;
     u8* gm = nullptr;
     u8* rule = nullptr;

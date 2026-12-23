@@ -30,6 +30,7 @@
 #include "../lp1/mission.h"
 #include "../lp1/lp1_demo.h"
 #include "../lp1/lp1_flow.h"
+#include "../dev/construct_profile.h"   // Forge9m 2026-12-22
 #include <atomic>
 #include <cmath>
 #include <cstring>
@@ -84,7 +85,8 @@ bool On() {
 }
 bool Eligible() {   // LP1 rules for a death here
     return On() && IngameEnabled() && Lp1MissionOn() && !Lp1MissionStage().empty() && !Lp1MissionGauge() && !Online() &&
-           Humans() < 2 && !Lp1FlowBusy();   // not after a clear (demos / InterMission: the flow owns the stage)
+           Humans() < 2 && !Lp1FlowBusy() &&   // not after a clear (demos / InterMission: the flow owns the stage)
+           !CProfileActive();   // Forge9m 2026-12-22: Construct: deaths respawn in place (no MISSION FAILED, no reload)
 }
 void Enter(Phase p, const char* why) {
     static const char* const kName[] = {"idle", "dying", "screen", "confirm", "fade out", "loading", "fade in"};

@@ -28,6 +28,7 @@
 #include "../lp1/lp1_hints.h"   // LP1's hint screens hold the game with the same pause call
 #include "../lp1/lp1_flow.h"    // Flow 2026-11-24: Lp1FlowFrame
 #include "../door/json.h"
+#include "../dev/construct_profile.h"   // Forge9m 2026-12-22: Construct writes no hints seen
 #include "../rebuild/rebuild.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <algorithm>
@@ -307,6 +308,7 @@ bool HintSeen(int idx) {
     return GetPrivateProfileIntW(L"HintsSeen", k, 0, (g_gameDir + L"\\LPCStats.ini").c_str()) != 0;
 }
 void HintMarkSeen(int idx) {
+    if (CProfileNoProgress()) { CProfileRefused("hints seen"); return; }   // Forge9m 2026-12-22
     wchar_t k[16];
     swprintf_s(k, L"%d", idx);
     WritePrivateProfileStringW(L"HintsSeen", k, L"1", (g_gameDir + L"\\LPCStats.ini").c_str());
@@ -1103,6 +1105,151 @@ void FailFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in)
         dl->AddTriangleFilled(p[0], p[1], p[2], col::Ice);
     }
 }
+// ---------------------------------------------------------------- Forge9 2026-12-22: Construct's own pause menu
+// In the Construct mode the pause menu is the editor's: RESUME, SAVE, LOAD, MAP SETTINGS, SETTINGS, CHANGE MAP, LEAVE
+// TO MAIN MENU. Esc / Start in the editor (with nothing open) or in a play-test opens it. Leaving with unsaved changes
+// asks first (save / leave without saving: they stay in the map's auto-save / stay).
+enum ConRow { CResume, CSave, CSaveNew, CRename, CLoad, CMapSettings, CSettings, CChangeMap, CLeave, CCount };
+const char* kConRow[CCount] = {"RESUME", "SAVE", "SAVE AS NEW", "RENAME", "LOAD", "MAP SETTINGS", "SETTINGS", "CHANGE MAP", "LEAVE TO MAIN MENU"};
+int g_conNameKind;       // the name box is up for: 1 SAVE AS NEW, 2 RENAME
+int g_conSel;
+int g_conAsk = -1;       // the row whose unsaved-work question is up (CChangeMap / CLeave), -1 none
+int g_conAskSel;
+float g_conAskT;
+const char* ConRowHelp(int r) {
+    switch (r) {
+        case CResume: return "Back to the map.";
+        case CSave: return "Save this layout (Ctrl+S in the editor).";
+        case CSaveNew: return "Save what you have as a new layout under a new name. The one you opened stays as it was saved.";
+        case CRename: return "Give this layout another name.";
+        case CLoad: return "Go back to this layout's saved version (Ctrl+O). Unsaved changes ask first.";
+        case CMapSettings: return "Game speed, gravity, weather, fog, MISSION on / off, level pickups, auto-save (M in the editor).";
+        case CSettings: return "Your own settings: controls, camera, display, audio.";
+        case CChangeMap: return "Back to CONSTRUCT's map screen. Unsaved changes ask first.";
+        case CLeave: return "Back to the main menu. Unsaved changes ask first.";
+    }
+    return "";
+}
+void ConstructPauseFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in) {
+    ComputeLay(W, H);
+    g_appear = Approach(g_appear, 1.f, 9.f, dt);
+    float a = g_appear;
+    unsigned nav = in.nav;
+    if (in.rclick) nav |= NavBack;
+    if (g_needRelease) {
+        if (in.held & (NavBack | NavAccept | NavTab)) nav &= ~(NavBack | NavAccept | NavTab);
+        else g_needRelease = false;
+    }
+    dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), WithA(col::Veil, (int)(110 * a)));
+    {   // Forge9 12-23: a solid backing behind the list (the player and blocks showed through), then a fade
+        float solid = L.colX + L.colW + H * 0.03f, sw = solid + H * 0.2f;
+        ImU32 dk = WithA(col::Shade, (int)(195 * a)), cl = WithA(col::Shade, 0);
+        dl->AddRectFilled(ImVec2(0, 0), ImVec2(solid, H), dk);
+        dl->AddRectFilledMultiColor(ImVec2(solid, 0), ImVec2(sw, H), dk, cl, cl, dk);
+    }
+    SkinUnderlay(dl);
+    float x = L.colX;
+    Text(dl, Font::Title, ImVec2(x, L.top - L.H * 0.02f), Alpha(col::Ice, a), "CONSTRUCT", FontSize(Font::Title) * 0.08f);
+    AccentLine(dl, ImVec2(x, L.top - L.H * 0.02f + FontSize(Font::Title) * 1.3f), L.H * 0.18f, a);
+    std::string sub = "\"" + ConstructModeLayoutName() + "\"  -  " + ConstructModeMapLabel() + (ConstructModeUnsaved() ? "  -  unsaved changes" : "");
+    Text(dl, Font::Small, ImVec2(x, L.top + L.H * 0.06f), Alpha(ConstructModeUnsaved() ? col::OrangeText : col::Muted, a), Fit(Font::Small, sub, L.colW).c_str());
+    float rowH = L.H * 0.052f, y0 = L.top + L.H * 0.12f;
+    auto rowY = [&](int i) { return y0 + i * rowH + (i >= CChangeMap ? rowH * 0.45f : 0.f); };
+    bool asking = g_conAsk >= 0 || NameBoxIsOpen();
+    if (!asking && g_focus == 0) {
+        if (nav & NavUp) g_conSel = (g_conSel + CCount - 1) % CCount;
+        if (nav & NavDown) g_conSel = (g_conSel + 1) % CCount;
+    }
+    bool accept = !asking && g_focus == 0 && (nav & NavAccept);
+    int hovRow = -1;
+    for (int i = 0; i < CCount; i++) {
+        float ry = rowY(i);
+        ImVec2 p0(x - L.H * 0.014f, ry - L.H * 0.008f), p1(x + L.colW, ry + rowH - L.H * 0.01f);
+        bool hov = !asking && Inside(in, p0, p1);
+        if (hov) hovRow = i;
+        HitRow(HitPause, i, p0.x, p0.y, p1.x, p1.y, 0, 0, -1, -1);
+        if (hov && in.click) { g_conSel = i; g_focus = 0; accept = true; }
+    }
+    if (hovRow >= 0 && hovRow != g_conSel) {
+        float hy = rowY(hovRow) - L.H * 0.008f;
+        SkinRowHover(dl, ImVec2(x - L.H * 0.014f, hy), ImVec2(x + L.colW, hy + rowH - L.H * 0.002f), a);
+    }
+    if (g_barY < 0.f) g_barY = rowY(g_conSel);
+    g_barY = Approach(g_barY, rowY(g_conSel), TN(NumBarSpeed), dt);
+    SkinRowSel(dl, ImVec2(x - L.H * 0.014f, g_barY - L.H * 0.008f), ImVec2(x + L.colW, g_barY - L.H * 0.008f + rowH - L.H * 0.002f),
+               x - L.H * 0.02f, x - L.H * 0.014f, WithA(col::Orange, g_focus ? 30 : 60), a, !g_focus);
+    for (int i = 0; i < CCount; i++)
+        Text(dl, Font::Body, ImVec2(x, rowY(i)), Alpha(i == g_conSel ? col::SelText : col::Ice, a), Fit(Font::Body, kConRow[i], L.colW - L.H * 0.02f).c_str(),
+             FontSize(Font::Body) * 0.06f);
+    if (accept) {
+        nav &= ~NavAccept;
+        switch (g_conSel) {
+            case CResume: Close("Resume"); return;
+            case CSave: ConstructModeRequest(1); Close("Construct: save"); return;
+            case CSaveNew: case CRename: {
+                g_conNameKind = g_conSel == CSaveNew ? 1 : 2;
+                std::string cur = ConstructModeLayoutName();
+                std::vector<std::string> sug;
+                if (g_conNameKind == 1) sug = {cur + " 2", cur + " copy"};
+                NameBoxOpen(g_conNameKind == 1 ? "SAVE AS A NEW LAYOUT" : "RENAME LAYOUT", g_conNameKind == 1 ? cur + " 2" : cur, sug, {});
+                InputReset();
+                break;
+            }
+            case CLoad: ConstructModeRequest(2); Close("Construct: load"); return;
+            case CMapSettings: ConstructModeRequest(3); Close("Construct: map settings"); return;
+            case CSettings: g_focus = 1; InputReset(); break;
+            case CChangeMap: case CLeave:
+                if (ConstructModeUnsaved()) { g_conAsk = g_conSel; g_conAskSel = 0; g_conAskT = 0.f; InputReset(); }
+                else { ConstructModeLeave(false, g_conSel == CChangeMap); Close("Construct: leave", true); return; }
+                break;
+        }
+    }
+    float px = L.conX, pw = L.conW;
+    PanelFocus(dl, ImVec2(px - L.H * 0.03f, L.top - L.H * 0.03f), ImVec2(px + pw + L.H * 0.02f, L.bottom + L.H * 0.01f), a, g_focus == 1);
+    float cx = px, cw = pw - L.H * 0.02f, cy = L.top;
+    if (g_conSel == CSettings) SettingsPanel(dl, cx, cy, cw, a, in, &nav);
+    else {
+        Heading(dl, cx, cy, kConRow[g_conSel], a);
+        float yy = cy + L.H * 0.085f;
+        yy += Wrapped(dl, Font::Body, ImVec2(cx, yy), Alpha(col::Ice, a), ConRowHelp(g_conSel), cw) + L.H * 0.02f;
+        Wrapped(dl, Font::Small, ImVec2(cx, yy), Alpha(col::Muted, a), "Press ENTER / A to choose.", cw);
+    }
+    if (NameBoxIsOpen()) {   // SAVE AS NEW / RENAME: the name box; the game thread saves / renames (unique names there)
+        std::string name;
+        int r = NameBoxFrame(dl, W, H, dt, in, &name);
+        if (r == 1) { ConstructModeNameOp(g_conNameKind, name); Close(g_conNameKind == 1 ? "Construct: save as new" : "Construct: rename"); return; }
+        return;
+    }
+    if (asking) {   // Back cancels; YES saves first; NO leaves (the changes stay in the map's auto-save)
+        g_conAskT += dt;
+        unsigned an = nav;
+        bool cancel = (an & NavBack) != 0;
+        an &= ~NavBack;
+        std::string q = "You have unsaved changes in \"" + ConstructModeLayoutName() + "\".\nSave them before you go?\n(NO keeps them in the layout's auto-save; ESC / B stays)";
+        int ans = cancel ? 0 : ConfirmBox(dl, W, H, fminf(1.f, g_conAskT * 5.f), g_conAskT, q, 1, &g_conAskSel, in, an);
+        if (cancel) { g_conAsk = -1; InputReset(); return; }
+        if (ans) {
+            bool toMap = g_conAsk == CChangeMap;
+            g_conAsk = -1;
+            ConstructModeLeave(ans == 1, toMap);
+            Close("Construct: leave", true);
+            return;
+        }
+        return;
+    }
+    if (nav & NavBack) {
+        if (g_focus) g_focus = 0;
+        else { Close("Back"); return; }
+        InputReset();
+    }
+    Hints(dl, in, a);
+    if (in.showCursor) {
+        float s = H * 0.022f, mx = in.mouseX, my = in.mouseY;
+        ImVec2 p[3] = {ImVec2(mx, my), ImVec2(mx, my + s), ImVec2(mx + s * 0.68f, my + s * 0.68f)};
+        dl->AddTriangleFilled(p[0], p[1], p[2], col::Ice);
+        dl->AddTriangle(p[0], p[1], p[2], WithA(col::Outline, 230), H * 0.0015f);
+    }
+}
 }  // namespace
 
 // ---------------------------------------------------------------- frame (Present thread)
@@ -1113,6 +1260,7 @@ void IngameFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
         return;
     }
     if (!InAreaScene() && g_action == 0) { Close("left gameplay"); return; }
+    if (ConstructModeActive()) { ConstructPauseFrame(dl, W, H, dt, in); return; }   // Forge9
     ComputeLay(W, H);
     g_appear = Approach(g_appear, 1.f, 9.f, dt);
     float a = g_appear;
@@ -1424,6 +1572,7 @@ std::string IngameObjectiveLine() {
 bool IngameVisible() { return g_np && g_enabled && (g_open || g_closing || g_failed); }
 
 void IngameGameThread() {
+    if (ConstructModePauseWanted() && InAreaScene()) { g_conSel = 0; g_conAsk = -1; Open("Construct: Esc / Start"); }   // Forge9
     AlertTick();  // LP2's alert / confirm boxes -> ours ([UI] NewAlerts)
     Lp1ContinueGameThread();  // Continue 2026-11-25: LP1's death -> MISSION FAILED (ui_lp1continue.cpp)
     Lp1FlowFrame();  // Flow 2026-11-24: LP1's flow between missions (demos, InterMission screen; lp1\lp1_flow.cpp)
