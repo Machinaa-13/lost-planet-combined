@@ -142,6 +142,31 @@ void Dim(uint8_t* light, const float* ball, float* sh) {
     InterlockedIncrement(&g_dimmed);
 }
 
+// ---- Hive10 2026-12-23 (m01-EN02): the soft light a watched object gets (frozen Akrid, lp1_akrid.cpp). The draw threads
+// ask every soft light for every object; for a watched place we keep each light's last answer, the game thread sums them.
+struct WatchLight { uint8_t* volatile light; volatile DWORD at; float sh[36]; };
+struct Watch { volatile LONG on; float c[3]; uint32_t group; WatchLight l[12]; };
+constexpr int kWatches = 24;
+Watch g_watch[kWatches];
+volatile LONG g_watching;
+
+void Watched(uint8_t* light, const float* ball, const float* sh) {
+    const uint32_t g = *(uint32_t*)(light + 0x28);
+    for (Watch& w : g_watch) {
+        if (!w.on || !(g & w.group)) continue;
+        const float dx = ball[0] - w.c[0], dy = ball[1] - w.c[1], dz = ball[2] - w.c[2];
+        if (dx * dx + dy * dy + dz * dz > 150.f * 150.f) continue;
+        for (WatchLight& l : w.l) {
+            if (l.light != light && (l.light || InterlockedCompareExchangePointer((void* volatile*)&l.light, light, nullptr))) {
+                if (l.light != light) continue;
+            }
+            memcpy(l.sh, sh, sizeof l.sh);
+            l.at = GetTickCount();
+            break;
+        }
+    }
+}
+
 typedef char(__fastcall* ShFn)(uint8_t*, void*, void*, const float*, float*);
 ShFn g_orig[3];
 volatile bool g_lp1Stage;
@@ -153,6 +178,7 @@ template <int N> char __fastcall hkSh(uint8_t* self, void* edx, void* ctx, const
     if (N == 2 && g_lp1Stage) { centre[0] = ball[0]; centre[1] = ball[1]; centre[2] = ball[2]; centre[3] = 0.f; b = centre; }
     char ok = g_orig[N](self, edx, ctx, b, sh);
     if (ok) Dim(self, ball, sh);
+    if (ok && g_watching > 0) Watched(self, ball, sh);
     return ok;
 }
 
@@ -169,6 +195,44 @@ void InstallPerUnit() {
     Log("lp1 shadow lights: per unit %s", ok ? "on" : "FAILED (the player's value for all)");
 }
 
+}  // namespace
+
+// Hive10 2026-12-23: watch the soft light at a place (centre, light group) -> slot, -1 = none free / hooks off
+int Lp1LightWatch(const float* c, uint32_t group) {
+    if (g_perUnit <= 0 || !g_lp1Stage) return -1;
+    for (int i = 0; i < kWatches; i++) {
+        Watch& w = g_watch[i];
+        if (w.on) continue;
+        for (WatchLight& l : w.l) { l.light = nullptr; l.at = 0; }
+        for (int k = 0; k < 3; k++) w.c[k] = c[k];
+        w.group = group;
+        InterlockedExchange(&w.on, 1);
+        InterlockedIncrement(&g_watching);
+        return i;
+    }
+    return -1;
+}
+void Lp1LightWatchMove(int i, const float* c) {
+    if (i >= 0 && i < kWatches && g_watch[i].on) for (int k = 0; k < 3; k++) g_watch[i].c[k] = c[k];
+}
+void Lp1LightWatchEnd(int i) {
+    if (i >= 0 && i < kWatches && InterlockedExchange(&g_watch[i].on, 0)) InterlockedDecrement(&g_watching);
+}
+// the sum of the answers of the last half second (36 floats); returns how many lights
+int Lp1LightWatchSum(int i, float* sh) {
+    memset(sh, 0, 36 * sizeof(float));
+    if (i < 0 || i >= kWatches || !g_watch[i].on) return 0;
+    int n = 0;
+    const DWORD now = GetTickCount();
+    for (WatchLight& l : g_watch[i].l) {
+        if (!l.light || now - l.at > 500) continue;
+        for (int k = 0; k < 36; k++) sh[k] += l.sh[k];
+        n++;
+    }
+    return n;
+}
+
+namespace {
 bool ReadPos(float* p) {
     uint8_t* u = (uint8_t*)door::PlayerUnit();
     if (!u) return false;
