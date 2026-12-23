@@ -187,6 +187,9 @@ def report(stage):
 
 
 if __name__ == "__main__":
+    sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lp1-port"))
+    import safeargs
+    safeargs.check(__doc__)
     side, stage = sys.argv[1], sys.argv[2]
     opt = dict(zip(sys.argv[3::2], sys.argv[4::2]))
     if side == "ours":

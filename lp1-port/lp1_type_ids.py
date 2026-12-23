@@ -5,6 +5,9 @@ whose ID is computed from the name (the 631 explicit IDs are fine)."""
 import csv, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mtlib
+import safeargs
+
+safeargs.check(__doc__)
 
 l1 = mtlib.lp1_classes()
 l2 = {v["name"]: v for v in mtlib.lp2_classes().values()}

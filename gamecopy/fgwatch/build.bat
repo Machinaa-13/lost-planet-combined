@@ -1,4 +1,5 @@
 @echo off
+if not "%~1"=="" (echo gamecopy\fgwatch\build.bat takes no arguments: it builds the program. Nothing done.& exit /b 2)
 call "%ProgramFiles(x86)%\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars32.bat" >nul || exit /b 1
 cd /d "%~dp0"
 if not exist build mkdir build
