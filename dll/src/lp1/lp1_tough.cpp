@@ -14,8 +14,7 @@
 // keeps its life FRACTION and gets the new max; enemies created later start at the new max. No player count limit.
 // Enemies: units with category (+0x1F) 1 human / 2 VS / 3 Akrid and control status (+0xCD0) 3 (computer side), alive.
 // [LP1Test] Toughness=1 (0 = off: LP2's class values everywhere); door `mission tough [humans N|bots N|auto]`.
-#include "lp1_difficulty.h"
-#include "lp1_teng.h"   // Diff1 2026-12-10: Green Eye part lives x0.8 on Easy
+#include "lp1_difficulty.h"   // Diff1 2026-12-10: Green Eye part lives x0.8 on Easy
 #include "../lpc.h"
 #include "../door/json.h"
 #include "mission.h"
@@ -137,6 +136,8 @@ bool g_falloffOn = true;
 // attacker as humans do (uAk0B 0.26667: 45 -> 12 = LP1's 120 / 10).
 bool g_objMelee = true;
 long g_objMeleeHits;
+bool g_vsHit = true;   // Vs9: [LP1Test] VsHitLp1
+long g_vsMeleeHits, g_vsWeakHits;   // Vs9: hits on your side's VSs with [Melee] rules / LP1's weak-spot factor
 long g_falloffHits;
 std::map<std::pair<uintptr_t, float>, u8*> g_falloffData;   // (LP2 data, LP1 k) -> our copy (kept for the session)
 thread_local u8* t_foShell;       // the shell whose +0xD54 was swapped in this core call (0 = none)
@@ -178,7 +179,8 @@ std::unordered_map<u8*, float> g_partLife;   // per unit: the life it should hav
 long g_partHeld;   // frames where LP2 had taken more life than the parts allow (given back)
 long g_partHits, g_partBroken, g_armourHits, g_meleeBlocked;
 struct DmgRec { unsigned seq; double t; u8* u; std::string cls; float in, out; int shape; DWORD flags; std::string att;
-               int attAct = -1; float attDist = -1.f; std::string words; std::string rule; float drop = -1.f;   // Tough4: + act / distance / hit words / rule
+               int attAct = -1; float attDist = -1.f; std::string words; std::string rule; float drop = -1.f; int crit = 0;   // Tough4: + act / distance / hit words / rule
+               float vsWeak = 0.f;   // Vs9: weak-spot factor used on your VS
                float k2 = -1.f, k1 = -1.f, shotDist = -1.f; };   // Tough5: LP2's / LP1's falloff k, shell start -> target root
 std::vector<DmgRec> g_dmg;
 unsigned g_dmgSeq = 1;
@@ -485,9 +487,8 @@ void GeFrame(u8* u, double now) {
     }
 }
 using V174_t = float(__fastcall*)(u8* self, void* edx, float dmg, int shape, u8* hit);
-V174_t oV174Ak09, oV174Ak00, oV174Ak0B, oV174Base;
+V174_t oV174Ak09, oV174Ak00, oV174Ak0B, oV174Base, oV174Vs;
 bool Enemy(u8* u);
-long g_levelHits;   // Diff2: hits scaled by LP1's enemy damage per level
 float WeakAdjust(u8* self, float in, float out, int shape, u8* hit) {
     if (!g_lp1Stage) return out;
     std::lock_guard<std::recursive_mutex> l(g_lock);
@@ -495,7 +496,11 @@ float WeakAdjust(u8* self, float in, float out, int shape, u8* hit) {
     u8 cat = 0;
     bool human = !tracked && Rd(self + 0x1F, &cat) && cat == 1;   // you / partners / squad (LP1 Akrid attacks)
     bool object = !tracked && !human && g_objMelee && cat == 6;   // Map104: drums, cars, roof pieces ... (melee rules only)
-    if (!tracked && !human && !object) return out;
+    // Vs9 2026-12-22: a VS on your side (you in it, a partner, the squad): LP1's one attack record hits a VS and a human
+    // alike (VS factor 1 in the campaign, 0x007C25B0), so the same [Melee] factors and enemy damage per level apply
+    u8 cs = 0;
+    bool vs = !tracked && !human && !object && g_vsHit && cat == 2 && Rd(self + 0xCD0, &cs) && cs != 3;
+    if (!tracked && !human && !object && !vs) return out;
     u8* a = t_att151;   // what hit (shell / weapon / unit), from the slot-151 wrapper
     std::string att = ObjClass(a);
     u8* root = a;   // a shell's owner (+0xCFC mpHitParent) / a weapon's holder (+0x24), as lp1_odds resolves it
@@ -507,7 +512,7 @@ float WeakAdjust(u8* self, float in, float out, int shape, u8* hit) {
         root = nx;
     }
     std::string rootCls = root && root != a ? ObjClass(root) : "";
-    std::string cls = human ? (self == Me() ? "you" : ClassName(self)) : ClassName(self);
+    std::string cls = human && self == Me() ? "you" : ClassName(self);
     // Tough4: the attacking unit (the resolved owner / attacker if a unit, else the hit record's +0x180) and its act
     u8* au = nullptr;
     {
@@ -574,16 +579,9 @@ float WeakAdjust(u8* self, float in, float out, int shape, u8* hit) {
         }
         if (m == g_melee.end()) m = g_melee.find(att);
         if (m == g_melee.end() && !rootCls.empty()) m = g_melee.find(rootCls);
-        if (m != g_melee.end()) { res = m->second < 0.f ? 0.f : out * m->second; g_meleeHits++; rule = "melee " + m->first; if (object) g_objMeleeHits++; }
+        if (m != g_melee.end()) { res = m->second < 0.f ? 0.f : out * m->second; g_meleeHits++; rule = "melee " + m->first; if (object) g_objMeleeHits++; if (vs) g_vsMeleeHits++; }
         if (SquadGuarded(self)) { res = 0.f; g_squadGuarded++; rule = "squad guard (13/10 clear)"; }   // Tough4
-        // Diff2 2026-12-10: LP1 damageCore 0x00716BA4: a hit by an enemy unit itself (control status 3; not its shell or
-        // weapon) goes through 0x009A33C0: x0.8 Easy / 1 Normal / 1.2 Hard / 1.5 Extreme (real LP1, s104 mound uAk00:
-        // Extreme 450 / 1050 = 300 / 700 x 1.5, Normal 500).
-        if (res > 0.f && a && a != self && Enemy(a)) {
-            float f = Lp1DifficultyEnemyDamageScale();
-            if (f != 1.f) { res *= f; g_levelHits++; rule += rule.empty() ? "level" : " + level"; }
-        }
-        if (res > 0.f && self == Me()) Lp1TengOnHit(self, res);   // Diff2: LP1's T-ENG loss on hits (Extreme, LP1 drain)
+        // LP1's enemy damage per level is no rule of ours any more: 0x00F73F90 does it (Vs9, lp1_difficulty.cpp)
     }
     // Tough5: LP1's distance falloff k for this shot (see g_falloff); LP2's own falloff runs after this virtual returns
     float k2 = -1.f, k1 = -1.f, shotDist = -1.f;
@@ -617,6 +615,7 @@ float WeakAdjust(u8* self, float in, float out, int shape, u8* hit) {
         DmgRec d{g_dmgSeq++, Lp1Now(), self, cls, in, res, shape, fl, rootCls.empty() ? att : att + "<" + rootCls};
         d.attAct = attAct;
         d.rule = rule;
+        if (hit) { WORD c = 0; if (Rd(hit + 0x42, &c)) d.crit = (short)c; }   // Vs9: critical chance (%), x2 in both games
         d.k2 = k2; d.k1 = k1; d.shotDist = shotDist;   // Tough5
         if (au) { float dx = Pos(au, 0) - Pos(self, 0), dy = Pos(au, 1) - Pos(self, 1), dz = Pos(au, 2) - Pos(self, 2); d.attDist = std::sqrt(dx * dx + dy * dy + dz * dz); }
         if (g_dmgWords && t_hit151) {   // the hit record's first 0x190 bytes (attack data hunting)
@@ -630,6 +629,22 @@ float WeakAdjust(u8* self, float in, float out, int shape, u8* hit) {
 float __fastcall hkV174Ak09(u8* s, void* e, float d, int sh, u8* h) { return WeakAdjust(s, d, oV174Ak09(s, e, d, sh, h), sh, h); }
 float __fastcall hkV174Ak00(u8* s, void* e, float d, int sh, u8* h) { return WeakAdjust(s, d, oV174Ak00(s, e, d, sh, h), sh, h); }
 float __fastcall hkV174Ak0B(u8* s, void* e, float d, int sh, u8* h) { return WeakAdjust(s, d, oV174Ak0B(s, e, d, sh, h), sh, h); }
+float __fastcall hkV174Vs(u8* s, void* e, float d, int sh, u8* h) { return WeakAdjust(s, d, oV174Vs(s, e, d, sh, h), sh, h); }
+// Vs9: a hit on a VS's weak shapes (slot 214) goes through slot 168: LP2 x1.0 (x0.8 with the guard flag), LP1 0x007C3F80
+// x1.4 (x0.9), both cut to whole points. Real LP1 Extreme, uVs05: 840 / 1470 = 600 / 1050 x 1.4. Your side's VSs only.
+typedef float(__fastcall* V168_t)(u8*, void*, float, char);
+V168_t oV168Vs;
+float __fastcall hkV168Vs(u8* s, void* e, float d, char guard) {
+    float r = oV168Vs(s, e, d, guard);
+    u8 cs = 0;
+    if (!g_vsHit || !g_lp1Stage || !Rd(s + 0xCD0, &cs) || cs == 3) return r;
+    float k = guard ? 0.9f : 1.4f;
+    r = (float)(int)(d * k);
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    g_vsWeakHits++;
+    if (g_dmgLog && !g_dmg.empty() && g_dmg.back().u == s) g_dmg.back().vsWeak = k;
+    return r;
+}
 float __fastcall hkV174Base(u8* s, void* e, float d, int sh, u8* h) { return WeakAdjust(s, d, oV174Base(s, e, d, sh, h), sh, h); }
 
 // Tough3 2026-11-25: your hand grenade's throw as LP1's on LP1 stages. Measured (work\scratch\tough3\*_gren_path_*.json,
@@ -864,7 +879,7 @@ void OnFrame(const char* stage, double now, float) {
         Rd(su + 0x20 + line * 0x18 + 0xC, &u);
         for (int guard = 0; u && guard < 4000; guard++) {
             u8 cat = 0;
-            if (Enemy(u) || (Rd(u + 0x1F, &cat) && (cat == 1 || (g_objMelee && cat == 6)))) Wrap151(u);   // Tough2: attacker capture (Map104: objects too)
+            if (Enemy(u) || (Rd(u + 0x1F, &cat) && (cat == 1 || (g_vsHit && cat == 2) || (g_objMelee && cat == 6)))) Wrap151(u);   // Tough2: attacker capture (Map104: objects too)
             if (g_mgScale > 0.f && g_mgScale != 1.f) { DWORD ty = 0; if (Rd(u + 0x1C, &ty) && ty == 0x04300000) MgRate(u); }   // Tough3
             if (Enemy(u)) {
                 auto it = g_units.find(u);
@@ -946,6 +961,8 @@ bool Lp1ToughGeState(void* unit, Lp1GeState* out) {
     return true;
 }   // Tough4: lp1_odds skips its lethal hit then
 
+bool Lp1ToughWeaponHit() { u8 c = 0; return t_att151 && Rd(t_att151 + 0x1F, &c) && c == 4; }   // Vs9: lp1_difficulty.cpp
+
 void Lp1ToughInstall() {
     static bool done;
     if (done) return;
@@ -962,12 +979,15 @@ void Lp1ToughInstall() {
         HookCode((void*)0x009F1B20, (void*)hkV174Ak00, (void**)&oV174Ak00, "uAk00::vfunc_174 0x009F1B20 (LP1 weak points, Tough)");
         HookCode((void*)0x00A37590, (void*)hkV174Ak0B, (void**)&oV174Ak0B, "uAk0B::vfunc_174 0x00A37590 (LP1 weak points, Tough)");
         HookCode((void*)0x00A63590, (void*)hkV174Base, (void**)&oV174Base, "uCharacterBase::vfunc_174 0x00A63590 (LP1 weak points, Tough)");
+        HookCode((void*)0x00B209E0, (void*)hkV174Vs, (void**)&oV174Vs, "uVitalSuit::vfunc_174 0x00B209E0 (LP1 hits on your VS, Vs9)");
+        HookCode((void*)0x00B3A090, (void*)hkV168Vs, (void**)&oV168Vs, "uVitalSuit::vfunc_168 0x00B3A090 (LP1 weak-spot factor on your VS, Vs9)");
     }
     // Tough3 2026-11-25: LP1's grenade throw for you on LP1 stages (hkShell52 above)
     g_throwOn = GetPrivateProfileIntW(L"LP1Test", L"GrenadeThrow", 1, ini.c_str()) != 0;
     g_squadGuard = GetPrivateProfileIntW(L"LP1Test", L"SquadGuard", 1, ini.c_str()) != 0;   // Tough4
     g_leavingGuard = GetPrivateProfileIntW(L"LP1Test", L"LeavingGuard", 1, ini.c_str()) != 0;   // Squad10
     g_falloffOn = GetPrivateProfileIntW(L"LP1Test", L"Falloff", 1, ini.c_str()) != 0;   // Tough5: LP1's distance falloff
+    g_vsHit = GetPrivateProfileIntW(L"LP1Test", L"VsHitLp1", 1, ini.c_str()) != 0;   // Vs9 2026-12-22
     g_objMelee = GetPrivateProfileIntW(L"LP1Test", L"ObjMelee", 1, ini.c_str()) != 0;   // Map104 2026-12-02
     g_geLookOn = GetPrivateProfileIntW(L"LP1Test", L"GreenEyeLook", 1, ini.c_str()) != 0;   // Tough5: LP1's part-break look / stages
     {
@@ -1008,7 +1028,7 @@ Json ToughCommand(const std::vector<std::string>& args, const std::string&) {
             x["seq"] = (double)d.seq; x["unit"] = std::string(ad); x["class"] = d.cls; x["in"] = d.in; x["out"] = d.out;
             x["shape"] = (double)(d.shape & 0xFF); x["flags"] = (double)d.flags; x["att"] = d.att;
             x["t"] = d.t; x["att_act"] = (double)d.attAct; x["att_dist"] = d.attDist; x["rule"] = d.rule;   // Tough4
-            x["drop"] = d.drop;
+            x["drop"] = d.drop; x["crit"] = (double)d.crit; x["vs_weak"] = d.vsWeak;   // Vs9
             x["k2"] = d.k2; x["k1"] = d.k1; x["shot_dist"] = d.shotDist;   // Tough5: falloff
             if (!d.words.empty()) x["words"] = d.words;
             a.push(x);
@@ -1117,11 +1137,11 @@ Json ToughCommand(const std::vector<std::string>& args, const std::string&) {
     j["weak"] = w;
     j["weak_hits"] = (double)g_weakHits;
     j["blast_hits"] = (double)g_blastHits; j["melee_hits"] = (double)g_meleeHits;   // Tough2
-    j["object_melee_hits"] = (double)g_objMeleeHits; j["object_melee"] = g_objMelee;   // Map104
+    j["object_melee_hits"] = (double)g_objMeleeHits; j["object_melee"] = g_objMelee; j["vs_melee_hits"] = (double)g_vsMeleeHits; j["vs_hits"] = g_vsHit; j["vs_weak_hits"] = (double)g_vsWeakHits;   // Map104
     j["blast_rules"] = (double)g_blast.size(); j["melee_rules"] = (double)g_melee.size();
     // Tough4: Green Eye parts
     j["part_rules"] = (double)g_parts.size(); j["part_hits"] = (double)g_partHits; j["parts_broken"] = (double)g_partBroken;
-    j["level_hits"] = (double)g_levelHits;   // Diff2
+    j["level_hits"] = (double)Lp1DifficultyDamageHits();   // Diff2
     j["armour_hits"] = (double)g_armourHits; j["melee_blocked"] = (double)g_meleeBlocked; j["part_held"] = (double)g_partHeld;
     j["squad_guard"] = g_squadGuard; j["squad_guarded"] = (double)g_squadGuarded; j["leaving_guard"] = g_leavingGuard; j["leaving_guarded"] = (double)g_leavingGuarded;   // Squad10
     j["ge_look"] = g_geLookOn; j["ge_swaps"] = (double)g_geSwaps; j["ge_gated"] = (double)g_geGated;   // Tough5
