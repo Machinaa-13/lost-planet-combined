@@ -7,6 +7,7 @@
 // leaves the main menu black, so LPC.ini [General] SkipIntros=1 does what the game's own benchmark mode does:
 // jump from the logo steps straight to step 6.
 #include "lpc.h"
+#include "dev/construct_profile.h"   // Forge9m 2026-12-22: CProfileGateScene
 
 using ChangeScene_t = void(__fastcall*)(void* self, void* edx, BYTE* dti);
 static ChangeScene_t oChangeScene;
@@ -26,6 +27,8 @@ const char* CurrentArea() { return g_area; }
 static volatile long g_sceneSwitches;  // Tailor 2026-11-02: ui_loadout.cpp tells a reload from a pause
 long SceneSwitchCount() { return g_sceneSwitches; }
 static void __fastcall hkChangeScene(void* self, void* edx, BYTE* dti) {
+    // Forge9m 2026-12-22: a Construct profile keeps you on the map: no results / game over (and no aEvent in EMPTY)
+    if (CProfileGateScene(DtiName(dti), true)) return;
     g_sceneSwitches++;
     Log("scene: %s", DtiName(dti));
     if (const char* n = DtiName(dti)) {

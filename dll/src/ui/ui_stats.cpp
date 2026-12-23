@@ -18,6 +18,7 @@
 #include "../lpc.h"
 #include "../rebuild/rebuild.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
+#include "../dev/construct_profile.h"   // Forge9m 2026-12-22: Construct never writes stats / challenges
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -249,6 +250,7 @@ void LoadChallenges() {
 void RecordChallenge(Challenge& c) {  // caller holds g_lock
     c.doneNow = true;
     c.timesDone++;
+    if (CProfileNoProgress()) { CProfileRefused("stats challenge"); return; }   // Forge9m 2026-12-22
     IniW(L"Challenges." + W(g_player), W(c.id).c_str(), c.timesDone, StatsIni());
     Log("stats: challenge '%s' done (%d times now)", c.name.c_str(), c.timesDone);
 }
@@ -329,6 +331,19 @@ void StatsTick(bool paused) {
     const char* scene = CurrentScene();
     bool gameplay = scene && !strncmp(scene, "aArea_", 6) && rb::CameraIfFresh();
     std::lock_guard<std::mutex> l(g_lock);
+    {   // Forge9m 2026-12-22: after a Construct session (no progress written) the lifetime totals and challenges are read
+        // from LPCStats.ini again, so nothing counted in Construct is saved later
+        static bool wasBlocked;
+        const bool blocked = CProfileNoProgress();
+        if (wasBlocked && !blocked) {
+            g_lifeLoaded = false;
+            g_chal.clear();
+            g_chalLoaded = false;
+            g_dirty = false;
+            Log("stats: Construct session over: lifetime totals and challenges read again (nothing from it is kept)");
+        }
+        wasBlocked = blocked;
+    }
     LoadLifetime();
     LoadChallenges();
     static ULONGLONG lastGameplay;
@@ -466,6 +481,7 @@ void StatsChapterReset(const char* why) {
 void StatsSave() {
     std::lock_guard<std::mutex> l(g_lock);
     if (!g_dirty || !g_lifeLoaded || g_player.empty()) return;
+    if (CProfileNoProgress()) { CProfileRefused("stats"); return; }   // Forge9m 2026-12-22: Construct writes no stats
     g_dirty = false;
     std::wstring sec = L"Lifetime." + W(g_player), f = StatsIni();
     IniW(sec, L"Kills", g_life.kills, f); IniW(sec, L"KillsHuman", g_life.killsHm, f);

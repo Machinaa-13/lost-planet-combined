@@ -361,13 +361,22 @@ class Source:
         for e in self.arc.entries:
             self.by.setdefault(e.name.lower(), []).append(e)
 
-    def find_texture(self, base):
-        """A texture by file name anywhere in this archive or LP1's core archives (weapons keep theirs in core)."""
+    def find_texture(self, base, full=None):
+        """A texture by its full LP1 name in LP1's core archives (weapons keep theirs in core), else by file name anywhere
+        in this archive or core. Room1 2026-12-23: full first. By file name alone the gun wp01 got wp41's lamp
+        (model\\wp\\wp41\\wplight_*) in d22x00 / d22x06, whose archive holds wp41, and its own from core in the others:
+        two versions of one shared output, the last build won."""
+        global _core
         t = mtlib.lp1_type_id("rTexture")
+        if full:
+            self.find_texture("")   # loads _core
+            for a in _core:
+                for e in a.entries:
+                    if e.type == t and e.name.lower() == full.lower():
+                        return e.data
         for e in self.arc.entries:
             if e.type == t and e.name.split(B)[-1].lower() == base.lower():
                 return e.data
-        global _core
         if _core is None:
             _core = []
             for p in (os.path.join(SRC1, "core.arc"), os.path.join(LP1REF, "ZZPack2", "core.arc")):
@@ -860,7 +869,7 @@ def convert_model(src, path, out_dir, rel_dir):
         if base == GLOW_MM:   # Room1 2026-12-22: ours, see FLAT_MM_FILL
             files[os.path.join(out_dir, base + ".tex")] = stage_mod.black_mask_tex()
             continue
-        tsrc = src.get(model_dir + B + base, typ=t_tex1) or src.find_texture(base)
+        tsrc = src.get(model_dir + B + base, typ=t_tex1) or src.find_texture(base, model_dir + B + base)
         if tsrc is None:
             print("    texture %s missing (not in %s)" % (base, os.path.basename(src.path)))
             continue
@@ -1926,6 +1935,15 @@ def build_audio(src, name, out_dir, rel, files):
                 lp1_stream=sname)
 
 
+def missing_sources(game, names):
+    """Room1 2026-12-23: what a build reads beside its output and doesn't find (a build without it drops the scenery and
+    effect objects with exit 0: d22x06 kept 32 objects instead of 81). [] = complete."""
+    bad = [] if os.path.isdir(os.path.join(game, "lpc", "scr")) else [os.path.join(game, "lpc", "scr")]
+    if DEMO_FX:
+        bad += [p for p in (os.path.join(game, "lpc", "fx", "demo", n, "fx.txt") for n in names) if not os.path.exists(p)]
+    return bad
+
+
 def main(argv):
     if not argv or argv[0] == "list":
         for n in MISSION0:
@@ -1953,6 +1971,15 @@ def main(argv):
                 OUT = os.path.join(GAME, "lpc", "demo")
             names = names[:k] + names[k + 2:]
         names = names or [n for n in MISSION0 if demo_arcs(n)]
+        if "--out" in argv:
+            bad = missing_sources(GAME, names)
+            if bad and os.environ.get("LP1DEMO_BARE") != "1":
+                print("lp1_demo: nothing built: the converted scenery / effects this build reads are not beside the output:")
+                for b in bad:
+                    print("   missing", b)
+                print("--out takes a test copy (LP2o) or a folder inside a copy's nativePC (game\\LP2o\\nativePC\\lpc-train-data);"
+                      " LP1DEMO_BARE=1 builds without them (a first build, before lp1_demo_fx.py).")
+                return 2
         models = {}
         reps = {}
         for n in names:
