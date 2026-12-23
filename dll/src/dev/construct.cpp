@@ -1517,7 +1517,12 @@ void StartReload(Bake kind) {   // the reload's bookkeeping (BakeTick follows it
     g_bakedMap = g_map;
     g_bakeT0 = Now();
 }
-void OnMissionEnd(const char* why) { g_sessEnd = why; }   // game thread, from the profile's gates: FrameWork acts
+void OnMissionEnd(const char* why) {   // game thread, from the profile's gates: FrameWork acts (why may not outlive the call: kept as our own text)
+    static const char* kEnds[] = {"clear", "crossing", "game over", "area change"};
+    const char* lit = "end";
+    for (const char* k : kEnds) if (why && !strcmp(why, k)) lit = k;
+    g_sessEnd = lit;
+}
 
 
 unsigned long long PiecesHash() {
@@ -1966,7 +1971,7 @@ void BakeTick() {
     if (g_bake == Bake::EditReload) {   // Forge9: back to editing on the map without its mission
         g_bake = Bake::Idle;
         std::string why;
-        if (EnterEdit(&why)) Toast("Edit: %s (%u items)%s", g_map.c_str(), (unsigned)g_items.size(), g_mapSet.mission ? "; the mission starts again at the next play-test" : "");
+        if (EnterEdit(&why)) Toast("Edit: %s (%u items)%s", LayoutLabel().c_str(), (unsigned)g_items.size(), g_mapSet.mission ? "; the mission starts again at the next play-test" : "");
         else Toast("Edit: %s", why.c_str());
         return;
     }
@@ -2187,11 +2192,11 @@ void SessTick() {
                 if (!LoadNow(true, &why, fromAuto ? Stem() + ".autosave" : std::string())) Toast("Can't load the layout: %s", why.c_str());
             } else if (FileItemCount(FileOf(Stem())) != -1) g_known.erase(Stem());   // NEW over a saved layout: saving asks first
             if (g_mapSet.mission != g_sess.mission) SetMap(kPropMapMission, (float)g_sess.mission, &why);
-            Toast("%s: \"%s\"%s%s. Esc: menu   %s play-test   H: all keys", g_sessLabel.c_str(), ConstructModeLayoutName().c_str(), g_items.empty() ? " (new)" : "",
+            Toast("\"%s\"%s%s.   Esc: menu   %s play-test   H: all keys", ConstructModeLayoutName().c_str(), g_items.empty() ? " (new)" : "",
                   g_mapSet.mission ? ", mission ON in play-tests" : "", "Construct key:");
             Log("construct: mode: editing %s (%s, %u items, mission %s)", g_map.c_str(), g_sess.cont ? "continue" : "new",
                 (unsigned)g_items.size(), g_mapSet.mission ? "on" : "off");
-        } else Toast("Edit: %s (%u items)", g_map.c_str(), (unsigned)g_items.size());
+        } else Toast("Edit: %s (%u items)", LayoutLabel().c_str(), (unsigned)g_items.size());
     }
 }
 
@@ -3086,6 +3091,7 @@ void BuildView() {
     v.mapSpeed = g_mapSet.speed; v.mapGravity = g_mapSet.gravity; v.mapPreview = g_mapSet.preview;   // Forge7
     v.mapWeather = g_mapSet.weather; v.mapFog = g_mapSet.fog;
     v.mapMission = g_mapSet.mission; v.mapLevelItems = g_mapSet.levelItems; v.inMode = g_sess.active;   // Forge9
+    if (g_sess.active) { std::lock_guard<std::mutex> sl(g_sessLock); v.layout = g_sess.name; v.mapLabel = g_sessLabel; }
     v.boxing = g_boxing;
     if (g_ask != Ask::None) { v.ask = g_askText; v.askYes = g_askYes; v.askNo = g_askNo; v.askTitle = g_askTitle; }   // Forge8
     v.autoSaveMin = (int)lround(g_autoSaveEvery / 60.0);

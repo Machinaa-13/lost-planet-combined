@@ -95,6 +95,7 @@ struct ConstructView {
     int mapSpeed = 100, mapGravity = 100, mapPreview = -1;
     bool mapWeather = true, mapFog = true;
     int mapMission = 0; bool mapLevelItems = false, inMode = false;   // Forge9: MISSION, LEVEL PICKUPS; a mode session
+    std::string layout, mapLabel;                                     // Forge9: in the mode: the layout's name, the map's readable name
     // Forge8: a question before a load / save replaces something ("" = none; lines split by \n), its two answers
     std::string ask, askYes, askNo, askTitle;
     int autoSaveMin = 3;                  // Forge8: auto-save every n minutes (0 = off)

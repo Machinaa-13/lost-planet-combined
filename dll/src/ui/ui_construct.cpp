@@ -790,6 +790,7 @@ void ConstructUiDraw() {
         Panel(dl, ImVec2(p.x - fs * 0.9f, p.y - fs * 0.45f), ImVec2(p.x + w + fs * 0.9f, p.y + fs * 1.45f), a);
         Text(dl, Font::Body, p, Alpha(col::Ice, a), s);
     };
+    if (IngameCapturing()) return;   // Forge9: our pause menu is up (the mode's own pause menu): the editor's marks wait under it
     BakeNote(dl, v, W, H, dt);
     if (v.mode != 1) {   // play / off: only the messages
         if (toast && !v.bake) banner(v.toast.c_str(), H * 0.12f, fminf(1.f, (float)(3.0 - v.toastAge) * 2.f));
@@ -871,7 +872,7 @@ void ConstructUiDraw() {
     float px0 = W - cx1 >= pw + H * 0.06f ? cx1 + H * 0.03f : W - pw - H * 0.03f;
     float py0 = H * 0.10f;
     float lineH = sm * 1.45f;
-    float py1 = py0 + pad * 2.f + sm * 2.2f + lineH * 15.f;   // Forge4: + BUDGET, LIVE UNITS; Forge6: + SELECTED
+    float py1 = py0 + pad * 2.f + sm * 2.2f + lineH * (v.inMode ? 16.f : 15.f);   // Forge4: + BUDGET, LIVE UNITS; Forge6: + SELECTED; Forge9: + LAYOUT
     Panel(dl, ImVec2(px0, py0), ImVec2(px0 + pw, py1), 1.f);
     float y = py0 + pad, x = px0 + pad;
     Text(dl, Font::Small, ImVec2(x, y), col::Heading, "CONSTRUCT", sm * 0.12f);
@@ -886,7 +887,10 @@ void ConstructUiDraw() {
         y += lineH;
     };
     auto count = [&](int n, int max) { char b[32]; if (max > 0) _snprintf_s(b, _TRUNCATE, "%d / %d", n, max); else _snprintf_s(b, _TRUNCATE, "%d", n); return std::string(b); };
-    row("MAP", v.map + (v.dirty ? "  (unsaved)" : ""), v.dirty ? col::OrangeText : col::Ice);
+    if (v.inMode) {   // Forge9: the mode's layout by name, the map by its readable name
+        row("LAYOUT", v.layout + (v.dirty ? "  (unsaved)" : ""), v.dirty ? col::OrangeText : col::Ice);
+        row("MAP", v.mapLabel, col::Ice);
+    } else row("MAP", v.map + (v.dirty ? "  (unsaved)" : ""), v.dirty ? col::OrangeText : col::Ice);
     row("PLACING", placing ? (placing->type == kConSpawn ? std::string("Player spawn") : placing->label) : "-", col::SelText);
     char sn[96];
     if (v.noSnap) _snprintf_s(sn, _TRUNCATE, v.pad ? "off" : "off (Alt)");
