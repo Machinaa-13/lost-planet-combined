@@ -10,6 +10,8 @@ r"""Map111 2026-12-02 (s111 map 1:1, batch 1): two things a player saw everywher
 3. The eggs uOm860f: solid orange-gold in LP1. Hive8 2026-12-22: LP2's own egg effect (an orange halo and a dark card that
    always faces you) is LP1's om861002 now (lp1_fxtwin.py), over LP1's _BM / _MM and LP1's material words (lp1_boss.py;
    before: a bake made for LP2's effect and a quarter of LP1's sun).
+4. The five glowing pits in the boss hall's ceiling (look view b07; s111-VI28, Hive10 2026-12-23): a sheet LP1 never shows lay
+   over them, mean brightness 102 against LP1's 185.
 Data: python lp1-port/lp1_doors.py s111 (after env_mod, the usual order); python lp1-port/lp1_boss.py;
 python lp1-port/lp1_fxtwin.py."""
 import math
@@ -41,6 +43,14 @@ def membrane(s, side):
     f = s.ok("shot")["file"]; s.sleep(1.5)
     a = np.asarray(Image.open(f).convert("RGB").resize((320, 180)), float)[55:125, 130:190].reshape(-1, 3)
     return a.mean(0), float((a.min(1) > 245).mean())
+
+
+def pits(s):
+    """-> brightness of the five ceiling pits (56 px boxes at 1600 x 900)"""
+    s.ok("freecam", "on"); s.ok("freecam", "pose", "0", "300", "-34500", "-1000", "4500", "-32000", "50"); s.sleep(3)
+    f = s.ok("shot")["file"]; s.sleep(1.5)
+    a = np.asarray(Image.open(f).convert("RGB").resize((1600, 900)), float) @ np.array([.299, .587, .114])
+    return [float(a[y - 28:y + 28, x - 28:x + 28].mean()) for x, y in ((536, 584), (792, 632), (328, 688), (632, 776), (944, 776))]
 
 
 def run(s):
@@ -89,6 +99,9 @@ def run(s):
     for a in (("cheat", "notarget", "on"), ("write", "shot.hideHud", "1"), ("write", "shot.hideParty", "1")):
         s.ok(*a)
     s.cleanups.append(lambda: s.call("freecam", "off"))
+    p = pits(s)
+    s.check("the ceiling pits glow as bright as LP1's (mean of five within 20 %)", abs(sum(p) / 5 - 185) < 37,
+            pits=[round(x) for x in p], lp1=(208, 179, 130, 236, 174))
     for side, name, lp1, white in ((0, "tunnel side", (195, 102, 44), 0.03), (180, "hall side", (237, 190, 131), 0.15)):
         m, w = membrane(s, side)
         d = float(np.abs(m - lp1).mean())

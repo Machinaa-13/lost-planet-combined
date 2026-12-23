@@ -136,6 +136,12 @@ QUAD_MAX_CM = float(os.environ.get("LP1FX_QUAD_MAX_CM", "20"))
 STAGE_QUADS = set(x for x in os.environ.get("LP1FX_STAGE_QUADS", "s104/s10405,s111/s11104,s111/s11106,s111/s11107").split(",") if x)
 
 
+# Hive10 2026-12-23 (s111-VI28): quads real LP1 never shows. s111 s11104's 20 m sheet over the pit (element at 0x1670, lifetime
+# 0): with the set's unit hidden LP1's picture is the same from above and from the side, and only the pits' glows go from
+# below (LP1u, work\scratch\hive11\lp1sheet). Ours lay like a veil over the ceiling pits: half as bright (look view b07).
+UNDRAWN_QUADS = {("s111", "s11104"): {5744}} if os.environ.get("LP1FX_UNDRAWN", "1") != "0" else {}
+
+
 def quad_ok(el):
     """End9 2026-12-10: an LP1 type 2 / 14 quad that QUAD_ASPECT / quad_lp2's stand apply to (size cap)."""
     return el.type in (2, 14) and max(el.f(0x120, "f"), el.f(0x128, "f")) <= QUAD_MAX_CM
@@ -1563,7 +1569,9 @@ def convert_stage(stage, out, only=None, log=print):
             extra = ["group %d %.1f %.1f %.1f %.1f" % (k, g[0][0], g[0][1], g[0][2], g[1]) for k, g in enumerate(groups)]
             for inst in s.instances:
                 el = s.elements[inst["elem"]]
-                if el.type == 7:
+                if inst["elem"] in UNDRAWN_QUADS.get((stage, short), ()):   # Hive10 2026-12-23
+                    made, why = [], "quad LP1 never shows (UNDRAWN_QUADS)"
+                elif el.type == 7:
                     made, why = cv.flare(inst, el), "type 7 flare: the sprites at the light only"
                 else:
                     el2, why = cv.element(inst, el)
