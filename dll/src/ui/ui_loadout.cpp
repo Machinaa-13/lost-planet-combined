@@ -19,6 +19,7 @@
 #include "../rebuild/rebuild.h"
 #include "../liveunit.h"
 #include "../lp1/lp1_loadout.h"   // Loadout1 2026-12-08: LP1 stages give LP1's start set ([Rules] Loadout=Game)
+#include "../lp1/lp1_bandero.h"   // Bandero 2026-12-10: Bandero's pistol (uWp0C variant 0x0B, resident class)
 #include "../dev/construct_profile.h"   // Forge9m 2026-12-22: Construct finds no weapons
 #include <cstdio>
 #include <map>
@@ -53,6 +54,7 @@ BYTE* RawSlot(BYTE* u, int slot) {
     __try { return *(BYTE**)(u + 0x1688 + slot * 4); } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
 }
 uint32_t RawTypeId(BYTE* w) {
+    if (w && Lp1BanderoIs(w)) return kBanderoId;   // Bandero 2026-12-22: its unit carries variant 0 (LP2's handgun holds)
     __try { return w ? *(uint32_t*)(w + 0x1C) : 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 BYTE* RawCreate(BYTE* me, uint32_t id) {
@@ -91,6 +93,7 @@ void SaveOne(uint32_t id, int st) {
 
 bool Givable(uint32_t id) {  // resident classes only (their files are always loaded)
     int m = (id >> 16) & 0xFF;
+    if (Lp1BanderoIsId(id)) return true;   // uWp0C is resident (aPowerOn); lp1_bandero.cpp makes it Bandero's
     return (id >> 24) == 4 && ((m >= 0x30 && m <= 0x34) || (m >= 0x15 && m <= 0x19) || m == 0x08);
 }
 bool IsGrenade(uint32_t id) { int m = (id >> 16) & 0xFF; return (m >= 0x15 && m <= 0x19) || m == 0x08; }
@@ -120,6 +123,7 @@ void Apply(BYTE* me, const char* why, int rule) {
         if (!id) return;
         const char* res = "";
         if (!Givable(id)) res = "not givable";
+        else if (Lp1BanderoIsId(id) && !Lp1BanderoAllowed()) res = "LP1 weapon, host rule ARSENAL LP2 only";
         else if (rule == 1 && !LoadoutFound(id)) res = "not found yet";
         else if (RawTypeId(RawSlot(me, slot)) == id) res = "kept";
         else {

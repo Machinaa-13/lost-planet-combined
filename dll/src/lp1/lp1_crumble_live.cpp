@@ -714,7 +714,10 @@ void OnFrame(const char* stage, double now, float) {
         // a demo hides and stops the world (LP1 cEventExecPuppetDemo; ours lp1_demo.cpp: cUnit +4 move 0x400 / draw
         // 0x800 off on its lines): the pieces go with it, LP1's timer waits. In LP1o the group-50 pair stopped drawing
         // and moving 4.29 s after the break: d22x01, which 13/13 (the Green Eye's lunge end) starts.
-        bool demo = Lp1DemoPlaying();
+        // Break4 2026-12-22: 13/13 comes 3.4 s after the break in both games; LP1 keeps drawing the pieces through the
+        // demo's fade-out / load (~0.9 s) and stops them when its scene starts. Ours hid them at the request (+3.39 s):
+        // the Green Eye's kick (+2.8 s) showed for 0.5 s instead of LP1's 1.5 s. Now at the scene's start.
+        bool demo = Lp1DemoScenePlaying();
         uint32_t f = 0;
         if (Rd(h.unit + 4, &f)) {
             if (demo && !h.frozenBits && (f & 0xC00)) {

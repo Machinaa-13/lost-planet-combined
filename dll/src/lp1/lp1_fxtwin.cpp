@@ -213,7 +213,8 @@ void ReadRules() {
 }
 
 // ---- census (door fxtwin census): what LP2 asks for on LP1 stages, by owner class + index + group + LP2 list
-struct Seen { unsigned n = 0, twinned = 0; float info[0x68 / 4] = {}; std::string parent; double last = 0; };
+struct Seen { unsigned n = 0, twinned = 0; float info[0x68 / 4] = {}; std::string parent; double last = 0;
+              void* mgr = nullptr; u8* owner = nullptr; u8* prov = nullptr; int flag = 0; float lastInfo[0x68 / 4] = {}; bool hasInfo = false; };   // Dead4: the last call (fxtwin request)
 std::map<std::string, Seen> g_census;
 SRWLOCK g_lock = SRWLOCK_INIT;
 
@@ -398,7 +399,9 @@ void Enqueue(Pending& p) {
     ReleaseSRWLockExclusive(&g_pendLock);
 }
 bool Twin(const Rule& r, u8* owner, float* info, unsigned idx, bool main, const float* normal = nullptr) {
-    if (r.mode == M_DROP) { InterlockedIncrement(&g_dropped); return true; }
+    if (r.mode == M_DROP) {   // Dead3 2026-12-10: per rule too (fxtwin status "rules": the drop rules' counts)
+        InterlockedIncrement(&g_dropped); const_cast<Rule&>(r).hits++; return true;
+    }
     if (!r.ok) return false;   // its LP1 file is not installed: LP2's effect
     float pos[3] = {}, dir[3] = {0, 0, 1};
     u8* parent = nullptr;
@@ -522,6 +525,9 @@ void __fastcall hkReq(void* mgr, void* edx, u8* owner, u8* prov, unsigned idx, i
         Seen& s = g_census[key];
         if (s.n++ == 0 && info) { for (int i = 0; i < 0x68 / 4; i++) Rd(info + i, &s.info[i]); u8* p = nullptr; Rd((u8*)info + 0x5C, &p); s.parent = IsUnit(p) ? ClassOf(p) : "-"; }
         if (done) s.twinned++;
+        s.mgr = mgr; s.owner = owner; s.prov = prov; s.flag = flag;
+        s.hasInfo = info && Rd(info, &s.lastInfo[0]);
+        if (s.hasInfo) for (int i = 1; i < 0x68 / 4; i++) Rd(info + i, &s.lastInfo[i]);
         s.last = door::Now();
         ReleaseSRWLockExclusive(&g_lock);
     }
@@ -1207,8 +1213,35 @@ Json FxTwinCommand(const std::vector<std::string>& args, const std::string& agen
         if (args.size() >= 5) for (int k = 0; k < 3; k++) p[k] = (float)atof(args[2 + k].c_str());   // Fx4: test <efl> [x y z [dx dy dz]]
         if (args.size() >= 8) for (int k = 0; k < 3; k++) d[k] = (float)atof(args[5 + k].c_str());
         j["spawned"] = me && SpawnAt("lpc\\fx\\twin\\" + args[1], (u8*)me, p, d) != nullptr;
+    } else if (sub == "request" && args.size() > 2) {
+        // Dead4 2026-12-22: "request <class> <efl part>": ask LP2's effect request (through our hook, as LP2 would) for the
+        // first entry of a live unit of <class> whose provider list has an efl containing <efl part>. Owner, provider,
+        // manager, flag and info come from that unit's last real request (census): proves a rule on a request LP2 makes
+        // only sometimes (s223_dongo_nodrool: uAk09 act_ak09_gak_eye_yodare).
+        std::string cls = args[1], part = door::Lower(args[2]);
+        Seen pick; bool have = false;
+        AcquireSRWLockShared(&g_lock);
+        for (auto& kv : g_census) {
+            const Seen& s = kv.second;
+            if (s.owner && s.prov && s.hasInfo && IsUnit(s.owner) && _stricmp(ClassOf(s.owner), cls.c_str()) == 0 && (!have || s.last > pick.last)) { pick = s; have = true; }
+        }
+        ReleaseSRWLockShared(&g_lock);
+        j["source"] = have;
+        if (!have) { j["ok"] = false; j["error"] = "no earlier request from a live unit of that class"; return j; }
+        int found = -1; char efl[160] = {};
+        for (unsigned i = 0; i < 0x100 && found < 0; i++) {
+            int g = 0; char e[160];
+            if (ReqEfl(pick.prov, i, -1, e, sizeof e, &g) && door::Lower(e).find(part) != std::string::npos) { found = (int)i; strcpy_s(efl, e); }
+        }
+        j["idx"] = (double)found; j["efl"] = Json(std::string(efl));
+        if (found < 0) { j["ok"] = false; j["error"] = "no such efl in that unit's provider"; return j; }
+        float info[0x68 / 4];
+        memcpy(info, pick.lastInfo, sizeof info);
+        LONG d0 = g_dropped, t0 = g_twinned;
+        hkReq(pick.mgr, nullptr, pick.owner, pick.prov, (unsigned)found, -1, info, pick.flag);
+        j["requested"] = true; j["dropped_now"] = (double)(g_dropped - d0); j["twinned_now"] = (double)(g_twinned - t0);
     } else if (sub != "status") {
-        j["ok"] = false; j["error"] = "fxtwin [status] | census [reset] | reload | on | off | test <lp1 efl> [x y z [dx dy dz]]"; return j;
+        j["ok"] = false; j["error"] = "fxtwin [status] | census [reset] | reload | on | off | test <lp1 efl> [x y z [dx dy dz]] | request <class> <efl part>"; return j;
     }
     j["enabled"] = g_on; j["stage"] = Json(g_stage); j["requests"] = (double)g_reqs; j["twinned"] = (double)g_twinned;
     j["dropped"] = (double)g_dropped; j["off_thread"] = (double)g_offThread;
@@ -1283,4 +1316,15 @@ extern "C" void Lp1FxTwinRockSetup(void* unit) {
     for (int i = 0; i < 3; i++) q.pos[i] = p[i];
     q.owner.set(u);
     Enqueue(q);
+}
+
+// Break4 2026-12-10: a whole twin set (lp1_fxtwin.py WHOLE) at a world point, for other DLL code on the game thread
+// (lp1_audit.cpp: the s104 roof uAk00's landing, LP1 uAk00::state10 step 7 vfunc_467 = 0x4000042 ak0018). Upright, no
+// parent; `around` is only the spawn's owner for LP2's bookkeeping. nullptr when off, missing or refused.
+extern "C" void* Lp1FxTwinSpawnAt(const char* set, void* around, const float* pos) {
+    if (g_on <= 0 || g_stage.empty() || !set || !pos) return nullptr;
+    std::string e = kTwinDir + set;
+    if (!EflThere(e)) { Log("lp1 fxtwin: %s.efl missing (rerun lp1_fxtwin.py)", e.c_str()); return nullptr; }
+    float up[3] = {0, 1, 0};
+    return SpawnAt(e, (u8*)around, pos, up);
 }

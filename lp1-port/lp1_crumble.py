@@ -539,7 +539,12 @@ def links(out_root, stages=("s223",), log=print):
 #   uOm8604 variant 4 0x008A7B90 / variant 0 0x008A6900, state 0: groups 0 / 1 (intact) hidden, every even group
 #           and every group > 122 hidden -> the odd groups 3..121 (the even ones <= 122 still get bodies, unseen)
 LIVE = {
-    "uOm863f": dict(keep=lambda g: g in (1, 2, 3, 4)),
+    # Break4 2026-12-22 (s223-WC02): LP1 draws the pieces' top faces pale cyan-silver (LP1o +5 s: (132..167, 184..218,
+    # 197..229)) from a ~70 grey _BM (sShader's XfEnvCube sheen); ours drew the _BM as is: near black (~(35, 45, 45)).
+    # A uniform _CM cube (as the demo Akrid's AK_CUBE) changed nothing visible, so the sheen is baked into the live
+    # model's _BM (lp1_boss.bake_tm: BM x kd + add x (0.4 + 0.6 x BM grey)). LP1CRUMBLE_GLASS_BAKE=0 = LP1's _BM as is.
+    "uOm863f": dict(keep=lambda g: g in (1, 2, 3, 4),
+                    bake=None if os.environ.get("LP1CRUMBLE_GLASS_BAKE", "1") == "0" else dict(kd=1.4, kt=0.0, add=(120, 175, 190))),
     "uOm8604": dict(keep=lambda g: g % 2 == 1 and 3 <= g <= 121),
     # Break1 2026-12-09: the other variants leave other groups on (s223's group-0 structures):
     #   variant 1 0x008A7260 / variant 0 0x008A6900: every group (i & 3) != 0, 2..122 (all of them get bodies)
@@ -603,6 +608,11 @@ def live_models(out_root, stage="s223", log=print):
             lp1_demo.far_lod_meshes = orig
         if len(mods) != 1:
             raise ValueError("%s: %d model parts (expected 1)" % (cls, len(mods)))
+        if spec.get("bake"):   # Break4 2026-12-22: LP1's glass sheen baked into the _BM (see LIVE)
+            import lp1_boss
+            for fn in list(texs):
+                if "_BM" in os.path.basename(fn).upper():
+                    texs[fn] = lp1_boss.bake_tm(texs[fn], texs[fn], spec["bake"])
         write(_lpc(out_root, rel + B + m + ".mod"), mods[0])
         for fn, data in texs.items():
             write(fn, data)
