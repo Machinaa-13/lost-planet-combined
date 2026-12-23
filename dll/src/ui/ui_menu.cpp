@@ -371,11 +371,13 @@ bool g_mapView = true;  // Atlas3 2026-11-06: Campaign shows the mission map ([U
 int g_campEdit = -1;    // Menus 2026-11-28: the lobby row being edited (-1 none)
 bool g_mapViewRead;     // Atlas3 2026-11-06: [UI] CampaignMap read (once)
 bool g_mapCompactTest;  // Atlas3 2026-11-06: dev, [UI] DebugScreen=CampaignMapCompact: the Action Report size of the map
+bool ConListShowing();   // Forge9 (CONSTRUCT, below): the map list / layouts list is up (rows only select there)
 unsigned StandardHints(ImDrawList* dl, const InputFrame& in, float a, bool back) {
     Hint kb[] = {{"ENTER", "Select", NavAccept}, {"ESC", "Back", NavBack}, {"ARROWS", "Move", 0}, {"TAB", "Map", NavTab}};
     Hint pad[] = {{"A", "Select", NavAccept}, {"B", "Back", NavBack}, {"D-PAD", "Move", 0}, {"BACK", "Map", NavTab}};
     Hint* h = in.pad ? pad : kb;
     if (!back) { h[1] = h[2]; return KeyHints(dl, in, h, 2, a); }
+    if (ConListShowing()) return KeyHints(dl, in, h, 3, a);   // Forge9: ENTER Select, ESC Back, ARROWS Move
     // Menus 2026-11-28: the value-row screens (lobby, MODIFIERS, settings): Left / Right change the highlighted value;
     // with the mouse, a click edits a row (then the wheel changes it). While a row is being edited: how to finish.
     if (ValueEditingNow()) {
@@ -969,6 +971,7 @@ std::string ConShow(const std::string& label) {   // a player's menu shows no st
     if (p != std::string::npos && label.size() == p + 7 && label.back() == ')') return label.substr(0, p);
     return label;
 }
+bool ConListShowing() { return g_conListOpen || g_conLay; }
 void ConReset() { g_conBuilt = false; g_conMsg.clear(); g_conMission = -1; g_conLays.clear(); g_conLay = false; g_conAct = -1; g_conListOpen = false; }
 void ConBuild() {
     if (g_conBuilt) return;

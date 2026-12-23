@@ -85,7 +85,7 @@ def run(s):
     r = s.ok("construct", "mode", "start", "dev", "new", "0", "Scen", "Alpha")
     alpha = r["stem"]
     made.append(alpha)
-    s.check("a new layout gets a file stem of its own", alpha not in before, stem=alpha, name=r.get("name"))
+    s.check("a new layout gets a file stem of its own", alpha not in before, stem=alpha, layout_name=r.get("name"))
     wait(s, lambda: sess(s).get("arrived") and s.ok("construct", "status")["mode"] == "edit", 120, "the editor on the dev room")
     s.ok("construct", "place", "uWp30", 0, 0, 600, 0)
     s.ok("construct", "place", "uWp30", 200, 0, 600, 0)
@@ -118,7 +118,7 @@ def run(s):
     st = s.ok("construct", "status")
     n = len(s.ok("construct", "list")["items"])
     s.check("after leaving and starting again, Alpha opens with its 2 items and its name", n == 2 and st["session"].get("name") == "Scen Alpha",
-            items=n, name=st["session"].get("name"))
+            items=n, layout_name=st["session"].get("name"))
     s.ok("construct", "mode", "leave")
     wait(s, lambda: not sess(s).get("active"), 90, "back at the title")
     # copy under a taken name, a name Windows can't use, delete Beta

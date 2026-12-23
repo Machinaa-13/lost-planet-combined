@@ -1184,7 +1184,10 @@ std::string FriendlyName(const std::string& cls) {
     for (auto& e : k) if (cls == e.cls) return e.name;
     return cls;
 }
-std::string Friendly(const std::string& cls) { std::string n = FriendlyName(cls); return n == cls ? cls : n + "  " + cls; }
+std::string Friendly(const std::string& cls) {   // Forge9: the internal class name only for devs ([Dev] Enabled=1)
+    std::string n = FriendlyName(cls);
+    return n == cls ? cls : DevEnabled() ? n + "  " + cls : n;
+}
 
 void RefreshPalette() {
     std::vector<Pal> v;
@@ -3091,7 +3094,12 @@ void BuildView() {
     v.mapSpeed = g_mapSet.speed; v.mapGravity = g_mapSet.gravity; v.mapPreview = g_mapSet.preview;   // Forge7
     v.mapWeather = g_mapSet.weather; v.mapFog = g_mapSet.fog;
     v.mapMission = g_mapSet.mission; v.mapLevelItems = g_mapSet.levelItems; v.inMode = g_sess.active;   // Forge9
-    if (g_sess.active) { std::lock_guard<std::mutex> sl(g_sessLock); v.layout = g_sess.name; v.mapLabel = g_sessLabel; }
+    if (g_sess.active) {
+        std::lock_guard<std::mutex> sl(g_sessLock);
+        v.layout = g_sess.name;
+        v.mapLabel = g_sessLabel;
+        if (!DevEnabled()) { size_t p = v.mapLabel.rfind(" (s"); if (p != std::string::npos && v.mapLabel.back() == ')') v.mapLabel.resize(p); }   // no stage code for players
+    }
     v.boxing = g_boxing;
     if (g_ask != Ask::None) { v.ask = g_askText; v.askYes = g_askYes; v.askNo = g_askNo; v.askTitle = g_askTitle; }   // Forge8
     v.autoSaveMin = (int)lround(g_autoSaveEvery / 60.0);
