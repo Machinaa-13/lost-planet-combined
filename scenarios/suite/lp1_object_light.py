@@ -78,8 +78,8 @@ def plain_look(s):
 
 def dimmed(s):
     st = s.call("lights", "shadows").get("status", "")
-    m = re.search(r"scale\(0x2000\) ([\d.]+); per unit (\w+), (\d+) answers", st)
-    return (float(m.group(1)), m.group(2), int(m.group(3)), st) if m else (None, "?", 0, st)
+    m = re.search(r"per unit (\w+), (\d+) answers dimmed;.*scale\(0x2000\) ([\d.]+)", st)
+    return (float(m.group(3)), m.group(1), int(m.group(2)), st) if m else (None, "?", 0, st)
 
 
 def doors(s, stair_red=False):
