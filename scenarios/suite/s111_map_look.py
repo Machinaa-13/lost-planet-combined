@@ -53,8 +53,14 @@ def run(s):
     s.check("both s111 irises are doors (Om[0] closed membrane, Om[1] the entrance flipbook)",
             doors.count("cls=uOm8300") == 2 and "anim=" in doors)
     lum = bm_luma(os.path.join(lpc, "model", "om", "om8300", "om8300_BM.tex"))
-    s.number("om8300_BM mean luma", round(lum, 1), "(LP1's raw base map 73; lit bake ~165)")
-    s.check("the iris base map carries LP1's lit look (GLOW_MODELS bake)", lum > 130, luma=round(lum, 1), want="> 130")
+    # Hive10 2026-12-22: the light level sits in the material now (the bake alone stopped at white = pale windows)
+    sys.path.insert(0, os.path.join(WORK, "lp1-port"))
+    import lp1_mod
+    gain = [struct.unpack("<f", struct.pack("<I", w[20]))[0] for n in ("door1_om8300", "door2_om8300", "door2_om8300_a000")
+            for w in lp1_mod.Lp2Model(open(os.path.join(lpc, "s111", "doors", n + ".mod"), "rb").read()).materials]
+    s.number("om8300_BM mean luma x light scale", round(lum * min(gain), 1), "(LP1's raw base map 73; before 165 x 1)")
+    s.check("the irises carry LP1's lit look with headroom above white (petals burn, spokes stay orange)",
+            lum * min(gain) > 300 and min(gain) > 2, luma=round(lum, 1), light=[round(x, 2) for x in gain], want="> 300, light > 2")
     red = open(os.path.join(lpc, "boss", "redirect_s111.txt"), encoding="utf-8", errors="replace").read()
     s.check("s111's stage table sends the eggs' _BM / _MM and model to LP1's",
             "om860f_BM-00\tlpc\\boss\\om860f_BM-00" in red and "om860f_MM-00" in red and

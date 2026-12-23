@@ -167,12 +167,21 @@ MODEL_PATH = {"uOm8637": "scr\\stage2\\s223\\om8637"}   # Props2 2026-11-08: mod
 # lightmap: a dull orange smudge. The look is baked into the model's _BM (rgb = BM x kd + MM x ks x tint, alpha kept
 # for the alpha test) and the model's flat lightmap gets lm instead of --lm-grey. Fitted against LP1r's views
 # w1 / w3 / w4 / r16 (A/B in LP2c, work\scratch\map111\ab\).
+# Hive10 2026-12-22 (s111-OB01, "pale windows"): the bake stopped at 1.0, so the petals stayed grey-white and the spokes and
+# the core dull; in LP1 the petals burn past white and the spokes / core come up orange-red (views w1..w4). Now the texture
+# holds BM + MM x ks x tint and scale (the material's light scale, words 20..22) carries LP1's light level.
+# gamma = contrast of the BM part (LP2's tone curve is
+# softer than LP1's: without it the spokes came out cream). core = the hub, where LP1's
+# blade tips turn away from the light and only the dark red BM is left: the MM part fades in between these two distances
+# from the texture's middle (by eye from w1). LPC_IRIS="kd,ks,scale,gamma,core0,core1" for tests ("1.35,1.25,1,1,-2,-1" =
+# before).
+_IRIS = [float(x) for x in os.environ.get("LPC_IRIS", "0.5,1.0,2.2,1.4,0.07,0.13").split(",")]
 GLOW_MODELS = {
-    "om8300": dict(kd=1.35, ks=1.25, tint=(1.0, 0.93, 0.74), lm=1.0),
+    "om8300": dict(kd=_IRIS[0], ks=_IRIS[1], tint=(1.0, 0.93, 0.74), lm=1.0, scale=_IRIS[2], gamma=_IRIS[3], core=_IRIS[4:6]),
 }
 
 
-def glow_bm(bm_tex, mm_tex, kd, ks, tint):
+def glow_bm(bm_tex, mm_tex, kd, ks, tint, gamma=1.0, core=None):
     """LP2 TEX v0x87 _BM (BC3) + its _MM (BC1) -> the same _BM with the LP1 lit look baked in (see GLOW_MODELS).
     All mips rebuilt from the new top level (2x2 averages, down to 32 px as LP2's chains)."""
     import lp1_texdec
@@ -185,13 +194,18 @@ def glow_bm(bm_tex, mm_tex, kd, ks, tint):
     mw, mh = (b2 >> 17) & 0x1FFF, c2 & 0x1FFF
     mm = lp1_texdec.decode(19 if f2 in (19, 25) else 23, mw, mh, mm_tex[struct.unpack_from("<I", mm_tex, 0x14)[0]:])
     px = bytearray(w * h * 4)
+    bmv = [255.0 * (v / 255.0) ** gamma * kd for v in range(256)]
     for y in range(h):
         my = min(mh - 1, y * mh // h)
         for x in range(w):
             o, mo = (y * w + x) * 4, (my * mw + min(mw - 1, x * mw // w)) * 4
             m = (mm[mo] + mm[mo + 1] + mm[mo + 2]) / 765.0
+            if core:
+                f = (math.hypot(x / w - 0.5, y / h - 0.5) - core[0]) / (core[1] - core[0])
+                f = max(0.0, min(1.0, f))
+                m *= f * f * (3.0 - 2.0 * f)
             for k in range(3):
-                px[o + k] = max(0, min(255, int(bm[o + k] * kd + 255.0 * m * ks * tint[k] + 0.5)))
+                px[o + k] = max(0, min(255, int(bmv[bm[o + k]] + 255.0 * m * ks * tint[k] + 0.5)))
             px[o + 3] = bm[o + 3]
     levels, lw, lh, cur = [], w, h, px
     while True:
@@ -698,6 +712,7 @@ def convert_model(lp1_data, tex_prefix, lm_path, cm_path, flat_nm, black_mm, pos
     skin = Lp1ObjSkin(lp1_data)
     m = skin.m
     flags, bits, vf, stride, tail = lp1_mod.TEMPLATES["lightmap"]
+    lm_scale *= GLOW_MODELS.get(lm_path.split("\\")[-2], {}).get("scale", 1.0)   # Hive10 2026-12-22
     out = lp1_mod.Lp2Model()
     tex_index = {}
 
@@ -1012,7 +1027,7 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
                 rep["files"].append(t + ".tex")
             g = GLOW_MODELS.get(mname)
             if g and 0 in conv and 2 in conv:   # Map111 2026-12-02: LP1's lit look baked into the _BM
-                write(_lpc(out_root, conv[0][0] + ".tex"), glow_bm(conv[0][1], conv[2][1], g["kd"], g["ks"], g["tint"]), dry)
+                write(_lpc(out_root, conv[0][0] + ".tex"), glow_bm(conv[0][1], conv[2][1], g["kd"], g["ks"], g["tint"], g.get("gamma", 1.0), g.get("core")), dry)
                 mrep["glow"] = dict(g, tint=list(g["tint"]))
             ob = find_entry(packs, "collision\\om\\%s\\%s" % (mname, mname), T_OBA1)
             box = oba_box(ob.data) if ob else None

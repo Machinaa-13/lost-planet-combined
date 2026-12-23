@@ -134,6 +134,7 @@ std::vector<Breath> g_breath;
 std::vector<Rule> g_rules;
 bool g_rulesRead = false, g_resLoaded = false;
 int g_on = 1;
+int g_earlyOn = 1;   // [LP1Test] FxTwinEarly (Hive10, KeepEarly below)
 int g_offSteps = 1;   // [LP1Test] FxOffscreenSteps (below)
 float g_footRange = 2500.f;   // [LP1Test] FxFootRange (Fx4, below; 0 = LP2's)
 int g_parentFix = 1;   // [LP1Test] FxParentFix (Fx5: SpawnOn writes the whole mParentNo)
@@ -147,6 +148,7 @@ volatile LONG g_reqs = 0, g_twinned = 0, g_dropped = 0, g_offThread = 0;
 void ReadIni() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_on = GetPrivateProfileIntW(L"LP1Test", L"FxTwin", 1, ini.c_str());
+    g_earlyOn = GetPrivateProfileIntW(L"LP1Test", L"FxTwinEarly", 1, ini.c_str());
     g_offSteps = GetPrivateProfileIntW(L"LP1Test", L"FxOffscreenSteps", 1, ini.c_str());
     wchar_t mb[32] = {};
     GetPrivateProfileStringW(L"LP1Test", L"FxOffscreenStepsMask", L"0x800", mb, 32, ini.c_str());
@@ -398,6 +400,65 @@ void Enqueue(Pending& p) {
     else InterlockedIncrement(&g_queueLost);
     ReleaseSRWLockExclusive(&g_pendLock);
 }
+// Hive10 2026-12-22: requests made while the NEXT LP1 stage is still loading. A stage's units ask for their standing
+// effects when they are made, the twins only switch on (OnLoad) at the stage's first frame: on a fast stage change
+// (s223 -> s111, 1.3 s) all 36 eggs kept LP2's egg light (orange halo + dark blotch). A matching "on" rule is kept here
+// (LP2's effect is not made) and done at the first frame of that stage. [LP1Test] FxTwinEarly=0 = before.
+struct Early { int rule = -1, joint = -1; unsigned idx = 0; std::string lp2, stage; LiveUnit owner, parent; bool hasParent = false; };
+std::vector<Early> g_early;   // g_pendLock
+SRWLOCK g_ruleLock = SRWLOCK_INIT;   // g_rules: rewritten by OnLoad, read here from any thread at any time
+volatile LONG g_earlyKept = 0, g_earlyDone = 0;
+bool KeepEarly(u8* owner, u8* prov, unsigned idx, int sub, float* info) {
+    if (g_on <= 0 || g_earlyOn <= 0 || !g_rulesRead) return false;
+    std::string next;
+    if (g_stage.empty() && (next = Lp1TableStage()).empty()) return false;   // LP2's own chapters
+    char efl[160];
+    int groups = 0;
+    ReqEfl(prov, idx, sub, efl, sizeof efl, &groups);
+    if (!efl[0]) return false;
+    std::string lp2 = LastPart(efl);
+    Early e;
+    AcquireSRWLockShared(&g_ruleLock);
+    for (size_t i = 0; i < g_rules.size() && e.rule < 0; i++) {
+        const Rule& r = g_rules[i];
+        if (r.mode == M_ON && r.lp2 == lp2 && r.hit < 0 && (r.idx < 0 || (unsigned)r.idx == (idx & 0xFFFF)) &&
+            (r.cls == "*" || _stricmp(r.cls.c_str(), ClassOf(owner)) == 0)) e.rule = (int)i;
+    }
+    ReleaseSRWLockShared(&g_ruleLock);
+    if (e.rule < 0) return false;
+    if (next.empty()) next = Lp1TableStage();
+    if (next.empty() || next == g_stage) return false;   // the stage is on: the normal way
+    u8* parent = nullptr;
+    if (info) {
+        Rd((u8*)info + 0x5C, &parent);
+        if (!IsUnit(parent)) parent = nullptr;
+        uint32_t jw = 0xFFFFFFFF; Rd(info + 0xB, &jw); if (jw < 256) e.joint = (int)jw;
+    }
+    e.idx = idx; e.lp2 = lp2; e.stage = next;
+    e.owner.set(owner);
+    if (parent) { e.parent.set(parent); e.hasParent = true; }
+    AcquireSRWLockExclusive(&g_pendLock);
+    if (!g_early.empty() && g_early[0].stage != next) g_early.clear();
+    bool kept = g_early.size() < 512;
+    if (kept) g_early.push_back(e);
+    ReleaseSRWLockExclusive(&g_pendLock);
+    if (kept) InterlockedIncrement(&g_earlyKept);
+    return kept;
+}
+void DoEarly() {   // the stage's first mission frame
+    if (g_early.empty()) return;
+    std::vector<Early> v;
+    AcquireSRWLockExclusive(&g_pendLock); v.swap(g_early); ReleaseSRWLockExclusive(&g_pendLock);
+    unsigned made = 0, gone = 0;
+    for (Early& e : v) {
+        u8* owner = e.stage == g_stage ? e.owner.getQuick() : nullptr;
+        u8* parent = e.hasParent ? e.parent.getQuick() : nullptr;
+        if (!owner || (e.hasParent && !parent) || e.rule >= (int)g_rules.size() || g_rules[e.rule].lp2 != e.lp2) { gone++; continue; }
+        float pos[3] = {}, dir[3] = {0, 0, 1};
+        if (Do(g_rules[e.rule], owner, parent, pos, dir, e.joint, e.idx)) { made++; InterlockedIncrement(&g_earlyDone); }
+    }
+    Log("lp1 fxtwin: %s: %u standing effect(s) asked for while the stage loaded: %u made, %u units gone", g_stage.c_str(), (unsigned)v.size(), made, gone);
+}
 bool Twin(const Rule& r, u8* owner, float* info, unsigned idx, bool main, const float* normal = nullptr) {
     if (r.mode == M_DROP) {   // Dead3 2026-12-10: per rule too (fxtwin status "rules": the drop rules' counts)
         InterlockedIncrement(&g_dropped); const_cast<Rule&>(r).hits++; return true;
@@ -499,6 +560,7 @@ void __fastcall hkShellHitScene(u8* self, void* edx, float* pos, float* nrm, uns
 }
 
 void __fastcall hkReq(void* mgr, void* edx, u8* owner, u8* prov, unsigned idx, int sub, float* info, int flag) {
+    if (prov && (idx & 0xFFFF) != 0xFFFF && KeepEarly(owner, prov, idx, sub, info)) return;
     if (g_stage.empty() || !prov || (idx & 0xFFFF) == 0xFFFF) { oReq(mgr, edx, owner, prov, idx, sub, info, flag); return; }
     InterlockedIncrement(&g_reqs);
     char efl[160];
@@ -969,7 +1031,7 @@ void OnLoad(const char* stage) {
     ReadIni();
     g_stage = stage ? stage : "";
     g_mainThread = GetCurrentThreadId();
-    ReadRules();
+    AcquireSRWLockExclusive(&g_ruleLock); ReadRules(); ReleaseSRWLockExclusive(&g_ruleLock);
     g_files.clear();
     OffscreenSteps(g_offSteps > 0);
     bool fl = LoadFloor(g_stage);
@@ -1097,17 +1159,27 @@ void Drain() {
         Do(g_rules[p.rule], owner, parent, p.pos, p.dir, p.joint, p.idx);
     }
 }
-void OnFrame(const char*, double now, float dt) { g_mainThread = GetCurrentThreadId(); Sweep(); Drain(); FootFrame(); BreathFrame(dt); FootRangeFrame(now); }
+void OnFrame(const char*, double now, float dt) { g_mainThread = GetCurrentThreadId(); Sweep(); DoEarly(); Drain(); FootFrame(); BreathFrame(dt); FootRangeFrame(now); }
 void OnUnload(const char*) {
     if (!g_stage.empty()) {
         unsigned h = 0, f = 0;
         for (Rule& r : g_rules) { h += r.hits; f += r.fails; }
         Log("lp1 fxtwin: %s unloaded: %ld requests, %ld twinned (%u ok / %u failed), %ld dropped, %ld off-thread", g_stage.c_str(), g_reqs, g_twinned, h, f, g_dropped, g_offThread);
     }
+    std::string next = Lp1TableStage();
+    AcquireSRWLockExclusive(&g_pendLock);   // g_early stays: the next stage's
+    if (g_earlyOn > 0 && next == g_stage && !next.empty())   // the same stage again: its new units' standing effects wait here
+        for (Pending& p : g_pending)
+            if (p.rule >= 0 && p.rule < (int)g_rules.size() && g_rules[p.rule].mode == M_ON && g_early.size() < 512) {
+                Early e; e.rule = p.rule; e.joint = p.joint; e.idx = p.idx; e.lp2 = g_rules[p.rule].lp2; e.stage = next;
+                e.owner = p.owner; e.parent = p.parent; e.hasParent = p.hasParent;
+                g_early.push_back(e); InterlockedIncrement(&g_earlyKept);
+            }
+    g_pending.clear();
+    ReleaseSRWLockExclusive(&g_pendLock);
     g_stage.clear();
     OffscreenSteps(false);
     g_children.clear();   // the area frees its units itself
-    AcquireSRWLockExclusive(&g_pendLock); g_pending.clear(); ReleaseSRWLockExclusive(&g_pendLock);
 }
 const Lp1StageHook kHook = {"effect twins (Fx3)", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
 
@@ -1121,6 +1193,7 @@ bool Lp1FloorBelow(const float q[3], float down, float hit[3]) {
 
 void Lp1FxTwinInstall() {
     ReadIni();
+    if (g_on > 0) ReadRules();   // Hive10: the first stage's units ask before its OnLoad too
     Lp1MissionAddHook(&kHook);
     bool ok = HookCode((void*)kReq, (void*)hkReq, (void**)&oReq, "LP2 effect request 0x00843C40 (LP1 unit / weapon effects, Fx3)");
     bool cd = HookCode((void*)kContact, (void*)hkContactDust, (void**)&oContact, "uAk15::vfunc_470 0x00A6F7D0 (Akrid contact dust: LP1 ak1502 for uAk40, Fx4)");
@@ -1243,6 +1316,7 @@ Json FxTwinCommand(const std::vector<std::string>& args, const std::string& agen
     } else if (sub != "status") {
         j["ok"] = false; j["error"] = "fxtwin [status] | census [reset] | reload | on | off | test <lp1 efl> [x y z [dx dy dz]] | request <class> <efl part>"; return j;
     }
+    j["early_kept"] = (double)g_earlyKept; j["early_made"] = (double)g_earlyDone;
     j["enabled"] = g_on; j["stage"] = Json(g_stage); j["requests"] = (double)g_reqs; j["twinned"] = (double)g_twinned;
     j["dropped"] = (double)g_dropped; j["off_thread"] = (double)g_offThread;
     j["scene_hits"] = (double)g_sceneHits; j["scene_no_normal"] = (double)g_sceneNoNormal;
