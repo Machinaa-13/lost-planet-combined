@@ -33,6 +33,11 @@ GLARE_HALO = os.environ.get("LP1FX_GLARE_HALO", "1") == "1"
 GLARE_K = float(os.environ.get("LP1FX_GLARE_K", "0.04"))   # head width (cm) -> sprite size (m) x 4: f1331 checked
 GLARE_ALPHA = float(os.environ.get("LP1FX_GLARE_ALPHA", "2.0"))
 GLARE_SEQ = int(os.environ.get("LP1FX_GLARE_SEQ", "11"))
+# End13 2026-12-22 (Eyes1: d22x00 NEVEC goggles with orange ribbons and ghost discs in the air, f4312 / f4374 / f4682):
+# LP1 type-13 lens elements as LP2 trails keep a 20-point world history, so every head turn and camera cut drew a
+# ribbon from where the lens was. Demo type-13 elements now give only their glare halo (above); LP1FX_DEMO_TYPE13_TRAILS=1
+# = the trails too.
+TYPE13_TRAILS = os.environ.get("LP1FX_DEMO_TYPE13_TRAILS", "0") == "1"
 # Cine9 2026-11-29: d22x06's lightning (efc-kaminari records, 6 strikes in the city view f607-804) = big type-2 sky-flash
 # quads living 4-6 ticks, glow sprites, a 605 m warm point light (LP1 f642: it lights the far mountains tan too) and in
 # 50_s the bolt itself (a type-1 trail, build mode 2, head 100 m: not ported). lp1_effects drops the quads as
@@ -58,8 +63,10 @@ QUAD_STAND = tuple(tuple(float(v) for v in p.split(",")) for p in
 # (255, 113, 12) sprites along the overhead lamp tubes; overlapping in LP2's HDR buffer and doubled by the demo exposure
 # they summed to lime yellow (211, 211, 34) where LP1's 8-bit buffer gives orange (248, 194, 6); 0.15 gave
 # (212, 155, 12), 0.3 (211, 194, 17). d22x02_vs00r4 is the same 89 sprites.
+# End13 2026-12-22: d22x00_07_h (NEVEC goggle lenses, 4 additive layers at the head joint) summed to white discs where LP1's
+# lenses read red with a red glow (f4465 / f4682); 0.3 gives red lenses with a soft glow, 0.15 loses the glow.
 SET_BRIGHT = {k.lower(): float(v) for k, v in (e.split(":") for e in
-              os.environ.get("LP1FX_SET_BRIGHT", "d22x00_03b_v:0.18,d22x02_vs00r4:0.18").split(",") if e)}
+              os.environ.get("LP1FX_SET_BRIGHT", "d22x00_03b_v:0.18,d22x02_vs00r4:0.18,d22x00_07_h:0.3").split(",") if e)}
 HOLD_WORLD_SETS = [x for x in os.environ.get("LP1FX_HOLD_WORLD_SETS",
                    "d22x00_03_v,d22x02_011_v,d22x02_081_v,d22x02_181_v").lower().split(",") if x]
 # End10 2026-12-22 (m01-CS06, d22x02 f2277): sets on the cockpit model (omc017's mEffectEmitter, every instance joint
@@ -74,6 +81,15 @@ NO_FADE_SETS = [x for x in os.environ.get("LP1FX_NO_FADE_SETS", "d22x02_vs00r2,d
 # (lp1_effects.quad_exact). d22x06's sky: the cloud sheets, the 900 m sunrise glare and the lightning's sky flashes lie
 # flat overhead in LP1; as camera-facing sprites they stood up as white and pink blobs. d22x01_03_s (m01-CS28): the ice
 # wave's 450 white mist sheets, 3 m wide, lie on the road in LP1; standing they walled the frozen troopers in. "" = off.
+# End13 2026-12-22 (m01-CS03): FLOOR_QUADS = EXACT_QUADS lying on the floor, without the soft-particle depth fade
+# (draw +0x38; 1-2 cm above the floor it faded them to nothing, as quad_lp2 found). d22x00_28_a / 32_a / 40_a = the
+# green Akrid blood pools (plane 2, 0.5-3.5 m, placed by the d22x00_efc sub-scheduler, lp1_demo SUB_SCHEDULERS) lie
+# on the floor in LP1; as sprites they stood up as green spray. "" = off.
+FLOOR_QUADS = [x for x in os.environ.get("LP1FX_FLOOR_QUADS", "d22x00_28_a,d22x00_32_a,d22x00_40_a").lower().split(",") if x]
+# FLOOR_MODE "lp2" = SnowFeel2's quad_lp2 (orient 0x642, flat on the emitter's axes, no soft fade): f3029 floor green
+# pixels LP1 22118, before 490, as sprites 48445 (standing spray), flat 9178. "exact" (quad_exact without the soft fade)
+# drew nothing at all (not followed up).
+FLOOR_MODE = os.environ.get("LP1FX_FLOOR_MODE", "lp2")
 EXACT_QUADS = [x for x in os.environ.get("LP1FX_EXACT_QUADS", "d22x06_3,d22x06_5,d22x01_03_s").lower().split(",") if x]
 
 
@@ -168,9 +184,14 @@ def convert_demo(demo, game, log=print, lpc_out=None):
                 el2, w = None, "error: %s" % ex
             lq = s.elements[inst["elem"]]
             exact = bool(el2) and el2.kinds[1] == 0 and lq.type in (2, 14) and any(
-                esl.split(B)[-1].lower().startswith(p) for p in EXACT_QUADS)
+                esl.split(B)[-1].lower().startswith(p) for p in EXACT_QUADS + FLOOR_QUADS)
+            floor = exact and any(esl.split(B)[-1].lower().startswith(p) for p in FLOOR_QUADS)   # End13
+            if floor and FLOOR_MODE == "lp2":
+                el2, exact = X.quad_lp2(el2, lq), False
             if exact:   # Cine9 2026-12-22 (EXACT_QUADS)
                 el2 = X.quad_exact(el2, lq)
+                if el2.kinds[1] == 2 and any(esl.split(B)[-1].lower().startswith(p) for p in FLOOR_QUADS):   # End13
+                    db = bytearray(el2.blocks[1]); L.setf(db, 0x038, "I", 0); el2.blocks[1] = bytes(db)
             if (el2 and not exact and X.QUAD_ASPECT in ("demo", "all") and X.quad_ok(lq) and lq.b[lq.o + 0x14C] in (0, 1, 2, 3)
                     and el2.kinds[1] == 0):
                 el2 = X.quad_lp2(el2, lq, stand=QUAD_STAND)   # End9 2026-12-10: LP1 quads lying flat stay flat (lp1_effects QUAD_ASPECT)
@@ -224,7 +245,8 @@ def convert_demo(demo, game, log=print, lpc_out=None):
                     el2.blocks[2] = bytes(env2)
                     rep["held_static"] = rep.get("held_static", 0) + 1
                 # Cine7 2026-11-26: LP1 key curve 1 (emitter shape over the emit ticks) -> slices (shape_slices)
-                for e3 in cv.shape_slices(inst, s.elements[inst["elem"]], el2):
+                trail13 = s.elements[inst["elem"]].type == 13 and not TYPE13_TRAILS   # End13 (TYPE13_TRAILS)
+                for e3 in ([] if trail13 else cv.shape_slices(inst, s.elements[inst["elem"]], el2)):
                     els.append(e3)
                     kept.append((k_inst, e3))
                     by_joint.setdefault(max(joints[k_inst], 0), []).append(e3)
