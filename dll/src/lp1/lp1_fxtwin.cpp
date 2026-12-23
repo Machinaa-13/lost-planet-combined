@@ -124,7 +124,7 @@ std::vector<Foot> g_feet;   // twin.txt "foot <class> <LP1 set> [g=<n>] [mat=<ar
 // hit=unit / hit=scene (Fx4): LP1 makes different sets for a shell hitting a unit (uShellEffect00::vfunc_42: sh0001
 // group 0) and the scene (vfunc_43: sh0003 group 1, the surface's material variant, along the surface normal); LP2 asks
 // the same list from both, uShell00::vfunc_93 0x00DEB4B0 (unit) and vfunc_94 0x00DEC8A0 (scene, hooked below)
-struct Rule { std::string lp2, cls, lp1; Mode mode = M_AT; int g = -1, g2 = -1, mat = -1, idx = -1, gi = -1, hit = -1; bool gfloor = false, ok = false; unsigned hits = 0, fails = 0, none = 0; };
+struct Rule { std::string lp2, cls, lp1; Mode mode = M_AT; int g = -1, g2 = -1, mat = -1, idx = -1, gi = -1, hit = -1; float up = 0.f; bool gfloor = false, free = false, replace = false, ok = false; unsigned hits = 0, fails = 0, none = 0; };
 // Fx4: contact <class> <LP1 set> g= mat=: an Akrid's ground-contact dust (LP1 uAk15::vfunc_458; see hkContactDust)
 struct Contact { std::string cls, lp1; int g = 0, mat = 0; unsigned n = 0, none = 0, fails = 0; };
 std::vector<Contact> g_contacts;
@@ -206,6 +206,17 @@ void ReadRules() {
         if (const char* m = strstr(line, " gi=")) r.gi = (int)strtol(m + 4, nullptr, 0);
         if (const char* m = strstr(line, " hit=")) r.hit = strncmp(m + 5, "scene", 5) == 0 ? 1 : 0;
         r.gfloor = strstr(line, " gfloor") != nullptr;
+        // Break5 2026-12-22: " free" (before the # comment) = a world set at the parent's position, never on it (the
+        // ice shatter: the carcass is deleted 0.2-0.3 s later and a set on it would end with it)
+        { const char* hash = strchr(line, '#'); const char* fr = strstr(line, " free"); r.free = fr && (!hash || fr < hash); }
+        // Break5 2026-12-22: " replace" = one set of this rule per parent: a new one ends the one before (the T-ENG
+        // pickup's om700005 has an endless glow element; LP2 asks Ewaiting again at every resize, ~3 per pickup, and
+        // the stacked additive glows came out bigger and yellower than LP1's one red glow)
+        { const char* hash = strchr(line, '#'); const char* rp = strstr(line, " replace"); r.replace = rp && (!hash || rp < hash); }
+        // Break5 2026-12-22: " up=<cm>" (with " free") = that far above the parent's origin (LP1's shatter instances sit
+        // on body joints; at the carcass origin the slow ice pieces started in the snow and were never seen; the
+        // carcass's joint matrices are not kept up, a joint read gave (0, 0, 0))
+        { const char* hash = strchr(line, '#'); const char* u = strstr(line, " up="); if (u && (!hash || u < hash)) r.up = (float)atof(u + 4); }
         g_rules.push_back(r);
     }
     fclose(f);
@@ -233,7 +244,7 @@ void Own(void* fx) { if (fx) Lp1FxDepthOffsetUnit(fx); }
 // Parented sets must not outlive their parent (an effect whose uCoord parent +0x24 was freed crashes at its next move:
 // Cine2's frozen effects): every set spawned on a unit is kept here and ended when the parent is gone (mission frame,
 // and right before each new spawn). LiveUnit: never a raw pointer across frames (Tracer).
-struct Child { LiveUnit fx, parent; };
+struct Child { LiveUnit fx, parent; int rule = -1; };   // rule: a " replace" rule's index (Break5)
 std::vector<Child> g_children;
 volatile LONG g_orphans = 0;
 void Sweep() {
@@ -245,6 +256,26 @@ void Sweep() {
             Wr<void*>(f + 0x24, nullptr);
             Lp1FxEnd(f);
             InterlockedIncrement(&g_orphans);
+            g_children[i] = g_children.back(); g_children.pop_back();
+            continue;
+        }
+        i++;
+    }
+}
+unsigned g_replaced = 0;   // Break5: sets ended by a " replace" rule (door fxtwin status: replaced)
+// Break5: the earlier sets of a " replace" rule on this parent, and those of the same LP2 list's rules for another
+// request index (the data post: LP2 asks idx 0x18 while neutral, 0x19 once when taken; LP1's neutral cyan ring and
+// orange halo go when the post is taken)
+bool SameListOtherIdx(int a, int b) {
+    if (a < 0 || b < 0 || a >= (int)g_rules.size() || b >= (int)g_rules.size()) return false;
+    const Rule& x = g_rules[a]; const Rule& y = g_rules[b];
+    return x.lp2 == y.lp2 && x.idx >= 0 && y.idx >= 0 && x.idx != y.idx;
+}
+void EndRuleSets(u8* parent, int rule) {
+    for (size_t i = 0; i < g_children.size();) {
+        Child& c = g_children[i];
+        if ((c.rule == rule || SameListOtherIdx(c.rule, rule)) && c.parent.is(parent)) {
+            if (u8* f = c.fx.getQuick()) { Lp1FxEnd(f); g_replaced++; }
             g_children[i] = g_children.back(); g_children.pop_back();
             continue;
         }
@@ -452,7 +483,14 @@ bool Do(const Rule& r, u8* owner, u8* parent, float pos[3], float dir[3], int jo
         Rd(owner + kMuzzleJnt, &j);
         fx = SpawnOn(e, owner, j);
     } else if (r.mode == M_ON) {
-        fx = SpawnOn(e, parent ? parent : owner, joint < 0 ? 0 : joint);
+        u8* on = parent ? parent : owner;
+        int ri = (int)(&r - g_rules.data());
+        if (r.replace) EndRuleSets(on, ri);
+        fx = SpawnOn(e, on, joint < 0 ? 0 : joint);
+        if (fx && r.replace && !g_children.empty() && g_children.back().fx.raw() == fx) g_children.back().rule = ri;
+    } else if (parent && r.free) {   // Break5: at the parent, not on it (pos is local to it: the parent's position)
+        world[1] += r.up;
+        fx = SpawnAt(e, parent, world, dir);
     } else if (parent) {   // as LP2 places its own: on the parent's joint, the position / direction local to it
         fx = SpawnOn(e, parent, joint < 0 ? 0 : joint);
         if (fx) {
@@ -1173,6 +1211,7 @@ Json FxTwinCommand(const std::vector<std::string>& args, const std::string& agen
         return j;
     } else if (sub == "joints") {   // Fx5: your character's joints: index, id (by the id map +0x258), height above the unit
         u8* me = (u8*)Lp1MissionPlayer();
+        if (args.size() > 1) { u8* u = (u8*)(uintptr_t)strtoul(args[1].c_str(), nullptr, 16); me = IsUnit(u) ? u : nullptr; }   // Break5: any unit
         u8* remap = nullptr; u8* J = nullptr; uint32_t nj = 0;
         Json a = Json::Array();
         float uy = 0;
@@ -1247,7 +1286,7 @@ Json FxTwinCommand(const std::vector<std::string>& args, const std::string& agen
     j["dropped"] = (double)g_dropped; j["off_thread"] = (double)g_offThread;
     j["scene_hits"] = (double)g_sceneHits; j["scene_no_normal"] = (double)g_sceneNoNormal;
     { Json ls = Json::Array(); for (float v : g_lastScene) ls.push(Json((double)v)); j["scene_last"] = ls; }
-    j["queued"] = (double)g_queued; j["queue_lost"] = (double)g_queueLost; j["children"] = (double)g_children.size(); j["orphans_ended"] = (double)g_orphans;
+    j["queued"] = (double)g_queued; j["queue_lost"] = (double)g_queueLost; j["children"] = (double)g_children.size(); j["replaced"] = (double)g_replaced; j["orphans_ended"] = (double)g_orphans;
     Json rs = Json::Array();
     for (Rule& r : g_rules) {
         char b[320];

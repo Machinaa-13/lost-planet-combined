@@ -103005,3 +103005,11 @@ address,kind,namespace,name,confidence,evidence
 0x01067e10,function,hkpWorld,setGravity,medium,"Forge7 2026-12-10: writes 4 floats at this+0x10, RET 4; only caller sHavok 0x008081A0"
 0x00f73f90,function,cInfoGame,scaleEnemyDamage,high,engine\ai-and-think.md Difficulty: an enemy unit's own hit x by level; only caller damageStateCore 0x009D4CA6 (Vs9)
 0x00b3a090,function,uVitalSuit,vfunc_168_scaleWeakHit,high,engine\ai-and-think.md Difficulty: weak-spot factor of a VS (Vs9)
+0x008081a0,function,sHavok,setWorldGravity,high,"Forge7 2026-12-10: thiscall (char own, float g[4]) RET 8: own 0 = sGameManager mHavokGravity (+0x511D0), else g; writes the hkpWorld gravity via 0x01067E10 (notes/engine/physics-havok.md)"
+0x007e1750,function,sGameManager,evSetGravity,high,"Forge7 2026-12-10: reflected event Set Gravity (createProperty seq 11): calls 0x008081A0(0, zero)"
+0x01067e10,function,hkpWorld,setGravity,medium,"Forge7 2026-12-10: writes 4 floats at this+0x10, RET 4; only caller sHavok 0x008081A0"
+0x00a002a0,function,uAk00,actDeath,high,"uAk00::vfunc_96 case 0: fall motion 0x75 / 0x72, step 1 -> ice act; LP1 0x007343E0 case 0 (Dead3 2026-12-22)"
+0x009baf20,function,uCharacterBase,actIceCarcassB,medium,"uAk00::vfunc_96 case 0x16 ice carcass act (30, 1500, 450, 30); stops the motion layers (Dead3 2026-12-22)"
+0x005e9c60,function,uEffect,moveParticle,medium,"Break5 2026-12-22: per particle: state +0 bits 0-1 (3 = dead: returns |1), then the motion kind switch (0x005EA160 kind 1, moveKind2, 0x005EB270..)"
+0x005ea160,function,uEffect,moveKind1,medium,"Break5 2026-12-22: motion kind 1 (speed / accel along dir; gravity accumulated at +0x1C), ground collision 0x005EEB10 while state bits 0-1 = 1"
+0x005eeb10,function,uEffect,particleCollide,medium,"Break5 2026-12-22: ray vs the scene (vfunc 0xCC / 0xD0); bounces left (particle +1): reflect x restitution; else the collision block's byte 0: 0 = dead (state |3), 1 = lies on the surface, 2 = passes; block = element +0x1A4 (the motion block's 0x100 tail)"
