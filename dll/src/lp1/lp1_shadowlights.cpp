@@ -217,7 +217,7 @@ float Lp1ShadowLightsScale(uint32_t g) {
 std::string Lp1ShadowLightsStatus() {
     char b[320];
     snprintf(b, sizeof b, "stage %s, %zu shadow lights, %s; per unit %s, %ld answers dimmed; player centre %.0f %.0f %.0f; scale(0x2000) %.3f",
-             g_stage.c_str(), g_sh.size(), Lp1ShadowLightsActive() ? "on" : "off", g_pos[0], g_pos[1], g_pos[2],
-             Lp1ShadowLightsScale(0x2000), g_perUnit > 0 ? "on" : "off", g_dimmed);
+             g_stage.c_str(), g_sh.size(), Lp1ShadowLightsActive() ? "on" : "off", g_perUnit > 0 ? "on" : "off", g_dimmed,
+             g_pos[0], g_pos[1], g_pos[2], Lp1ShadowLightsScale(0x2000));
     return b;
 }
