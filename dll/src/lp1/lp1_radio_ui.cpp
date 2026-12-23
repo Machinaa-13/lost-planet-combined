@@ -97,11 +97,23 @@ const char* Lp1RadioCaller(int speaker) {
 //    on / 0.4 s off four times from ~0.3 s after the call opens, gone by ~2.9 s;
 //  - opening: the steel box fades in (~0.13 s), bands / plate / ring at ~0.26 s, the text all at once ~0.5 s later.
 // Only a new message (key) opens it again; its later pages swap the text in place. [LP1Test] RadioLook=1 (0 = our box).
+// Size (Chris 2026-12-22, Lost Planet theme: "make it smaller it takes too much of the screen"): with that theme the
+// whole window is drawn at 65 % around its bottom centre and the CALL bar at 65 % around its own centre. [UI]
+// RadioScale=65 (percent, 40..100; 100 = LP1's own size). The other themes keep LP1's size.
 namespace {
 int g_look = -1;
 bool Lp1Look() {
-    if (g_look < 0) g_look = GetPrivateProfileIntW(L"LP1Test", L"RadioLook", 1, (g_gameDir + L"\LPC.ini").c_str()) != 0;
+    if (g_look < 0) g_look = GetPrivateProfileIntW(L"LP1Test", L"RadioLook", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
     return g_look != 0;
+}
+float RadioScale() {
+    static int s = -1;
+    if (s < 0) {
+        s = GetPrivateProfileIntW(L"UI", L"RadioScale", 65, (g_gameDir + L"\\LPC.ini").c_str());
+        s = s < 40 ? 40 : s > 100 ? 100 : s;
+        Log("lp1 radio: window at %d %% of LP1's size in the Lost Planet theme", s);
+    }
+    return ui::ThemeLp() ? s / 100.f : 1.f;
 }
 std::string g_lastKey, g_lastText;
 double g_openT, g_lastSeenT;
@@ -117,8 +129,11 @@ void DrawLp1Window(const std::string& text, int speaker, const std::string& key)
     float W = io.DisplaySize.x, H = io.DisplaySize.y;
     float cw = H * 16.f / 9.f;
     if (cw > W) cw = W;
-    float k = cw / 1280.f, ox = (W - cw) * 0.5f, oy = (H - cw * 9.f / 16.f) * 0.5f;
-    auto P = [&](float x, float y) { return ImVec2(floorf(ox + x * k + 0.5f), floorf(oy + y * k + 0.5f)); };
+    float k0 = cw / 1280.f, z = RadioScale(), ox = (W - cw) * 0.5f, oy = (H - cw * 9.f / 16.f) * 0.5f;
+    float k = k0 * z, ay = 676.f;   // sizes; the point (640, ay) stays where LP1 has it: the window's bottom edge
+    auto P = [&](float x, float y) {
+        return ImVec2(floorf(ox + 640.f * k0 + (x - 640.f) * k + 0.5f), floorf(oy + ay * k0 + (y - ay) * k + 0.5f));
+    };
     float boxA = t < 0.13f ? t / 0.13f : 1.f;
     float partA = t < 0.2f ? 0.f : t < 0.3f ? (t - 0.2f) / 0.1f : 1.f;
     // text window
@@ -156,6 +171,7 @@ void DrawLp1Window(const std::string& text, int speaker, const std::string& key)
     // CALL: blinks 0.3 s on / 0.4 s off, four times from 0.3 s
     float ct = t - 0.3f;
     if (ct >= 0.f && ct < 2.8f && fmodf(ct, 0.7f) < 0.32f) {
+        ay = 360.f;   // around its own centre
         dl->AddRectFilled(P(570, 347), P(709, 373), A(150, 38, 36, 0.48f), 2.f * k);
         ImFont* sm = ui::GetFont(ui::Font::Small);
         float cs = 22.f * k;
