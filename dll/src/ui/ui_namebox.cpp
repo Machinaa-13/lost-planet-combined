@@ -215,7 +215,7 @@ int NameBoxFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
     SkinUnderlay(dl);
     float pw = fminf(H * 1.02f, W * 0.92f), pad = H * 0.03f, fs = FontSize(Font::Body), sm = FontSize(Font::Small);
     float keyH = H * 0.052f, gap = H * 0.008f;
-    float ph = pad + sm * 1.6f + fs * 1.9f + sm * 2.2f + (g_sugg.empty() ? 0.f : keyH + gap * 3.f) + 5 * (keyH + gap) + sm * 2.2f + pad;
+    float ph = pad + sm * 1.6f + fs * 1.9f + sm * 2.2f + (g_sugg.empty() ? 0.f : keyH * 1.55f + gap * 3.f) + 5 * (keyH + gap) + sm * 2.2f + pad;
     float x0 = (W - pw) * 0.5f, y0 = (H - ph) * 0.5f, x1 = x0 + pw;
     dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y0 + ph), WithA(col::Veil, (int)(235 * a)));   // the menu behind must not show through (Halo theme's panels are see-through)
     PanelFocus(dl, ImVec2(x0, y0), ImVec2(x1, y0 + ph), a, true);
@@ -260,10 +260,11 @@ int NameBoxFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
         Text(dl, Font::Body, ImVec2((k0.x + k1.x - lw) * 0.5f, (k0.y + k1.y - fs) * 0.5f), Alpha(sel ? col::SelText : col::Ice, a), s.c_str());
     };
     if (!g_sugg.empty()) {
-        Text(dl, Font::Small, ImVec2(ix, y), Alpha(col::IceDim, a), "SUGGESTED");
+        y += keyH * 0.3f;   // air under the note line (Lead 12-23: it touched the row)
+        Text(dl, Font::Small, ImVec2(ix, y + (keyH - sm) * 0.5f), Alpha(col::IceDim, a), "SUGGESTED");
         float lx = ix + TextWidth(Font::Small, "SUGGESTED") + sm, cw = (ix + iw - lx - gap * (g_sugg.size() - 1)) / g_sugg.size();
-        for (int c = 0; c < (int)g_sugg.size(); c++) key(0, c, ImVec2(lx + c * (cw + gap), y - keyH * 0.25f), ImVec2(lx + c * (cw + gap) + cw, y + keyH * 0.75f), g_sugg[c].c_str());
-        y += keyH + gap * 3.f;
+        for (int c = 0; c < (int)g_sugg.size(); c++) key(0, c, ImVec2(lx + c * (cw + gap), y), ImVec2(lx + c * (cw + gap) + cw, y + keyH), g_sugg[c].c_str());
+        y += keyH * 1.25f + gap * 3.f;
     }
     bool upper = g_shift ^ AutoCap();
     for (int r = 1; r <= 4; r++) {

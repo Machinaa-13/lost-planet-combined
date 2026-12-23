@@ -1141,9 +1141,12 @@ void ConstructPauseFrame(ImDrawList* dl, float W, float H, float dt, const Input
         else g_needRelease = false;
     }
     dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, H), WithA(col::Veil, (int)(110 * a)));
-    float sh = L.wide ? (W - H * 16.f / 9.f) * 0.5f : W * 0.55f;
-    dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(sh, H), WithA(col::Shade, (int)(150 * a)), WithA(col::Shade, 0),
-                                WithA(col::Shade, 0), WithA(col::Shade, (int)(150 * a)));
+    {   // Forge9 12-23: a solid backing behind the list (the player and blocks showed through), then a fade
+        float solid = L.colX + L.colW + H * 0.03f, sw = solid + H * 0.2f;
+        ImU32 dk = WithA(col::Shade, (int)(195 * a)), cl = WithA(col::Shade, 0);
+        dl->AddRectFilled(ImVec2(0, 0), ImVec2(solid, H), dk);
+        dl->AddRectFilledMultiColor(ImVec2(solid, 0), ImVec2(sw, H), dk, cl, cl, dk);
+    }
     SkinUnderlay(dl);
     float x = L.colX;
     Text(dl, Font::Title, ImVec2(x, L.top - L.H * 0.02f), Alpha(col::Ice, a), "CONSTRUCT", FontSize(Font::Title) * 0.08f);

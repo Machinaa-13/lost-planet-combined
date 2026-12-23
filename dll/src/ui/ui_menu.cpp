@@ -1034,16 +1034,18 @@ std::string ItemsText(const ConstructLayout& l) {
     return b;
 }
 void ConShade(ImDrawList* dl, float a) {   // our text over the title video: a dark side and a bottom strip (as the pause menu)
-    float sw = L.lx + L.panelW + L.H * 0.12f;
-    dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(sw, L.H), WithA(col::Shade, (int)(170 * a)), WithA(col::Shade, 0),
-                                WithA(col::Shade, 0), WithA(col::Shade, (int)(170 * a)));
-    dl->AddRectFilledMultiColor(ImVec2(0, L.H * 0.86f), ImVec2(L.W, L.H), WithA(col::Shade, 0), WithA(col::Shade, 0),
-                                WithA(col::Shade, (int)(190 * a)), WithA(col::Shade, (int)(190 * a)));
+    // Forge9 12-23: solid behind the rows and their values, then the fade (readable over the brightest video frame, both themes)
+    float solid = L.lx + L.panelW + L.H * 0.04f, sw = solid + L.H * 0.22f;
+    ImU32 dk = WithA(col::Shade, (int)(200 * a)), cl = WithA(col::Shade, 0);
+    dl->AddRectFilled(ImVec2(0, 0), ImVec2(solid, L.H), dk);
+    dl->AddRectFilledMultiColor(ImVec2(solid, 0), ImVec2(sw, L.H), dk, cl, cl, dk);
+    dl->AddRectFilledMultiColor(ImVec2(0, L.H * 0.84f), ImVec2(L.W, L.H), cl, cl, WithA(col::Shade, (int)(215 * a)), WithA(col::Shade, (int)(215 * a)));
 }
 // the right panel: picture, map, and the layout in focus (or the map's layouts)
 void ConDetail(ImDrawList* dl, float a, ConMap* m, const ConstructLayout* lay, const char* what) {
     float x = L.rx, y = L.H * 0.145f, w = L.rw, bottom = L.H * 0.885f;   // no party panel above it (Construct is offline)
     float ih = fminf(w * 9.f / 16.f, L.H * 0.30f), iw = ih * 16.f / 9.f;
+    dl->AddRectFilled(ImVec2(x - L.H * 0.02f, y), ImVec2(x + w, bottom), WithA(col::Shade, (int)(185 * a)));   // the panel's text over bright video
     Panel(dl, ImVec2(x - L.H * 0.02f, y), ImVec2(x + w, bottom), a);
     ImVec2 i0(x - L.H * 0.02f + (w + L.H * 0.02f - iw) * 0.5f, y), i1(i0.x + iw, y + ih);
     ID3D11ShaderResourceView* pic = m ? ChapterPicture(m->st) : nullptr;

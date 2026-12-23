@@ -1454,6 +1454,7 @@ struct Session {
     bool leaving = false;       // gone back to the title; ConstructModeAtTitle finishes it
     bool toMapScreen = false;
     double enterAt = 0;         // enter edit then (Now()); 0 = nothing pending
+    bool resumePlay = false;    // Forge9 12-23: then play on instead (a checkpoint reload inside a MISSION play-test)
     double startAt = 0;
     std::string stem, name;     // the layout: file stem ("dev@2") and name ("Arena test")
 };
@@ -2182,6 +2183,15 @@ void SessTick() {
         WarpState w = WarpStatus(nullptr);
         if (w == WarpState::Loading || w == WarpState::Menus) return;
         g_sess.enterAt = 0;
+        if (g_sess.resumePlay) {   // Forge9 12-23: the mission goes on from its checkpoint, with the layout back in it
+            g_sess.resumePlay = false;
+            std::string where;
+            if (EnterPlayAt(Start(), &where)) {
+                Log("construct: mode: checkpoint reload in a mission play-test: playing on (%u items)", (unsigned)g_items.size());
+                Toast("Checkpoint: the mission goes on from it, your layout is back.   Construct key: edit");
+                return;
+            }
+        }
         if (g_mode == Mode::Play) DespawnAll();
         if (!EnterEdit(&why)) { Toast("Construct: %s", why.c_str()); return; }
         if (!g_sess.arrived) {
@@ -3288,7 +3298,10 @@ __declspec(noinline) void FrameWork() {
                     if (sess && key == g_sess.map.key && g_bake == Bake::Idle && (!g_sess.arrived || !newMap)) {
                         // the first arrival, or a reload we didn't ask for (a death's continue, LP2's restart): edit again
                         g_sess.enterAt = Now() + 1.5;
-                        if (g_sess.arrived) Toast("The map reloaded: your layout is kept; back to editing");
+                        // Forge9 12-23: a checkpoint reload during a MISSION play-test plays on from the checkpoint with
+                        // the layout (edit would need the empty map: a second reload); anything else goes back to edit
+                        g_sess.resumePlay = g_sess.arrived && g_mode == Mode::Play && ConstructProfileNow().kind == CProfile::Mission;
+                        if (g_sess.arrived && !g_sess.resumePlay) Toast("The map reloaded: your layout is kept; back to editing");
                     } else if (sess && g_sess.arrived && key != g_sess.map.key && strncmp(key.c_str(), "aTitle", 6)) {
                         // the level moved on to another map (shouldn't: the profile holds it): back to the session's map
                         ConstructProfileSet(EditProfile());
