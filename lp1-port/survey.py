@@ -44,4 +44,6 @@ def main():
 
 
 if __name__ == "__main__":
+    import safeargs
+    safeargs.check(__doc__)
     main()

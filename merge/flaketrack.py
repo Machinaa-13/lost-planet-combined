@@ -224,6 +224,12 @@ def main_failing(by, ov=None):
         if not mine:
             continue
         last, t = mine[-1]
+        # Turbo3 2026-12-22: a train now runs a failure twice on main, at the same time: one pass there = not failing on
+        # main, whichever of the two came last in the files (else a flake would excuse the scenario in later trains)
+        tid = last["ctx"].split()[:2]
+        if last["v"] in BAD and tid[:1] == ["train"] and any(
+                r["v"] in OK and r["g"] == last["g"] and r["ctx"].split()[:2] == tid for r, _ in mine):
+            continue
         if last["v"] in BAD:
             fails = [r for r, _ in mine if r["v"] in BAD]
             out[scen] = {"since": fails[0]["at"], "last": last["at"], "tree": t[:12], "ctx": last["ctx"],
