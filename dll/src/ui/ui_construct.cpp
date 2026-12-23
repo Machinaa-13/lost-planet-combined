@@ -20,7 +20,7 @@ namespace {
 using namespace ui;
 
 constexpr float kPi = 3.14159265f, kDeg = kPi / 180.f;
-const float kCentreUp[] = {90.f, 25.f, 220.f, 100.f, 90.f, 40.f, 0.f, 60.f, 60.f};   // Forge4: + zones, teleporters; Forge6: + prefabs
+const float kCentreUp[] = {90.f, 25.f, 220.f, 100.f, 90.f, 40.f, 0.f, 60.f, 60.f, 60.f, 60.f, 60.f};   // Forge4: + zones, teleporters; Forge6: + prefabs; Forge8: + lights, effects, sounds
 
 ImU32 KindCol(int t, bool locked) {
     if (locked) return col::ConLocked;
@@ -33,6 +33,9 @@ ImU32 KindCol(int t, bool locked) {
     case kConZone: return col::ConZone;
     case kConTeleport: return col::ConTeleport;
     case kConPrefab: return col::ConPiece;   // Forge6
+    case kConLight: return col::ConHeat;      // Forge8
+    case kConEffect: return col::ConObject;
+    case kConSound: return col::ConCold;
     default: return col::ConSpawner;
     }
 }
@@ -377,6 +380,89 @@ void NameField(ImDrawList* dl, const ConstructView& v, float W, float H, float d
     }
 }
 
+// ---------------------------------------------------------------- a question (Forge8: load / save would replace something)
+float g_askAppear;
+void AskPanel(ImDrawList* dl, const ConstructView& v, float W, float H, float dt) {
+    if (v.ask.empty()) { g_askAppear = 0.f; return; }
+    g_askAppear = ReduceMotion() ? 1.f : Approach(g_askAppear, 1.f, 16.f, dt);
+    float a = g_askAppear;
+    std::vector<std::string> lines;
+    for (size_t s = 0, e; s <= v.ask.size(); s = e + 1) { e = v.ask.find('\n', s); if (e == std::string::npos) e = v.ask.size(); lines.push_back(v.ask.substr(s, e - s)); }
+    float fs = FontSize(Font::Body), sm = FontSize(Font::Small), pad = H * 0.022f;
+    float pw = H * 0.62f;
+    for (auto& l : lines) pw = (std::max)(pw, TextWidth(Font::Body, l.c_str()) + pad * 2.f);
+    float ph = sm * 2.2f + fs * 1.35f * lines.size() + sm * 2.6f + pad * 2.f;
+    float x0 = (W - pw) * 0.5f, y0 = H * 0.34f, x1 = x0 + pw, y1 = y0 + ph;
+    PanelFocus(dl, ImVec2(x0, y0), ImVec2(x1, y1), a, true);
+    float y = y0 + pad;
+    Text(dl, Font::Small, ImVec2(x0 + pad, y), Alpha(col::Heading, a), v.askTitle.empty() ? "SAVED LAYOUT" : v.askTitle.c_str(), sm * 0.12f);
+    Text(dl, Font::Small, ImVec2(x1 - pad - TextWidth(Font::Small, v.map.c_str()), y), Alpha(col::OrangeText, a), v.map.c_str());
+    y += sm * 1.4f;
+    AccentLine(dl, ImVec2(x0 + pad, y), pw - pad * 2.f, a);
+    y += sm * 0.8f;
+    for (auto& l : lines) { Text(dl, Font::Body, ImVec2(x0 + pad, y), Alpha(col::Ice, a), l.c_str()); y += fs * 1.35f; }
+    float hy = y1 - pad - sm * 1.1f, hx = x0 + pad;
+    hx += Hint(dl, hx, hy, H, v.pad ? "A" : "ENTER", v.askYes.c_str());
+    Hint(dl, hx, hy, H, v.pad ? "B" : "ESC", v.askNo.c_str());
+}
+
+// ---------------------------------------------------------------- help (Forge8: H / F1 / pad Back): every key in one place
+struct HelpLine { const char* key; const char* what; };
+const HelpLine kHelpKeys[] = {
+    {"MOUSE", "look"}, {"W A S D", "fly"}, {"SPACE / C", "up / down"}, {"SHIFT / ALT", "fast / slow (Alt: no snap)"},
+    {"LEFT CLICK", "place, pick up, put down"}, {"RIGHT CLICK", "cancel / clear the selection"},
+    {"WHEEL", "next item (carrying: nearer / farther)"}, {"TAB  O  1", "library (search by typing)"},
+    {"E", "settings of what you aim at"}, {"M", "map settings: load, auto-save, leave"},
+    {"R / SHIFT+R", "turn"}, {"T / F", "tilt (blocks, kill zones)"}, {"CTRL+R", "level"},
+    {"ARROWS  PGUP PGDN", "nudge one grid step"}, {"N", "nudge on world axes"}, {"[ ]  SHIFT+[ ]", "grid / turn step"},
+    {"G", "carry: on surfaces / free"}, {"L", "lock"}, {"DEL / X", "delete"},
+    {"SHIFT+CLICK", "select"}, {"CTRL+SHIFT+CLICK x2", "box select"}, {"CTRL+A", "select all"},
+    {"CTRL+D", "duplicate (right click takes it back)"}, {"CTRL+G", "save the selection as a prefab"}, {"CTRL+F", "drop to the floor"},
+    {"CTRL+Z / CTRL+Y", "undo / redo"}, {"CTRL+S / CTRL+O", "save / load this map"}, {"CONSTRUCT KEY", "play-test / edit"},
+};
+const HelpLine kHelpPad[] = {
+    {"LEFT STICK / RIGHT STICK", "fly / look"}, {"LB / RB", "down / up"}, {"LT", "fast (holding: precise)"},
+    {"A", "place, pick up, put down"}, {"B", "cancel / clear"}, {"X", "settings (aimed at) / library"},
+    {"LB+X", "map settings: load, auto-save, leave"}, {"Y", "delete"}, {"LB+A", "select"}, {"LB+Y", "save as prefab"},
+    {"D-PAD DOWN", "duplicate"}, {"D-PAD LEFT / RIGHT", "lock / level"}, {"D-PAD UP", "snap on / off"},
+    {"RT + RIGHT STICK", "turn / nearer, farther"}, {"RT + D-PAD", "tilt"},
+    {"LB+RB + LEFT / RIGHT", "undo / redo"}, {"LB+RB + UP / DOWN", "save / carry mode"}, {"LB+RB + X", "nudge on world axes"},
+    {"L3+R3", "play-test / edit"}, {"BACK", "this help"},
+};
+float g_helpAppear;
+void HelpPanel(ImDrawList* dl, const ConstructView& v, float W, float H, float dt) {
+    if (!ConstructHelpOpen()) { g_helpAppear = 0.f; return; }
+    g_helpAppear = ReduceMotion() ? 1.f : Approach(g_helpAppear, 1.f, 16.f, dt);
+    float a = g_helpAppear, sm = FontSize(Font::Small), pad = H * 0.022f, rowH = sm * 1.42f;
+    const int nk = (int)(sizeof(kHelpKeys) / sizeof(kHelpKeys[0])), np = (int)(sizeof(kHelpPad) / sizeof(kHelpPad[0]));
+    int rows = (std::max)((nk + 1) / 2, np);
+    float pw = (std::min)(W * 0.94f, H * 1.74f), inner = pw - pad * 2.f;
+    float ph = pad * 2.f + sm * 2.4f + sm * 1.6f + rows * rowH + sm * 1.8f;
+    float x0 = (W - pw) * 0.5f, y0 = (std::max)(H * 0.04f, (H - ph) * 0.5f), x1 = x0 + pw, y1 = y0 + ph;
+    dl->AddRectFilled(ImVec2(0.f, 0.f), ImVec2(W, H), Alpha(WithA(col::Shade, 170), a));   // the scene dims behind (readable over anything)
+    PanelFocus(dl, ImVec2(x0, y0), ImVec2(x1, y1), a, true);
+    float y = y0 + pad;
+    Text(dl, Font::Small, ImVec2(x0 + pad, y), Alpha(col::Heading, a), "CONSTRUCT  -  KEYS", sm * 0.12f);
+    const char* note = "notes\\construct-guide.md has the plain guide";
+    Text(dl, Font::Small, ImVec2(x1 - pad - TextWidth(Font::Small, note), y), Alpha(col::IceDim, a), note);
+    y += sm * 1.4f;
+    AccentLine(dl, ImVec2(x0 + pad, y), pw - pad * 2.f, a);
+    y += sm * 1.0f;
+    float cw[3] = {inner * 0.30f, inner * 0.31f, inner * 0.39f};   // keyboard, keyboard, controller
+    float cx[3] = {x0 + pad, x0 + pad + cw[0], x0 + pad + cw[0] + cw[1]};
+    Text(dl, Font::Small, ImVec2(cx[0], y), Alpha(col::OrangeText, a), "KEYBOARD AND MOUSE", sm * 0.08f);
+    Text(dl, Font::Small, ImVec2(cx[2], y), Alpha(col::OrangeText, a), "CONTROLLER", sm * 0.08f);
+    y += sm * 1.6f;
+    auto line = [&](float x, float yy, const HelpLine& l, float kw) {
+        Text(dl, Font::Small, ImVec2(x, yy), Alpha(col::Ice, a), l.key);
+        Text(dl, Font::Small, ImVec2(x + kw, yy), Alpha(col::IceDim, a), l.what);
+    };
+    for (int k = 0; k < nk; k++) { int c = k < (nk + 1) / 2 ? 0 : 1; line(cx[c], y + (k % ((nk + 1) / 2)) * rowH, kHelpKeys[k], cw[c] * 0.40f); }
+    for (int k = 0; k < np; k++) line(cx[2], y + k * rowH, kHelpPad[k], cw[2] * 0.45f);
+    float hy = y1 - pad - sm * 1.1f, hx = x0 + pad;
+    Hint(dl, hx, hy, H, v.pad ? "B / BACK" : "H / ESC", "close");
+}
+
 // ---------------------------------------------------------------- item settings (Forge3; left band, E on an item)
 // One row per setting of the item's kind; Up / Down pick a row, Left / Right (or the wheel, or a click on the value's
 // left / right half) change it. Each change is one undoable edit on the game thread (ConstructSetProp).
@@ -441,6 +527,13 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
         rows.push_back({kPropMapFog, "FOG", v.mapFog ? "on" : "off", v.mapFog ? 0.f : 1.f, v.mapFog ? 0.f : 1.f, true});
         rows.push_back({kPropMapPreview, "PLAY-TEST AS", ConstructModeLabel(v.mapPreview), (float)(v.mapPreview <= -1 ? kModeCount - 1 : v.mapPreview - 1),
                         (float)(v.mapPreview >= kModeCount - 1 ? -1 : v.mapPreview + 1), true});
+        // Forge8: the saved layout (Ctrl+O on the keyboard; this row for the pad) and the auto-save interval
+        rows.push_back({kPropMapLoad, "SAVED LAYOUT", "press to load", 0.f, 0.f, true});
+        static const int kAuto[] = {0, 1, 2, 3, 5, 10, 15, 30};
+        const int na = (int)(sizeof(kAuto) / sizeof(int));
+        if (v.autoSaveMin <= 0) _snprintf_s(b, _TRUNCATE, "off"); else _snprintf_s(b, _TRUNCATE, "every %d min", v.autoSaveMin);
+        rows.push_back({kPropMapAutoSave, "AUTO-SAVE", b, (float)stepOf(kAuto, na, v.autoSaveMin, -1), (float)stepOf(kAuto, na, v.autoSaveMin, 1), true});
+        rows.push_back({kPropMapLeave, "LEAVE CONSTRUCT", "back to normal play", 0.f, 0.f, true});   // Forge8 (ForgeCheck 27)
     }
     switch (it->type) {
     case kConSpawn:
@@ -481,6 +574,33 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
     case kConTeleport:
         rows.push_back({kPropChannel, "CHANNEL", std::to_string(it->channel), (float)(std::max)(1, it->channel - 1), (float)(std::min)(9, it->channel + 1), true});
         break;
+    case kConLight: {   // Forge8: colour preset, brightness, reach
+        static const float kBright[] = {0.25f, 0.5f, 0.75f, 1.f, 1.5f, 2.f, 3.f, 4.f, 6.f, 8.f};
+        const int nb = (int)(sizeof(kBright) / sizeof(float));
+        int at = 0;
+        for (int k = 0; k < nb; k++) if (fabsf(kBright[k] - it->bright) < fabsf(kBright[at] - it->bright)) at = k;
+        rows.push_back({kPropColour, "COLOUR", ConstructFxColourName(it->colour), (float)(it->colour - 1), (float)(it->colour + 1), true});
+        _snprintf_s(b, _TRUNCATE, "x %.2g", it->bright);
+        rows.push_back({kPropBright, "BRIGHTNESS", b, kBright[(std::max)(0, at - 1)], kBright[(std::min)(nb - 1, at + 1)], true});
+        _snprintf_s(b, _TRUNCATE, "%.0f m", it->range / 100.f);
+        rows.push_back({kPropRange, "REACH", b, (std::max)(100.f, it->range - 100.f), (std::min)(5000.f, it->range + 100.f), true});
+        break;
+    }
+    case kConEffect: case kConSound: {   // Forge8: the request (sounds), then how soon it fires again
+        if (it->type == kConSound) {
+            int n = (int)v.reqNums.size(), at = 0;
+            for (int k = 0; k < n; k++) if (v.reqNums[k] == it->request) at = k;
+            std::string t = "#" + std::to_string(it->request);
+            if (n) t += v.req3d[at] ? "  (at the spot)" : "  (heard everywhere)";
+            rows.push_back({kPropRequest, "REQUEST", t, n ? (float)v.reqNums[(at - 1 + n) % n] : 0.f, n ? (float)v.reqNums[(at + 1) % n] : 0.f, n > 1});
+        }
+        int k = StepIndex(kRespawnSteps, it->respawn);
+        if (it->respawn <= 0) _snprintf_s(b, _TRUNCATE, it->type == kConEffect ? "never (once)" : "never (once)");
+        else _snprintf_s(b, _TRUNCATE, "%.0f s", it->respawn);
+        rows.push_back({kPropRespawn, it->type == kConEffect ? "AGAIN AFTER IT ENDS" : "PLAY AGAIN EVERY", b, kRespawnSteps[(std::max)(0, k - 1)],
+                        kRespawnSteps[(std::min)((int)(sizeof(kRespawnSteps) / sizeof(float)) - 1, k + 1)], true});
+        break;
+    }
     case kConSpawner: {
         std::vector<int> types;
         int at = -1;
@@ -550,7 +670,7 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
             float val = strtof(g_propEdit.c_str(), &end);
             if (end && end != g_propEdit.c_str()) ConstructSetProp(it->id, selField, (selField == kPropX || selField == kPropY || selField == kPropZ) ? val * 100.f : val);
             g_propEdit.clear();
-        } else if (selField == kPropResetRot || selField == kPropSnapNow || selField == kPropFloor) ConstructSetProp(it->id, selField, 0.f);
+        } else if (selField == kPropResetRot || selField == kPropSnapNow || selField == kPropFloor || selField == kPropMapLoad || selField == kPropMapLeave) ConstructSetProp(it->id, selField, 0.f);
     }
     // geometry: the left side band at 32:9, else over the view (as the library)
     float fs = FontSize(Font::Body), sm = FontSize(Font::Small), pad = H * 0.02f;
@@ -594,7 +714,7 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
             dl->AddTriangleFilled(ImVec2(vx + cs * 0.4f, cy), ImVec2(vx + cs * 1.4f, cy - cs), ImVec2(vx + cs * 1.4f, cy + cs), Alpha(col::Orange, a));
             dl->AddTriangleFilled(ImVec2(p1.x - cs * 0.4f, cy), ImVec2(p1.x - cs * 1.4f, cy - cs), ImVec2(p1.x - cs * 1.4f, cy + cs), Alpha(col::Orange, a));
         }
-        if (dir && row.can && (row.field == kPropResetRot || row.field == kPropSnapNow || row.field == kPropFloor)) { ConstructSetProp(it->id, row.field, 0.f); dir = 0; }
+        if (dir && row.can && (row.field == kPropResetRot || row.field == kPropSnapNow || row.field == kPropFloor || row.field == kPropMapLoad || row.field == kPropMapLeave)) { ConstructSetProp(it->id, row.field, 0.f); dir = 0; }
         if (dir && row.can) {
             float nv = dir < 0 ? row.dec : row.inc;
             g_propEdit.clear();
@@ -799,8 +919,16 @@ void ConstructUiDraw() {
 
     // key hints along the bottom of the centre 16:9
     float hy = H - H * 0.05f, hx = cx0 + H * 0.04f;
+    // Forge8 (new-user pass): a soft dark band under the hints, so they read over bright sand / snow too
+    dl->AddRectFilledMultiColor(ImVec2(cx0, hy - H * 0.03f), ImVec2(W - cx0, H), WithA(col::Shade, 0), WithA(col::Shade, 0),
+                                WithA(col::Shade, 150), WithA(col::Shade, 150));
     char play[16];
     _snprintf_s(play, _TRUNCATE, "%s", v.keyVk == 0xC0 ? "`" : (v.keyVk >= 'A' && v.keyVk <= 'Z') ? std::string(1, (char)v.keyVk).c_str() : "KEY");
+    if (v.keyVk != 0xC0 && !(v.keyVk >= 'A' && v.keyVk <= 'Z')) {   // Forge8 (ForgeCheck minor): Windows' name of the key, not "KEY"
+        char kn[16] = {};
+        UINT sc = MapVirtualKeyA((UINT)v.keyVk, MAPVK_VK_TO_VSC);
+        if (sc && GetKeyNameTextA((LONG)(sc << 16), kn, sizeof(kn)) > 0) { for (char* c = kn; *c; c++) *c = (char)toupper((unsigned char)*c); _snprintf_s(play, _TRUNCATE, "%s", kn); }
+    }
     if (v.pad) {   // Forge4: controller hints (notes\construct.md "Pad")
         if (v.grab) {
             hx += Hint(dl, hx, hy, H, "A", "drop");
@@ -830,7 +958,8 @@ void ConstructUiDraw() {
         }
         hx += Hint(dl, hx, hy, H, "LB+RB+LEFT", "undo");
         hx += Hint(dl, hx, hy, H, "LB+RB+UP", "save");
-        Hint(dl, hx, hy, H, "L3+R3", "play");
+        hx += Hint(dl, hx, hy, H, "L3+R3", "play");
+        Hint(dl, hx, hy, H, "BACK", "all buttons");   // Forge8: the help panel
     } else {
         if (v.grab) {
             hx += Hint(dl, hx, hy, H, "LMB", "drop");
@@ -859,15 +988,18 @@ void ConstructUiDraw() {
             hx += Hint(dl, hx, hy, H, "TAB", "library");
             hx += Hint(dl, hx, hy, H, "M", "map settings");   // Forge7
             hx += Hint(dl, hx, hy, H, "WHEEL", "next item");
-            hx += Hint(dl, hx, hy, H, "[ ]", "grid");
+            hx += Hint(dl, hx, hy, H, "SPACE / C", "up / down");   // Forge8 (ForgeCheck 26): C is down now (Ctrl only for shortcuts)
             hx += Hint(dl, hx, hy, H, "G", v.free ? "surface" : "carry");
         }
         hx += Hint(dl, hx, hy, H, "CTRL+Z", "undo");
         hx += Hint(dl, hx, hy, H, "CTRL+S", "save");
-        Hint(dl, hx, hy, H, play, "play");
+        hx += Hint(dl, hx, hy, H, play, "play");
+        Hint(dl, hx, hy, H, "H", "all keys");   // Forge8: the help panel
     }
     (void)fs;
     Props(dl, v, W, H, cx0, dt);
     Library(dl, v, W, H, cx0, dt);
     NameField(dl, v, W, H, dt);
+    AskPanel(dl, v, W, H, dt);   // Forge8
+    HelpPanel(dl, v, W, H, dt);  // Forge8
 }

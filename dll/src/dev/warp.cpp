@@ -19,6 +19,7 @@
 #include "spawn.h"  // Armory 2026-11-02
 #include "devroom.h"  // Lab 2026-11-03
 #include "../lp1/mission.h"  // Forge 2026-11-02: LP1 mission runtime
+#include "../lp1/lp1_bandero.h"  // Bandero 2026-12-22: Lp1BanderoFrame
 #include "debugkit.h"  // DebugKit 2026-11-29: DK_SCOPE per-frame cost scopes (spike watch)
 #include "../ui/ui_ingame.h"  // Atrium 2026-11-02: in-game pause menu
 #include "../ui/ui_custom.h"  // Tailor 2026-11-02: loadout screen (CustomGameThread)
@@ -680,10 +681,27 @@ void ProfileTick(BYTE* pa, double now, const std::string& scene) {  // under g_l
 // Point the LP1 redirect at the level's tables (LP2 targets: none) and remember it in LPC.ini, so a restart and the
 // screenshot names (shot.cpp) agree with what is loaded.
 bool SameTables(const std::string& x, const std::string& y);  // below: same table set, file names compared
+// Forge8 (ForgeCheck 20): Construct's play-test nav table (lpc\construct\bake\..., construct_bake_<map>_<n>.txt) is
+// only for the reload Construct asks for: never kept in LPC.ini (the next start would path around blocks that aren't
+// there) and dropped from any other warp (a pause-menu restart; Construct bakes again when you play-test)
+std::string DropBakeTables(const std::string& tables) {
+    std::string out, cur;
+    for (size_t k = 0; k <= tables.size(); k++) {
+        if (k == tables.size() || tables[k] == ';') {
+            size_t sl = cur.find_last_of("\\/");
+            std::string name = sl == std::string::npos ? cur : cur.substr(sl + 1);
+            for (auto& c : name) c = (char)tolower((unsigned char)c);
+            if (!cur.empty() && name.rfind("construct_bake_", 0) != 0) out += (out.empty() ? "" : ";") + cur;
+            cur.clear();
+        } else cur += tables[k];
+    }
+    return out;
+}
 bool ApplyTables(const WarpLevel& l) {
     std::string want = IsLp1Area(l) ? l.table : std::string();
+    if (!ConstructBakeTables()) want = DropBakeTables(want);   // Forge8 (ForgeCheck 20)
     if (!SameTables(Lp1CurrentTable(), want) && !Lp1SetTable(want)) return false;  // every ";"-separated table, extras added by lp1_redirect
-    WritePrivateProfileStringW(L"LP1Test", L"Redirect", Wide(want).c_str(), (g_gameDir + L"\\LPC.ini").c_str());
+    WritePrivateProfileStringW(L"LP1Test", L"Redirect", Wide(DropBakeTables(want)).c_str(), (g_gameDir + L"\\LPC.ini").c_str());   // Forge8 (ForgeCheck 20)
     return true;
 }
 
@@ -969,6 +987,7 @@ void __fastcall hkAreaMove(BYTE* self, void* edx) {
     DkGameThread();   // DebugKit 2026-11-29: the spike watch samples this thread in late frames
     { DK_SCOPE("ours: debugkit test spike (door)"); SpikeSafePoint(); }  // DebugKit 2026-11-29: door spikes test <ms>
     { DK_SCOPE("ours: SpawnFrame"); SpawnFrame(); }     // Armory 2026-11-02: queued spawn / give-weapon requests (dev\spawn.cpp)
+    { DK_SCOPE("ours: Lp1BanderoFrame"); Lp1BanderoFrame(); }   // Bandero 2026-12-22: Bandero's pistol in the cPlayer record (lp1\lp1_bandero.cpp)
     { DK_SCOPE("ours: DevRoomFrame"); DevRoomFrame(); }   // Lab 2026-11-03: dev room party off / light switch (dev\devroom.cpp)
     { DK_SCOPE("ours: door safe point (all)"); DoorSafePoint(); }  // dev door: queued changes are applied here, one per frame, before the area update
     { DK_SCOPE("ours: Lp1MissionFrame"); Lp1MissionFrame(); }  // Forge 2026-11-02: LP1 mission runtime (src\lp1\mission.cpp), [LP1Test] Mission=1

@@ -33,6 +33,7 @@
 #include "ui_obit.h"         // Obit 2026-11-06: who killed you (killer names in LP2's kill notices)
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include "../liveunit.h"
+#include "../lp1/lp1_bandero.h"   // Bandero 2026-12-10: Bandero's pistol name
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -360,6 +361,7 @@ bool IsUnit(BYTE* u) { return u && ((*(uint32_t*)(u + 4) & 7) == 1 || (*(uint32_
 char g_learned[256][32];
 const char* WeaponName(BYTE* w) {
     if (!w) return "";
+    if (w[0x1E] == 0x0C && Lp1BanderoIs(w)) return "BANDERO'S PISTOL";   // before the learned name (LP2 calls it Handgun)
     if (g_learned[w[0x1E]][0]) return g_learned[w[0x1E]];
     switch (w[0x1E]) {
         case 0x41: return "VS GATLING GUN";

@@ -33,5 +33,6 @@ void Lp1LeaderGestureEnd(int handle, const char* who);     // a later act (ACT 0
 float Lp1SquadTurnMotion(int handle, float turnYawDeg, const float aim[3], const char* who);
 bool Lp1SquadTurnAim(int handle, const float aim[3]);       // the move target changed under the turn
 bool Lp1SquadTurning(int handle);
+double Lp1BodyTurnEndedAgo(const void* unit);              // Squad7 2026-12-22: game seconds since its last turn act ended (1e9 = none)
 void Lp1SquadTurnCounters(unsigned* started, unsigned* ended, unsigned* late, unsigned* cut);
 void Lp1LeaderMotInstall();                                // from Lp1MissionInstall (mission.cpp)

@@ -21,6 +21,7 @@
 // distance to you. Notes: notes\party.md "Engage range".
 #include "lpc.h"
 #include "liveunit.h"
+#include "unitclass.h"   // Cine9: UnitHas
 #include <cmath>
 
 static bool g_catchUp;
@@ -218,6 +219,7 @@ static void EngageFrame(double t) {
     for (BYTE* u = LineFirst(13); u && slot < 16; u = *(BYTE**)(u + 0xC), slot++) {
         EngageSlot& e = g_eng[slot];
         if (u == g_me) { e.unit = nullptr; continue; }   // never you (your own brain uses the same search)
+        if (!UnitHas(u, 0x17F4)) { e.unit = nullptr; continue; }   // Cine9 2026-12-22: a class with uCharacterBase's think data (we write through +0x17F0)
         BYTE* cp = *(BYTE**)(u + 0x17F0);
         if (!cp) continue;
         bool fresh = e.unit != u || e.cp != cp;

@@ -197,6 +197,21 @@ DEMO_LIGHT_DIR_SIGN = 1          # Cine2 2026-11-08: LP1 uInfiniteLight mDir as 
 # Now: attr 8 -> colour x (1 + d) / 2, mDiffuseFactor 2d / (1 + d); attr 2 only -> colour / 2, mDiffuseFactor 2
 # (diffuse unchanged in both, specular as LP1). LP1DEMO_LIGHT_ATTR=0 = copied as is (the old files).
 LIGHT_ATTR = os.environ.get("LP1DEMO_LIGHT_ATTR", "1") == "1"
+# End11 2026-12-22 (d22x00 f6451: the Akrid and Wayne at about half LP1's brightness since 12-04): in LP2's cut-scenes
+# mBalance does nothing (door, paused d22x00 f6451 and d22x01 f712: every line-8 uInfiniteLight's +0x2C set to -1 and to
+# 1, picture unchanged to the pixel; the colour alone lights them). So the attr-2 'colour / 2 + mDiffuseFactor 2' above
+# only halved the diffuse. Attr 2 now keeps LP1's full colour (= LP1's SH diffuse); mDiffuseFactor 2 stays (no specular
+# if a balance-aware path ever draws them). The Green Eye's matte look is AK_CUBE's (f712: 59.6 -> 62.2 mean).
+# LP1DEMO_ATTR2_K=0.5 = Cine11's halving.
+ATTR2_K = float(os.environ.get("LP1DEMO_ATTR2_K", "1.0"))
+# End12 2026-12-22 (d22x06 f421, the opening: ours near black where LP1 shows the VS squad half faded in): LP1 blends its
+# black image-plane fades on the displayed picture, LP2 draws the plane into the scene before the tone curve, so a
+# fade at alpha a leaves (1 - a)^2.2 of the picture instead of 1 - a (measured d22x06 410-445: ours / full = 0.04, 0.21,
+# 0.45, 0.82 at LP1 visibility 0.31, 0.51, 0.71, 0.91; 0.51^2.2 = 0.23). Black planes (colour 0) get alpha
+# 1 - (1 - a)^(1 / FADE_GAMMA), their interpolated stretches resampled every FADE_STEP frames so the ramp keeps LP1's
+# shape. LP1DEMO_FADE_GAMMA=0 = LP1's alpha as is.
+FADE_GAMMA = float(os.environ.get("LP1DEMO_FADE_GAMMA", "2.2"))
+FADE_STEP = 3
 # Cine11 2026-12-04: LP1's Akrid materials reflect sShader's XfEnvCube (d22x01 / d22x02 uEnvMap: the scene, re-rendered
 # at every cut around the camera target): a dull fog-grey sheen. Without a _CM slot LP2 bound its area cube and the
 # demo Green Eye came out chrome (sharp bright reflections; with the sheen words zeroed it is a matte dark brown). Demo
@@ -1237,7 +1252,7 @@ def build(name, models_done):
                         dd = at(dv, df, f, d) if dv else d
                         k = (1.0 + dd) / 2.0
                     elif at_ & 2:
-                        k = 0.5
+                        k = ATTR2_K   # End11 2026-12-22 (was 0.5, see ATTR2_K)
                     out.append(struct.pack("<4f", a * LIGHT_SCALE * k, b * LIGHT_SCALE * k, c * LIGHT_SCALE * k, LIGHT_ALPHA))
                 vals = b"".join(out)
         elif t == 8 and oc == "uInfiniteLight" and nm == "mDiffuseFactor" and LIGHT_ATTR:   # Cine11 2026-12-04
@@ -1272,6 +1287,22 @@ def build(name, models_done):
                 else:
                     full = (0.0, 0.0, 1.0, 1.0) if nm == "mPos" else (1.0, 1.0, 0.0, 0.0)
                     vals = b"".join(struct.pack("<4f", *(full if (obj, f) in placed else v)) for v, f in zip(s.values(j), fr))
+        if oc == "uImagePlaneFilter" and nm == "mColor" and t == 7 and FADE_GAMMA > 0 and keys:   # End12 (FADE_GAMMA)
+            sk, sv = list(s.keys(j)), list(s.values(j))
+            if sv and all(abs(c) < 1e-6 for v in sv for c in v[:3]):
+                g = 1.0 / FADE_GAMMA
+                fa = lambda a: 1.0 - max(0.0, 1.0 - a) ** g
+                pk, pv = [], []
+                for n, (k, v) in enumerate(zip(sk, sv)):
+                    if n and k >> 24 and abs(v[3] - sv[n - 1][3]) > 1e-6:   # interpolated stretch: LP1 linear in alpha
+                        f0, f1 = sk[n - 1] & 0xFFFFFF, k & 0xFFFFFF
+                        for f in range(f0 + FADE_STEP, f1, FADE_STEP):
+                            a = sv[n - 1][3] + (v[3] - sv[n - 1][3]) * (f - f0) / float(f1 - f0)
+                            pk.append(f | (k & 0xFF000000)); pv.append((0.0, 0.0, 0.0, fa(a)))
+                    pk.append(k); pv.append((v[0], v[1], v[2], fa(v[3])))
+                kind = (kind & 0xFFFF) | (len(pk) << 16)
+                keys = struct.pack("<%dI" % len(pk), *pk)
+                vals = b"".join(struct.pack("<4f", *v) for v in pv)
         nm = RENAME.get((ctx or oc, nm), nm)   # Cine2 2026-11-08
         return w.add(kind, owner, nm, s.recs[j][3], keys, vals)
 
