@@ -659,6 +659,10 @@ bool OceanMatOf(uint8_t* u, uint8_t** mat) {
     return false;
 }
 
+}  // namespace
+void Lp1SeaFrame(const std::string& stage, bool found, float seconds);   // Look7 2026-12-22: lp1_sea.cpp (LP1's water shader)
+namespace {
+
 void OceanWrite(float u, float v) {
     __try {
         float* o = (float*)(g_oceanMat + 0xD0);
@@ -668,6 +672,7 @@ void OceanWrite(float u, float v) {
 }
 
 void Ocean(bool on) {
+    struct SeaTick { ~SeaTick() { Lp1SeaFrame(g_stage, g_oceanMat != nullptr, g_oceanT); } } seaTick;   // Look7 2026-12-22: lp1_sea.cpp
     on = on && g_oceanOn && g_look.ocean;
     if (g_oceanUnit && !(g_oceanLine >= 0 && OnLine(g_oceanUnit, g_oceanLine))) { g_oceanUnit = nullptr; g_oceanMat = nullptr; }
     if (!on) {
@@ -924,6 +929,7 @@ static void InteriorAreaExit() {
     g_unit.clear(); g_wrote = false; g_line = -1; g_ours = false;
     g_tm = nullptr; g_tmOurs = false; g_tmLine = -1;
     g_oceanUnit = nullptr; g_oceanMat = nullptr; g_oceanLine = -1;
+    Lp1SeaFrame("", false, 0.f);   // Look7 2026-12-22
     g_owned.clear();
 }
 
@@ -945,6 +951,7 @@ void Lp1InteriorFrame() {
         g_unit.clear(); g_wrote = false; g_line = -1; g_ours = false;
         g_w = g_target = g_applied = 0.f;
         g_oceanUnit = nullptr; g_oceanMat = nullptr; g_oceanLine = -1;   // Lumen8 2026-11-29
+        Lp1SeaFrame("", false, 0.f);   // Look7 2026-12-22: sea.txt is read again for the new stage
     }
     if (DemoLookStep()) return;   // Cine2 2026-11-07
     if (!g_d.have) { Exposure(false); LooksExtra(false); return; }

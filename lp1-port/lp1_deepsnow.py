@@ -812,10 +812,11 @@ def fill_lightmap(tex, hit):
         return _py_fill_lightmap(tex, hit)
     a, b, c, fmt = struct.unpack_from("<IIII", tex, 4)
     mips, w, h = (b >> 4) & 31, (b >> 17) & 0x1FFF, c & 0x1FFF
-    assert fmt in (19, 25), fmt
+    bc7 = fmt == fastbc.FMT_LM7                    # Look7 2026-12-22: the BC7 twin (stage_mod.write_baked)
+    assert bc7 or fmt in (19, 25), fmt
     offs = struct.unpack_from("<%dI" % mips, tex, 0x14)
     bw, bh = max(1, (w + 3) // 4), max(1, (h + 3) // 4)
-    rgb, _ = fastbc.decode_bc1(tex, bw * bh, offs[0])
+    rgb = fastbc.decode_bc7(tex, bw * bh, offs[0]) if bc7 else fastbc.decode_bc1(tex, bw * bh, offs[0])[0]
     full = rgb.reshape(bh, bw, 4, 4, 3).transpose(0, 2, 1, 3, 4).reshape(bh * 4, bw * 4, 3)
     img = np.zeros((h, w, 3), np.int64)
     img[:min(h, bh * 4), :min(w, bw * 4)] = full[:h, :w]
@@ -857,7 +858,7 @@ def fill_lightmap(tex, hit):
         ys = np.minimum(ch - 1, np.arange(nbh * 4))
         xs = np.minimum(cw - 1, np.arange(nbw * 4))
         g = cur[ys][:, xs].reshape(nbh, 4, nbw, 4, 3).transpose(0, 2, 1, 3, 4).reshape(nbh * nbw, 16, 3)
-        levels.append(fastbc.encode_bc1(g))
+        levels.append(fastbc.encode_bc7(g) if bc7 else fastbc.encode_bc1(g))
     hdr = bytearray(tex[:0x14])
     start = 0x14 + 4 * mips
     table, body = bytearray(), bytearray()
@@ -1023,6 +1024,12 @@ def convert_stage(stage, out_root, dry=False, max_drop=60.0, mode="smooth", radi
             with open(lp + ".tmp", "wb") as f:
                 f.write(new)
             os.replace(lp + ".tmp", lp)
+            tw = lp[:-4] + "_7.tex"                      # Look7: the same fill on the BC7 twin (written last: lm7_fresh)
+            if os.path.exists(tw):
+                t7, _ = fill_lightmap(open(tw, "rb").read(), hit)
+                with open(tw + ".tmp", "wb") as f:
+                    f.write(t7)
+                os.replace(tw + ".tmp", tw)
     if not dry:
         os.makedirs(os.path.dirname(rp), exist_ok=True)
         with open(rp + ".tmp", "w") as f:

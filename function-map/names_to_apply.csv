@@ -102981,6 +102981,14 @@ address,kind,namespace,name,confidence,evidence
 0x008081a0,function,sHavok,setWorldGravity,high,"Forge7 2026-12-10: thiscall (char own, float g[4]) RET 8: own 0 = sGameManager mHavokGravity (+0x511D0), else g; writes the hkpWorld gravity via 0x01067E10 (notes/engine/physics-havok.md)"
 0x007e1750,function,sGameManager,evSetGravity,high,"Forge7 2026-12-10: reflected event Set Gravity (createProperty seq 11): calls 0x008081A0(0, zero)"
 0x01067e10,function,hkpWorld,setGravity,medium,"Forge7 2026-12-10: writes 4 floats at this+0x10, RET 4; only caller sHavok 0x008081A0"
+0x016de488,label,nDraw,g_dxgiFormatTable,high,45 DWORDs: MT texture format word -> DXGI_FORMAT; word 27 patched to BC7 live and drawn (Look7)
+0x004628d0,function,nDraw,Texture_initDesc,medium,decompiled: fills the texture desc from the format word (DXGI table 0x016DE488) and its shader decode tag (Look7)
+0x00462450,function,nDraw,Texture_blockSize,medium,"decompiled: bytes per row / rows by format word, 16 or 8 byte blocks (Look7)"
+0x00462b60,function,nDraw,Texture_isGammaFormat,medium,decompiled: true for the format words read as gamma (Look7)
+0x00462bb0,function,nDraw,Texture_upload,medium,decompiled: creates the D3D11 texture and its view from the mip data (Look7)
+0x008081a0,function,sHavok,setWorldGravity,high,"Forge7 2026-12-10: thiscall (char own, float g[4]) RET 8: own 0 = sGameManager mHavokGravity (+0x511D0), else g; writes the hkpWorld gravity via 0x01067E10 (notes/engine/physics-havok.md)"
+0x007e1750,function,sGameManager,evSetGravity,high,"Forge7 2026-12-10: reflected event Set Gravity (createProperty seq 11): calls 0x008081A0(0, zero)"
+0x01067e10,function,hkpWorld,setGravity,medium,"Forge7 2026-12-10: writes 4 floats at this+0x10, RET 4; only caller sHavok 0x008081A0"
 0x00a002a0,function,uAk00,actDeath,high,"uAk00::vfunc_96 case 0: fall motion 0x75 / 0x72, step 1 -> ice act; LP1 0x007343E0 case 0 (Dead3 2026-12-22)"
 0x009baf20,function,uCharacterBase,actIceCarcassB,medium,"uAk00::vfunc_96 case 0x16 ice carcass act (30, 1500, 450, 30); stops the motion layers (Dead3 2026-12-22)"
 0x008424a0,function,sPlanetEffectVFR,createEffect,high,"Forge8: thiscall on *0x018DE7F0 (rEffectList*, pos[4], euler[4], 0, loopFrame), RET 0x14; returns the effect unit (Construct places effects)"
