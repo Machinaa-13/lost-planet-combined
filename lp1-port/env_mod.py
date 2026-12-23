@@ -250,14 +250,19 @@ def lp1_env(stage, frame=None):
     # (10, 9.9, 9) x 0.05, s102 (8, 9.6, 10) x 0.02). The diffuse sum above stays; the attr-8 suns' full colours are the
     # specular part (patch_light: a second, specular-only object light).
     attr = lambda s: int(val(s["mAttr"])[0]) if "mAttr" in s else 2
-    spec = [s for s in objs if attr(s) & 8 and val(s["mGroup"])[0] & 0x2000]
+    # Doors1 2026-12-22: every LP1 VS, human and object has light group 0x2002 (uCharacter::vfunc_52 0x0070A620, seen
+    # live), so the scenery group's suns (2) light units too: s223's (4.77, 4.9, 5.7) x 0.1 per-pixel sun gives the doors
+    # and Wayne their sheen; it was left out.
+    unit = 0x2000 if OBJ_LIGHT_OLD else 0x2002
+    lit = [s for s in suns if val(s["mGroup"])[0] & unit] or objs
+    spec = [s for s in lit if attr(s) & 8 and val(s["mGroup"])[0] & unit]
     if spec:
         top = max(spec, key=lum)
         out["sun"]["spec"] = dict(color=[sum(val(s["mColor"])[i] for s in spec) for i in range(3)] + [0.0],
                                   dir=list(val(top["mDir"])), n=len(spec))
         # Doors1 2026-12-22: the diffuse share the attr-8 suns keep per pixel (colour x mDiffuseFactor)
         out["sun"]["spec"]["diffuse"] = sum(lum(s) * dif(s) for s in spec) / max(1e-6, sum(lum(s) for s in spec))
-    soft = [s for s in objs if attr(s) & 2 and val(s["mGroup"])[0] & 0x2000]
+    soft = [s for s in lit if attr(s) & 2 and val(s["mGroup"])[0] & unit]
     if soft:   # Doors1: the attr-2 suns alone, full colour: they light units through the SH (no N.L, wraps round)
         top = max(soft, key=lum)
         out["sun"]["soft"] = dict(color=[sum(val(s["mColor"])[i] for s in soft) for i in range(3)] + [0.0],
@@ -445,7 +450,8 @@ def point_light_template():
 # LP1-model VSs 0x12000), not LP1's 2, so a group-2 light reached nothing (LP2's lightmapped scenery ignores point
 # lights anyway, Horizon). On these stages the lights also get 0x2000: the s111 eggs at s0 +17 % (120 / 51 / 18 ->
 # 140 / 60 / 22), the VSs and Wayne in the chamber lit the same way. Checked against LP1 on s111 only.
-UNIT_POINT_LIGHT_STAGES = {"s111"} | (set() if OBJ_LIGHT_OLD else {"s104"})   # Doors1: s104's garage lamps
+# Doors1 2026-12-22: LP1's units have light group 0x2002 on every stage, so group-2 lamps light them everywhere.
+UNIT_POINT_LIGHT_STAGES = {"s111"}   # the old data only (LPC_OBJ_LIGHT=old)
 SPOT_LIGHTS = os.environ.get("LPC_SPOT_LIGHTS", "1") != "0"   # Lumen10 2026-12-02: 0 = no uSpotLight (A/B)
 
 
@@ -1071,7 +1077,7 @@ def main():
     rep["lp1_stage_lights"] = dict(points=len(sl["points"]), effect_hemi=sl["effect_hemi"])
     data, log = patch_light(lt.data, env, a.light_scale, [] if a.no_point_lights else sl["points"],
                             a.light_scale if a.point_light_scale is None else a.point_light_scale,
-                            a.stage in UNIT_POINT_LIGHT_STAGES,
+                            a.stage in UNIT_POINT_LIGHT_STAGES or not OBJ_LIGHT_OLD,
                             sl["spots"] if a.stage in SPOT_LIGHT_STAGES and SPOT_LIGHTS else ())   # Lumen10 2026-12-02
     rep["lp1_stage_lights"].update(spots=len(sl["spots"]), shadows=len(sl["shadows"]))
     if sl["shadows"]:   # Lumen10 2026-12-02: lp1_shadowlights.cpp reads it
