@@ -13,6 +13,10 @@ import ctypes
 import ctypes.wintypes as W
 import os
 import struct
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _akmask  # noqa: E402
 
 NAME = "s111 Akrid with LP1's sheen (LP1 material words + specular sun)"
 NEEDS = "lp1 111"
@@ -63,6 +67,8 @@ def _f(s, addr):
 
 
 def run(s):
+    bad, mean = _akmask.bad_masks(_akmask.lpc_of(s))     # Hive10 2026-12-23: the light checks below pass without the masks
+    s.check("LP1's specular masks are on the %d Akrid models where LP2's are white" % len(_akmask.MASKED), not bad, bad=bad, mean=mean)
     s.call("cheat", "god", "on")
     s.call("cheat", "notarget", "on")
     s.cleanups.append(lambda: s.call("cheat", "god", "off"))
