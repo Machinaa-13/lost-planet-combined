@@ -184,4 +184,6 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    import safeargs
+    safeargs.check(__doc__)
     sys.exit(main(sys.argv[1:]))

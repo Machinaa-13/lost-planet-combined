@@ -390,6 +390,8 @@ def survey(out, roots):
 
 
 if __name__ == '__main__':
+    import safeargs
+    safeargs.check(__doc__)
     if sys.argv[1] == '--survey':
         survey(sys.argv[2], sys.argv[3:])
     else:

@@ -399,8 +399,10 @@ def sandbox_cfg(a, step, stage):
 # ------------------------------------------------------------------ the step process
 def run_step(argv):
     """python -E build_all.py --_step <script|module:function> <args...> (env LPC_SANDBOX)"""
-    cfg = json.loads(os.environ["LPC_SANDBOX"])
     sys.path.insert(0, HERE)
+    import safeargs
+    safeargs.check(__doc__, options="", argv=argv[:1])   # what follows is the step's own
+    cfg = json.loads(os.environ["LPC_SANDBOX"])
     import lpc_sandbox
     target = argv[0]
     if target.startswith(":"):                    # build_all's own steps

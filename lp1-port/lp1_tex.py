@@ -183,6 +183,8 @@ def parse_lp2(d):
 
 
 if __name__ == "__main__":
+    import safeargs
+    safeargs.check(__doc__)
     # python lp1_tex.py in.tex out.tex   (raw LP1 rTexture file -> LP2 file)
     src, dst = sys.argv[1], sys.argv[2]
     out, info = convert(open(src, "rb").read(), os.path.basename(src))
