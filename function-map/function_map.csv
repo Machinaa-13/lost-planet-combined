@@ -4516,9 +4516,9 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x005e8790,237,FUN_005e8790,,DEFAULT,0,1,2,0,,,game,default (no library evidence),,
 0x005e8880,4466,FUN_005e8880,,DEFAULT,0,3,20,0,,,game,default (no library evidence),,
 0x005e9a00,599,FUN_005e9a00,,DEFAULT,0,3,2,0,,,game,default (no library evidence),,
-0x005e9c60,408,FUN_005e9c60,,DEFAULT,0,27,9,0,,,game,default (no library evidence),,
+0x005e9c60,408,moveParticle,uEffect,USER_DEFINED,0,27,9,0,,,game,default (no library evidence),,
 0x005e9e20,824,FUN_005e9e20,,DEFAULT,0,4,2,0,,,game,default (no library evidence),,
-0x005ea160,1667,FUN_005ea160,,DEFAULT,0,5,7,0,,,game,default (no library evidence),,
+0x005ea160,1667,moveKind1,uEffect,USER_DEFINED,0,5,7,0,,,game,default (no library evidence),,
 0x005ea7f0,496,FUN_005ea7f0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
 0x005ea9e0,1677,FUN_005ea9e0,,DEFAULT,0,1,7,0,,,game,default (no library evidence),,
 0x005eb070,507,FUN_005eb070,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
@@ -4536,7 +4536,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x005ee7f0,65,FUN_005ee7f0,,DEFAULT,0,2,0,0,,,game,default (no library evidence),,
 0x005ee840,581,vfunc_49,uEffect,USER_DEFINED,0,0,1,15,Info:LPC MT DTI,,game,MT vtable uEffect slot 49,Rendering,class uEffect
 0x005eea90,113,vfunc_50,uEffect,USER_DEFINED,0,0,0,3,Info:LPC MT DTI,,game,MT vtable uEffect slot 50,Rendering,class uEffect
-0x005eeb10,1865,FUN_005eeb10,,DEFAULT,0,7,4,0,,,game,default (no library evidence),,
+0x005eeb10,1865,particleCollide,uEffect,USER_DEFINED,0,7,4,0,,,game,default (no library evidence),,
 0x005ef260,142,vfunc_51,uEffect,USER_DEFINED,0,0,1,3,Info:LPC MT DTI,,game,MT vtable uEffect slot 51,Rendering,class uEffect
 0x005ef2f0,128,vfunc_52,uEffect,USER_DEFINED,0,0,1,15,Info:LPC MT DTI,,game,MT vtable uEffect slot 52,Rendering,class uEffect
 0x005ef370,261,FUN_005ef370,,DEFAULT,0,1,3,0,,,game,default (no library evidence),,

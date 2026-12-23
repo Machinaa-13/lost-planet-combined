@@ -1290,3 +1290,5 @@ address,kind,namespace,name,confidence,evidence
 0x007BA660,function,uAkrid,playHitSeAt,high,"slot 435 (kind, unit, joint, volume): the same table, attached to a joint (Sound14 2026-12-22)"
 0x0076D360,function,uAk0D,actDie,high,"death act (4, 0) step 0: AK_0D00 6 + AK_COMMON_00 5 + 11; LP2 twin 0x00A44370 (Sound14 2026-12-22)"
 0x008DCEA0,function,uOm862e,getUserWord,medium,"Break4 2026-12-22: returns the rock's user word (kind in the low byte); vtable +0x14C (2) in uOm862e vfunc_29 0x008DD790, vfunc_59 0x008DD570, break tree 0x008DF0A0"
+0x00703760,function,uCharacter,iceShatterAt,medium,"Break5 2026-12-22: vtable slot 0x520, the shot carcass's shatter: passes a position to the per-class shatter, whose next effect id is group 1 (0x00703250 hold end uses slot 0x51C, group 0)"
+0x00728350,function,uAk00,iceShatterId,medium,"Break5 2026-12-22: first of uAk00's shatter id getters (vtable +0x760 = 0x8000000 ak00f0 group 0; +0x764..+0x77C: 0x8000001 / 04 / 06 / 02 / 03 / 05 / 07); read by 0x00730D30"
