@@ -271,6 +271,8 @@ def lp1_env(stage, frame=None):
     sh = O.get("Shadow")
     if sh:
         out["shadow"] = dict(dir=list(val(sh["mInfiniteLightDir"])), view_distance=val(sh["mShadowViewDistance"])[0])
+        if "mShadowColor" in sh:   # Look8 2026-12-22: rgb, a: cast shadow = lit x (1 - a) + rgb x a (lp1_look.py)
+            out["shadow"]["color"] = list(val(sh["mShadowColor"])[:4])
     else:   # no uShadow: the shadow light travels opposite to the sun direction
         d = out["sun"]["dir"]
         out["shadow"] = dict(dir=[-d[0], -d[1], -d[2], 0.0], view_distance=5000.0)
