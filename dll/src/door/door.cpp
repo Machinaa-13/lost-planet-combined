@@ -35,6 +35,7 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent); 
 Json ZoneColorCommand(const std::vector<std::string>& args, const std::string& agent);
 Json SnowFeelCommand(const std::vector<std::string>& args, const std::string& agent);  // SnowFeel 2026-11-28: src\lp1\lp1_snowfeel.cpp
 Json FxTwinCommand(const std::vector<std::string>& args, const std::string& agent);  // Fx3 2026-12-02: src\lp1\lp1_fxtwin.cpp
+Json AkTengCommand(const std::vector<std::string>& args, const std::string& agent);  // Dead4 2026-12-22: src\lp1\lp1_akteng.cpp
 Json VsModelCommand(const std::vector<std::string>& args, const std::string& agent);  // VsModel2 2026-11-26: src\lp1\lp1_vsmodels.cpp  // Geo 2026-11-26: src\lp1\lp1_zonecolor.cpp
 Json ClockCommand(const std::vector<std::string>& args, const std::string& agent, bool unsafe);  // Clock 2026-11-06: src\door\clock.cpp
 Json MemWatchCommand(const std::vector<std::string>& args);  // Crash 2026-11-28: src\door\memwatch.cpp (hardware data watchpoints)
@@ -331,6 +332,7 @@ Json Handle(const Json& req) {
     if (cmd == "vsmodel") return VsModelCommand(args, agent);  // VsModel2 2026-11-26: LP1 VS models (src\lp1\lp1_vsmodels.cpp)
     if (cmd == "snowfeel") return SnowFeelCommand(args, agent);  // SnowFeel 2026-11-28: src\lp1\lp1_snowfeel.cpp
     if (cmd == "fxtwin") return FxTwinCommand(args, agent);  // Fx3 2026-12-02: LP1 unit / weapon effects (src\lp1\lp1_fxtwin.cpp)
+    if (cmd == "akteng") return AkTengCommand(args, agent);  // Dead4 2026-12-22: Akrid T-ENG drops (src\lp1\lp1_akteng.cpp)
     if (cmd == "zonecolor") return ZoneColorCommand(args, agent);  // Geo 2026-11-26: LP1 zone effect colour (src\lp1\lp1_zonecolor.cpp)
     if (cmd == "lights") return LightsCommand(args, agent);  // Lumen2 2026-11-03: LP1 look (src\lp1\lp1_lights.cpp)
     if (cmd == "demofog") return DemoFogCommand(args, agent);  // Fog 2026-11-24: LP1 cut-scene fog (src\lp1\lp1_demofog.cpp)
