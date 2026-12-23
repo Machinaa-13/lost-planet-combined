@@ -45,13 +45,10 @@ EGG = P("model", "om", "om860f")
 # om861002. With LP1's light, LP1's _BM / _MM as they are and LP1's material words 16..22 (EGG_MODEL below) the eggs
 # measure LP1 144 / 101 / 59, ours 159 / 113 / 72 at r15 and 128 / 85 / 42, ours 137 / 93 / 55 at r11.
 EGG_MODEL = P(EGG, "om860f")
-BAKE = {# Map111 2026-12-02 (parity s111-VI06, the bridge / chamber nests uAk0D = LP1's ak0d via lp1_akrid.py; source
-        # pack m10_s100, lp1_akrid.ARC1). Hive7 2026-12-22 (s111-OB04): the old bake (1 + 1.6 TM) x (1, 0.62, 0.55) made
-        # the ring red against LP2's orange glow and the hair black. lp1_akglow.cpp now gives the nests LP1's own glow
-        # ([LP1Test] NestGlowLp1), so the bake is the albedo lifted for s111's dark look curve, a touch redder where the
-        # glow map is and less blue. Fitted on real LP1 at b02 / a_nests / r11 (work\scratch\hive6\nest_final.jpg).
-        "nest": dict(arc="m10_s100", bm=P("model", "ak", "ak0d", "ak0d_BM-00"), tm=P("model", "ak", "ak0d", "ak0d_TM-00"),
-                     kd=6.0, kt=(1.0, 0.0, 0.0), mul=(1.0, 1.0, 0.85))}
+# Hive8 2026-12-22 (parity s111-OB04, the nests uAk0D / uAk0E): no bake either. Map111's and Hive7's (BM x 6) stood in for
+# LP1's light and for LP1's glow, which follows the nest's life (3.3 x the file colour at full life, not 1 x:
+# lp1_akglow.cpp NestScale). "bake:<name>" rows still work: BAKE[name] = dict(arc, bm, tm, kd, kt, mul, add), see bake_tm.
+BAKE = {}
 AK15 = P("model", "ak", "ak15")
 # table -> (what, switch, [(texture path the LP2 model names, LP1 texture to use or None = the same path)])
 GROUPS = {
@@ -60,8 +57,7 @@ GROUPS = {
                           [(P(ROCK, "om862e-00_BM"), P(ROCK, "om8633_BM-00")), (P(ROCK, "om862e-00_NM"), None),
                            (P(ROCK, "om862e-00_MM"), None), (P(ROCK, "om8633_BM-00"), None),
                            # Map111 2026-12-02: the eggs uOm860f (LP2's own class + model); Hive8 2026-12-22: LP1's _BM as it is
-                           (P(EGG, "om860f_BM-00"), None), (P(EGG, "om860f_MM-00"), None),
-                           (P("lpc", "akrid", "ak0d_BM-00"), "bake:nest")]),
+                           (P(EGG, "om860f_BM-00"), None), (P(EGG, "om860f_MM-00"), None)]),
     "redirect_lp1_skin.txt": ("uAk40 (model ak15) and its ice carcass uOm4023: LP1's skin", "BossLp1Skin=1 (default 0)",
                               [(P(AK15, "ak15_BM-00"), None), (P(AK15, "ak15_NM-00"), None),
                                (P(AK15, "ak15_MM-00"), None), (P(AK15, "ak15_TM-00"), None)]),
