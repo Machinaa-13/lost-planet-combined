@@ -77,4 +77,5 @@ bool Lp1PostAsleep(const void* unit);                         // Doors 2026-11-2
 std::string Lp1TableStage();                                 // the same from the loaded redirect tables: already right while a stage's units are made
 std::string Lp1MissionStage();                               // "s223" while a stage's mission data is loaded, else ""
 int Lp1MissionNumber();                                      // LP1 mission number of the loaded stage (-1 = none)
+std::string Lp1MissionNextStage();                           // Roar6 2026-12-23: the next mission's first stage when this is its mission's last stage, else ""
 void* Lp1MissionPlayer();                                    // the unit the camera follows (your character), or nullptr

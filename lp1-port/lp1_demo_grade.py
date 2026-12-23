@@ -29,6 +29,16 @@ B = "\\"
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOOK = os.path.join(HERE, "lp1_demo_look.json")
 MODE = os.environ.get("LP1DEMO_GRADE", "lp1")
+# Cine9 2026-12-22 (m01-CS08): LP1's cut-scenes run WITHOUT tone mapping (uToneMapFilter EnableToneMapping 0 in all six
+# demos' timelines), so exposure 1, no adaptation. In our units: uToneMapControl mMidGray 0.45 x lum = 1, lum 2.222. These demos
+# get that instead of the fitted "lum" + "pre" of lp1_demo_look.json (fitted on pictures without LP1's occlusion and
+# bloom: the curve lifted black to 0.083 and capped white at 0.887). Needs LP1's bloom (lp1_demo BLOOM_OFFSET_GAIN).
+# LP1DEMO_EXPOSURE= (empty) = the fitted values.
+# Redone 2026-12-23 at BrightnessLP1 1, only this changed: d22x06 mean error 9.9-13.2 (4 plays), fitted 14.0 and 17.1 (2 plays).
+# Better in the bright parts and f526; f656's dark tones were nearer with the fitted curve (quarter point LP1 15, 10, fitted 15).
+# d22x01 stays fitted (lum 2.59): at 2.222 its white ice wave turns grey (f476 green LP1 229, 179, fitted 215).
+EXPOSURE_LP1 = set(filter(None, os.environ.get("LP1DEMO_EXPOSURE", "d22x06").split(",")))
+LUM_LP1 = 1.0 / 0.45
 LC_FIELDS = ("mInputBlack", "mInputWhite", "mInputGamma", "mOutputBlack", "mOutputWhite")
 LC_DEFAULT = {"mInputBlack": (0.0, 0.0, 0.0, 0.0), "mInputWhite": (255.0, 255.0, 255.0, 0.0),
               "mInputGamma": (1.0, 1.0, 1.0, 0.0), "mOutputBlack": (0.0, 0.0, 0.0, 0.0),
@@ -70,9 +80,12 @@ def look_text(name):
     if lc:
         txt.append("grade lp1")
         txt += lc + hsv
-    if lj and lj.get("lum"):
+    plain = bool(lc) and name in EXPOSURE_LP1
+    if plain:
+        txt.append("lum %.4g" % LUM_LP1)
+    elif lj and lj.get("lum"):
         txt.append("lum %.4g" % lj["lum"])
-    if lc and lj and lj.get("pre"):
+    if lc and lj and lj.get("pre") and not plain:
         for k, ch in enumerate("RGB"):
             txt.append("pre %s %s %s" % (ch, " ".join("%.4f" % x for x in lj["pre"]["xs"]),
                                          " ".join("%.4f" % y for y in lj["pre"]["ys"][k])))

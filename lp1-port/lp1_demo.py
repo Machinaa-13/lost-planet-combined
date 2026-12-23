@@ -114,6 +114,12 @@ DROP_GROUPS = {"mEffectEmitter"}
 SCENERY_FIELDS = {"mpModel", "Trans", "mLightGroup", "mPos", "mAngle"}
 KEEP_IK = True                   # Cine2 2026-11-07: LP1 IK goal tracks (VS legs) kept; False = the old motions
 KEEP_ZERO_MOTION_SPEED = False   # Cine2 2026-11-07: True = the old behaviour (VS motions frozen), for before/after tests
+# Room1 2026-12-22 (d70000's lantern lit nothing; Chris: "the other cutscene has no glow"): LP1's uPointLight -> LP2's (same
+# field names; mStart = full light inside, mEnd = reach, cm). Only d70000 has any. LP1DEMO_POINT_LIGHT=0 = left out as before.
+POINT_LIGHT = os.environ.get("LP1DEMO_POINT_LIGHT", "1") == "1"
+if POINT_LIGHT:
+    CLASS_MAP["uPointLight"] = "uPointLight"
+POINT_LIGHT_K = float(os.environ.get("LP1DEMO_POINT_K", "1.0"))   # x the colour
 # LP1 move lines -> LP2 (LP2's events: camera, actors, filters on 8; attached models on 9 so parents update first)
 LINE_MAP = {9: 8, 15: 8, 16: 9, 17: 9, 18: 9, 29: 8, 30: 8, 31: 8}
 
@@ -125,6 +131,15 @@ CLASS_MAP.update({"uDOFFilter": "uDOFFilter", "uToneMapFilter": "uBloomFilter",
 DROP_FIELDS.update({"uDOFFilter": {"mPass", "mPriority", "mTransMode"},
                     "uEffectEdit": {"mGroupNo", "mDirectionVec", "mDirectionFlag", "Sleep"},
                     "uEffectGenerator": {"mGroupNo", "mDirectionVec", "mDirectionFlag", "Sleep"}})
+# Room1 2026-12-22 (Chris: "the other cutscene has no glow"; LP1's soft lamps and screens in Gale's cockpit, d11x00 f218's
+# door): LP1 runs its depth-of-field blur mBlurCount times (1..5, keyed per cut); LP2's uDOFFilter blurs once whatever the
+# count (door, d22x00 f5851: count 2 / 4 = no change). So mBlurSize = LP1's size x count, keyed as the count. Sharpness of
+# the panel / face, LP1 39 / 10: ours 43 / 22 at size 0.4, 36 / 11 at 0.8..1.2, 34 / 8 at 2 (count 3); f6383 (count 2) LP1
+# 4.7 / 3.6: ours 6.5 / 4.8 at 0.8, 5.3 / 4.1 at 1.6; d11x00 f218 (count 3) LP1 1.02: ours 2.4 at 0.4, 1.07 at 1.6. Hence x 2
+# (LP1 720 lines, ours 900: checked at 900 only). LP1DEMO_DOF_COUNT=<factor>, 0 = LP1's size alone.
+DOF_COUNT = float(os.environ.get("LP1DEMO_DOF_COUNT", "2"))
+if DOF_COUNT:
+    DROP_FIELDS["uDOFFilter"].add("mBlurCount")
 # Cine2 2026-11-24 (audit #8): LP1's radial blur (d70000's wake-up, d22x00's charge, d22x01's Green Eye) as LP2's own
 # uRadialBlurFilter (same field names). Not converted: LP1's uMotionBlurFilter (Chris has motion blur off by default,
 # cut-scenes included: feel\blur.cpp) and uFeedbackBlurFilter (d22x01: mapped to LP2's class with LP2's view /
@@ -204,9 +219,19 @@ JOINT_DIR_RECORDS = set(filter(None, os.environ.get("LP1DEMO_JOINT_DIR", "d22x01
 # b = h / (h + 20) x 2 x 1.2: 0.114 at h = 1, 0.22 at h = 2; ours, (h - 0.5) x 0.8, adds 0.4 and 1.2. 0.08 (colour 0.19)
 # gives 0.10 / 0.29. Per demo, checked on d22x01 and d22x06 (f265 snow 222 -> 176, LP1 171). LP1DEMO_BLOOM_GAIN="" = 1/3 everywhere.
 BLOOM_GAIN_DEMO = {k: float(v) for k, v in (e.split(":") for e in
-                   os.environ.get("LP1DEMO_BLOOM_GAIN", "d22x01:0.08,d22x06:0.08").split(",") if e)}
+                   os.environ.get("LP1DEMO_BLOOM_GAIN", "d22x01:0.08").split(",") if e)}
+# Cine9 2026-12-22 (later): d22x06 is on Room1's rule below too, with LP1's plain exposure (lp1_demo_grade EXPOSURE_LP1).
+# Its HOT_BLOOM 0.9/1.0 is Room1's value for d70000's lantern, FITTED by eye, not an LP1 number (sky f656 / f786 closer to LP1, f128 / f526 a bit further).
 BLOOM_ENABLE_KEYS = os.environ.get("LP1DEMO_BLOOM_KEYS", "1") == "1"   # Cine9 2026-12-22: "0" = EnableBloom only at the colour's own keys
-BLOOM_OFFSET_GAIN, BLOOM_OFFSET_T = [float(x) for x in os.environ.get("LP1DEMO_BLOOM", "0,0.5").split(",")]
+BLOOM_OFFSET_GAIN, BLOOM_OFFSET_T = [float(x) for x in os.environ.get("LP1DEMO_BLOOM", "0.85,0").split(",")]
+# Room1 2026-12-22: this is the rule now ("0,0.5" = the old one), with LP1's own threshold, colour, scale and offset per key.
+# Swept live on LP2's filter (door, paused): d11x00 f1736 / f1221 match LP1 at colour 0.20 = 0.85 x 1.5 x 1.2 / 8 (wall 80 / 84,
+# coat 66 / 68, Luka 137 / 140), the cave f1040 at 0.10-0.13. Demos in BLOOM_GAIN_DEMO keep their own gain and threshold.
+# Room1 2026-12-22 (d70000's lantern: LP1 has an orange-red halo and orange glass): LP2's bloom source is clipped at white, LP1's
+# lamps carry their real over-bright values into the bloom. So these demos get a second uBloomFilter that takes only what is
+# (nearly) clipped: demo: (threshold, gain). Off while LP1 keys a threshold of its own (d70000's snow). LP1DEMO_HOT_BLOOM="" = none.
+HOT_BLOOM = {k: tuple(float(x) for x in v.split("/")) for k, v in
+             (e.split(":") for e in os.environ.get("LP1DEMO_HOT_BLOOM", "d70000:0.9/1.0,d22x00:0.9/1.0,d11x00:0.9/1.0,d22x06:0.9/1.0").split(",") if e)}
 DEMO_FX = True                   # False = no effect records (the old behaviour)
 DEMO_LIGHT_DIR_SIGN = 1          # Cine2 2026-11-08: LP1 uInfiniteLight mDir as is (-1 = the old negation)
 # Cine11 2026-12-04 (Green Eye glossy silver in d22x01 / d22x02, LP1 matte olive): LP1 lights by mAttr (Lumen12, LP1
@@ -225,7 +250,8 @@ LIGHT_ATTR = os.environ.get("LP1DEMO_LIGHT_ATTR", "1") == "1"
 # if a balance-aware path ever draws them). The Green Eye's matte look is AK_CUBE's (f712: 59.6 -> 62.2 mean).
 # LP1DEMO_ATTR2_K=0.5 = Cine11's halving.
 ATTR2_K = float(os.environ.get("LP1DEMO_ATTR2_K", "1.0"))
-# UNTIL THE BLOOM STEP (Room1 2026-12-22, lead): people LP1 has in its cast shadow in a cut (about x 0.5), which ours lack;
+# LP1'S SHADE ON PEOPLE BY CUT (Room1 2026-12-22, lead: "until the bloom step"; the bloom is in since, and with it these
+# halves give LP1's own values, so they stay until LP1's cast shadow is ported): people LP1 has in its cast shadow in a cut (about x 0.5), which ours lack;
 # at full light they are blown out white (d11x00 f1221 Luka: face 224, LP1 140; d70000 f2307, f4859, f6116).
 # (demo, light): [(first, last frame of the cut, factor)], on the light's colour. To be replaced by LP1's own shade when
 # LP1's bloom is in. LP1DEMO_SHADE_UNTIL_BLOOM=0 = off.
@@ -236,14 +262,15 @@ SHADE_UNTIL_BLOOM = {
     ("d11x00", "hm_sabu_Light"): [(114, 195, 0.6)],
     ("d11x00", "yuri_G3_Light"): [(114, 195, 0.6), (1171, 1437, 0.5)],
     # everybody 2263-2446, Wayne 2447-2644 / 5426-5915 / 6066-6373, Yuri 2983-3232 / 4810-5115
-    ("d70000", "hm_mainLight"): [(2263, 2446, 0.5), (2983, 3232, 0.5)],
-    ("d70000", "hm_backLight"): [(2983, 3232, 0.5)],
-    ("d70000", "hm_subLight"): [(2983, 3232, 0.5)],
+    ("d70000", "hm_mainLight"): [(2263, 2446, 0.5), (2703, 2982, 0.6), (2983, 3232, 0.5)],
+    ("d70000", "hm_backLight"): [(2703, 2982, 0.6), (2983, 3232, 0.5)],
+    ("d70000", "hm_subLight"): [(2703, 2982, 0.6), (2983, 3232, 0.5)],
     ("d70000", "yuri_mainLight"): [(2263, 2446, 0.5), (2983, 3232, 0.5), (4810, 5115, 0.5)],
-    ("d70000", "byon_mainLight"): [(2263, 2548, 0.5), (6066, 6373, 0.5)],
-    ("d70000", "byon_backLight"): [(2263, 2446, 0.5), (2549, 2644, 0.5), (2983, 3232, 0.5), (5426, 5915, 0.5), (6066, 6373, 0.5)],
+    ("d70000", "byon_mainLight"): [(2263, 2548, 0.5), (2703, 2982, 0.6), (6066, 6373, 0.5)],
+    ("d70000", "byon_backLight"): [(2263, 2446, 0.5), (2447, 2548, 0.6), (2549, 2644, 0.5), (2703, 2982, 0.6), (2983, 3232, 0.5), (5426, 5915, 0.5), (6066, 6373, 0.5)],
     ("d70000", "byon_subLight"): [(2263, 2548, 0.5), (5426, 5915, 0.5), (6066, 6373, 0.5)],
     ("d70000", "subLight"): [(2263, 2548, 0.5)],
+    ("d70000", "PointLight"): [(2263, 2446, 0.4), (2447, 2548, 0.5), (2549, 2644, 0.4), (2703, 2982, 0.5), (2983, 3232, 0.6)],   # the lantern on Yuri and the bed
 }
 if os.environ.get("LP1DEMO_SHADE_UNTIL_BLOOM", "1") != "1":
     SHADE_UNTIL_BLOOM = {}
@@ -278,6 +305,12 @@ AK_CUBE = tuple(int(v) for v in _akc.split(",")[:3]) + (float(_akc.split(",")[3]
 # multiplied), each shown in the cuts of its scale. Scales within LM_SCALE_TOL are one copy. LP1DEMO_LM_SCALE=0 = before.
 LM_SCALE = os.environ.get("LP1DEMO_LM_SCALE", "1") == "1"
 LM_SCALE_TOL = 0.03
+# Cine9 2026-12-22 (m01-CS08, d22x06's town flat and grey): the stage converter bakes s221 / s222 without LP1's occlusion maps
+# (_OM: x0.5 on the town's walls, x1 on the roofs) and at a601's x1.2 instead of LP1's scale (1.0; the gate 1.5). These
+# demos get their own copies of the sets, baked by LP1's formula (demo_lightmaps); the stages keep theirs.
+# LP1DEMO_SCENERY_LM= (empty) = off.
+SCENERY_LM = set(filter(None, os.environ.get("LP1DEMO_SCENERY_LM", "d22x06").split(",")))
+SCENERY_LM_UNIT = float(os.environ.get("LP1DEMO_SCENERY_LM_UNIT", "1.0"))
 # d70000's sky dome (0.84 / 0.37 / 0.41): LP1's bloom lifts it back to a bright blue; ours has no such bloom yet, so scaled
 # it was dark grey (f3394, f3578). Left at 1 until the bloom is LP1's.
 LM_SCALE_SKIP = set(filter(None, os.environ.get("LP1DEMO_LM_SCALE_SKIP", "s131_8").split(",")))
@@ -328,13 +361,22 @@ class Source:
         for e in self.arc.entries:
             self.by.setdefault(e.name.lower(), []).append(e)
 
-    def find_texture(self, base):
-        """A texture by file name anywhere in this archive or LP1's core archives (weapons keep theirs in core)."""
+    def find_texture(self, base, full=None):
+        """A texture by its full LP1 name in LP1's core archives (weapons keep theirs in core), else by file name anywhere
+        in this archive or core. Room1 2026-12-23: full first. By file name alone the gun wp01 got wp41's lamp
+        (model\\wp\\wp41\\wplight_*) in d22x00 / d22x06, whose archive holds wp41, and its own from core in the others:
+        two versions of one shared output, the last build won."""
+        global _core
         t = mtlib.lp1_type_id("rTexture")
+        if full:
+            self.find_texture("")   # loads _core
+            for a in _core:
+                for e in a.entries:
+                    if e.type == t and e.name.lower() == full.lower():
+                        return e.data
         for e in self.arc.entries:
             if e.type == t and e.name.split(B)[-1].lower() == base.lower():
                 return e.data
-        global _core
         if _core is None:
             _core = []
             for p in (os.path.join(SRC1, "core.arc"), os.path.join(LP1REF, "ZZPack2", "core.arc")):
@@ -560,6 +602,23 @@ GLOW_TM, GLOW_MM = "lpc_white_TM", "lpc_black_MM"
 # GLOW_RGB is a fit for omc017's green, so the rule is per model (comma list). hm04 (hm04-02_BM) has a material of the
 # same kind (no normal map, word 0 0x4000): not checked, not on by default.
 GLOW_MODELS = [x for x in os.environ.get("LP1DEMO_GLOW_MODELS", "omc017").lower().split(",") if x]
+
+
+# Room1 2026-12-22 (d70000's lantern: LP1's glass is white-hot with a red halo): LP1 keys an actor's mLightMapScale too, a
+# factor on its materials' glow (_TM, word 1 bit 0x40; words 20..22). omc006: 1.6 to f2262, 1.2 to f2702, 2.2 after; one
+# value here (LP2 has no such field on an actor). LP1DEMO_PROP_GLOW="" = 1.
+PROP_GLOW = {k: float(v) for k, v in (e.split(":") for e in os.environ.get("LP1DEMO_PROP_GLOW", "omc006:1.4").split(",") if e)}
+
+
+def scaled_glow(mod, k):
+    """A converted model with its _TM glow colours x k (see PROP_GLOW)"""
+    mod = bytearray(mod)
+    hdr = struct.unpack_from("<HHHHIIIIIIIIIIIII", mod, 4)
+    for m in range(hdr[2]):
+        o = hdr[12] + 64 * hdr[8] + 0xA0 * m
+        if struct.unpack_from("<I", mod, o + 4)[0] & 0x40:
+            struct.pack_into("<3f", mod, o + 80, *[c * k for c in struct.unpack_from("<3f", mod, o + 80)])
+    return bytes(mod)
 
 
 def glow_id_materials(mod, rel_dir, out_dir, files):
@@ -811,7 +870,7 @@ def convert_model(src, path, out_dir, rel_dir):
         if base == GLOW_MM:   # Room1 2026-12-22: ours, see FLAT_MM_FILL
             files[os.path.join(out_dir, base + ".tex")] = stage_mod.black_mask_tex()
             continue
-        tsrc = src.get(model_dir + B + base, typ=t_tex1) or src.find_texture(base)
+        tsrc = src.get(model_dir + B + base, typ=t_tex1) or src.find_texture(base, model_dir + B + base)
         if tsrc is None:
             print("    texture %s missing (not in %s)" % (base, os.path.basename(src.path)))
             continue
@@ -827,6 +886,8 @@ def convert_model(src, path, out_dir, rel_dir):
         if CLEAR_MASK_BC1 and "_MM" in base.upper() and base.lower() in clear_masks:   # Hair1 2026-12-22
             tex = lp1_tex.mask_to_bc1(tex)
         files[os.path.join(out_dir, base + ".tex")] = tex
+    if path.split(B)[-1].lower() in PROP_GLOW:   # Room1 2026-12-22
+        mods = [scaled_glow(m, PROP_GLOW[path.split(B)[-1].lower()]) for m in mods]
     if GLOW_ID and path.split(B)[-1].lower() in GLOW_MODELS:   # End9 2026-12-10 (see GLOW_ID)
         mods = [glow_id_materials(m, rel_dir, out_dir, files) for m in mods]
     if AK_CUBE and path.lower().startswith("model" + B + "ak"):   # Cine11 2026-12-04 (see AK_CUBE)
@@ -870,6 +931,55 @@ def scaled_lightmaps(mod, scale):
             for c in range(3):
                 v = struct.unpack("<f", struct.pack("<I", w[20 + c]))[0]
                 w[20 + c] = struct.unpack("<I", struct.pack("<f", v * scale[c]))[0]
+    return m.encode()
+
+
+def demo_lightmaps(src, path, mod, rel, out_dir, files):
+    """Cine9 2026-12-22 (SCENERY_LM): the LP2 scenery MOD with a lightmap per material baked by LP1's own formula,
+    LM.rgb * LM.a * range * gXfLightMapScale (+0x50) * lerp(1, _OM, +0x6C), as files of this demo. Highlights above 1 go
+    into the material's scale (headroom)."""
+    import hashlib, lp1_mod, lp1_tex, stage_mod
+    ttex, tmod = mtlib.lp1_type_id("rTexture"), mtlib.lp1_type_id("rModel")
+    ents = src.arc.entries
+    e = next((x for x in ents if x.type == tmod and x.name.lower() == path.lower()), None)
+    m = lp1_mod.Lp2Model(mod)
+    if e is None:
+        return mod
+    m1 = lp1_mod.lp1_geo.Lp1Model(e.data)
+    mats1 = lp1_mod.lp1_materials(m1)
+    if len(mats1) != len(m.materials):
+        raise ValueError("%s: %d LP1 materials, %d of ours" % (path, len(mats1), len(m.materials)))
+    tex1 = {x.name.lower(): x.data for x in ents if x.type == ttex}
+    f32 = lambda u: struct.unpack("<f", struct.pack("<I", u))[0]
+    done, n = {}, 0
+    for w, mt in zip(m.materials, mats1):
+        if not w[3 + lp1_mod.SLOT_LM]:
+            continue
+        names = lp1_mod.fix_slots([m1.textures[k - 1] if k else None for k in mt["slots"]])
+        lm = names[lp1_mod.SLOT_LM]
+        if not lm or lm.lower() not in tex1:
+            continue
+        om = names[8] if len(names) > 8 and names[8] and names[8].lower() in tex1 else None
+        sc = [f32(mt["raw"][20 + c]) for c in range(3)]
+        bl = f32(mt["raw"][0x6C // 4]) if om else 0.0
+        key = (lm, om, round(sc[0], 3), round(bl, 3))
+        if key not in done:
+            conv = lambda t: lp1_tex.convert(tex1[t.lower()], t)[0]
+            occ = stage_mod.decode_grey(conv(om)) if om else None
+            raw, k = conv(lm), stage_mod.lp1_tex_scale(tex1[lm.lower()]) * sc[0]
+            hr = min(4.0, max(1.0, stage_mod._lm_peak(raw, k, occ, bl)))
+            t = "%sscr\\%s_%s" % (rel, lm.split("\\")[-1][:24], hashlib.md5(repr(key).encode()).hexdigest()[:4])
+            files[os.path.join(out_dir, "scr", t.split("\\")[-1] + ".tex")] = stage_mod.bake_lightmap(raw, k / hr, occ, bl)
+            done[key] = (t, hr)
+        t, hr = done[key]
+        if t not in m.textures:
+            m.textures.append(t)
+        w[3 + lp1_mod.SLOT_LM] = m.textures.index(t) + 1
+        for c in range(3):
+            w[20 + c] = struct.unpack("<I", struct.pack("<f", hr * SCENERY_LM_UNIT * sc[c] / (sc[0] or 1.0)))[0]
+        n += 1
+    m.tex_raw = None
+    print("    %s: %d materials, %d lightmaps by LP1's formula (occlusion, own scale)" % (path.split("\\")[-1], n, len(done)))
     return m.encode()
 
 
@@ -1007,8 +1117,16 @@ def build(name, models_done):
             mp = os.path.join(GAME, mrel + ".mod")
             if not os.path.exists(mp):
                 return None
-            for t in lp2_mod_textures(open(mp, "rb").read()):
-                if os.path.exists(os.path.join(GAME, t + ".tex")) and ("rTexture", t) not in preload_tex:
+            moddata = open(mp, "rb").read()
+            if name in SCENERY_LM and "sky" not in path.lower():   # Cine9 2026-12-22
+                mrel = rel + "scr" + B + path.split(B)[-1]
+                vp = os.path.join(out_dir, "scr", path.split(B)[-1] + ".mod")
+                if vp not in files:
+                    files[vp] = demo_lightmaps(src, path, moddata, rel, out_dir, files)
+                moddata = files[vp]
+            own = {os.path.basename(f)[:-4] for f in files if f.endswith(".tex")}
+            for t in lp2_mod_textures(moddata):
+                if (os.path.exists(os.path.join(GAME, t + ".tex")) or t.split(B)[-1] in own) and ("rTexture", t) not in preload_tex:
                     preload_tex.append(("rTexture", t))
             preload.append(("rModel", mrel))
             report["scenery"].append(mrel)
@@ -1019,7 +1137,7 @@ def build(name, models_done):
                     vn = "%s_lm%02X%02X%02X" % ((path.split(B)[-1],) + tuple(min(255, int(round(c * 100))) for c in sc))
                     vp = os.path.join(out_dir, vn + ".mod")
                     if vp not in files:
-                        files[vp] = scaled_lightmaps(open(mp, "rb").read(), sc)
+                        files[vp] = scaled_lightmaps(moddata, sc)
                     preload.append(("rModel", rel + vn))
                     return cls, rel + vn
             return cls, mrel
@@ -1387,6 +1505,8 @@ def build(name, models_done):
         newidx[i] = pos
         copies = len(fx_copies[i]) if i in fx_copies else len(lm_copies[i]) if i in lm_copies else \
             parts_of(i) + (1 if i in freeze_copy else 0)
+        if s.cls(i) == "uToneMapFilter" and name in HOT_BLOOM:   # Room1 2026-12-22
+            copies = 2
         pos += copies * (1 + sum(1 + (len(k) if k else 0) for _, k in recs))
         plan.append((i, recs, copies))
 
@@ -1434,6 +1554,10 @@ def build(name, models_done):
             # found for LP1's sun). Negating them swapped front and back lights: d11x00 f1633 Luka lit from behind
             # (hm_bakc_Light as the key, half the face black) instead of from the front as in LP1.
             vals = b"".join(struct.pack("<4f", -a, -b, -c, d) for a, b, c, d in s.values(j))
+        elif t == 7 and oc == "uPointLight" and nm == "mColor":   # Room1 2026-12-22 (POINT_LIGHT)
+            cuts = SHADE_UNTIL_BLOOM.get((name, s.name(s.recs[j][1])), ())   # its keys sit on the cuts
+            vals = b"".join(struct.pack("<4f", *([c * POINT_LIGHT_K * next((x for f0, f1, x in cuts if f0 <= f & 0xFFFFFF <= f1), 1.0)
+                                                  for c in v[:3]] + [LIGHT_ALPHA])) for v, f in zip(s.values(j), s.keys(j) or [0]))
         elif t == 7 and oc in ("uInfiniteLight", "uHemiSphereLight") and nm in ("mColor", "mRevColor"):
             vals = b"".join(struct.pack("<4f", a * LIGHT_SCALE, b * LIGHT_SCALE, c * LIGHT_SCALE, LIGHT_ALPHA)
                             for a, b, c, d in s.values(j))
@@ -1473,14 +1597,17 @@ def build(name, models_done):
         if oc == "uToneMapFilter" and nm in ("mBloomColor", "mBloomThreshold"):   # Cine2 2026-11-08
             obj = s.recs[j][1]
             fr = [x & 0xFFFFFF for x in s.keys(j)] or [0]
+            bloom_rule = BLOOM_OFFSET_GAIN > 0 and name not in BLOOM_GAIN_DEMO   # Room1 2026-12-22
             if nm == "mBloomColor":
                 sc, scf = s.field(obj, "BloomScale")
                 en, enf = s.field(obj, "EnableBloom")
                 of, off = s.field(obj, "mBloomOffset")   # Fog 2026-11-24
                 def gain(f):
-                    return BLOOM_OFFSET_GAIN / max(1.0, at(of, off, f, 20.0)) if BLOOM_OFFSET_GAIN > 0 else BLOOM_GAIN_DEMO.get(name, BLOOM_GAIN)
+                    return BLOOM_OFFSET_GAIN / max(1.0, at(of, off, f, 20.0)) if bloom_rule else BLOOM_GAIN_DEMO.get(name, BLOOM_GAIN)
                 cv = list(s.values(j))
-                extra = sorted({f for t_, f_ in ((en, enf), (sc, scf)) if t_ for f in f_} - set(fr)) if BLOOM_ENABLE_KEYS and keys else []
+                hot = HOT_BLOOM[name] if cur_part[0] == 1 and name in HOT_BLOOM else None   # Room1 2026-12-22: the second filter
+                th, thf = s.field(obj, "mBloomThreshold")
+                extra = sorted({f for t_, f_ in ((en, enf), (sc, scf)) + (((of, off),) if bloom_rule else ()) + (((th, thf),) if hot else ()) if t_ for f in f_} - set(fr)) if BLOOM_ENABLE_KEYS and keys else []
                 if extra:   # Cine9 2026-12-22 (m01-CS28): d22x01 keys the colour once (f0) and EnableBloom 1 / 0 / 1 at
                     # f0 / 397 / 515: without keys of its own our bloom stayed on and turned the ice spikes and the
                     # floor into one white block. Step keys at every EnableBloom / BloomScale change
@@ -1491,8 +1618,12 @@ def build(name, models_done):
                     kind = (kind & 0xFFFF) | len(fr) << 16   # the record's key count
                 vals = b"".join(struct.pack("<4f", *([c * at(sc, scf, f, 1.0) * gain(f) * (1 if at(en, enf, f, 1) else 0)
                                                       for c in v[:3]] + [0.0])) for v, f in zip(cv, fr))
+                if hot:
+                    vals = b"".join(struct.pack("<4f", *([hot[1] if at(en, enf, f, 1) and not at(th, thf, f, 0.0) else 0.0] * 3 + [0.0])) for f in fr)
+            elif cur_part[0] == 1 and name in HOT_BLOOM:
+                vals = struct.pack("<%df" % len(fr), *[HOT_BLOOM[name][0]] * len(fr))
             else:
-                vals = struct.pack("<%df" % len(fr), *[v * BLOOM_T_SCALE + (BLOOM_OFFSET_T if BLOOM_OFFSET_GAIN > 0 else BLOOM_T_ADD)
+                vals = struct.pack("<%df" % len(fr), *[v * BLOOM_T_SCALE + (BLOOM_OFFSET_T if bloom_rule else BLOOM_T_ADD)
                                                        for v in s.values(j)])
         if oc == "uImagePlaneFilter" and nm in ("mpTexture", "mPos", "mScale") and placed:   # Cine2 2026-11-08
             obj = s.recs[j][1]
@@ -1523,6 +1654,13 @@ def build(name, models_done):
                 kind = (kind & 0xFFFF) | (len(pk) << 16)
                 keys = struct.pack("<%dI" % len(pk), *pk)
                 vals = b"".join(struct.pack("<4f", *v) for v in pv)
+        if oc == "uDOFFilter" and DOF_COUNT and nm == "mBlurSize":   # Room1 2026-12-22 (see DOF_COUNT): the count's keys
+            cj = next((q for q in s.children(s.recs[j][1]) if s.name(q) == "mBlurCount"), None)
+            if cj is not None and s.keys(cj):
+                size, fr = s.values(j)[0] * DOF_COUNT, list(s.keys(cj))
+                kind = (kind & 0xFFFF) | len(fr) << 16
+                keys = struct.pack("<%dI" % len(fr), *[x & 0xFFFFFF for x in fr])
+                vals = struct.pack("<%df" % len(fr), *[size * max(1, v) for v in s.values(cj)])
         nm = RENAME.get((ctx or oc, nm), nm)   # Cine2 2026-11-08
         return w.add(kind, owner, nm, s.recs[j][3], keys, vals)
 
@@ -1798,6 +1936,15 @@ def build_audio(src, name, out_dir, rel, files):
                 lp1_stream=sname)
 
 
+def missing_sources(game, names):
+    """Room1 2026-12-23: what a build reads beside its output and doesn't find (a build without it drops the scenery and
+    effect objects with exit 0: d22x06 kept 32 objects instead of 81). [] = complete."""
+    bad = [] if os.path.isdir(os.path.join(game, "lpc", "scr")) else [os.path.join(game, "lpc", "scr")]
+    if DEMO_FX:
+        bad += [p for p in (os.path.join(game, "lpc", "fx", "demo", n, "fx.txt") for n in names) if not os.path.exists(p)]
+    return bad
+
+
 def main(argv):
     if not argv or argv[0] == "list":
         for n in MISSION0:
@@ -1825,6 +1972,15 @@ def main(argv):
                 OUT = os.path.join(GAME, "lpc", "demo")
             names = names[:k] + names[k + 2:]
         names = names or [n for n in MISSION0 if demo_arcs(n)]
+        if "--out" in argv:
+            bad = missing_sources(GAME, names)
+            if bad and os.environ.get("LP1DEMO_BARE") != "1":
+                print("lp1_demo: nothing built: the converted scenery / effects this build reads are not beside the output:")
+                for b in bad:
+                    print("   missing", b)
+                print("--out takes a test copy (LP2o) or a folder inside a copy's nativePC (game\\LP2o\\nativePC\\lpc-train-data);"
+                      " LP1DEMO_BARE=1 builds without them (a first build, before lp1_demo_fx.py).")
+                return 2
         models = {}
         reps = {}
         for n in names:

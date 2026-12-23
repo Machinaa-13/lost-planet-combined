@@ -30,6 +30,7 @@
 #include "lp1_vsboard.h"   // Board 2026-11-25
 #include "lp1_hints.h"
 #include "lp1_demo.h"
+#include "../dev/construct_profile.h"   // Forge9m 2026-12-22: Construct writes no hints seen
 #include "../door/json.h"
 #include "../ui/ui_ingame.h"
 #include "../ui/ui.h"
@@ -224,6 +225,7 @@ bool SeenLocal(int page) {
     return GetPrivateProfileIntW(L"Lp1HintsSeen", k, 0, (g_gameDir + L"\\LPCStats.ini").c_str()) != 0;
 }
 void MarkSeenLocal(int page) {
+    if (CProfileNoProgress()) { CProfileRefused("lp1 hints seen"); return; }   // Forge9m 2026-12-22
     wchar_t k[16];
     swprintf_s(k, L"%d", page);
     WritePrivateProfileStringW(L"Lp1HintsSeen", k, L"1", (g_gameDir + L"\\LPCStats.ini").c_str());

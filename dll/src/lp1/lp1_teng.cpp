@@ -39,6 +39,7 @@
 #include <cstring>
 #include <mutex>
 #include <atomic>
+#include "../dev/construct_profile.h"   // Forge9m 2026-12-22: no LP1 drain in Construct's EMPTY profile
 
 #pragma intrinsic(_ReturnAddress)
 
@@ -382,6 +383,7 @@ const char* TengModeName(TengMode m) {
 }
 TengMode TengModeNow() {
     PollRules();
+    if (g_mode == TengMode::Lp1Drain && CProfileEmptyNow()) return TengMode::Normal;   // Forge9m 2026-12-22: Construct EMPTY: LP1 drain held
     return g_mode;
 }
 bool TengModeFromHost() { PollRules(); return g_modeHost; }

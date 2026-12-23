@@ -23,6 +23,10 @@ BOX = (650, 130, 1230, 560)
 def run(s):
     sys.path.insert(0, os.path.join(WORK, "lp1-port"))
     import lp1_mod
+    import lp1_scnshine
+    if "s111" not in lp1_scnshine.SHINE_STAGES:   # Doors1 2026-12-23: the lead took the rock out until the look is refitted
+        s.check("the wet rock is switched off for s111 (lp1_scnshine.SHINE_STAGES): nothing to check", True)
+        return
     lpc = os.path.join(os.path.dirname(WORK), "game", s.copy, "nativePC", "lpc")
     m = lp1_mod.Lp2Model(open(os.path.join(lpc, "scr", "stage1", "s111", "s111.mod"), "rb").read())
     p = [struct.unpack("<f", struct.pack("<I", w[19]))[0] for w in m.materials]

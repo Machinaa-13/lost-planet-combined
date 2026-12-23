@@ -7,7 +7,7 @@ import os
 NAME = "LP1's light: the stair-top door's red logo"
 NEEDS = None
 TAGS = ("lp1", "s223", "look", "objlight")
-XFAIL = "red 37.5 of LP1's 77 = 49 % (limit 60 %; was none): readable, darker than LP1, cause open (Doors1 2026-12-22)"
+XFAIL = None   # was 37.5 of 77 (49 %) until LP1's scenery sun kept its light in LP2's cast shadow (2026-12-23): 48.5
 
 
 def run(s):

@@ -2,6 +2,7 @@
 #include "ui_map.h"
 #include "ui_internal.h"
 #include "ui_ingame.h"  // StatsPlayer (whose LPCStats.ini section)
+#include "../dev/construct_profile.h"   // Forge9m 2026-12-22: Construct records no ranks
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -139,6 +140,7 @@ int MapLp1Rank(const std::string& key) {
 
 void MapRecordRank(const std::string& key, int rank) {
     if (key.empty() || rank < 1 || rank > 5) return;
+    if (CProfileNoProgress()) { CProfileRefused("rank"); return; }   // Forge9m 2026-12-22
     int old = MapLp1Rank(key);
     if (old >= rank) return;
     WritePrivateProfileStringW(RankSection().c_str(), Wide(key).c_str(), Wide(MapRankLetter(rank)).c_str(), StatsFile().c_str());

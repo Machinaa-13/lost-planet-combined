@@ -527,13 +527,16 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
         rows.push_back({kPropMapFog, "FOG", v.mapFog ? "on" : "off", v.mapFog ? 0.f : 1.f, v.mapFog ? 0.f : 1.f, true});
         rows.push_back({kPropMapPreview, "PLAY-TEST AS", ConstructModeLabel(v.mapPreview), (float)(v.mapPreview <= -1 ? kModeCount - 1 : v.mapPreview - 1),
                         (float)(v.mapPreview >= kModeCount - 1 ? -1 : v.mapPreview + 1), true});
+        // Forge9: the level's own mission under the layout in play-tests; the level's pickups / Vital Suits (reloads)
+        rows.push_back({kPropMapMission, "MISSION", v.mapMission ? "on (in play-tests)" : "off (empty map)", v.mapMission ? 0.f : 1.f, v.mapMission ? 0.f : 1.f, true});
+        if (v.inMode) rows.push_back({kPropMapLevelItems, "LEVEL PICKUPS", v.mapLevelItems ? "on" : "off", v.mapLevelItems ? 0.f : 1.f, v.mapLevelItems ? 0.f : 1.f, true});
         // Forge8: the saved layout (Ctrl+O on the keyboard; this row for the pad) and the auto-save interval
         rows.push_back({kPropMapLoad, "SAVED LAYOUT", "press to load", 0.f, 0.f, true});
         static const int kAuto[] = {0, 1, 2, 3, 5, 10, 15, 30};
         const int na = (int)(sizeof(kAuto) / sizeof(int));
         if (v.autoSaveMin <= 0) _snprintf_s(b, _TRUNCATE, "off"); else _snprintf_s(b, _TRUNCATE, "every %d min", v.autoSaveMin);
         rows.push_back({kPropMapAutoSave, "AUTO-SAVE", b, (float)stepOf(kAuto, na, v.autoSaveMin, -1), (float)stepOf(kAuto, na, v.autoSaveMin, 1), true});
-        rows.push_back({kPropMapLeave, "LEAVE CONSTRUCT", "back to normal play", 0.f, 0.f, true});   // Forge8 (ForgeCheck 27)
+        rows.push_back({kPropMapLeave, "LEAVE CONSTRUCT", v.inMode ? "to the main menu" : "back to normal play", 0.f, 0.f, true});   // Forge8 (ForgeCheck 27)
     }
     switch (it->type) {
     case kConSpawn:
@@ -787,6 +790,7 @@ void ConstructUiDraw() {
         Panel(dl, ImVec2(p.x - fs * 0.9f, p.y - fs * 0.45f), ImVec2(p.x + w + fs * 0.9f, p.y + fs * 1.45f), a);
         Text(dl, Font::Body, p, Alpha(col::Ice, a), s);
     };
+    if (IngameCapturing()) return;   // Forge9: our pause menu is up (the mode's own pause menu): the editor's marks wait under it
     BakeNote(dl, v, W, H, dt);
     if (v.mode != 1) {   // play / off: only the messages
         if (toast && !v.bake) banner(v.toast.c_str(), H * 0.12f, fminf(1.f, (float)(3.0 - v.toastAge) * 2.f));
@@ -868,7 +872,7 @@ void ConstructUiDraw() {
     float px0 = W - cx1 >= pw + H * 0.06f ? cx1 + H * 0.03f : W - pw - H * 0.03f;
     float py0 = H * 0.10f;
     float lineH = sm * 1.45f;
-    float py1 = py0 + pad * 2.f + sm * 2.2f + lineH * 15.f;   // Forge4: + BUDGET, LIVE UNITS; Forge6: + SELECTED
+    float py1 = py0 + pad * 2.f + sm * 2.2f + lineH * (v.inMode ? 16.f : 15.f);   // Forge4: + BUDGET, LIVE UNITS; Forge6: + SELECTED; Forge9: + LAYOUT
     Panel(dl, ImVec2(px0, py0), ImVec2(px0 + pw, py1), 1.f);
     float y = py0 + pad, x = px0 + pad;
     Text(dl, Font::Small, ImVec2(x, y), col::Heading, "CONSTRUCT", sm * 0.12f);
@@ -879,11 +883,23 @@ void ConstructUiDraw() {
     y += sm * 0.8f;
     auto row = [&](const char* k, const std::string& val, ImU32 vc) {
         Text(dl, Font::Small, ImVec2(x, y), col::IceDim, k);
-        Text(dl, Font::Small, ImVec2(x + pw * 0.40f, y), vc, val.c_str());
+        std::string s = val;   // Forge9 12-23: long map / layout names end in ".." inside the panel
+        float room = pw * 0.60f - pad;
+        if (TextWidth(Font::Small, s.c_str()) > room) {
+            while (!s.empty() && TextWidth(Font::Small, (s + "..").c_str()) > room) {
+                while (!s.empty() && ((unsigned char)s.back() & 0xC0) == 0x80) s.pop_back();   // one whole UTF-8 character
+                if (!s.empty()) s.pop_back();
+            }
+            s += "..";
+        }
+        Text(dl, Font::Small, ImVec2(x + pw * 0.40f, y), vc, s.c_str());
         y += lineH;
     };
     auto count = [&](int n, int max) { char b[32]; if (max > 0) _snprintf_s(b, _TRUNCATE, "%d / %d", n, max); else _snprintf_s(b, _TRUNCATE, "%d", n); return std::string(b); };
-    row("MAP", v.map + (v.dirty ? "  (unsaved)" : ""), v.dirty ? col::OrangeText : col::Ice);
+    if (v.inMode) {   // Forge9: the mode's layout by name, the map by its readable name
+        row("LAYOUT", v.layout + (v.dirty ? "  (unsaved)" : ""), v.dirty ? col::OrangeText : col::Ice);
+        row("MAP", v.mapLabel, col::Ice);
+    } else row("MAP", v.map + (v.dirty ? "  (unsaved)" : ""), v.dirty ? col::OrangeText : col::Ice);
     row("PLACING", placing ? (placing->type == kConSpawn ? std::string("Player spawn") : placing->label) : "-", col::SelText);
     char sn[96];
     if (v.noSnap) _snprintf_s(sn, _TRUNCATE, v.pad ? "off" : "off (Alt)");
@@ -920,8 +936,10 @@ void ConstructUiDraw() {
     // key hints along the bottom of the centre 16:9
     float hy = H - H * 0.05f, hx = cx0 + H * 0.04f;
     // Forge8 (new-user pass): a soft dark band under the hints, so they read over bright sand / snow too
-    dl->AddRectFilledMultiColor(ImVec2(cx0, hy - H * 0.03f), ImVec2(W - cx0, H), WithA(col::Shade, 0), WithA(col::Shade, 0),
-                                WithA(col::Shade, 150), WithA(col::Shade, 150));
+    // Forge9 12-23: solid under the text itself (the fade alone left white labels on bright snow), a fade above it
+    dl->AddRectFilledMultiColor(ImVec2(cx0, hy - H * 0.045f), ImVec2(W - cx0, hy - H * 0.012f), WithA(col::Shade, 0), WithA(col::Shade, 0),
+                                WithA(col::Shade, 190), WithA(col::Shade, 190));
+    dl->AddRectFilled(ImVec2(cx0, hy - H * 0.012f), ImVec2(W - cx0, H), WithA(col::Shade, 190));
     char play[16];
     _snprintf_s(play, _TRUNCATE, "%s", v.keyVk == 0xC0 ? "`" : (v.keyVk >= 'A' && v.keyVk <= 'Z') ? std::string(1, (char)v.keyVk).c_str() : "KEY");
     if (v.keyVk != 0xC0 && !(v.keyVk >= 'A' && v.keyVk <= 'Z')) {   // Forge8 (ForgeCheck minor): Windows' name of the key, not "KEY"

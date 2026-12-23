@@ -14,6 +14,7 @@
 #include "lp1_objectives.h"
 #include "mission.h"
 #include "../door/json.h"
+#include "../dev/construct_profile.h"   // Forge9m 2026-12-22: no objectives in Construct's EMPTY profile
 #include <mutex>
 #include <set>
 
@@ -220,6 +221,7 @@ void Lp1ObjectivesTick() {
 }
 
 bool Lp1ObjectivesNow(Lp1ObjState* out) {
+    if (CProfileEmptyNow()) { *out = Lp1ObjState(); return false; }   // Forge9m 2026-12-22: EMPTY: no mission, no objectives
     std::lock_guard<std::mutex> l(g_lock);
     *out = g_state;
     return g_state.valid;

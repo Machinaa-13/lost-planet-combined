@@ -52,6 +52,7 @@ bool Lp1ShadowLightsActive();
 void Lp1ShadowLightsUpdate();
 float Lp1ShadowLightsScale(uint32_t g);
 bool Lp1ShadowLightsPerUnit(uint32_t attr);   // Doors1 2026-12-22
+uint32_t Lp1ShadowLightsGroup(const uint8_t* light, int kind, uint32_t g);   // Doors1 2026-12-23
 
 namespace {
 
@@ -784,7 +785,7 @@ void LooksExtra(bool on) {
                 float k = (g & 0x210000) ? g_look.charRig : (g & 0x2000) ? g_look.charStage : 1.f;   // human rig / LP1's
                 uint32_t attr = 0;
                 if (shadows && !(c < 3 && ReadU(u + 0x24, &attr) && Lp1ShadowLightsPerUnit(attr)))   // Doors1: SH lights dim per unit
-                    k *= Lp1ShadowLightsScale(g);   // Lumen10 2026-12-02
+                    k *= Lp1ShadowLightsScale(Lp1ShadowLightsGroup(u, c, g));   // Lumen10 2026-12-02; Doors1: LP1's own group
                 bool mine = false;
                 for (auto& x : g_owned) if (x.unit == u && x.off == 0x40) { mine = true; break; }
                 if (k == 1.f && !mine) continue;   // Lumen10: once owned, keep writing (back to x1 when out of shadow)

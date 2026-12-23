@@ -33,6 +33,7 @@
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSettle after our frame work
 #include "../teng_supplier.h"  // Supplier 2026-11-26: T-ENG SUPPLIER rule, mid-game changes
 #include "construct.h"  // Forge1 2026-12-08
+#include "construct_profile.h"  // Forge9m 2026-12-22
 
 bool Lp1SetTable(const std::string& tables);  // lp1_redirect.cpp
 std::string Lp1CurrentTable();
@@ -700,8 +701,13 @@ std::string DropBakeTables(const std::string& tables) {
 bool ApplyTables(const WarpLevel& l) {
     std::string want = IsLp1Area(l) ? l.table : std::string();
     if (!ConstructBakeTables()) want = DropBakeTables(want);   // Forge8 (ForgeCheck 20)
-    if (!SameTables(Lp1CurrentTable(), want) && !Lp1SetTable(want)) return false;  // every ";"-separated table, extras added by lp1_redirect
-    WritePrivateProfileStringW(L"LP1Test", L"Redirect", Wide(DropBakeTables(want)).c_str(), (g_gameDir + L"\\LPC.ini").c_str());   // Forge8 (ForgeCheck 20)
+    // Forge9m 2026-12-22: with a Construct profile (now or next) the tables are loaded again even when they are the
+    // same, so the mission prefix (lp1\mission.cpp Lp1MissionPrefix) is rebuilt for the load
+    const bool profile = ConstructProfileNext().kind != CProfile::Off || ConstructProfileNow().kind != CProfile::Off;
+    if ((profile || !SameTables(Lp1CurrentTable(), want)) && !Lp1SetTable(want)) return false;  // every ";"-separated table, extras added by lp1_redirect
+    // Forge9m 2026-12-22: Construct never writes the Continue state; what counts is the profile of the load this warp makes
+    if (ConstructProgressBlocked() || ConstructProfileNext().kind != CProfile::Off) CProfileRefused("ini [LP1Test] Redirect");
+    else WritePrivateProfileStringW(L"LP1Test", L"Redirect", Wide(DropBakeTables(want)).c_str(), (g_gameDir + L"\\LPC.ini").c_str());   // Forge8 (ForgeCheck 20)
     return true;
 }
 
@@ -990,6 +996,7 @@ void __fastcall hkAreaMove(BYTE* self, void* edx) {
     { DK_SCOPE("ours: Lp1BanderoFrame"); Lp1BanderoFrame(); }   // Bandero 2026-12-22: Bandero's pistol in the cPlayer record (lp1\lp1_bandero.cpp)
     { DK_SCOPE("ours: DevRoomFrame"); DevRoomFrame(); }   // Lab 2026-11-03: dev room party off / light switch (dev\devroom.cpp)
     { DK_SCOPE("ours: door safe point (all)"); DoorSafePoint(); }  // dev door: queued changes are applied here, one per frame, before the area update
+    { DK_SCOPE("ours: ConstructProfileFrame"); ConstructProfileFrame(); }  // Forge9m 2026-12-22: Construct profile ends, LP2 EMPTY sweep, progress guard (dev\construct_profile.cpp)
     { DK_SCOPE("ours: Lp1MissionFrame"); Lp1MissionFrame(); }  // Forge 2026-11-02: LP1 mission runtime (src\lp1\mission.cpp), [LP1Test] Mission=1
     { DK_SCOPE("ours: Lp1VoiceFrame"); Lp1VoiceFrame(); }    // Chime 2026-11-02: LP1 radio voices + audio cues (src\lp1\lp1_voice.cpp), [LP1Test] Voices=1
     { DK_SCOPE("ours: Lp1WeatherFrame"); Lp1WeatherFrame(); }  // Horizon 2026-11-02: LP1 per-zone weather (src\lp1_weather.cpp), [LP1Test] Weather=1

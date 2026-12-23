@@ -190,6 +190,7 @@ SUPPLIERF(supplierRetired) SUPPLIERF(supplierPending)
 bool GetLp1PickupMg(double* v) { return Lp1PickupsDoorGet("mgRounds", v); }
 #define LOADOUTF(n) bool GetLp1Loadout_##n(double* v) { return Lp1LoadoutDoorGet(#n, v); }   // Loadout1 2026-12-08
 LOADOUTF(rule) LOADOUTF(applied) LOADOUTF(applies) LOADOUTF(pending)
+LOADOUTF(keep) LOADOUTF(kept) LOADOUTF(carry)   // Roar6 2026-12-23: KEEP WEAPONS
 bool SetLp1LoadoutRule(double v) { ui::IniWrite(L"Rules", L"Loadout", v != 0 ? "Game" : "Custom"); return true; }
 bool GetLp1PickupOffers(double* v) { return Lp1PickupsDoorGet("offers", v); }
 bool GetLp1PickupGrenades(double* v) { return Lp1PickupsDoorGet("grenades", v); }
@@ -286,6 +287,9 @@ KEYSF(sel) KEYSF(step)   // Expo 2026-11-07
 // our menus' test input and state (ui_menu.cpp, Menus 2026-11-28)
 #define MENUF(n) bool GetMn_##n(double* v) { return ui::MenuDoorGet(#n, v); } bool SetMn_##n(double v) { return ui::MenuDoorSet(#n, v); }
 MENUF(mx) MENUF(my) MENUF(click) MENUF(rclick) MENUF(wheel) MENUF(nav) MENUF(padNav) MENUF(changes) MENUF(editing) MENUF(hitList) MENUF(hitRow) MENUF(hitShown) MENUF(hitY) MENUF(hitX) MENUF(hitVX) MENUF(hitLX) MENUF(hitRX) MENUF(screen) MENUF(sel) MENUF(edit) MENUF(top) MENUF(value)
+MENUF(modCat) MENUF(modCatSel) MENUF(modSel) MENUF(modValue) MENUF(modChanged) MENUF(modResetAsk) MENUF(ruleCount) MENUF(catCount) MENUF(catErrors) MENUF(modReread)
+MENUF(modCatChanged0) MENUF(modCatChanged1) MENUF(modCatChanged2) MENUF(modCatChanged3) MENUF(modCatChanged4) MENUF(modCatChanged5) MENUF(modCatChanged6) MENUF(modCatChanged7)
+MENUF(con_group) MENUF(con_map) MENUF(con_mission) MENUF(con_maps) MENUF(con_act) MENUF(con_layouts) MENUF(con_ask)   // Forge9: CONSTRUCT's map screen
 #undef MENUF
 // menu themes (ui\ui_theme.cpp, MenuTheme2 2026-12-03)
 #define THEMEF(n) bool GetTh_##n(double* v) { return ui::ThemeDoorGet(#n, v); } bool SetTh_##n(double v) { return ui::ThemeDoorSet(#n, v); }
@@ -542,19 +546,44 @@ const Field kFields[] = {
     {"menu.padNav", nullptr, 0, T::Fn, 1, 511, true, "ui", "the same as a controller press (pad key hints)", GetMn_padNav, SetMn_padNav},
     {"menu.changes", nullptr, 0, T::Fn, 0, 0, false, "ui", "value rows changed so far (lobby, modifiers, settings pages)", GetMn_changes, NoSet},
     {"menu.editing", nullptr, 0, T::Fn, 0, 0, false, "ui", "1 = a value row is in the click-to-edit state", GetMn_editing, NoSet},
-    {"menu.hitList", nullptr, 0, T::Fn, 1, 4, true, "ui", "row geometry list: 1 campaign lobby 2 modifiers (lobby or pause page) 3 settings pages 4 pause menu rows (ui.tab numbers)", GetMn_hitList, SetMn_hitList},
-    {"menu.hitRow", nullptr, 0, T::Fn, 0, 200, true, "ui", "row geometry: row index in hitList", GetMn_hitRow, SetMn_hitRow},
+    {"menu.hitList", nullptr, 0, T::Fn, 1, 5, true, "ui", "row geometry list: 1 campaign lobby 2 modifiers (lobby or pause page; row = kRules index) 3 settings pages 4 pause menu rows (ui.tab numbers) 5 modifier categories (0..7, 99 BACK, 100 RESET ALL, 101 the category's RESET, 200 + c tab)", GetMn_hitList, SetMn_hitList},
+    {"menu.hitRow", nullptr, 0, T::Fn, 0, 255, true, "ui", "row geometry: row index in hitList", GetMn_hitRow, SetMn_hitRow},
     {"menu.hitShown", nullptr, 0, T::Fn, 0, 0, false, "ui", "1 = (hitList, hitRow) was drawn last frame", GetMn_hitShown, NoSet},
     {"menu.hitY", nullptr, 0, T::Fn, 0, 0, false, "ui", "that row's centre y (-1 not drawn)", GetMn_hitY, NoSet},
     {"menu.hitX", nullptr, 0, T::Fn, 0, 0, false, "ui", "a point on that row's label", GetMn_hitX, NoSet},
     {"menu.hitVX", nullptr, 0, T::Fn, 0, 0, false, "ui", "that row's value centre x (-1 none)", GetMn_hitVX, NoSet},
     {"menu.hitLX", nullptr, 0, T::Fn, 0, 0, false, "ui", "that row's < arrow x (-1 none)", GetMn_hitLX, NoSet},
     {"menu.hitRX", nullptr, 0, T::Fn, 0, 0, false, "ui", "that row's > arrow x (-1 none)", GetMn_hitRX, NoSet},
-    {"menu.screen", nullptr, 0, T::Fn, 0, 3, true, "ui", "our menu screen: 0 main 1 campaign 2 settings 3 modifiers 4 stage list 5 loadout (write 0..3 at the title)", GetMn_screen, SetMn_screen},
+    {"menu.screen", nullptr, 0, T::Fn, 0, 6, true, "ui", "our menu screen: 0 main 1 campaign 2 settings 3 modifiers 4 stage list 5 loadout 6 construct 7 construct map list 8 construct layouts (write 0..3, 6 at the title)", GetMn_screen, SetMn_screen},
+    {"menu.con_group", nullptr, 0, T::Fn, 0, 0, false, "ui", "Forge9: CONSTRUCT map screen: MAPS (0 dev room 1 LP1 2 LP2)", GetMn_con_group, NoSet},
+    {"menu.con_map", nullptr, 0, T::Fn, 0, 0, false, "ui", "Forge9: CONSTRUCT map screen: the chosen map's index in its group", GetMn_con_map, NoSet},
+    {"menu.con_mission", nullptr, 0, T::Fn, 0, 0, false, "ui", "Forge9: CONSTRUCT map screen: MISSION (0 off 1 on, -1 not read yet)", GetMn_con_mission, NoSet},
+    {"menu.con_maps", nullptr, 0, T::Fn, 0, 0, false, "ui", "Forge9: CONSTRUCT map screen: maps in the chosen group", GetMn_con_maps, NoSet},
+    {"menu.con_act", nullptr, 0, T::Fn, 0, 0, false, "ui", "Forge9: CONSTRUCT layouts list: the action panel row (0 open 1 rename 2 copy 3 delete; -1 closed)", GetMn_con_act, NoSet},
+    {"menu.con_layouts", nullptr, 0, T::Fn, 0, 0, false, "ui", "Forge9: CONSTRUCT map screen: layouts of the chosen map", GetMn_con_layouts, NoSet},
+    {"menu.con_ask", nullptr, 0, T::Fn, 0, 0, false, "ui", "Forge9: CONSTRUCT: 1 the name box is up, 2 the delete question", GetMn_con_ask, NoSet},
     {"menu.sel", nullptr, 0, T::Fn, 0, 0, false, "ui", "selected row of the screen showing", GetMn_sel, NoSet},
     {"menu.edit", nullptr, 0, T::Fn, 0, 0, false, "ui", "row being edited (click-to-edit), -1 none", GetMn_edit, NoSet},
     {"menu.top", nullptr, 0, T::Fn, 0, 0, false, "ui", "first row shown (modifiers, stage list)", GetMn_top, NoSet},
     {"menu.value", nullptr, 0, T::Fn, 0, 0, false, "ui", "the selected row's value index (modifiers: option; campaign: game / stage / difficulty)", GetMn_value, NoSet},
+    {"menu.modCat", nullptr, 0, T::Fn, -1, 7, true, "ui", "modifiers (Roar6): the open category, -1 = the category list (write N opens it; lobby list and pause page alike)", GetMn_modCat, SetMn_modCat},
+    {"menu.modCatSel", nullptr, 0, T::Fn, 0, 0, false, "ui", "the category list's highlighted row (0..7, 8 RESET ALL, 9 BACK)", GetMn_modCatSel, NoSet},
+    {"menu.modSel", nullptr, 0, T::Fn, 0, 0, false, "ui", "the highlighted rule (kRules index; ruleCount = BACK, ruleCount + 1 = the category's RESET)", GetMn_modSel, NoSet},
+    {"menu.modValue", nullptr, 0, T::Fn, 0, 0, false, "ui", "the highlighted rule's option index (-1 on BACK / RESET)", GetMn_modValue, NoSet},
+    {"menu.modChanged", nullptr, 0, T::Fn, 0, 0, false, "ui", "rules off their default (all categories)", GetMn_modChanged, NoSet},
+    {"menu.modResetAsk", nullptr, 0, T::Fn, 0, 0, false, "ui", "the RESET YES / NO box: -1 none, 0..7 that category, 8 everything", GetMn_modResetAsk, NoSet},
+    {"menu.ruleCount", nullptr, 0, T::Fn, 0, 0, false, "ui", "rules in the modifiers list", GetMn_ruleCount, NoSet},
+    {"menu.catCount", nullptr, 0, T::Fn, 0, 0, false, "ui", "modifier categories", GetMn_catCount, NoSet},
+    {"menu.catErrors", nullptr, 0, T::Fn, 0, 0, false, "ui", "0 = every rule in exactly one category (else see LPC.log 'ui: modifiers:')", GetMn_catErrors, NoSet},
+    {"menu.modReread", nullptr, 0, T::Fn, 1, 1, true, "ui", "write 1 = read LPC.ini [Rules] again (what a restart does)", GetMn_modReread, SetMn_modReread},
+    {"menu.modCatChanged0", nullptr, 0, T::Fn, 0, 0, false, "ui", "rules off their default in category 0", GetMn_modCatChanged0, NoSet},
+    {"menu.modCatChanged1", nullptr, 0, T::Fn, 0, 0, false, "ui", "rules off their default in category 1", GetMn_modCatChanged1, NoSet},
+    {"menu.modCatChanged2", nullptr, 0, T::Fn, 0, 0, false, "ui", "rules off their default in category 2", GetMn_modCatChanged2, NoSet},
+    {"menu.modCatChanged3", nullptr, 0, T::Fn, 0, 0, false, "ui", "rules off their default in category 3", GetMn_modCatChanged3, NoSet},
+    {"menu.modCatChanged4", nullptr, 0, T::Fn, 0, 0, false, "ui", "rules off their default in category 4", GetMn_modCatChanged4, NoSet},
+    {"menu.modCatChanged5", nullptr, 0, T::Fn, 0, 0, false, "ui", "rules off their default in category 5", GetMn_modCatChanged5, NoSet},
+    {"menu.modCatChanged6", nullptr, 0, T::Fn, 0, 0, false, "ui", "rules off their default in category 6", GetMn_modCatChanged6, NoSet},
+    {"menu.modCatChanged7", nullptr, 0, T::Fn, 0, 0, false, "ui", "rules off their default in category 7", GetMn_modCatChanged7, NoSet},
     {"ui.theme", nullptr, 0, T::Fn, 0, 1, true, "ui", "menu theme: 0 Halo, 1 Lost Planet (write = switch live, not saved; the settings row saves [UI] Theme)", GetTh_theme, SetTh_theme},
     {"ui.themeReload", nullptr, 0, T::Fn, 1, 1, true, "ui", "write 1 = reload the theme data (nativePC\\lpc\\ui\\themes\\<id>.theme overrides the built-in data)", GetTh_themeReload, SetTh_themeReload},
     {"ui.themeGame", nullptr, 0, T::Fn, 0, 2, false, "ui", "the game the theme's second accent follows now (1 LP1 frost, 2 LP2 violet)", GetTh_themeGame, NoSet},
@@ -644,6 +673,9 @@ const Field kFields[] = {
     {"lp1.loadoutRule", nullptr, 0, T::Fn, 0, 1, true, "lp1", "host rule [Rules] Loadout: 1 Game (default: LP1 stages give LP1's start set at a mission start / Retry, carried across stages) / 0 Custom (LP2's spawn + LOADOUTS picks)", GetLp1Loadout_rule, SetLp1LoadoutRule},
     {"lp1.loadoutApplied", nullptr, 0, T::Fn, 0, 1e6, false, "lp1", "LP1 loadouts applied to you since this LP1 stage loaded (0 = LP2's spawn as it is)", GetLp1Loadout_applied, NoSet},
     {"lp1.loadoutApplies", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "LP1 loadouts applied since the start", GetLp1Loadout_applies, NoSet},
+    {"lp1.loadoutKeep", nullptr, 0, T::Fn, 0, 1, false, "lp1", "host rule [Rules] KeepWeapons (Roar6): 1 On = an LP1 mission start keeps what you carried out of the mission before; a Retry / restart gives that set again", GetLp1Loadout_keep, NoSet},
+    {"lp1.loadoutKept", nullptr, 0, T::Fn, -1, 99, false, "lp1", "KEEP WEAPONS: the mission whose start set LPCStats.ini [KeepWeapons] holds for you (-1 none)", GetLp1Loadout_kept, NoSet},
+    {"lp1.loadoutCarry", nullptr, 0, T::Fn, 0, 1, false, "lp1", "KEEP WEAPONS: 1 = you left a cleared mission's last stage and what you carried waits for the next mission's start", GetLp1Loadout_carry, NoSet},
     {"lp1.loadoutPending", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = this load's LP1 loadout waits for your body to stand", GetLp1Loadout_pending, NoSet},
     {"lp1.pickupMgRounds", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "MG rounds taken off what players carry on LP1 stages (aArea_1_08 kept them: endless MG) since the start", GetLp1PickupMg, NoSet},
     {"lp1.pickupOffers", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "same-weapon pickup tests answered yes by LP1's rule (carried < max) on LP1 stages since the start", GetLp1PickupOffers, NoSet},

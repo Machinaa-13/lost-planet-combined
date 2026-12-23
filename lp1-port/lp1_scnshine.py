@@ -14,7 +14,9 @@ import argparse, os, struct, sys
 import numpy as np
 import lp1_geo, lp1_mod, lp1_tex, lp1_texdec, mtlib
 
-SHINE_STAGES = set(s for s in os.environ.get("LPC_SHINE_STAGES", "s111").split(",") if s)
+# Doors1 2026-12-23 (lead): off until the s111 look is refitted with it (team/hive11): 9.2 % from LP1 over the stops
+# against 7.6 % without, 7 of 20 lp1_look_match views off. LPC_SHINE_STAGES=s111 switches it on.
+SHINE_STAGES = set(s for s in os.environ.get("LPC_SHINE_STAGES", "").split(",") if s)
 LM_FLOOR = 0.02     # below this lightmap level the ratio is noise
 P_MAX = 8.0
 
