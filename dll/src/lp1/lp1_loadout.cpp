@@ -291,6 +291,8 @@ Set g_live;              // what you carried at the last mission frame (alive, o
 bool g_pending;
 double g_loadAt;
 int g_kind;
+int g_respawnsSeen;   // Roar7: Lp1MissionRespawns() handled (mission.cpp: dead -> alive on the same load = LP2's respawn)
+long g_respawnApplies;
 std::string g_why;
 long g_appliedNow, g_applies;
 
@@ -412,6 +414,7 @@ void OnLoad(const char* stage) {
     LoadData();
     g_appliedNow = 0;
     g_pending = false;
+    g_respawnsSeen = Lp1MissionRespawns();   // Roar7: a death before this load was a Retry / Restart (the load gives the set)
     g_kind = Lp1MissionLoadKind();
     g_loadAt = LpcTestNow();
     g_ruleAt = -1e9;   // the rule as it is now
@@ -452,10 +455,41 @@ void OnLoad(const char* stage) {
     g_pending = true;
 }
 
+// Roar7 2026-12-23: LP2's respawn after a death (uCtrlPlayer::vfunc_17 state 5, spawnBody keep 1: co-op, and solo with
+// [LP1Test] Lp1Continue=0) loads nothing, so OnLoad never saw it: you stood up with LP2's respawn guns (measured LP2s,
+// s104: MG 50/350 and grenades 325/325 instead of LP1's 300 / 10; a kept set lost). A death is LP1's Retry, so the
+// respawn gets the Retry's set: with KEEP WEAPONS what you came into the mission with (LPCStats.ini, your own), else
+// LP1's start set with the stage's changes. The rule is the host's (HostRule), the set each player's own.
+void OnRespawn(const std::string& stage) {
+    int mission = Lp1MissionNumber();
+    Set kept;
+    if (RuleKeep() && LoadKept(mission, &kept)) {
+        g_target = kept;
+        g_why = "respawn in " + stage + " (KEEP WEAPONS: what you came into Mission " + std::to_string(mission) + " with)";
+    } else {
+        const char* note = "";
+        DWORD lp1[8];
+        memcpy(lp1, g_start, sizeof lp1);
+        StageChanges(stage.c_str(), lp1, &note);
+        g_target = FromLp1(lp1);
+        g_why = "respawn in " + stage + note;
+    }
+    g_appliedNow = 0;
+    g_loadAt = LpcTestNow();
+    g_pending = true;
+    g_respawnApplies++;
+}
+
 void OnFrame(const char*, double, float) {
     if (!RuleGame()) { g_pending = false; return; }
     u8* body = Body();
     if (!body) return;
+    int rs = Lp1MissionRespawns();
+    if (rs != g_respawnsSeen) {   // alive again on the same load: LP2's respawn (hooks get no frames while you're dead)
+        g_respawnsSeen = rs;
+        std::string stage = Lp1MissionStage();
+        if (!stage.empty()) OnRespawn(stage);
+    }
     if (g_pending) {
         u8 mode = 0xFF;
         if (LpcTestNow() - g_loadAt < 1.0 || !Rd(body + kMode, &mode) || mode != 0) return;   // LP2's spawn / teleport first
@@ -479,6 +513,7 @@ bool Lp1LoadoutDoorGet(const char* name, double* v) {
     if (!strcmp(name, "keep")) { *v = RuleKeep() ? 1 : 0; return true; }
     if (!strcmp(name, "kept")) { *v = KeptMission(); return true; }
     if (!strcmp(name, "carry")) { *v = g_carry.valid ? 1 : 0; return true; }
+    if (!strcmp(name, "respawns")) { *v = (double)g_respawnApplies; return true; }   // Roar7: respawn sets given
     return false;
 }
 

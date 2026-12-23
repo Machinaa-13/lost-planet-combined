@@ -37,7 +37,8 @@ bool Lp1MissionFireNow(const std::string& zone, std::string* what, std::string* 
 bool Lp1MissionFlagNow(int kind, int no, int ctrl, unsigned* oldWord, unsigned* newWord, std::string* why);
 bool Lp1MissionWordNow(int kind, unsigned value, unsigned* oldWord, std::string* why);   // whole word
 bool Lp1MissionReloadNow(std::string* what, std::string* why);   // re-read mission.json (flags kept)
-bool Lp1MissionDieNow(std::string* why);                    // your character's life to 0 (test deaths)
+bool Lp1MissionDieNow(std::string* why);
+int Lp1MissionRespawns();                                    // Roar7: LP2 respawns seen (dead -> alive on the same load; lp1_loadout.cpp)                    // your character's life to 0 (test deaths)
 bool Lp1MissionRestartNow(std::string* why);                // back to the last checkpoint (flag snapshot + warp)
 double Lp1MissionLoadedAt();                                 // Continue 2026-11-25: when the current stage loaded (0 = none): a new load = a new value
 int Lp1MissionLoadKind();        // Loadout1 2026-12-08: the current stage's load: 1 mission start, 2 arrival from another stage of the mission, 3 retry (checkpoint restart / reload), 4 other; 0 none
