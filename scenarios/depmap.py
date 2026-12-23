@@ -179,7 +179,10 @@ def py_strings(text):
 
 
 def tokens(text):
-    tk = {"ini": set(), "fields": set(), "cmds": set(), "frags": set(), "stages": set()}
+    tk = {"ini": set(), "fields": set(), "cmds": set(), "frags": set(), "stages": set(), "tags": set()}
+    m = re.search(r'^TAGS\s*=\s*\(([^)]*)\)', text, re.M)   # Roar4 2026-12-22: a TAGS entry naming a converter
+    if m:
+        tk["tags"] = set(re.findall(r'"([\w\-]+)"', m.group(1)))
     for m in re.finditer(r'ini:(\w+)\.(\w+)', text):
         tk["ini"].add(m.group(2))
     for m in re.finditer(r'\.ini\(\s*"(\w+)\.(\w+)"', text):
@@ -428,6 +431,12 @@ class DepMap:
                     unmapped.append(f)
                 continue
             if f.startswith("lp1-port/") and f.endswith(".py"):
+                # Roar4 2026-12-22: a scenario whose TAGS name the converter (e.g. "lp1_doors") always runs when it
+                # changes (final_s111_iris missed lp1_doors.py's s111 dome hull: the data links alone deferred it)
+                for b, tk in self.tok.items():
+                    if base[:-3] in tk.get("tags", ()):
+                        take(b, "tagged %s (the converter changed)" % base[:-3], 1.0)
+                        forced.add(b)
                 text = _read(os.path.join(self.tree, f))
                 names_out = set(m.group(1) for m in re.finditer(r'([\w\-]+\.' + DATA_EXT + r')\b', text))
                 readers = set()

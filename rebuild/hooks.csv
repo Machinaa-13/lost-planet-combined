@@ -146,4 +146,8 @@ address,target,file,effect,what
 0x00a46620,"uAk0E break act: thiscall () RET",dll/src/lp1/lp1_aksound.cpp,observe,"the original runs; LP1's SEs for it are played before it. [LP1Test] AkridCodeSe (Sound14 2026-12-22)"
 0x00a2ac60,"uAk09::vfunc_162 (part break): thiscall () RET",dll/src/lp1/lp1_aksound.cpp,observe,"the original runs; LP1's SEs for it are played before it. [LP1Test] AkridCodeSe (Sound14 2026-12-22)"
 0x009ff750,"uAk00::vfunc_162 (part break): thiscall () RET",dll/src/lp1/lp1_aksound.cpp,observe,"the original runs; LP1's SEs for it are played before it. [LP1Test] AkridCodeSe (Sound14 2026-12-22)"
+0x00f73f90,"cInfoGame::scaleEnemyDamage: thiscall (int dmg, attacker) RET 8",dll/src/lp1/lp1_difficulty.cpp,patch,"LP1 stages: LP1's damage per level instead of LP2's. [LP1Test] DifficultyDamage (Vs9 2026-12-22)"
+0x009c3ac0,"uCharacterBase::addEnergy: thiscall (float) RET 4",dll/src/lp1/lp1_teng.cpp,patch,"LP1 drain mode: T-ENG lost to a hit = LP1's. [LP1Test] TengHitLp1 (Vs9 2026-12-22)"
+0x00b209e0,"uVitalSuit::vfunc_174: thiscall (float, int shape, hit) RET 0xC",dll/src/lp1/lp1_tough.cpp,patch,"LP1 stages: Akrid hits on your side's VSs as LP1. [LP1Test] VsHitLp1 (Vs9 2026-12-22)"
+0x00b3a090,"uVitalSuit::vfunc_168: thiscall (2 args) RET 8",dll/src/lp1/lp1_tough.cpp,patch,"LP1 stages: LP1's VS weak-spot factor (x1.4, guarded x0.9). [LP1Test] VsHitLp1 (Vs9 2026-12-22)"
 0x016de4f4,"nDraw::g_dxgiFormatTable[27]: DWORD DXGI_FORMAT",dll/src/lp1/lp1_lm7.cpp,patch,"BC3_UNORM -> BC7_UNORM (no LP2 texture uses format word 27) for LP1 stages' BC7 lightmap twins. [LP1Look] SmoothLightmaps (Look7 2026-12-22)"

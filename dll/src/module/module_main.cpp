@@ -48,6 +48,7 @@ static const Sym kSyms[] = {
     {"PartyRead", (void*)&PartyRead},
     {"PartyEngageGet", (void*)&PartyEngageGet},   // Squad 2026-11-02
     {"PartyEngageSet", (void*)&PartyEngageSet},
+    {"PartyGatherAcross", (void*)&PartyGatherAcross},   // Roar4 2026-12-22
     {"rb::CameraIfFresh", (void*)&CameraIfFresh},
     {"rb::Camera", (void*)&CameraAny},
     {"rb::LogCameraState", (void*)&LogCameraState},
