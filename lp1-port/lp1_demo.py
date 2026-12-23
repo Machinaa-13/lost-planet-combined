@@ -197,6 +197,13 @@ DEMO_LIGHT_DIR_SIGN = 1          # Cine2 2026-11-08: LP1 uInfiniteLight mDir as 
 # Now: attr 8 -> colour x (1 + d) / 2, mDiffuseFactor 2d / (1 + d); attr 2 only -> colour / 2, mDiffuseFactor 2
 # (diffuse unchanged in both, specular as LP1). LP1DEMO_LIGHT_ATTR=0 = copied as is (the old files).
 LIGHT_ATTR = os.environ.get("LP1DEMO_LIGHT_ATTR", "1") == "1"
+# End11 2026-12-22 (d22x00 f6451: the Akrid and Wayne at about half LP1's brightness since 12-04): in LP2's cut-scenes
+# mBalance does nothing (door, paused d22x00 f6451 and d22x01 f712: every line-8 uInfiniteLight's +0x2C set to -1 and to
+# 1, picture unchanged to the pixel; the colour alone lights them). So the attr-2 'colour / 2 + mDiffuseFactor 2' above
+# only halved the diffuse. Attr 2 now keeps LP1's full colour (= LP1's SH diffuse); mDiffuseFactor 2 stays (no specular
+# if a balance-aware path ever draws them). The Green Eye's matte look is AK_CUBE's (f712: 59.6 -> 62.2 mean).
+# LP1DEMO_ATTR2_K=0.5 = Cine11's halving.
+ATTR2_K = float(os.environ.get("LP1DEMO_ATTR2_K", "1.0"))
 # Cine11 2026-12-04: LP1's Akrid materials reflect sShader's XfEnvCube (d22x01 / d22x02 uEnvMap: the scene, re-rendered
 # at every cut around the camera target): a dull fog-grey sheen. Without a _CM slot LP2 bound its area cube and the
 # demo Green Eye came out chrome (sharp bright reflections; with the sheen words zeroed it is a matte dark brown). Demo
@@ -1237,7 +1244,7 @@ def build(name, models_done):
                         dd = at(dv, df, f, d) if dv else d
                         k = (1.0 + dd) / 2.0
                     elif at_ & 2:
-                        k = 0.5
+                        k = ATTR2_K   # End11 2026-12-22 (was 0.5, see ATTR2_K)
                     out.append(struct.pack("<4f", a * LIGHT_SCALE * k, b * LIGHT_SCALE * k, c * LIGHT_SCALE * k, LIGHT_ALPHA))
                 vals = b"".join(out)
         elif t == 8 and oc == "uInfiniteLight" and nm == "mDiffuseFactor" and LIGHT_ATTR:   # Cine11 2026-12-04
