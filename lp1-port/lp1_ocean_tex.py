@@ -60,7 +60,7 @@ OCEAN_FAR_W = (0.0, 0.4, 0.7, 0.85, 0.95)
 # LP1's own; the colours are in LP2's pre-fog space, fitted to real LP1 at s104 s6 (near, player on the ledge) and r03 (far).
 SEA_LOOK = dict(fresnel=(0.1, 0.0, 0.05, 0.1),            # F.x, F.y, horizon band half width, rim gain
                 deep=(0.30, 0.37, 0.44), shallow=(0.30, 0.37, 0.44),
-                sky=(0.85, 0.92, 1.0), low=(0.36, 0.42, 0.50))
+                sky=(0.95, 1.02, 1.1), low=(0.36, 0.42, 0.50))
 
 
 def sea_files(waves, oc):
