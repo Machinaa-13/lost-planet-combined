@@ -4,17 +4,19 @@ motion data, same light map): the gap was the glow scale. LP1's uAk0B::uAk0B 0x0
 construction (slots 1 / 3 x3, slot 2 x6; uAkrid::vfunc_216 0x007BB950), LP2 never drives the Sepia's glow, so ours
 stayed at 1 x the material's file colour. lp1_akglow.cpp SepiaScale ([LP1Test] SepiaGlowLp1=1).
   1. fresh s104, the route to the garage (Eyes1's stops 0..5): live Sepia come out.
-  2. every live Sepia: petal materials (slot 1 / 3) glow = 3 x file colour ((0.6, 0.3, 0) -> (1.8, 0.9, 0),
-     (0.7, 0.574, 0) -> (2.1, 1.72, 0)), red dots (slot 2) 6 x (1, 0, 0), shell (slot 0) 1 x."""
-NAME = "s104 Sepia petals glow as LP1 (LP1's uAk0B glow table: petals x3, dots x6)"
+  2. every live Sepia: material ids 2 / 3 (the (0.7, 0.574, 0) petal materials) glow x6 / x3, id 1 (a (1, 1, 1) part)
+     x3, the rest x1 (LP1: ids past its 4-entry table are x1)."""
+NAME = "s104 Sepia petals glow as LP1 (LP1's uAk0B glow table: ids 1 / 3 x3, 2 x6)"
 NEEDS = None
 TAGS = ("s104", "sepia_glow")
 XFAIL = None
 
 STOPS = [(1849, -17440, 7402), (-2780, -17449, 9804), (-7211, -17465, 8850), (-5747, -17975, 2156),
          (-7504, -18082, 1696), (-10984, -18305, 536)]
-FILE = {1: (0.7, 0.574, 0.0), 3: (0.6, 0.3, 0.0), 2: (1.0, 0.0, 0.0), 0: (1.0, 1.0, 1.0)}   # LP2 ak0b file colour per slot
-SCALE = {1: 3.0, 3: 3.0, 2: 6.0, 0: 1.0}
+# ak0b material id (in memory (+0x10 >> 15) & 0xFF) -> file colour; LP1's table: ids 1 / 3 x3, 2 x6, the rest x1
+FILE = {0: (1.0, 1.0, 1.0), 1: (1.0, 1.0, 1.0), 2: (0.7, 0.574, 0.0), 3: (0.7, 0.574, 0.0), 4: (1.0, 0.0, 0.0),
+        5: (1.0, 0.0, 0.0), 6: (0.6, 0.3, 0.0), 7: (0.6, 0.3, 0.0)}
+SCALE = {1: 3.0, 2: 6.0, 3: 3.0}
 
 
 def run(s):
@@ -50,7 +52,7 @@ def run(s):
             if slot not in FILE:
                 continue
             got = [round(s.read("@0x%X+0x%X:f32" % (m, o)) or 0.0, 3) for o in (0x60, 0x64, 0x68)]
-            want = [round(SCALE[slot] * c, 3) for c in FILE[slot]]
+            want = [round(SCALE.get(slot, 1.0) * c, 3) for c in FILE[slot]]
             seen.add(slot)
             if all(abs(g - w) < 0.02 for g, w in zip(got, want)):
                 good += 1

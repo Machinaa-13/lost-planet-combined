@@ -57,6 +57,19 @@ def run(s):
         s.sleep(0.5)
     s.number("nest_glow_off_by", round(worst, 3))
     s.check("every nest glows by LP1's life rule, no LP2 orange pulse", seen > 0 and worst < 0.05)
+    # hurt one to a third of its life: the glow follows (LP2 redraws the material only when it is dirty)
+    a = int(us[0]["addr"], 16)
+    most = s.read("@0x%08X:f32" % (a + 0x18D4)) or 1.0
+    m = s.read("@0x%08X:u32" % s.read("@0x%08X:u32" % (a + 0x124)))
+    r0 = s.read("@0x%08X:f32" % (m + 0x60))
+    s.call("damage", us[0]["ref"], str(round(us[0]["life"] - most / 3.0, 1)))
+    s.sleep(1.5)
+    now = [u for u in s.call("units", "--class", "uAk0D", *q).get("units") or [] if int(u["addr"], 16) == a]
+    life = (now[0].get("life") or 0) if now else 0
+    r1 = s.read("@0x%08X:f32" % (m + 0x60))
+    s.number("hurt_nest", dict(life=[us[0]["life"], life], red=[r0, r1], lp1_red=round(lp1_glow(life, most)[0], 2)))
+    s.check("a hurt nest glows redder, as LP1's", 0 < life < us[0]["life"] and r1 > r0 + 0.5 and
+            abs(r1 - lp1_glow(life, most)[0]) < 0.05)
     red = open(os.path.join(ROOT, "game", s.copy, "nativePC", "lpc", "boss", "redirect_s111.txt"),
                encoding="utf-8", errors="replace").read()
     s.check("the nests draw LP1's own base map, not a bake", "ak0d_BM" not in red)
