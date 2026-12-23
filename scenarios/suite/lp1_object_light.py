@@ -1,4 +1,4 @@
-r"""Doors1 2026-12-22 (s223-OB16, s104-OB07): LP1's own light values reach doors and placed objects, and LP1's shadow
+r"""Doors1 2026-12-22 (s223-OB17, s104-OB07): LP1's own light values reach doors and placed objects, and LP1's shadow
 lights dim each unit at its own place. Before: s223's NEVEC doors were near black with no red in the logo (our object sun
 was a quarter of LP1's, its hemisphere half, the scenery group's sun missing), s104's boulders too.
 1. s223: the street door (15980 71 -55681) and the stair-top door (8125 1857 -60641), camera poses of the LP1 photos
@@ -82,7 +82,8 @@ def dimmed(s):
     return (float(m.group(1)), m.group(2), int(m.group(3)), st) if m else (None, "?", 0, st)
 
 
-def run(s):
+def doors(s, stair_red=False):
+    """the two s223 doors; stair_red: only the stair-top logo's red (lp1_object_light_stair.py, a known failure)"""
     s.call("cheat", "god", "on")
     s.call("cheat", "notarget", "on")
     s.cleanups.append(lambda: s.call("cheat", "god", "off"))
@@ -94,6 +95,9 @@ def run(s):
     s.call("write", "shot.hideHud", 1)
     s.cleanups.append(lambda: s.call("write", "shot.hideHud", 0))
     for name, (at, yaw, boxes, lp1_panel, lp1_red, lp1_wall) in SPOTS.items():
+        stair = name.startswith("stair")
+        if stair_red and not stair:
+            continue
         s.teleport(*at, settle=4.0)
         x, y, z = at[0], at[1] + 230, at[2]
         a = math.radians(yaw)
@@ -103,10 +107,20 @@ def run(s):
         px = shot(s)
         s.call("freecam", "off")
         n = numbers(px, boxes) if px is not None else {"panel": 0, "red": 0, "wall": 0}
+        red = ("1. s223 %s: the logo's red shows (60 %% of LP1's or more)" % name, n["red"] >= 0.6 * lp1_red)
+        if stair_red:
+            s.check(*red, lp1=lp1_red, **n)
+            return
         s.check("1. s223 %s: panel as bright as LP1's (60..150 %%)" % name, 0.6 <= n["panel"] / lp1_panel <= 1.5, lp1=lp1_panel, **n)
-        s.check("1. s223 %s: the logo's red shows (60 %% of LP1's or more)" % name, n["red"] >= 0.6 * lp1_red, lp1=lp1_red, **n)
+        if stair:
+            s.number("stair_top_red", n["red"], " (LP1 %.0f; checked in lp1_object_light_stair)" % lp1_red)
+        else:
+            s.check(*red, lp1=lp1_red, **n)
         s.check("1. s223 %s: the wall beside it is LP1's (25 %%)" % name, abs(n["wall"] / lp1_wall - 1) < 0.25, lp1=lp1_wall, **n)
 
+
+def run(s):
+    doors(s)
     s.warp("lp1 104")
     s.sleep(3.0)
     scale, per, n0, st = dimmed(s)
