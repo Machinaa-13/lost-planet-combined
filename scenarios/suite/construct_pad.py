@@ -52,6 +52,11 @@ def run(s):
     pad(s, "l3+r3")
     st = wait(s, lambda x: x["mode"] == "edit")
     s.check("L3 + R3: edit mode", st["mode"] == "edit", mode=st["mode"])
+    for _ in range(3):   # Forge9 12-23: an older auto-save / saved layout of the dev room is offered first: start empty
+        if not status(s).get("ask"):
+            break
+        s.ok("construct", "answer", "no")
+        s.sleep(0.4)
     s.ok("construct", "cam", 0, 300, -600, 0, -30)
     s.sleep(0.5)
     e0 = status(s)["cursor"]["eye"]
