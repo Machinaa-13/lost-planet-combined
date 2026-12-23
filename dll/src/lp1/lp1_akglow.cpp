@@ -46,11 +46,12 @@ struct Mat { float file[3]; float last[3]; float envFile = -1.f, envLast = -1.f;
 // vs LP1 61.8 / 77.1 / 42.0 (x1: 57.9 / 58.5 / 34.6). [LP1Look] AkridEnvScale = "stage:factor,..." (default s223:2).
 // Hive8 2026-12-22: "stage/class:factor" (class = hex, 09 = Dongo) beats the stage's own number for that class. The Dongo
 // needed it: its x2 was fitted over LP2's white specular mask; with LP1's mask (lp1_akspec.py) the same look is a larger
-// number: x3 on LP1's light (Doors1): far / near / side 64 / 73 / 36, LP1 62 / 77 / 42 (x2 50 / 57 / 25, x4 77 / 87 / 46).
+// number: x2.5 on LP1's light (Doors1): far / near / side 56 / 60 / 37, LP1 62 / 77 / 42. x3 matches the brightness
+// (64 / 73 / 36) but greys the orange tail; x2 leaves the flank at 25.
 // The Green Eye / Trilids, whose masks were LP1's all along, keep x2.
 float g_envClass[256];    // 0 = none
 float g_envScale = 1.f;   // the loaded stage's factor (1 = the file's env power)
-std::wstring g_envTable = L"s223:2,s223/09:3";
+std::wstring g_envTable = L"s223:2,s223/09:2.5";
 volatile LONG g_envWrites;
 std::unordered_map<u8*, Mat> g_mats;
 SRWLOCK g_lock = SRWLOCK_INIT;
@@ -233,7 +234,7 @@ void Lp1AkGlowInstall() {
     g_nest = GetPrivateProfileIntW(L"LP1Test", L"NestGlowLp1", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
     g_sepia = GetPrivateProfileIntW(L"LP1Test", L"SepiaGlowLp1", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;   // Dead5
     if (!g_on) { Log("lp1 akglow: [LP1Test] AkridGlowLp1=0: LP2's Akrid glow-map scales on LP1 stages"); return; }
-    { wchar_t v[256] = {}; GetPrivateProfileStringW(L"LP1Look", L"AkridEnvScale", L"s223:2,s223/09:3", v, 256, (g_gameDir + L"\\LPC.ini").c_str()); g_envTable = v; }   // Dead3
+    { wchar_t v[256] = {}; GetPrivateProfileStringW(L"LP1Look", L"AkridEnvScale", L"s223:2,s223/09:2.5", v, 256, (g_gameDir + L"\\LPC.ini").c_str()); g_envTable = v; }   // Dead3
     Lp1MissionAddHook(&kEnvHook);
     bool ok = HookCode((void*)0x009AF090, (void*)hkV24, (void**)&oV24,
                        "uCharacter::vfunc_24 0x009AF090 (LP1 Akrid glow-map scale x file colour on LP1 stages, Lumen11)");

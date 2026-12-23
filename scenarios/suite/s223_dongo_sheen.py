@@ -4,10 +4,10 @@ the neutral cube) read 6-24 % darker at LP1's spot and facing. lp1_akglow.cpp: [
 s223:2) multiplies the env power word (material +0x3C, file 1.0) on that stage. Same pose (work\scratch\dead3\
 sheen_var.py): far / near / side luma x1 57.9 / 58.5 / 34.6, x2 68.3 / 70.9 / 45.2, LP1 61.8 / 77.1 / 42.0.
   1. fresh s223, the squad's way to s1 (_squad3): the tutorial Dongo is up.
-  2. every one of its materials has env power 3.0 (LP1's file 1.0 x 3).
+  2. every one of its materials has env power 2.5 (LP1's file 1.0 x 2.5).
 Hive8 2026-12-22: with LP1's specular mask on the Dongo (lp1_akspec.py; LP2's was plain white) and LP1's light the match
-is x3 (s223/09:3): far / near / side 64 / 73 / 36, LP1 62 / 77 / 42; x2 gives 50 / 57 / 25 (work\scratch\hive6\dongo_n2.jpg)."""
-NAME = "s223 tutorial Dongo: LP1's brighter reflection on s223 (env power x3)"
+is x2.5 (s223/09:2.5): far / near / side 56 / 60 / 37, LP1 62 / 77 / 42 (work\scratch\hive6\dongo_n3.jpg)."""
+NAME = "s223 tutorial Dongo: LP1's brighter reflection on s223 (env power x2.5)"
 NEEDS = None
 TAGS = ("s223", "dongo_sheen")
 XFAIL = None
@@ -37,5 +37,5 @@ def run(s):
     n = s.read("@0x%X+0x128:u32" % a) or 0
     env = [s.read("@0x%X+0x3C:f32" % s.read("@0x%X+0x%X:u32" % (mp, 4 * i))) for i in range(min(n, 16))]
     s.number("env_power", env)
-    s.check("2. every material's env power is 3.0 (LP1's 1.0 x AkridEnvScale s223/09:3)",
-            bool(env) and all(e is not None and abs(e - 3.0) < 0.01 for e in env), env=env)
+    s.check("2. every material's env power is 2.5 (LP1's 1.0 x AkridEnvScale s223/09:2.5)",
+            bool(env) and all(e is not None and abs(e - 2.5) < 0.01 for e in env), env=env)
