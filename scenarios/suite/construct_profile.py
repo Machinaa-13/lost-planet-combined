@@ -190,7 +190,10 @@ def run(s):
     while t < 90:
         s.sleep(2.0)
         t += 2.0
-        lf = s.read("player.mLife")
+        try:   # Forge9 12-23: while LP2's respawn screen is up there is no player to read
+            lf = s.read("player.mLife")
+        except Exception:
+            lf = None
         if lf and lf > 0:
             back = True
             break
