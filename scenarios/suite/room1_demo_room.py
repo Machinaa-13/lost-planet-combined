@@ -76,6 +76,13 @@ def run(s):
     s.check("s700 uses the baked HQ base map (door frames)", b"s700_BM_HQ-01_lpcalb" in mod)
     mod = open(_os.path.join(lpc, "demo", "model", "omc700.mod"), "rb").read()
     s.check("the stool has a black mask (no reflection, as LP1)", b"lpc_black_MM" in mod)
+    # Room1 2026-12-23: wp01's lamp is LP1's own (core.arc model\\wp\\wp01); by file name alone it got wp41's, a copy of that file
+    lamp = [open(_os.path.join(lpc, "demo", "model", w, "wplight_BM.tex"), "rb").read() for w in ("wp01", "wp41")]
+    s.check("gun wp01 has its own lamp texture, not wp41's", lamp[0] != lamp[1], sizes=[len(x) for x in lamp])
+    import lp1_demo
+    here = _os.path.dirname(lpc)
+    s.check("lp1_demo build --out finds its scenery and effects in a copy, and says so when a folder has none",
+            not lp1_demo.missing_sources(here, ["d22x06"]) and lp1_demo.missing_sources(_HERE, ["d22x06"]))
     s.warp("lp1 111")
     _idle(s)
     s.write("shot.hideParty", 1)
