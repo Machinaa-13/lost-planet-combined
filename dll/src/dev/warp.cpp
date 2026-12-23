@@ -680,10 +680,27 @@ void ProfileTick(BYTE* pa, double now, const std::string& scene) {  // under g_l
 // Point the LP1 redirect at the level's tables (LP2 targets: none) and remember it in LPC.ini, so a restart and the
 // screenshot names (shot.cpp) agree with what is loaded.
 bool SameTables(const std::string& x, const std::string& y);  // below: same table set, file names compared
+// Forge8 (ForgeCheck 20): Construct's play-test nav table (lpc\construct\bake\..., construct_bake_<map>_<n>.txt) is
+// only for the reload Construct asks for: never kept in LPC.ini (the next start would path around blocks that aren't
+// there) and dropped from any other warp (a pause-menu restart; Construct bakes again when you play-test)
+std::string DropBakeTables(const std::string& tables) {
+    std::string out, cur;
+    for (size_t k = 0; k <= tables.size(); k++) {
+        if (k == tables.size() || tables[k] == ';') {
+            size_t sl = cur.find_last_of("\\/");
+            std::string name = sl == std::string::npos ? cur : cur.substr(sl + 1);
+            for (auto& c : name) c = (char)tolower((unsigned char)c);
+            if (!cur.empty() && name.rfind("construct_bake_", 0) != 0) out += (out.empty() ? "" : ";") + cur;
+            cur.clear();
+        } else cur += tables[k];
+    }
+    return out;
+}
 bool ApplyTables(const WarpLevel& l) {
     std::string want = IsLp1Area(l) ? l.table : std::string();
+    if (!ConstructBakeTables()) want = DropBakeTables(want);   // Forge8 (ForgeCheck 20)
     if (!SameTables(Lp1CurrentTable(), want) && !Lp1SetTable(want)) return false;  // every ";"-separated table, extras added by lp1_redirect
-    WritePrivateProfileStringW(L"LP1Test", L"Redirect", Wide(want).c_str(), (g_gameDir + L"\\LPC.ini").c_str());
+    WritePrivateProfileStringW(L"LP1Test", L"Redirect", Wide(DropBakeTables(want)).c_str(), (g_gameDir + L"\\LPC.ini").c_str());   // Forge8 (ForgeCheck 20)
     return true;
 }
 

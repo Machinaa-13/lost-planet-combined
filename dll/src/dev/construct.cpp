@@ -26,10 +26,12 @@
 #include "construct_kit.h"
 #include "construct_bake.h"
 #include "construct_rot.h"
+#include "construct_fx.h"
 #include "warp.h"
 #include "freecam.h"
 #include "spawn.h"
 #include "shotcam.h"
+#include "cheats.h"   // Forge8 (ForgeCheck 31): your character is safe while you edit
 #include "../door/door_internal.h"
 #include "../liveunit.h"
 #include "../lp2_locks.h"
@@ -45,6 +47,7 @@
 #include <set>
 #include <sstream>
 
+bool UiCapturing();   // ui\ui_input.cpp (Forge8: the game clock and the keys wait while our menus have the input)
 namespace {
 
 typedef unsigned char u8;
@@ -70,11 +73,16 @@ bool g_autoLoad;
 bool g_autoBake = true;        // Forge3: [Construct] AutoBake: entering play-test rebuilds the nav when blocks changed
 
 // ---------------------------------------------------------------- the layout
-enum class T { Spawn, Weapon, Vs, Object, Spawner, Piece, Zone, Teleport, Prefab, Count };   // Forge4: kill zones, teleporters; Forge6: prefabs (palette only)
-const char* kTypeName[] = {"spawn", "weapon", "vs", "object", "spawner", "piece", "zone", "teleport", "prefab"};
-const char* kTypeLabel[] = {"Player spawns", "Weapons", "Vital Suits", "Objects", "Enemy spawners", "Building blocks", "Kill zones", "Teleporters", "Prefabs"};
-const float kPickRadius[] = {90.f, 90.f, 320.f, 160.f, 110.f, 80.f, 120.f, 100.f, 100.f};
-const float kCentreUp[] = {90.f, 25.f, 220.f, 100.f, 90.f, 40.f, 0.f, 60.f, 60.f};   // pieces / zones: above their top
+enum class T { Spawn, Weapon, Vs, Object, Spawner, Piece, Zone, Teleport, Prefab, Light, Effect, Sound, Count };   // Forge4: kill zones, teleporters; Forge6: prefabs (palette only); Forge8: lights, effects, sounds
+const char* kTypeName[] = {"spawn", "weapon", "vs", "object", "spawner", "piece", "zone", "teleport", "prefab", "light", "effect", "sound"};
+const char* kTypeLabel[] = {"Player spawns", "Weapons", "Vital Suits", "Objects", "Enemy spawners", "Building blocks", "Kill zones", "Teleporters", "Prefabs",
+                            "Lights", "Effects", "Sound emitters"};
+const float kPickRadius[] = {90.f, 90.f, 320.f, 160.f, 110.f, 80.f, 120.f, 100.f, 100.f, 80.f, 80.f, 80.f};
+const float kCentreUp[] = {90.f, 25.f, 220.f, 100.f, 90.f, 40.f, 0.f, 60.f, 60.f, 60.f, 60.f, 60.f};   // pieces / zones: above their top
+constexpr float kLightUp = 100.f;   // Forge8: a light shines 1 m above its marker's ground point
+int g_maxLights = 16;               // Forge8: [Construct] MaxLights (each is a per-pixel light on everything in range)
+unsigned g_fxEpoch = 1;             // Forge8: +1 at each edit / play-test start: one-shot effects and sounds fire again
+bool IsFx(T t) { return t == T::Light || t == T::Effect || t == T::Sound; }
 
 struct Item {
     unsigned id = 0;
@@ -96,6 +104,12 @@ struct Item {
     int channel = 1;            // Forge4: teleporters: pads with the same channel send you on to each other (1..9)
     float rate = 50.f;          // Forge6: heat / cold zones (class heatzone / coldzone): T-ENG per second in / out
     int modes = 0;              // Forge7: gametype labels: bit per ConstructMode (construct.h); 0 = every mode
+    int colour = 0;             // Forge8: lights: colour preset (construct_fx.cpp)
+    float bright = 1.f;         // Forge8: lights: brightness (x the colour)
+    float range = 1000.f;       // Forge8: lights: reach, cm (full inside a quarter of it, none past it)
+    int request = 0;            // Forge8: sound emitters: the bank's request number
+    unsigned fxEpoch = 0;       // Forge8: effects / sounds: the g_fxEpoch they last fired in
+    double firedAt = 0;         // Forge8: sounds: when they last played (repeat)
     LiveUnit unit, ctrl;        // live unit (weapons / VS / objects; spawners in Play)
     std::vector<std::pair<LiveUnit, LiveUnit>> more;   // spawners: the enemies after the first (count > 1): unit, ctrl
     double goneAt = 0;          // Play: when the live unit (or a spawner's enemy) went (respawn timer)
@@ -145,6 +159,9 @@ float g_ghost[3], g_ghostYaw, g_ghostPitch, g_ghostRoll;   // Forge5: + tilt of 
 bool g_nudgeWorld;              // Forge5: arrows move along the world axes (N toggles), else the way you face
 std::vector<unsigned> g_sel;    // Forge6: the selection (ids, in the order picked)
 std::vector<unsigned> g_follow;  // Forge6: the rest of the selection, carried with the held item
+std::vector<unsigned> g_dupCopies;   // Forge8 (ForgeCheck 28): the copies the carry came from (Ctrl+D): cancel removes them
+size_t g_dupUndoN;                   //   while the undo list still ends with that Ctrl+D
+void ClearGrab();                    // Forge8 (ForgeCheck 12): below
 float g_grabFrom[3];            // Forge6: where the held item stood and how it was turned when picked up (followers)
 float g_grabFromRot[3];         // yaw, pitch, roll
 bool g_boxing;                  // Forge6: box select: first corner set, waiting for the second
@@ -182,6 +199,19 @@ void Toast(const char* fmt, ...) {
 }
 
 template <class T2> bool Rd(const void* p, T2* out) { __try { *out = *(const T2*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
+// Forge8 (ForgeCheck 25): zone, respawn and repeat timers count game time: at the game's speed (sMain mGlobalSpeed),
+// and not while one of our menus (the pause menu, alerts) has the input. Advanced once per frame (FrameWork).
+double g_gameClock, g_gameClockAt;
+void GameClockTick() {
+    double t = Now(), dt = g_gameClockAt > 0 ? (std::min)(0.25, t - g_gameClockAt) : 0.0;
+    g_gameClockAt = t;
+    if (::UiCapturing()) return;
+    float sp = 1.f, v = 0.f;
+    u8* m = nullptr;
+    if (Rd((void*)kMainG, &m) && m && Rd(m + 0x74, &v) && v > 0.f && v < 10.f) sp = v;
+    g_gameClock += dt * sp;
+}
+double GameNow() { return g_gameClock; }
 template <class T2> bool Wr(void* p, const T2& v) { __try { *(T2*)p = v; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 
 float Grid() { return g_noSnap ? 0.f : kGrid[g_gridIdx]; }
@@ -207,6 +237,8 @@ void MarkerCentre(const Item& i, float c[3]) {   // Forge5: a piece's marker sta
 bool PieceLive(const Item& i) { return i.kit.col > 0 && i.kit.exits == AreaExitCount(); }
 bool IsLive(const Item& i) {
     if (i.type == T::Zone || i.type == T::Teleport) return true;   // Forge4: our own runtime, nothing to spawn
+    if (i.type == T::Sound) return i.why.empty();                  // Forge8: a sound has no unit: fine unless it failed
+    if (i.type == T::Effect) return i.unit.getQuick() != nullptr || (i.fxEpoch != 0 && i.why.empty());   // a one-shot that ended is fine
     return i.type == T::Piece ? PieceLive(i) : i.unit.getQuick() != nullptr;
 }
 
@@ -274,6 +306,8 @@ door::Json ItemJson(const Item& i, bool live) {
         if (i.cls != "killzone") j["rate"] = (double)i.rate;   // Forge6: heat / cold zones
     }
     if (i.type == T::Teleport) j["channel"] = i.channel;
+    if (i.type == T::Light) { j["colour"] = i.colour; j["bright"] = (double)i.bright; j["range"] = (double)i.range; }   // Forge8
+    if (i.type == T::Sound) j["request"] = i.request;
     if (i.modes) {   // Forge7: gametype labels
         door::Json m = door::Json::Array();
         for (int k = 0; k < kModeCount; k++) if ((i.modes >> k) & 1) m.push(door::Json(kModeKey[k]));
@@ -316,6 +350,10 @@ bool ItemFromJson(const door::Json& j, Item* it, std::string* why) {
     it->soft = j.flag("soft", false);
     it->rate = (float)(std::max)(1.0, (std::min)(1000.0, j.num("rate", 50)));
     it->channel = (std::max)(1, (std::min)(9, (int)j.num("channel", 1)));
+    it->colour = (std::max)(0, (std::min)(ConstructFxColourCount() - 1, (int)j.num("colour", 0)));   // Forge8
+    it->bright = (float)(std::max)(0.05, (std::min)(8.0, j.num("bright", 1)));
+    it->range = (float)(std::max)(100.0, (std::min)(5000.0, j.num("range", 1000)));
+    it->request = (std::max)(0, (std::min)(65535, (int)j.num("request", 0)));
     it->modes = 0;
     if (const door::Json* m = j.get("modes"))   // Forge7: gametype labels (unknown names ignored)
         if (m->type == door::Json::Arr)
@@ -453,6 +491,50 @@ bool WantsLive(const Item& i) { return i.type == T::Weapon || i.type == T::Vs ||
 // units a character was working when we wanted them gone (SpawnUnitInUse): killed once it lets go
 struct Later { LiveUnit unit, ctrl; unsigned id; std::string cls; int frames; };
 std::vector<Later> g_later;
+// Forge8 (ForgeCheck 11, 17): a Vital Suit driven away (or one somebody sits in) is let go when its item respawns; it is
+// kept on this list and removed when nobody is in or next to it: always when edit starts, and the oldest first when
+// more than [Construct] MaxLeftBehind (8) are out. Before, each respawn added one more for good.
+struct Released { LiveUnit unit, ctrl; unsigned id; std::string cls; };
+std::deque<Released> g_released;
+int g_maxReleased = 8;
+int g_releasedKilled;   // status released_removed
+bool Occupied(u8* u) {   // you drive it, a character works it, or a character stands in / next to it (a pilot sits inside)
+    if (!u) return false;
+    if (u == Me() || SpawnUnitInUse(u)) return true;
+    float p[3];
+    if (!UnitPos(u, p)) return false;
+    for (auto& h : SpawnHumans()) if (fabsf(h.pos[0] - p[0]) + fabsf(h.pos[2] - p[2]) < 300.f && fabsf(h.pos[1] - p[1]) < 400.f) return true;
+    return false;
+}
+void Release(const Item& i, LiveUnit& U, LiveUnit& C) {
+    u8* u = U.get();
+    if (u) {
+        Released r;
+        r.unit.set(u);
+        if (u8* c = C.get()) r.ctrl.set(c);
+        r.id = i.id;
+        r.cls = i.cls;
+        g_released.push_back(r);
+    }
+    U.clear();
+    C.clear();
+}
+void ReleasedTick(bool all) {   // all: edit starts (every unused one goes); else only past the cap, oldest first
+    size_t keep = all ? 0 : (size_t)(std::max)(0, g_maxReleased);
+    for (size_t k = 0; k < g_released.size();) {
+        if (!g_released[k].unit.get()) { g_released.erase(g_released.begin() + k); continue; }   // gone already (destroyed)
+        k++;
+    }
+    for (size_t k = 0; k < g_released.size() && g_released.size() > keep;) {
+        Released& r = g_released[k];
+        u8* u = r.unit.get();
+        if (Occupied(u)) { k++; continue; }
+        std::string why;
+        if (SpawnKillNow(u, r.ctrl.get(), &why)) { g_releasedKilled++; Log("construct: #%u %s left behind: removed", r.id, r.cls.c_str()); }
+        else Log("construct: #%u %s left behind: kill: %s", r.id, r.cls.c_str(), why.c_str());
+        g_released.erase(g_released.begin() + k);
+    }
+}
 void KillLater() {
     for (size_t k = 0; k < g_later.size();) {
         Later& l = g_later[k];
@@ -474,6 +556,14 @@ void KillLater() {
 void DropUnit(Item& i, LiveUnit& U, LiveUnit& C);
 void Despawn(Item& i) {
     if (i.type == T::Piece) { KitRemove(&i.kit); return; }
+    if (IsFx(i.type)) {   // Forge8: our light / effect unit goes; a sound is stopped
+        if (u8* u = i.unit.get()) ConstructFxKill(u);
+        i.unit.clear();
+        if (i.type == T::Sound && i.fxEpoch) ConstructFxSoundStop(i.cls, i.request);
+        i.fxEpoch = 0;
+        i.goneAt = 0;
+        return;
+    }
     DropUnit(i, i.unit, i.ctrl);
     for (auto& m : i.more) DropUnit(i, m.first, m.second);
     i.more.clear();
@@ -482,6 +572,7 @@ void Despawn(Item& i) {
 void DropUnit(Item& i, LiveUnit& U, LiveUnit& C) {
     u8* u = U.get();
     u8* c = C.get();
+    if (u && i.type == T::Vs && Occupied(u)) { Release(i, U, C); return; }   // Forge8 (ForgeCheck 11, 17): someone is in it: later
     U.clear();
     C.clear();
     if (!u) return;
@@ -506,8 +597,34 @@ void DropUnit(Item& i, LiveUnit& U, LiveUnit& C) {
     if (!SpawnKillNow(u, c, &why)) Log("construct: #%u %s: kill: %s", i.id, i.cls.c_str(), why.c_str());
 }
 
+// Forge8: lights stand while the layout is shown (edit and play-test); an effect and a sound fire once per edit /
+// play-test start (and again after a change), then RespawnTick repeats them when "AGAIN AFTER" is set
+void FxLive(Item& i) {
+    if (!Me()) { i.why = "not in gameplay"; return; }
+    float p[3] = {i.pos[0], i.pos[1], i.pos[2]};
+    std::string why;
+    if (i.type == T::Light) {
+        if (i.unit.getQuick()) return;
+        p[1] += kLightUp;
+        void* u = ConstructFxLight(p, i.colour, i.bright, i.range, &why);
+        if (u) { i.unit.set(u); i.why.clear(); } else { i.why = why; Log("construct: #%u light: %s", i.id, why.c_str()); }
+        return;
+    }
+    if (i.fxEpoch == g_fxEpoch || i.unit.getQuick()) return;
+    i.fxEpoch = g_fxEpoch;
+    i.goneAt = 0;
+    if (i.type == T::Effect) {
+        void* u = ConstructFxEffect(i.cls, p, i.yaw, &why);
+        if (u) { i.unit.set(u); i.why.clear(); } else { i.why = why; Log("construct: #%u effect %s: %s", i.id, i.cls.c_str(), why.c_str()); }
+    } else {
+        i.firedAt = GameNow();
+        if (ConstructFxSound(i.cls, i.request, p, &why)) i.why.clear(); else { i.why = why; Log("construct: #%u sound %s %d: %s", i.id, i.cls.c_str(), i.request, why.c_str()); }
+    }
+}
+
 void SpawnLive(Item& i) {
     if (g_mode == Mode::Play && i.type != T::Piece && !InMode(i)) return;   // Forge7: not in the previewed gametype
+    if (IsFx(i.type)) { if (g_mode != Mode::Off) FxLive(i); return; }      // Forge8
     if (i.type == T::Piece) {   // building block: collision + look, no unit of LP2's own
         if (PieceLive(i)) return;
         if (!Me()) { i.why = "not in gameplay"; return; }
@@ -566,13 +683,29 @@ void KeepAmmo(Item& i) {
 // Play: things taken or destroyed come back after their respawn time; a spawner refills its count (Forge3)
 void RespawnTick() {
     static double next;
-    double now = Now();
+    double now = GameNow();   // Forge8 (ForgeCheck 25): game time
     if (now < next) return;
     next = now + 0.25;
+    if (!g_released.empty()) ReleasedTick(false);   // Forge8 (ForgeCheck 11): past the cap, the oldest unused goes
     for (auto& i : g_items) {
-        if (i.type == T::Spawn || i.type == T::Piece || i.type == T::Zone || i.type == T::Teleport) continue;
+        if (i.type == T::Spawn || i.type == T::Piece || i.type == T::Zone || i.type == T::Teleport || i.type == T::Light) continue;
         KeepAmmo(i);
-        if (i.respawn <= 0.f || g_mode != Mode::Play) continue;
+        if (i.respawn <= 0.f || (g_mode != Mode::Play && !(IsFx(i.type) && g_mode == Mode::Edit))) continue;   // Forge8: effects / sounds repeat in edit too
+        if (i.type == T::Sound) {   // Forge8: a sound plays again every "AGAIN AFTER" seconds (it has no end we see)
+            if (!InMode(i) || now - i.firedAt < i.respawn) continue;
+            i.fxEpoch = 0;
+            FxLive(i);
+            continue;
+        }
+        if (i.type == T::Effect) {   // Forge8: an effect fires again that long after it ended (a looping one never ends)
+            if (!InMode(i)) continue;
+            if (i.unit.getQuick()) { i.goneAt = 0; continue; }
+            if (i.goneAt == 0) { i.goneAt = now; continue; }
+            if (now - i.goneAt < i.respawn) continue;
+            i.fxEpoch = 0;
+            FxLive(i);
+            continue;
+        }
         bool gone;
         if (i.type == T::Spawner) {
             gone = !i.unit.getQuick();
@@ -586,7 +719,11 @@ void RespawnTick() {
         if (i.goneAt == 0) { i.goneAt = now; continue; }
         if (now - i.goneAt < i.respawn) continue;
         i.goneAt = 0;
-        if (i.type != T::Spawner) { i.unit.clear(); i.ctrl.clear(); }   // taken / driven away: it's theirs now
+        // taken / driven away: a weapon in someone's hands is theirs; a Vital Suit is let go (tracked, capped, removed
+        // when unused); anything else that was moved or fell goes now (Forge8, ForgeCheck 11: before, every one stayed)
+        if (i.type == T::Vs) Release(i, i.unit, i.ctrl);
+        else if (i.type == T::Weapon && Taken(i, i.unit.getQuick())) { i.unit.clear(); i.ctrl.clear(); }
+        else if (i.type != T::Spawner) DropUnit(i, i.unit, i.ctrl);
         SpawnLive(i);
         Log("construct: #%u %s respawned (%.0f s)", i.id, i.cls.c_str(), i.respawn);
     }
@@ -599,7 +736,7 @@ void Resync(bool killSpawners) {
         if (g_mode == Mode::Play && i.type != T::Piece && !InMode(i)) { Despawn(i); continue; }   // Forge7
         u8* u = i.unit.get();
         if (u && Taken(i, u)) { i.unit.clear(); i.ctrl.clear(); u = nullptr; }   // Forge4: in someone's hands: theirs now
-        if (u && i.type != T::Spawn) {
+        if (u && i.type != T::Spawn && !IsFx(i.type)) {   // Forge8: lights / effects keep their own position fields
             float p[3];
             bool moved = UnitPos(u, p) && (fabsf(p[0] - i.pos[0]) + fabsf(p[2] - i.pos[2]) > 300.f || fabsf(p[1] - i.pos[1]) > 600.f);
             if (moved) Despawn(i);
@@ -617,6 +754,7 @@ bool Budget(const Item& it, std::string* why) {
     if (it.type == T::Piece && !KitFind(it.cls)) { *why = "no building block '" + it.cls + "' (kit not installed: work\\lp1-port\\construct_kit.py)"; return false; }
     if (it.type == T::Piece && CountType(T::Piece) >= g_maxPieces) { *why = "budget: " + std::to_string(g_maxPieces) + " building blocks ([Construct] MaxPieces)"; return false; }
     if (it.type == T::Spawner && CountType(T::Spawner) >= g_maxSpawners) { *why = "budget: " + std::to_string(g_maxSpawners) + " spawners ([Construct] MaxSpawners)"; return false; }
+    if (it.type == T::Light && CountType(T::Light) >= g_maxLights) { *why = "budget: " + std::to_string(g_maxLights) + " lights ([Construct] MaxLights)"; return false; }   // Forge8
     return true;
 }
 
@@ -627,6 +765,7 @@ Item Data(const Item& i) {
     memcpy(d.zsize, i.zsize, sizeof(d.zsize)); d.soft = i.soft; d.channel = i.channel;
     d.pitch = i.pitch; d.roll = i.roll; d.rate = i.rate;
     d.modes = i.modes;   // Forge7
+    d.colour = i.colour; d.bright = i.bright; d.range = i.range; d.request = i.request;   // Forge8
     return d;
 }
 
@@ -670,7 +809,9 @@ bool ApplyEdit(const Edit& e, std::string* why, Edit* inverse) {
         if (inverse) { inverse->op = Edit::Set; inverse->id = e.id; inverse->item = Data(*it); }
         bool respawn = it->cls != e.item.cls || it->type != e.item.type || memcmp(it->pos, e.item.pos, sizeof(it->pos)) || it->yaw != e.item.yaw ||
                        it->pitch != e.item.pitch || it->roll != e.item.roll ||
-                       it->count != e.item.count || (it->type == T::Weapon && it->ammo != e.item.ammo) || it->modes != e.item.modes;
+                       it->count != e.item.count || (it->type == T::Weapon && it->ammo != e.item.ammo) || it->modes != e.item.modes ||
+                       it->colour != e.item.colour || it->bright != e.item.bright || it->range != e.item.range || it->request != e.item.request ||
+                       (IsFx(it->type) && it->respawn != e.item.respawn);   // Forge8: lights / effects / sounds show the change at once
         if (respawn) Despawn(*it);
         it->type = e.item.type; it->cls = e.item.cls; memcpy(it->pos, e.item.pos, sizeof(it->pos)); it->yaw = WrapYaw(e.item.yaw); it->team = e.item.team; it->locked = e.item.locked;
         it->order = e.item.order; it->respawn = e.item.respawn; it->ammo = e.item.ammo; it->count = (std::max)(1, (std::min)(8, e.item.count));
@@ -678,6 +819,7 @@ bool ApplyEdit(const Edit& e, std::string* why, Edit* inverse) {
         it->pitch = Tilts(it->type) ? WrapTilt(e.item.pitch) : 0.f; it->roll = Tilts(it->type) ? WrapTilt(e.item.roll) : 0.f;
         it->rate = e.item.rate;
         it->modes = e.item.modes;   // Forge7
+        it->colour = e.item.colour; it->bright = e.item.bright; it->range = e.item.range; it->request = e.item.request;   // Forge8
         SpawnLive(*it);
     } else {
         auto f = std::find_if(g_items.begin(), g_items.end(), [&](const Item& i) { return i.id == e.id; });
@@ -685,7 +827,7 @@ bool ApplyEdit(const Edit& e, std::string* why, Edit* inverse) {
         if (inverse) { inverse->op = Edit::Add; inverse->item = Data(*f); inverse->id = f->id; }
         Despawn(*f);
         if (g_hover == e.id) g_hover = 0;
-        if (g_grab == e.id) g_grab = 0;
+        if (g_grab == e.id) ClearGrab();
         g_items.erase(f);
     }
     g_dirty = true;
@@ -754,9 +896,9 @@ bool LoadFile(const std::string& name, std::string* why, std::string* note = nul
     g_items.clear();
     g_undo.clear();
     g_redo.clear();
-    g_hover = g_grab = 0;
+    g_hover = 0;
+    ClearGrab();
     g_sel.clear();   // Forge6: ids start again from 1
-    g_follow.clear();
     g_nextId = 1;
     g_mapSet = MapFromJson(j.get("settings"));   // Forge7 (before the items: the previewed gametype decides what spawns)
     int skipped = 0;
@@ -934,7 +1076,7 @@ void UpdatePlacement() {   // end of UpdateCursor: what a click places / where t
     g_magnet = false;
     if (!g_palette.empty()) {
         const Pal& p = g_palette[(std::min)(g_pal, (int)g_palette.size() - 1)];
-        g_placeYaw = WrapYaw(p.type == T::Spawn || p.type == T::Piece || p.type == T::Teleport || p.type == T::Zone || p.type == T::Prefab ? y : y + 180.f);
+        g_placeYaw = WrapYaw(p.type == T::Spawn || p.type == T::Piece || p.type == T::Teleport || p.type == T::Zone || p.type == T::Prefab || IsFx(p.type) ? y : y + 180.f);
         if (!g_grab && !g_hover && p.type == T::Piece) g_magnet = MagnetSnap(p.cls, g_cur.place, &g_placeYaw, 0);
     }
     if (const Item* h = g_grab ? Find(g_grab) : nullptr)
@@ -1039,9 +1181,27 @@ void RefreshPalette() {
     v.push_back({T::Zone, "heatzone", "Heat zone (T-ENG in)"});    // Forge6: LP: thermal energy flows in
     v.push_back({T::Zone, "coldzone", "Cold zone (T-ENG out)"});   // Forge6: LP1's cold: thermal energy drains
     v.push_back({T::Teleport, "teleporter", "Teleporter"});
+    // Forge8: a light (our own uPointLight), and what this map has loaded: its effect lists and its SE banks
+    // (the cache walk runs every 2 s, not every frame)
+    v.push_back({T::Light, "pointlight", "Point light"});
+    {
+        static double at = -1e9;
+        static std::vector<std::string> fx, banks;
+        static unsigned exits = ~0u;
+        if (Now() - at > 2.0 || exits != AreaExitCount()) { at = Now(); exits = AreaExitCount(); fx = ConstructFxEffects(); banks = ConstructFxBanks(); }
+        auto label = [](const std::string& path) {   // "effect\efl\om\om831700" -> "om831700  (om)"
+            size_t s = path.find_last_of("\\/");
+            std::string name = s == std::string::npos ? path : path.substr(s + 1), dir;
+            if (s != std::string::npos && s > 0) { size_t t = path.find_last_of("\\/", s - 1); dir = path.substr(t == std::string::npos ? 0 : t + 1, s - (t == std::string::npos ? 0 : t + 1)); }
+            return dir.empty() ? name : name + "  (" + dir + ")";
+        };
+        for (auto& p : fx) v.push_back({T::Effect, p, label(p)});
+        for (auto& p : banks) v.push_back({T::Sound, p, label(p)});
+    }
     for (auto& p : g_prefabs) v.push_back({T::Prefab, p.name, p.name + " (" + std::to_string(p.items.size()) + ")"});   // Forge6
     bool same = v.size() == g_palette.size();
     for (size_t k = 0; same && k < v.size(); k++) same = v[k].cls == g_palette[k].cls && v[k].type == g_palette[k].type;
+    if (same) { for (size_t k = 0; k < v.size(); k++) g_palette[k].label = v[k].label; return; }   // Forge8 (ForgeCheck minor): a replaced prefab's count
     if (!same) {
         std::string keep = g_pal >= 0 && g_pal < (int)g_palette.size() ? g_palette[g_pal].label : "";
         std::string keepCls = g_pal >= 0 && g_pal < (int)g_palette.size() ? g_palette[g_pal].cls : "";   // Forge7
@@ -1074,9 +1234,13 @@ void RequestCam(const float pos[3], float yaw, float pitch, float fov) {
 }
 
 void LoadPrefabs();   // Forge6 (below)
+bool NetOnline();
+void EditGuard(bool on);   // below
 bool EnterEdit(std::string* why) {
     LoadPrefabs();
     if (!Me()) { *why = "not in gameplay"; return false; }
+    // Forge8 (ForgeCheck 23): edits, spawns, teleports and the bake's reload all run on this PC only: offline for v1
+    if (NetOnline()) { *why = "Construct works in offline games only (no co-op editing yet)"; return false; }
     if (!FreeCamOn()) {
         if (!FreeCamSeedFromGame()) { *why = "no game camera to start from"; return false; }
         FreeCamPose p = FreeCamGetPose();
@@ -1091,6 +1255,9 @@ bool EnterEdit(std::string* why) {
     if (!g_hudSaved) { g_hudWas = g_shotCam.hideHud; g_hudSaved = true; }
     g_shotCam.hideHud = 1;
     g_mode = Mode::Edit;
+    g_fxEpoch++;     // Forge8
+    EditGuard(true);      // Forge8 (ForgeCheck 31)
+    ReleasedTick(true);   // Forge8 (ForgeCheck 11)
     Resync(true);
     // Forge3: the last bake's Havok body goes while you edit (pieces move; the cursor tests the pieces' own boxes).
     // Play puts it back when the blocks still match that bake (EnsureHavok), else the next bake makes a new one
@@ -1098,11 +1265,26 @@ bool EnterEdit(std::string* why) {
     return true;
 }
 
+// Forge8 (ForgeCheck 31): while you edit, your character can't be hurt, keeps its T-ENG and enemies don't see it
+// (the dev cheats god / energy / notarget, each put back as it was when edit ends). Needs [Dev] Enabled=1 (the cheat
+// hooks); without it the character is unguarded as before.
+bool g_guardOn, g_guardWas[3];
+const char* kGuard[3] = {"god", "energy", "notarget"};
+void EditGuard(bool on) {
+    if (!CheatsAvailable() || on == g_guardOn) return;
+    for (int k = 0; k < 3; k++) {
+        if (on) { g_guardWas[k] = CheatGet(kGuard[k]); CheatSet(kGuard[k], true); }
+        else CheatSet(kGuard[k], g_guardWas[k]);
+    }
+    g_guardOn = on;
+}
 void LeaveEditCamera() {
+    EditGuard(false);
     FreeCamSet(false);
     if (g_hudSaved) { g_shotCam.hideHud = g_hudWas; g_hudSaved = false; }
-    g_grab = 0;
+    ClearGrab();
 }
+void ClearGrab() { g_grab = 0; g_follow.clear(); g_dupCopies.clear(); }
 
 void TeleportMe(const float pos[3], float yaw) {
     u8* me = Me();
@@ -1236,7 +1418,7 @@ std::string g_bakedMap, g_bakedStem, g_bakeErr;
 bool g_bakedHk;
 int g_jobPieces;
 unsigned g_bakeExits;
-double g_bakeT0, g_reloadSeen, g_bakeSecs;
+double g_bakeT0, g_reloadSeen, g_bakeSecs, g_reloadT0;
 
 unsigned long long PiecesHash() {
     unsigned long long h = 1469598103934665603ull;
@@ -1299,12 +1481,16 @@ void DeleteOlderBakes(const std::string& map, const std::string& keepStem) {
         size_t dot = f.find_last_of(L'.');
         std::wstring ext = dot == std::wstring::npos ? L"" : f.substr(dot);
         std::string base = Narrow(f.substr(0, dot));
-        if ((ext == L".lnv" || ext == L".hkx") && base != keep && DeleteFileW((dir + f).c_str())) n++;
+        std::string tail = base.size() > map.size() + 1 ? base.substr(map.size() + 1) : std::string();   // Forge8 (ForgeCheck 15)
+        bool ours = !tail.empty() && tail.find_first_not_of("0123456789") == std::string::npos;      // <map>_<number> only
+        if (ours && (ext == L".lnv" || ext == L".hkx") && base != keep && DeleteFileW((dir + f).c_str())) n++;
     } while (FindNextFileW(h, &fd));
     FindClose(h);
     if (n) Log("construct: %d older bake file(s) of %s deleted", n, map.c_str());
 }
 
+bool InKillZone(const float p[3]);   // Forge8 (ForgeCheck 30): below
+extern double g_zoneGrace, g_playStartAt;
 bool EnterPlayAt(const Start& s, std::string* where) {
     if (!Me()) { *where = "not in gameplay"; return false; }
     const Item* sp = s.spawn ? Find(s.spawn) : nullptr;
@@ -1324,7 +1510,11 @@ bool EnterPlayAt(const Start& s, std::string* where) {
     }
     *where = b;
     if (u8* me = Me()) { UnitPos(me, g_playStart); g_playStartYaw = sp ? sp->yaw : s.yaw; }   // Forge4: kill zones send you back here
+    g_zoneGrace = InKillZone(g_playStart) ? GameNow() + 3.0 : 0.0;   // Forge8 (ForgeCheck 30): only a start inside a kill zone waits
+    g_playStartAt = GameNow();       // Forge8: a death right at the start is explained (water, a drop)
+    if (InKillZone(g_playStart)) *where += " (inside a kill zone: move the zone or the spawn)";
     g_zoneSoftSince = 0; g_tpFrom = 0;
+    g_fxEpoch++;     // Forge8: effects and sounds fire again for the play-test
     Resync(false);   // spawners come alive now
     EnsureHavok();
     return true;
@@ -1356,6 +1546,10 @@ bool SetHavokGravity(const float* g) {   // nullptr: the game's own (sGameManage
 bool GameGravity(float g[3]) {   // sGameManager mHavokGravity: what the area asked for
     u8* gm = nullptr;
     return Rd((void*)kGameManagerG, &gm) && gm && Rd(gm + 0x511D0, &g[0]) && Rd(gm + 0x511D4, &g[1]) && Rd(gm + 0x511D8, &g[2]);
+}
+void MapSpeedBack() {   // Forge8 (ForgeCheck 19): our play-test speed goes, also with no player (loading, title, menus)
+    u8* m = nullptr;
+    if (g_mapOwn.speed && Rd((void*)kMainG, &m) && m) { Wr(m + 0x74, 1.f); g_mapOwn.speed = false; }
 }
 void MapTick() {
     bool on = g_mode != Mode::Off;
@@ -1390,19 +1584,44 @@ double g_tengAt;              // Forge6: heat / cold zones: last tick, the rate 
 float g_tengRate;
 unsigned g_tengZone;
 struct TengMate { u8* unit; float rate, teng; };
+int g_partnerSaves;    // Forge8: partners a kill zone sent back (status partner_saves)
+bool g_frozenShown;    // Forge8: the "cold takes your life" toast is up
+using LifeGet_t = float(__fastcall*)(void* chr, void* edx);
+using LifeSet_t = void(__fastcall*)(void* chr, void* edx, float v);
+bool CharLife(u8* c, float* v) {   // uCharacterBase mLife getter 0x009B6F80 (stored XORed; cheats.cpp)
+    Lp2LockSnap snap;
+    __try { *v = ((LifeGet_t)0x009B6F80)(c, nullptr); return true; }
+    __except (Lp2LockFault(GetExceptionCode(), snap, "construct.cpp:CharLife")) { return false; }
+}
+bool SetCharLife(u8* c, float v) {   // setter 0x009B6FA0 (thiscall float, RET 4)
+    Lp2LockSnap snap;
+    __try { ((LifeSet_t)0x009B6FA0)(c, nullptr, v); return true; }
+    __except (Lp2LockFault(GetExceptionCode(), snap, "construct.cpp:SetCharLife")) { return false; }
+}
 std::vector<TengMate> g_tengMates;   // Forge7: AI partners standing in a heat / cold zone this tick (status)
 bool InZone(const Item& z, const float p[3]) {
     float d[3] = {p[0] - z.pos[0], p[1] - z.pos[1], p[2] - z.pos[2]}, l[3];
     RotOf(z).inverse(d, l);   // Forge6: in the zone's own frame (yaw, pitch, roll)
     return fabsf(l[0]) <= z.zsize[0] * 0.5f && fabsf(l[2]) <= z.zsize[2] * 0.5f && l[1] >= -20.f && l[1] <= z.zsize[1];
 }
+// Forge8 (ForgeCheck 30): a spot inside a (hard) kill zone of this mode
+bool InKillZone(const float p[3]) {
+    for (auto& z : g_items)
+        if (z.type == T::Zone && z.cls != "heatzone" && z.cls != "coldzone" && !z.soft && InMode(z) && InZone(z, p)) return true;
+    return false;
+}
+double g_zoneGrace;   // Forge8 (ForgeCheck 30): kill zones wait until then (3 s after a send-back / the start into a kill zone)
+double g_playStartAt; // Forge8: when the play-test started (game time; 0 = said already)
 void ZoneRespawn(const char* why) {
-    const Item* best = nullptr;   // the first player spawn by order, else where this play-test started
+    const Item* best = nullptr;   // the first player spawn by order (in mode, not in a kill zone), else where this play-test started
     for (auto& i : g_items)
-        if (i.type == T::Spawn && (!best || (unsigned)(i.order - 1) < (unsigned)(best->order - 1))) best = &i;
+        if (i.type == T::Spawn && InMode(i) && !InKillZone(i.pos) && (!best || (unsigned)(i.order - 1) < (unsigned)(best->order - 1))) best = &i;   // Forge8: in mode
+    if (!best && InKillZone(g_playStart)) Toast("Every way back is inside a kill zone: move the zone or the player spawn");
     float pos[3], yaw;
     if (best) { memcpy(pos, best->pos, 12); yaw = best->yaw; } else { memcpy(pos, g_playStart, 12); yaw = g_playStartYaw; }
+    g_zoneGrace = InKillZone(pos) ? GameNow() + 3.0 : 0.0;   // Forge8 (ForgeCheck 30): 3 s only when the way back is inside one (no loop)
     TeleportMe(pos, yaw);
+    GatherPartners(pos, yaw);   // Forge8: partners left far behind come along (as at play-test start)
     g_zoneSoftSince = 0;
     g_zoneSoftShown = -1;
     g_zoneKills++;
@@ -1413,29 +1632,50 @@ void ZoneTick() {
     u8* me = Me();
     float p[3];
     if (!me || !UnitPos(me, p)) return;
+    // Forge8 (new-user pass, aArea_2_01): a player spawn on the sea's surface (the cursor lands on its Havok plane)
+    // kills you and the partners the moment the play-test starts. LP2 does the dying; we say why
+    if (g_playStartAt > 0 && GameNow() - g_playStartAt < 4.0) {
+        float life = 1.f;
+        if (CharLife(me, &life) && life <= 0.f) {
+            g_playStartAt = 0;
+            Toast("You died right at the start: the player spawn is over water or a drop (both kill). Move it and play again");
+        }
+    } else g_playStartAt = 0;
     bool soft = false;
     float teng = 0.f;   // Forge6: heat / cold zones: T-ENG per second, summed
     const Item* tz = nullptr;
     for (auto& z : g_items) {
         if (z.type != T::Zone || !InMode(z) || !InZone(z, p)) continue;
         if (z.cls == "heatzone" || z.cls == "coldzone") { teng += z.cls == "heatzone" ? z.rate : -z.rate; tz = &z; continue; }
-        if (!z.soft) { ZoneRespawn("Kill zone"); return; }
+        if (!z.soft) { if (GameNow() < g_zoneGrace) continue; ZoneRespawn("Kill zone"); return; }
         soft = true;
     }
     {
-        double now = Now();
+        double now = GameNow();   // Forge8 (ForgeCheck 25)
         float dt = g_tengAt > 0 ? (float)(std::min)(0.25, now - g_tengAt) : 0.f;
         g_tengAt = now;
         g_tengRate = teng;
         float en = 0.f, mx = 0.f;
         if (teng != 0.f && dt > 0.f && Rd(me + 0x18E4, &en) && Rd(me + 0x18E0, &mx) && mx > 0.f)   // uCharacterBase mEnergy / mEnergyMax (f32)
             Wr(me + 0x18E4, (std::max)(0.f, (std::min)(mx, en + teng * dt)));
+        // Forge8: LP1's empty gauge: in a cold zone with no T-ENG left your life drains (10 % of the most a second);
+        // when it would run out you are sent back like a kill zone, with your life full again (LP2's own death would
+        // end a borrowed chapter)
+        if (teng < 0.f && dt > 0.f && Rd(me + 0x18E4, &en) && en <= 0.f) {
+            float life = 0.f, lmax = 0.f;
+            if (CharLife(me, &life) && Rd(me + 0x18D4, &lmax) && lmax > 0.f) {
+                float next = life - lmax * 0.10f * dt;
+                if (next <= 1.f) { ZoneRespawn("Frozen"); SetCharLife(me, lmax); return; }
+                SetCharLife(me, next);
+                if (!g_frozenShown) { g_frozenShown = true; Toast("No T-ENG left: the cold takes your life"); }
+            }
+        } else g_frozenShown = false;
         // Forge7: AI partners (line 13, the party) take the same flow while they stand in the zone. Solo / offline
         // only: in co-op each player's own game runs its zones for its own character
         g_tengMates.clear();
-        bool thermal = false;
-        for (auto& z : g_items) if (z.type == T::Zone && InMode(z) && (z.cls == "heatzone" || z.cls == "coldzone")) thermal = true;
-        if (thermal && dt > 0.f && !NetOnline())
+        bool thermal = false, kills = false;
+        for (auto& z : g_items) if (z.type == T::Zone && InMode(z)) { if (z.cls == "heatzone" || z.cls == "coldzone") thermal = true; else kills = true; }
+        if ((thermal || kills) && dt > 0.f && !NetOnline())
             for (auto& h : SpawnHumans()) {
                 u8* u = (u8*)h.unit;
                 if (h.line != 13 || u == me) continue;
@@ -1443,8 +1683,20 @@ void ZoneTick() {
                 float q[3];
                 if (!Rd(u + 4, &f) || !(f & 0x400) || !UnitPos(u, q)) continue;   // frozen (party off)
                 float r = 0.f;
-                for (auto& z : g_items)
-                    if (z.type == T::Zone && InMode(z) && (z.cls == "heatzone" || z.cls == "coldzone") && InZone(z, q)) r += z.cls == "heatzone" ? z.rate : -z.rate;
+                bool dead = false;
+                for (auto& z : g_items) {
+                    if (z.type != T::Zone || !InMode(z) || !InZone(z, q)) continue;
+                    if (z.cls == "heatzone" || z.cls == "coldzone") r += z.cls == "heatzone" ? z.rate : -z.rate;
+                    else dead = true;   // Forge8: a kill zone (hard or soft) sends a partner back at once
+                }
+                float mp[3];
+                if (dead && UnitPos(me, mp)) {   // back beside you (you stand on a floor; LP2 settles them from there)
+                    float to[3] = {mp[0] + 60.f * (float)(g_partnerSaves % 3 - 1), mp[1] + 20.f, mp[2] + 60.f};
+                    Wr(u + 0x30, to[0]); Wr(u + 0x34, to[1]); Wr(u + 0x38, to[2]);
+                    g_partnerSaves++;
+                    Log("construct: partner %p in a kill zone -> back to the start", u);
+                    continue;
+                }
                 if (r == 0.f) continue;
                 float pe = 0.f, pm = 0.f;
                 if (!Rd(u + 0x18E4, &pe) || !Rd(u + 0x18E0, &pm) || pm <= 0.f) continue;
@@ -1459,7 +1711,7 @@ void ZoneTick() {
         }
     }
     if (soft) {
-        double now = Now();
+        double now = GameNow();   // Forge8 (ForgeCheck 25)
         if (g_zoneSoftSince == 0) g_zoneSoftSince = now;
         int left = (int)ceil(10.0 - (now - g_zoneSoftSince));
         if (left <= 0) { ZoneRespawn("Out of bounds"); return; }
@@ -1481,6 +1733,7 @@ void ZoneTick() {
         const Item& d = g_items[(at + n) % g_items.size()];
         if (d.type != T::Teleport || d.channel != on->channel || !InMode(d)) continue;
         TeleportMe(d.pos, d.yaw);
+        GatherPartners(d.pos, d.yaw);   // Forge8: partners take the teleporter with you
         g_tpFrom = d.id;
         g_teleports++;
         Log("construct: teleporter #%u -> #%u (channel %d)", on->id, d.id, on->channel);
@@ -1498,6 +1751,7 @@ bool EnterPlay(unsigned spawnId, std::string* why, std::string* where) {
 // the play key / door "play": bakes first when the blocks changed (force: always), else plays at once
 bool RequestPlay(unsigned spawnId, bool allowBake, bool force, std::string* why, std::string* where) {
     if (!Me()) { *why = "not in gameplay"; return false; }
+    if (NetOnline()) { *why = "Construct works in offline games only (no co-op editing yet)"; return false; }   // Forge8 (ForgeCheck 23)
     if (g_bake != Bake::Idle) { *why = "the nav is being built"; return false; }
     Start s;
     if (!ChooseStart(spawnId, &s, why)) return false;
@@ -1556,6 +1810,7 @@ void BakeTick() {
             std::string w;
             if (WarpToLp1Table(tl, &w)) {
                 g_bake = Bake::Reloading;
+                g_reloadT0 = Now();   // Forge8 (ForgeCheck 13): the reload's own clock (a bake may take minutes)
                 g_bakeExits = AreaExitCount();
                 g_reloadSeen = 0;
                 g_bakedHash = g_jobHash;
@@ -1577,9 +1832,20 @@ void BakeTick() {
     if (g_bake != Bake::Reloading) return;
     std::string ws;
     WarpState w = WarpStatus(&ws);
+    if (w == WarpState::Failed) {   // Forge8 (ForgeCheck 13): the reload was refused or failed: back to editing
+        g_bake = Bake::Idle;
+        g_bakeErr = "the reload failed: " + ws;
+        Toast("Play-test: the reload failed (%s); still editing", ws.c_str());
+        return;
+    }
     bool fresh = AreaExitCount() != g_bakeExits && Me() && w != WarpState::Loading && w != WarpState::Menus;
     if (!fresh) {
-        if (Now() - g_bakeT0 > 120.0) { g_bake = Bake::Idle; g_bakeErr = "the reload took too long"; Toast("Nav: the reload took too long"); }
+        if (Now() - g_reloadT0 > 90.0) { g_bake = Bake::Idle; g_bakeErr = "the reload took too long"; Toast("Play-test: the reload took too long; press the Construct key to edit"); }
+        return;
+    }
+    if (g_map != g_bakedMap) {   // Forge8 (ForgeCheck 15): it ended on another map (a warp meanwhile): no play-test there
+        g_bake = Bake::Idle;
+        Toast("Play-test cancelled: you are on another map now");
         return;
     }
     if (g_reloadSeen == 0) { g_reloadSeen = Now(); return; }
@@ -1594,8 +1860,10 @@ void BakeTick() {
 void TurnOff() {
     if (g_bake == Bake::Building) { BakeCancel(); g_bake = Bake::Idle; }
     DespawnAll();
+    ReleasedTick(true);   // Forge8 (ForgeCheck 11)
     if (g_mode == Mode::Edit) LeaveEditCamera();
     g_mode = Mode::Off;
+    if (KitHavokStatus() != "none") { std::string w; KitHavokLoad("", &w); }   // Forge8 (ForgeCheck 21): the bake's physics body
 }
 
 // ---------------------------------------------------------------- actions (input -> game thread)
@@ -1616,11 +1884,14 @@ bool DropToFloor(unsigned id, std::string* why);   // Forge6 (below)
 bool SnapNow(unsigned id, std::string* why);
 // Forge8 (ForgeCheck A): questions before load / save replace something. The game thread asks (g_ask); the Present
 // thread answers with Act::Answer (Enter / A yes, Esc / B no); the UI draws the panel (ConstructView::ask)
-enum class Ask { None, LoadSaved, Recover, LoadOver, SaveOver, SaveEmpty };
+enum class Ask { None, LoadSaved, Recover, LoadOver, SaveOver, SaveEmpty, Leave };
 Ask g_ask = Ask::None;
-std::string g_askText, g_askYes, g_askNo;
+std::string g_askText, g_askYes, g_askNo, g_askTitle;
 std::atomic<int> g_askAtomic{0};
-void AskFor(Ask k, const std::string& text, const char* yes, const char* no) { g_ask = k; g_askText = text; g_askYes = yes; g_askNo = no; g_askAtomic = (int)k; }
+void AskFor(Ask k, const std::string& text, const char* yes, const char* no) {
+    g_ask = k; g_askText = text; g_askYes = yes; g_askNo = no; g_askAtomic = (int)k;
+    g_askTitle = k == Ask::Leave ? "LEAVE CONSTRUCT" : "SAVED LAYOUT";
+}
 void AskClear() { g_ask = Ask::None; g_askText.clear(); g_askAtomic = 0; }
 std::string KeptNote() { return g_kept.empty() ? std::string() : ", " + std::to_string(g_kept.size()) + " left out kept"; }
 void Resync(bool killSpawners);
@@ -1668,7 +1939,7 @@ void OfferSaved(bool afterRecover = false) {
     char b[256];
     if (!afterRecover && na > 0 && (n == -1 || FileTime(af) > FileTime(sf))) {
         _snprintf_s(b, _TRUNCATE, "An auto-save of this map (%d items, %s)\nis newer than its saved layout. Load the auto-save?", na, FileClock(af).c_str());
-        AskFor(Ask::Recover, b, "load the auto-save", n == -1 ? "start empty" : "no");
+        AskFor(Ask::Recover, b, "load the auto-save", n == -1 ? "start empty" : "not this one");   // Forge8: then the saved layout is offered
     } else if (n >= 0) {
         _snprintf_s(b, _TRUNCATE, "This map has a saved layout (%d items, %s).\nLoad it?", n, FileClock(sf).c_str());
         AskFor(Ask::LoadSaved, b, "load", "start empty");
@@ -1677,7 +1948,22 @@ void OfferSaved(bool afterRecover = false) {
     }
 }
 
+// Forge8 (ForgeCheck 27): back to normal play from the map settings; unsaved work asks first and goes to the auto-save
+bool LeaveNow(bool sure, std::string* why) {
+    if (g_mode == Mode::Off) { *why = "Construct is already off"; return false; }
+    bool unsaved = g_dirty && !g_items.empty();
+    if (!sure && unsaved) {
+        AskFor(Ask::Leave, "Leave Construct with unsaved changes?\nThey are kept in this map's auto-save (offered next time).", "leave", "stay");
+        return true;
+    }
+    if (unsaved) { std::string w; if (!SaveFile(g_map + ".autosave", &w)) Log("construct: leave: auto-save: %s", w.c_str()); }
+    TurnOff();
+    Toast("Construct is off: normal play (the Construct key opens it again)");
+    return true;
+}
+
 bool SetMap(int field, float val, std::string* why) {   // Forge7: one undoable change of the map settings
+    if (field == kPropMapLeave) return LeaveNow(false, why);   // Forge8 (ForgeCheck 27)
     if (field == kPropMapLoad) return LoadNow(false, why);   // Forge8: pad / mouse way to load (the map settings)
     if (field == kPropMapAutoSave) {   // Forge8: minutes (0 = off), kept in LPC.ini
         int m = (std::max)(0, (std::min)(30, (int)lroundf(val)));
@@ -1703,7 +1989,7 @@ bool SetProp(unsigned id, int field, float val, std::string* why) {
     Item* it = Find(id);
     if (!it) { *why = "no item #" + std::to_string(id); return false; }
     if (it->locked && field != kPropLock) { *why = "#" + std::to_string(id) + " is locked (L unlocks)"; return false; }
-    if (g_grab == id && field >= kPropX && field <= kPropRoll) g_grab = 0;   // Forge5: typed coordinates put down what you hold
+    if (g_grab == id && field >= kPropX && field <= kPropRoll) ClearGrab();   // Forge5: typed coordinates put down what you hold
     Edit e;
     e.op = Edit::Set;
     e.id = id;
@@ -1735,12 +2021,23 @@ bool SetProp(unsigned id, int field, float val, std::string* why) {
         if (!Tilts(it->type)) { *why = "only building blocks and kill zones tilt"; return false; }
         (field == kPropPitch ? e.item.pitch : e.item.roll) = WrapTilt(val);
         break;
-    case kPropResetRot: if (g_grab == id) g_grab = 0; return ResetRotation(id, why);
-    case kPropSnapNow: if (g_grab == id) g_grab = 0; return SnapNow(id, why);
+    case kPropResetRot: if (g_grab == id) ClearGrab(); return ResetRotation(id, why);
+    case kPropSnapNow: if (g_grab == id) ClearGrab(); return SnapNow(id, why);
     case kPropRate: if (it->type != T::Zone || it->cls == "killzone") { *why = "rate: heat / cold zones only"; return false; } e.item.rate = (std::max)(1.f, (std::min)(1000.f, val)); break;
-    case kPropFloor: if (g_grab == id) g_grab = 0; return DropToFloor(id, why);
+    case kPropFloor: if (g_grab == id) ClearGrab(); return DropToFloor(id, why);
     case kPropChannel: if (it->type != T::Teleport) { *why = "channel: teleporters only"; return false; } e.item.channel = (std::max)(1, (std::min)(9, (int)val)); break;
     case kPropModes: e.item.modes = (int)val & ((1 << kModeCount) - 1); break;   // Forge7: gametype labels
+    case kPropColour: if (it->type != T::Light) { *why = "colour: lights only"; return false; } e.item.colour = ((int)lroundf(val) % ConstructFxColourCount() + ConstructFxColourCount()) % ConstructFxColourCount(); break;   // Forge8
+    case kPropBright: if (it->type != T::Light) { *why = "brightness: lights only"; return false; } e.item.bright = (std::max)(0.05f, (std::min)(8.f, val)); break;
+    case kPropRange: if (it->type != T::Light) { *why = "range: lights only"; return false; } e.item.range = (std::max)(100.f, (std::min)(5000.f, val)); break;
+    case kPropRequest: {
+        if (it->type != T::Sound) { *why = "request: sound emitters only"; return false; }
+        e.item.request = (std::max)(0, (std::min)(65535, (int)lroundf(val)));
+        bool have = false;
+        for (auto& r : ConstructFxRequests(it->cls)) have = have || r.number == e.item.request;
+        if (!have) { *why = "the bank has no request " + std::to_string(e.item.request); return false; }
+        break;
+    }
     default: *why = "unknown setting"; return false;
     }
     return Do({e}, why);
@@ -1792,7 +2089,8 @@ void TurnItem(Item* it, const ConRot& G, const float from[3], const float to[3])
 bool Tilts(T t);
 bool Drop(std::string* why) {
     Item* it = Find(g_grab);
-    if (!it) { g_grab = 0; *why = "nothing held"; return false; }
+    if (!it) { ClearGrab(); *why = "nothing held"; return false; }
+    g_dupCopies.clear();
     Edit e;
     e.op = Edit::Set;
     e.id = it->id;
@@ -1880,16 +2178,31 @@ bool SnapNow(unsigned id, std::string* why) {   // Forge5: position onto the gri
 }
 
 bool Delete(unsigned id, std::string* why) {
+    if (!id && g_grab && !g_follow.empty()) {   // Forge8 (ForgeCheck 12): carrying a group: the whole group goes (one step)
+        std::vector<Edit> v;
+        std::vector<unsigned> ids{g_grab};
+        ids.insert(ids.end(), g_follow.begin(), g_follow.end());
+        for (unsigned d : ids) { if (Locked(Find(d), why)) return false; Edit e; e.op = Edit::Del; e.id = d; v.push_back(e); }
+        ClearGrab();
+        if (!Do(v, why)) return false;
+        g_sel.clear();
+        Toast("Deleted %u items", (unsigned)v.size());
+        return true;
+    }
     unsigned t = id ? id : (g_grab ? g_grab : g_hover);
     if (!t) { *why = "nothing to delete (aim at an item)"; return false; }
     if (Locked(Find(t), why)) return false;
     Edit e;
     e.op = Edit::Del;
     e.id = t;
-    return Do({e}, why);
+    if (!Do({e}, why)) return false;
+    Toast("Deleted (Ctrl+Z brings it back)");   // Forge8 (ForgeCheck minor: deleting said nothing)
+    return true;
 }
 
+bool Grab(unsigned id, std::string* why);   // below
 bool Dup(unsigned id, bool grab, std::string* why, unsigned* out) {
+    if (!id && g_grab) { *why = "put down what you hold first (click), then Ctrl+D"; return false; }   // Forge8 (ForgeCheck 12)
     Item* it = Find(id ? id : g_hover);
     if (!it) { *why = "nothing to duplicate (aim at an item)"; return false; }
     Edit e;
@@ -1902,7 +2215,13 @@ bool Dup(unsigned id, bool grab, std::string* why, unsigned* out) {
     if (!Do({e}, why)) return false;
     unsigned nid = g_items.back().id;
     if (out) *out = nid;
-    if (grab) { g_grab = nid; g_ghostYaw = e.item.yaw; g_ghostPitch = e.item.pitch; g_ghostRoll = e.item.roll; memcpy(g_ghost, e.item.pos, 12); }
+    if (grab) {   // Forge8 (ForgeCheck 12, 28): through Grab (its start pose; no old followers); cancel takes the copy back
+        std::string w;
+        g_sel.clear();
+        Grab(nid, &w);
+        g_dupCopies = {nid};
+        g_dupUndoN = g_undo.size();
+    }
     return true;
 }
 
@@ -2055,7 +2374,9 @@ bool GroupDup(std::string* why) {
     if (const Item* f = Find(first)) { Item c = Data(*f); c.pos[0] += step; v.push_back(c); }   // the one you point at comes to hand
     for (unsigned id : g_sel) if (id != first) { Item c = Data(*Find(id)); c.pos[0] += step; v.push_back(c); }
     if (!AddGroup(v, true, why)) return false;
-    Toast("Duplicated %u items (carrying them)", (unsigned)v.size());
+    g_dupCopies = g_sel;          // Forge8 (ForgeCheck 28)
+    g_dupUndoN = g_undo.size();
+    Toast("Duplicated %u items (carrying them; right click takes them back)", (unsigned)v.size());
     return true;
 }
 bool SelToggle(unsigned id, std::string* why) {
@@ -2204,7 +2525,7 @@ std::vector<Item> PrefabItems(const Prefab& p, const float pos[3], float yaw, in
     float o[3] = {0, 0, 0};
     int n = 0;
     for (auto it : p.items) {
-        bool ok = it.type == T::Spawn || it.type == T::Zone || it.type == T::Teleport || (it.type == T::Piece && KitFind(it.cls));
+        bool ok = it.type == T::Spawn || it.type == T::Zone || it.type == T::Teleport || it.type == T::Light || (it.type == T::Piece && KitFind(it.cls));
         if (!ok) for (auto& q : g_palette) if (q.type == it.type && q.cls == it.cls) ok = true;
         if (!ok) { n++; continue; }
         TurnItem(&it, G, o, pos);
@@ -2319,12 +2640,12 @@ const int kGridN = (int)(sizeof(kGrid) / sizeof(kGrid[0]));
 void RunAction(const Action& a) {
     std::string why;
     bool ok = true;
-    if (g_bake != Bake::Idle && a.a != Act::Toggle) { Toast("Building the nav: a moment (the play key cancels)"); return; }
+    if (g_bake != Bake::Idle && a.a != Act::Toggle) { Toast(g_bake == Bake::Reloading ? "Loading the play-test: a moment" : "Building the nav: a moment (the play key cancels)"); return; }   // Forge8 (ForgeCheck 13)
     if (g_ask != Ask::None && a.a != Act::Answer) return;   // Forge8: answer the question first
     switch (a.a) {
     case Act::Toggle:
         if (g_bake == Bake::Building) { BakeCancel(); g_bake = Bake::Idle; Toast("Nav build cancelled: still editing"); return; }
-        if (g_bake == Bake::Reloading) return;
+        if (g_bake == Bake::Reloading) { Toast("Loading the play-test: a moment"); return; }   // Forge8 (ForgeCheck 13)
         if (g_mode == Mode::Edit) {
             std::string where;
             ok = RequestPlay(0, true, false, &why, &where);
@@ -2344,7 +2665,12 @@ void RunAction(const Action& a) {
         else ok = Place(&why, nullptr);
         break;
     case Act::Secondary:   // Forge6: cancel the move, else the box, else clear the selection
-        if (g_grab) { g_grab = 0; g_follow.clear(); Toast("Move cancelled"); }
+        if (g_grab && !g_dupCopies.empty() && g_undo.size() == g_dupUndoN) {   // Forge8 (ForgeCheck 28): the copies go again
+            size_t n = g_dupCopies.size();
+            ClearGrab();
+            if (UndoRedo(true, &why)) { if (!g_redo.empty()) g_redo.pop_back(); g_sel.clear(); Toast(n > 1 ? "Copies removed" : "Copy removed"); }
+            else Toast("%s", why.c_str());
+        } else if (g_grab) { ClearGrab(); Toast("Move cancelled"); }
         else if (g_boxing) { g_boxing = false; Toast("Box select cancelled"); }
         else if (!g_sel.empty()) { g_sel.clear(); Toast("Selection cleared"); }
         return;
@@ -2406,10 +2732,11 @@ void RunAction(const Action& a) {
         if (!a.arg) {
             if (k == Ask::Recover) { OfferSaved(true); if (g_ask == Ask::None) Toast("Starting empty: the auto-save stays in lpc\\construct"); return; }
             if (k == Ask::LoadSaved) { Toast("Starting empty: Ctrl+S will ask before it replaces the saved layout"); return; }
-            Toast(k == Ask::LoadOver ? "Still editing (nothing loaded)" : "Not saved: the saved layout is as it was");
+            Toast(k == Ask::LoadOver || k == Ask::Leave ? "Still editing" : "Not saved: the saved layout is as it was");
             return;
         }
-        if (k == Ask::LoadSaved || k == Ask::LoadOver) ok = LoadNow(true, &why);
+        if (k == Ask::Leave) ok = LeaveNow(true, &why);
+        else if (k == Ask::LoadSaved || k == Ask::LoadOver) ok = LoadNow(true, &why);
         else if (k == Ask::Recover) ok = LoadNow(true, &why, g_map + ".autosave");
         else ok = SaveNow(true, &why);
         break;
@@ -2425,6 +2752,12 @@ void RunAction(const Action& a) {
 // ---------------------------------------------------------------- the view for the UI (built on the game thread)
 ConstructView g_view;            // under g_mx
 
+std::string FxLabel(const Item& i) {   // Forge8: "Light: warm", "Effect: om831700", "Sound: OM_8601 #12"
+    if (i.type == T::Light) return std::string("Light: ") + ConstructFxColourName(i.colour);
+    size_t s = i.cls.find_last_of("\\/");
+    std::string n = s == std::string::npos ? i.cls : i.cls.substr(s + 1);
+    return i.type == T::Effect ? "Effect: " + n : "Sound: " + n + " #" + std::to_string(i.request);
+}
 ConstructItemView ItemView(const Item& i) {   // Forge6: one item for the UI (the layout's, or a ghost)
     const KitPieceInfo* k = i.type == T::Piece ? KitFind(i.cls) : nullptr;
     ConstructItemView iv{i.id, (int)i.type, i.cls, {i.pos[0], i.pos[1], i.pos[2]}, i.yaw, IsLive(i), !IsLive(i) && !i.why.empty(), i.locked,
@@ -2432,11 +2765,17 @@ ConstructItemView ItemView(const Item& i) {   // Forge6: one item for the UI (th
     if (k) memcpy(iv.size, k->size, 12);
     if (i.type == T::Zone) memcpy(iv.size, i.zsize, 12);
     iv.soft = i.soft; iv.channel = i.channel; iv.pitch = i.pitch; iv.roll = i.roll; iv.rate = i.rate;
+    iv.colour = i.colour; iv.bright = i.bright; iv.range = i.range; iv.request = i.request; iv.respawn = i.respawn;   // Forge8
+    if (IsFx(i.type)) iv.label = FxLabel(i);
     return iv;
 }
+extern std::atomic<unsigned> g_propsId;   // (below)
 void BuildView() {
     ConstructView v;
     v.mode = (int)g_mode;
+    v.maxLights = g_maxLights;   // Forge8
+    if (const Item* s = Find(g_propsId))   // Forge8: the sound emitter in the properties panel: its bank's requests
+        if (s->type == T::Sound) for (auto& r : ConstructFxRequests(s->cls)) { v.reqNums.push_back(r.number); v.req3d.push_back(r.pos3d ? 1 : 0); }
     SelPrune();
     for (auto& i : g_items) {
         const KitPieceInfo* k = i.type == T::Piece ? KitFind(i.cls) : nullptr;
@@ -2452,6 +2791,8 @@ void BuildView() {
         iv.rate = i.rate;
         iv.modes = i.modes;   // Forge7
         iv.outMode = !InMode(i);
+        iv.colour = i.colour; iv.bright = i.bright; iv.range = i.range; iv.request = i.request;   // Forge8
+        if (IsFx(i.type)) iv.label = FxLabel(i);
         v.items.push_back(iv);
         if (i.type != T::Piece && i.type != T::Spawn) {
             v.liveUnits += i.unit.getQuick() ? 1 : 0;
@@ -2489,7 +2830,7 @@ void BuildView() {
     v.mapSpeed = g_mapSet.speed; v.mapGravity = g_mapSet.gravity; v.mapPreview = g_mapSet.preview;   // Forge7
     v.mapWeather = g_mapSet.weather; v.mapFog = g_mapSet.fog;
     v.boxing = g_boxing;
-    if (g_ask != Ask::None) { v.ask = g_askText; v.askYes = g_askYes; v.askNo = g_askNo; }   // Forge8
+    if (g_ask != Ask::None) { v.ask = g_askText; v.askYes = g_askYes; v.askNo = g_askNo; v.askTitle = g_askTitle; }   // Forge8
     v.autoSaveMin = (int)lround(g_autoSaveEvery / 60.0);
     v.kept = (int)g_kept.size();
     memcpy(v.boxA, g_boxA, 12);
@@ -2572,7 +2913,7 @@ std::atomic<double> g_toastSeen{0};
 const char* kPropNames[] = {"", "team", "order", "respawn", "ammo", "count", "type", "lock", "yaw", "width", "depth", "height", "soft", "channel",
                             "x", "y", "z", "pitch", "roll", "resetrot", "snapnow", "rate", "floor",
                             "modes", "speed", "gravity", "weather", "fog", "preview",
-                            "load", "autosave"};   // door names of ConstructProp (Forge7: + labels, map; Forge8: + load, autosave)
+                            "load", "autosave", "leave", "colour", "bright", "range", "request"};   // door names of ConstructProp (Forge7: + labels, map; Forge8: + load, autosave, leave, lights, sounds)
 int PropField(const std::string& name) { for (int k = 1; k < kPropLast; k++) if (name == kPropNames[k]) return k; return 0; }
 
 char DikChar(int dik) {   // letters / digits / space for the library search
@@ -2616,8 +2957,10 @@ void ConstructInstall() {
     g_keyDik = (int)MapVirtualKeyW((UINT)g_keyVk, MAPVK_VK_TO_VSC);
     g_maxItems = GetPrivateProfileIntW(L"Construct", L"MaxItems", 200, ini.c_str());
     g_maxVs = GetPrivateProfileIntW(L"Construct", L"MaxVs", 12, ini.c_str());
+    g_maxReleased = GetPrivateProfileIntW(L"Construct", L"MaxLeftBehind", 8, ini.c_str());   // Forge8 (ForgeCheck 11)
     g_maxSpawners = GetPrivateProfileIntW(L"Construct", L"MaxSpawners", 32, ini.c_str());
     g_maxPieces = GetPrivateProfileIntW(L"Construct", L"MaxPieces", 120, ini.c_str());
+    g_maxLights = GetPrivateProfileIntW(L"Construct", L"MaxLights", 16, ini.c_str());   // Forge8
     g_reach = 100.f * GetPrivateProfileIntW(L"Construct", L"ReachMetres", 300, ini.c_str());
     g_autoLoad = GetPrivateProfileIntW(L"Construct", L"AutoLoad", 0, ini.c_str()) != 0;
     g_autoBake = GetPrivateProfileIntW(L"Construct", L"AutoBake", 1, ini.c_str()) != 0;
@@ -2638,6 +2981,7 @@ void ConstructInstall() {
 
 namespace {
 __declspec(noinline) void FrameWork() {
+            GameClockTick();   // Forge8 (ForgeCheck 25)
             if (!g_later.empty()) KillLater();
             unsigned ex = AreaExitCount();
             if (ex != g_mapExits) {       // a new area instance: its own map key; the old one's units are gone
@@ -2653,10 +2997,16 @@ __declspec(noinline) void FrameWork() {
                         if (SaveFile(g_map + ".autosave", &why)) Log("construct: %s had unsaved changes: kept in %s.autosave.json", g_map.c_str(), g_map.c_str());
                     }
                     if (g_mode == Mode::Edit) LeaveEditCamera();
+                    if (g_mode != Mode::Off && g_bake == Bake::Idle && !newMap)   // Forge8 (ForgeCheck 31): a death / restart reload
+                        Toast("The area reloaded: Construct is off (the layout is kept; the Construct key edits again)");
+                    MapSpeedBack();   // Forge8 (ForgeCheck 19)
                     g_mode = Mode::Off;
                     if (key != g_map) { g_items.clear(); g_undo.clear(); g_redo.clear(); g_nextId = 1; g_dirty = false; g_mapSet = MapSet(); g_kept.clear(); }
+                    ConstructFxForget();   // Forge8: our references to the old map's effect lists / SE banks
                     for (auto& i : g_items) { i.unit.clear(); i.ctrl.clear(); KitRemove(&i.kit); }   // the area took its collision
-                    g_hover = g_grab = 0;
+                    g_hover = 0;
+                    ClearGrab();
+                    g_released.clear();   // Forge8 (ForgeCheck 11): the area took those units too
                     g_map = key;
                     Log("construct: map '%s'", g_map.c_str());
                     // Forge8 (ForgeCheck 5): only on arriving at another map, never after a play-test's reload of this one
@@ -2665,7 +3015,11 @@ __declspec(noinline) void FrameWork() {
             }
             BakeTick();
             g_bakeAtomic = (int)g_bake;
-            if (!Me()) return;
+            if (!Me()) { MapSpeedBack(); return; }   // Forge8 (ForgeCheck 19)
+            if (g_mode != Mode::Off && NetOnline()) {   // Forge8 (ForgeCheck 23): the game went online under us
+                TurnOff();
+                Toast("Construct is off: it works in offline games only (no co-op editing yet)");
+            }
             RespawnTick();
             if (g_mode == Mode::Play) ZoneTick();
             MapTick();   // Forge7
@@ -2691,7 +3045,7 @@ __declspec(noinline) void FrameWork() {
             }
             if (g_mode == Mode::Edit && !FreeCamOn()) {   // someone switched the free camera off (door / photo mode)
                 std::string why;
-                if (!EnterEdit(&why)) { g_mode = Mode::Off; Toast("Edit mode ended: %s", why.c_str()); }
+                if (!EnterEdit(&why)) { TurnOff(); Toast("Edit mode ended: %s", why.c_str()); }   // Forge8 (ForgeCheck 18): HUD back
             }
             std::deque<Action> acts;
             { std::lock_guard<std::mutex> al(g_actLock); acts.swap(g_acts); }
@@ -2849,6 +3203,11 @@ void OpenSaveName() {   // Forge7: Ctrl+G / LB+Y: the name field, opened with th
     g_nameOpen = 1;
 }
 
+bool UiCapturing();   // ui\ui_input.cpp: our menus (title, pause menu, alerts, the bug note box) have the input
+std::atomic<bool> g_helpOpen{false};   // Forge8: the help panel (H / pad Back), all keys
+bool ConstructHelpOpen() { return g_helpOpen && g_modeAtomic == (int)Mode::Edit; }
+// Forge8 (ForgeCheck 20): warp.cpp keeps a construct_bake_ table only in the reload Construct asks for (game thread)
+bool ConstructBakeTables() { return g_bake != Bake::Idle; }
 void ConstructPresent() {
     if (!g_enabled) return;
     LARGE_INTEGER now;
@@ -2859,9 +3218,15 @@ void ConstructPresent() {
     BYTE kb[256], prev[256];
     long fdx = 0, fdy = 0, fdz = 0;
     unsigned fbtn = 0;
+    // Forge8 (ForgeCheck 32): without focus the real keys count as let go (DirectInput keeps the last state it read, so
+    // W held through an Alt+Tab flew on); the fake keyboard / mouse still work (tests run in unfocused copies)
+    DWORD fgPid = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &fgPid);
+    bool focused = fgPid == GetCurrentProcessId();
     {
         std::lock_guard<std::mutex> l(g_inLock);
         memcpy(kb, g_kb, 256);
+        if (!focused) memset(kb, 0, 256);
         double t = Now();
         if (t < g_kbFakeUntil || g_kbFakeFrames > 0) { for (int k = 0; k < 256; k++) kb[k] |= g_kbFake[k]; if (g_kbFakeFrames > 0) g_kbFakeFrames--; }   // Forge8: the fake keyboard
         if (t < g_mFakeUntil || g_mFakeFrames > 0) { fbtn = g_mFakeBtn; if (g_mFakeFrames > 0) g_mFakeFrames--; }
@@ -2875,8 +3240,10 @@ void ConstructPresent() {
     bool ctrl = down(DIK_LCONTROL) || down(DIK_RCONTROL);
     bool shift = down(DIK_LSHIFT) || down(DIK_RSHIFT);
     bool alt = down(DIK_LMENU) || down(DIK_RMENU);
-    bool overlay = OverlayOpen();
-    if (!overlay && g_keyDik > 0 && press(g_keyDik)) { g_libOpen = false; Push(Act::Toggle); }
+    // Forge8 (ForgeCheck 22): the Construct key, L3+R3 and every edit key wait while a menu or text box of ours is up
+    bool overlay = OverlayOpen() || UiCapturing();
+    // Forge8 (ForgeCheck minor): not while the prefab name field is open (it would drop the typed name)
+    if (!overlay && !g_nameOpen && g_keyDik > 0 && press(g_keyDik)) { g_libOpen = false; g_helpOpen = false; Push(Act::Toggle); }
     {   // a pose asked for by the game thread / door
         std::lock_guard<std::mutex> l(g_camLock);
         if (g_camReq.set) {
@@ -2901,16 +3268,16 @@ void ConstructPresent() {
     auto ppress = [&](WORD b) { return (pb & b) && !(pp & b); };
     const WORD kChord = XINPUT_GAMEPAD_LEFT_THUMB | XINPUT_GAMEPAD_RIGHT_THUMB;
     bool chord = g_padToggle && (pb & kChord) == kChord && (pp & kChord) != kChord;
-    if (!overlay && chord) { g_libOpen = false; g_propsId = 0; Push(Act::Toggle); }
+    if (!overlay && !g_nameOpen && chord) { g_libOpen = false; g_propsId = 0; Push(Act::Toggle); }
     double tnow = Now();
     static Repeat rUD, rLR, rRot, rHold;
     bool padAny = pb || pad.lt > 30 || pad.rt > 30 || Stick(pad.lx, 7849) || Stick(pad.ly, 7849) || Stick(pad.rx, 8689) || Stick(pad.ry, 8689);
     long dx = g_mdx.exchange(0) + fdx, dy = g_mdy.exchange(0) + fdy, dz = g_mdz.exchange(0) + fdz;
     if (padAny) g_padUsed = true;
     else if (dx || dy || dz || memcmp(kb, prev, 256)) g_padUsed = false;
-    unsigned btn = g_mbtn | fbtn, bprev = g_mbtnPrev;
+    unsigned btn = (focused ? (unsigned)g_mbtn : 0u) | fbtn, bprev = g_mbtnPrev;
     g_mbtnPrev = btn;
-    if (g_modeAtomic != (int)Mode::Edit || !g_camValid || !FreeCamOn()) { g_libOpen = false; g_propsId = 0; g_nameOpen = 0; return; }
+    if (g_modeAtomic != (int)Mode::Edit || !g_camValid || !FreeCamOn()) { g_libOpen = false; g_propsId = 0; g_nameOpen = 0; g_helpOpen = false; return; }
     if (int k = g_askAtomic.load()) {   // Forge8: a question (load / save): Enter / Y / A yes, Esc / N / B / right click no
         g_libOpen = false; g_propsId = 0;
         if (!overlay) {
@@ -2936,6 +3303,15 @@ void ConstructPresent() {
             if (h < 0) g_lib.left = true;
             if (h > 0) g_lib.right = true;
         }
+        float f[3] = {sinf(g_yaw) * cosf(g_pitch), sinf(g_pitch), cosf(g_yaw) * cosf(g_pitch)}, t[3];
+        for (int i = 0; i < 3; i++) t[i] = g_camPos[i] + f[i] * 1000.f;
+        FreeCamSetPose(g_camPos, t, g_fov);
+        return;
+    }
+    // Forge8: the help panel (H, pad Back): every key; H / Esc / Back / B / right click close it; the camera holds still
+    if (!overlay && !g_libOpen && !g_propsId && (press(DIK_H) || press(DIK_F1) || ppress(XINPUT_GAMEPAD_BACK))) { g_helpOpen = !g_helpOpen; return; }
+    if (g_helpOpen) {
+        if (!overlay && (press(DIK_ESCAPE) || ((btn & 2) && !(bprev & 2)) || ppress(XINPUT_GAMEPAD_B))) g_helpOpen = false;
         float f[3] = {sinf(g_yaw) * cosf(g_pitch), sinf(g_pitch), cosf(g_yaw) * cosf(g_pitch)}, t[3];
         for (int i = 0; i < 3; i++) t[i] = g_camPos[i] + f[i] * 1000.f;
         FreeCamSetPose(g_camPos, t, g_fov);
@@ -2974,11 +3350,7 @@ void ConstructPresent() {
             g_lib.my = g_mouseCur[1];
             if ((btn & 1) && !(bprev & 1)) g_lib.click = true;
             if (((btn & 2) && !(bprev & 2)) || press(DIK_ESCAPE) || press(DIK_TAB) || (g_propsId && press(DIK_E))) g_lib.back = true;
-            if (press(DIK_LEFT)) g_lib.left = true;
-            if (press(DIK_RIGHT)) g_lib.right = true;
-            if (dz) g_lib.wheel += dz > 0 ? 1 : -1;
-            if (press(DIK_UP)) g_lib.up = true;
-            if (press(DIK_DOWN)) g_lib.down = true;
+            if (dz) g_lib.wheel += dz > 0 ? 1 : -1;   // Forge8 (ForgeCheck minor): the arrow keys repeat with the pad's directions below
             if (press(DIK_RETURN) || press(DIK_NUMPADENTER)) g_lib.enter = true;
             if (press(DIK_BACK)) g_lib.backspace = true;
             if (g_libOpen && ctrl && press(DIK_Z)) Push(shift ? Act::Redo : Act::Undo);   // Forge7: a prefab deleted / renamed here comes back
@@ -2992,8 +3364,8 @@ void ConstructPresent() {
                 if (c && (isdigit((unsigned char)c) || c == '-' || c == '.')) g_lib.typed += c;
             }
             // pad: D-pad / left stick move and change (repeating), A picks, B / X close, LB / RB page through the kinds
-            int ud = (pdown(XINPUT_GAMEPAD_DPAD_UP) || pad.ly > 16000) ? -1 : (pdown(XINPUT_GAMEPAD_DPAD_DOWN) || pad.ly < -16000) ? 1 : 0;
-            int lr = (pdown(XINPUT_GAMEPAD_DPAD_LEFT) || pad.lx < -16000) ? -1 : (pdown(XINPUT_GAMEPAD_DPAD_RIGHT) || pad.lx > 16000) ? 1 : 0;
+            int ud = (pdown(XINPUT_GAMEPAD_DPAD_UP) || pad.ly > 16000 || down(DIK_UP)) ? -1 : (pdown(XINPUT_GAMEPAD_DPAD_DOWN) || pad.ly < -16000 || down(DIK_DOWN)) ? 1 : 0;
+            int lr = (pdown(XINPUT_GAMEPAD_DPAD_LEFT) || pad.lx < -16000 || down(DIK_LEFT)) ? -1 : (pdown(XINPUT_GAMEPAD_DPAD_RIGHT) || pad.lx > 16000 || down(DIK_RIGHT)) ? 1 : 0;
             int u = Rep(rUD, ud, tnow), h = Rep(rLR, lr, tnow);
             if (u < 0) g_lib.up = true;
             if (u > 0) g_lib.down = true;
@@ -3022,17 +3394,19 @@ void ConstructPresent() {
     float r[3] = {-f[2], 0.f, f[0]};
     float rl = sqrtf(r[0] * r[0] + r[2] * r[2]);
     if (rl > 1e-4f) { r[0] /= rl; r[2] /= rl; }
-    // fly: W A S D, Space up, Ctrl down (not while a Ctrl shortcut is held), Shift x4, Alt x0.25
-    bool shortcut = ctrl && (down(DIK_Z) || down(DIK_Y) || down(DIK_S) || down(DIK_D) || down(DIK_O) || down(DIK_R) || down(DIK_A) || down(DIK_G) || down(DIK_F));   // Forge6: + Ctrl+A, Ctrl+G, Ctrl+F
+    // fly: W A S D, Space up, C down, Shift x4, Alt x0.25. Forge8 (ForgeCheck 26): Ctrl is only for shortcuts now (it
+    // was "down", so Ctrl+Shift+click sank the camera and flying down then pressing S / D / A saved / duplicated)
     float fw = 0, st = 0, up = 0;
-    if (!shortcut) {
+    if (!ctrl) {
         fw = (down(DIK_W) ? 1.f : 0.f) - (down(DIK_S) ? 1.f : 0.f);
         st = (down(DIK_D) ? 1.f : 0.f) - (down(DIK_A) ? 1.f : 0.f);
-        up = (down(DIK_SPACE) ? 1.f : 0.f) - (ctrl ? 1.f : 0.f);
+        up = (down(DIK_SPACE) ? 1.f : 0.f) - (down(DIK_C) ? 1.f : 0.f);
     }
     fw += Stick(pad.ly, 7849);
     st += Stick(pad.lx, 7849);
-    if (!combo) up += (rb ? 1.f : 0.f) - (lb ? 1.f : 0.f);
+    // LB is down only on its own: LB + A / X / Y are shortcuts (Forge8, ForgeCheck 26)
+    bool face = pdown(XINPUT_GAMEPAD_A) || pdown(XINPUT_GAMEPAD_X) || pdown(XINPUT_GAMEPAD_Y) || pdown(XINPUT_GAMEPAD_B);
+    if (!combo && !face) up += (rb ? 1.f : 0.f) - (lb ? 1.f : 0.f);
     bool boost = pad.lt > 128 && !precise;
     float speed = 900.f * (shift || boost ? 4.f : 1.f) * (alt || precise ? 0.25f : 1.f) * dt;
     for (int i = 0; i < 3; i++) g_camPos[i] += (f[i] * fw + r[i] * st) * speed;
@@ -3350,6 +3724,7 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
         j["key"] = s.keyVk;
         Json b = Json::Object();
         b["items"] = g_maxItems; b["vs"] = g_maxVs; b["spawners"] = g_maxSpawners; b["pieces"] = g_maxPieces;
+        b["max_lights"] = g_maxLights;   // Forge8
         j["kit"] = KitStatus();
         j["havok"] = KitHavokStatus();
         j["tables"] = Lp1CurrentTable();
@@ -3378,6 +3753,8 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
             { Json o = Json::Object(); for (auto& p : g_prefabs) o[p.name] = (int)p.items.size(); j["prefab_items"] = o; }   // Forge7
             j["carrying"] = (int)(g_grab ? 1 + g_follow.size() : 0);
             j["teng_rate"] = (double)g_tengRate;
+            j["partner_saves"] = g_partnerSaves;   // Forge8
+            { u8* me = Me(); float l = 0.f; if (me && CharLife(me, &l)) j["life"] = (double)l; }
             j["map_settings"] = MapJson();   // Forge7: + what is at work now
             {
                 u8* m = nullptr;
@@ -3410,6 +3787,10 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
         }
         j["ask"] = g_ask == Ask::None ? std::string() : g_askText;   // Forge8: the open question
         j["kept"] = (int)g_kept.size();                                // Forge8: items the load left out (saved back)
+        j["left_behind"] = (int)g_released.size();          // Forge8 (ForgeCheck 11): Vital Suits let go by a respawn
+        j["left_behind_removed"] = g_releasedKilled;
+        { Json c = Json::Array(); for (int k = 0; k < 3; k++) c.push(Json((double)g_camPos[k])); j["cam"] = c; }   // Forge8: the edit camera
+        j["help_open"] = ConstructHelpOpen();                             // Forge8: the keys panel (H)
         j["known"] = g_known.count(g_map) != 0;                         // Forge8: this map's layout loaded / saved this session
         j["budget"] = b;
         j["toast"] = s.toast;
@@ -3557,7 +3938,7 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
             ok = Grab(a.size() > 1 ? uid(1) : 0, why);
             if (ok) res = "holding #" + std::to_string(g_grab);
         } else if (sub == "drop") { if (g_mode == Mode::Edit) UpdateCursor(); ok = Drop(why); res = "dropped"; }
-        else if (sub == "cancel") { g_grab = 0; g_follow.clear(); res = "cancelled"; }
+        else if (sub == "cancel") { ClearGrab(); res = "cancelled"; }
         else if (sub == "move") {
             Item* it = Find(uid(1));
             if (!it || a.size() < 5) { *why = "move <id> x y z [yaw]"; ok = false; }
