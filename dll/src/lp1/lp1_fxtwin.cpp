@@ -401,13 +401,21 @@ void Enqueue(Pending& p) {
     ReleaseSRWLockExclusive(&g_pendLock);
 }
 // Hive10 2026-12-22: requests made while the NEXT LP1 stage is still loading. A stage's units ask for their standing
-// effects when they are made, the twins only switch on (OnLoad) at the stage's first frame: on a fast stage change
-// (s223 -> s111, 1.3 s) all 36 eggs kept LP2's egg light (orange halo + dark blotch). A matching "on" rule is kept here
+// effects when they are made, the twins only switch on (OnLoad) at the stage's first frame: on some stage
+// changes (s223 / s104 -> s111, 1.3 s) all the eggs kept LP2's egg light (orange halo + dark blotch). A matching "on" rule is kept here
 // (LP2's effect is not made) and done at the first frame of that stage. [LP1Test] FxTwinEarly=0 = before.
 struct Early { int rule = -1, joint = -1; unsigned idx = 0; std::string lp2, stage; LiveUnit owner, parent; bool hasParent = false; };
 std::vector<Early> g_early;   // g_pendLock
 SRWLOCK g_ruleLock = SRWLOCK_INIT;   // g_rules: rewritten by OnLoad, read here from any thread at any time
 volatile LONG g_earlyKept = 0, g_earlyDone = 0;
+// The list's effect name can't be read on some loads (half of the eggs' requests: "?" in the census, LP2 still makes its
+// effect): a rule with its own class and idx= matches without the name.
+bool RuleFits(const Rule& r, const std::string& lp2, const char* cls, unsigned idx) {
+    bool byIdx = r.idx >= 0 && (unsigned)r.idx == (idx & 0xFFFF);
+    if (r.idx >= 0 && !byIdx) return false;
+    if (r.cls != "*" && _stricmp(r.cls.c_str(), cls) != 0) return false;
+    return lp2 == "?" ? g_earlyOn > 0 && byIdx && r.cls != "*" : r.lp2 == lp2 || r.lp2 == "*";
+}
 bool KeepEarly(u8* owner, u8* prov, unsigned idx, int sub, float* info) {
     if (g_on <= 0 || g_earlyOn <= 0 || !g_rulesRead) return false;
     std::string next;
@@ -415,14 +423,13 @@ bool KeepEarly(u8* owner, u8* prov, unsigned idx, int sub, float* info) {
     char efl[160];
     int groups = 0;
     ReqEfl(prov, idx, sub, efl, sizeof efl, &groups);
-    if (!efl[0]) return false;
-    std::string lp2 = LastPart(efl);
+    std::string lp2 = efl[0] ? LastPart(efl) : std::string("?");
+    const char* cls = ClassOf(owner);
     Early e;
     AcquireSRWLockShared(&g_ruleLock);
     for (size_t i = 0; i < g_rules.size() && e.rule < 0; i++) {
         const Rule& r = g_rules[i];
-        if (r.mode == M_ON && r.lp2 == lp2 && r.hit < 0 && (r.idx < 0 || (unsigned)r.idx == (idx & 0xFFFF)) &&
-            (r.cls == "*" || _stricmp(r.cls.c_str(), ClassOf(owner)) == 0)) e.rule = (int)i;
+        if (r.mode == M_ON && r.hit < 0 && r.lp2 != "*" && RuleFits(r, lp2, cls, idx)) { e.rule = (int)i; lp2 = r.lp2; }
     }
     ReleaseSRWLockShared(&g_ruleLock);
     if (e.rule < 0) return false;
@@ -571,10 +578,9 @@ void __fastcall hkReq(void* mgr, void* edx, u8* owner, u8* prov, unsigned idx, i
     bool main = GetCurrentThreadId() == g_mainThread;
     if (!g_rulesRead && main) ReadRules();
     bool done = false;
-    if (g_on > 0 && efl[0]) {   // every matching rule (an LP1 moment can make two sets, e.g. a hit + its em__ glow)
+    if (g_on > 0) {   // every matching rule (an LP1 moment can make two sets, e.g. a hit + its em__ glow)
         for (Rule& r : g_rules) {
-            if ((r.lp2 != lp2 && r.lp2 != "*") || (r.cls != "*" && _stricmp(r.cls.c_str(), cls) != 0)) continue;
-            if (r.idx >= 0 && (unsigned)r.idx != (idx & 0xFFFF)) continue;
+            if (!RuleFits(r, lp2, cls, idx)) continue;
             if (r.hit >= 0 && r.hit != (t_scene.depth > 0 ? 1 : 0)) continue;
             if (!main) InterlockedIncrement(&g_offThread);
             done = Twin(r, owner, info, idx, main, r.hit == 1 && t_scene.hasN ? t_scene.n : nullptr) || done;

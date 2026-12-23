@@ -1,4 +1,4 @@
-r"""Hive10 2026-12-22 (s111-VI24): the hive rock's wet shine. LP1 multiplies a floor's reflection by its _SM map x occlusion
+r"""Hive10 2026-12-22 (s111-VI26): the hive rock's wet shine. LP1 multiplies a floor's reflection by its _SM map x occlusion
 x env power; LP2's shader multiplies by the lightmap's own level, so ours was matte (tunnel floors 1.5 x too little, the
 nest trunk 2.4 x). lp1_scnshine.py puts the missing ratio into the vertices' w and the material's env power.
 Picture: LP1's view a_nests (the big trunk). Brightest 5 % of the trunk: LP1 227, before 131, after 200; contrast (std)
