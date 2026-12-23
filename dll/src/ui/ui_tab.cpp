@@ -22,6 +22,7 @@
 #include "../rebuild/rebuild.h"
 #include "../lp1/mission.h"  // Doors 2026-11-25: Lp1PostAsleep
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
+#include "../dev/construct.h"   // Forge8: ConstructCapturing (Tab / Back belong to Construct while it edits)
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -229,7 +230,7 @@ void TabReloadKeys() { bool on = g_on; TabInstall(); g_on = on; }  // Keys 2026-
 
 bool TabVisible() {
     if (!g_on || !g_enabled) return false;
-    bool v = Held() && InGameplay() && !IngameVisible() && !OverlayOpen();
+    bool v = Held() && InGameplay() && !IngameVisible() && !OverlayOpen() && !ConstructCapturing();   // Forge8 (ForgeCheck 29): Tab / Back are Construct's while it edits
     if (v != g_visible) { g_visible = v; Log("tab: overlay %s", v ? "up" : "down"); }
     return v;
 }

@@ -34,6 +34,7 @@
 #include "lpc.h"
 #include "teng_supplier.h"
 #include "lp1/lp1_teng.h"
+#include "lp1/lp1_bandero.h"   // Bandero 2026-12-22: Lp1BanderoBeforeSpawn
 #include "lp2_locks.h"
 #include "rebuild/rebuild.h"
 #include <cstdio>
@@ -172,6 +173,7 @@ char __fastcall hkSpawn(u8* ctrl, void* edx, char keep, u8* hand, u8* left) {
     bool on = ReadRule();
     bool player = IsPlayerSlot(idx);
     if (n <= 40) LogSpawn("spawn", ctrl, idx, keep, rec);
+    if (!keep) Lp1BanderoBeforeSpawn(idx, rec);   // Bandero 2026-12-22: Bandero's pistol carried (lp1\lp1_bandero.cpp)
     if (!player || !rec) return oSpawn(ctrl, edx, keep, hand, left);
 
     if (!keep) {
