@@ -110,6 +110,12 @@ DROP_GROUPS = {"mEffectEmitter"}
 SCENERY_FIELDS = {"mpModel", "Trans", "mLightGroup", "mPos", "mAngle"}
 KEEP_IK = True                   # Cine2 2026-11-07: LP1 IK goal tracks (VS legs) kept; False = the old motions
 KEEP_ZERO_MOTION_SPEED = False   # Cine2 2026-11-07: True = the old behaviour (VS motions frozen), for before/after tests
+# Room1 2026-12-22 (d70000's lantern lit nothing; Chris: "the other cutscene has no glow"): LP1's uPointLight -> LP2's (same
+# field names; mStart = full light inside, mEnd = reach, cm). Only d70000 has any. LP1DEMO_POINT_LIGHT=0 = left out as before.
+POINT_LIGHT = os.environ.get("LP1DEMO_POINT_LIGHT", "1") == "1"
+if POINT_LIGHT:
+    CLASS_MAP["uPointLight"] = "uPointLight"
+POINT_LIGHT_K = float(os.environ.get("LP1DEMO_POINT_K", "0.5"))   # x the colour
 # LP1 move lines -> LP2 (LP2's events: camera, actors, filters on 8; attached models on 9 so parents update first)
 LINE_MAP = {9: 8, 15: 8, 16: 9, 17: 9, 18: 9, 29: 8, 30: 8, 31: 8}
 
@@ -1343,6 +1349,8 @@ def build(name, models_done):
             # found for LP1's sun). Negating them swapped front and back lights: d11x00 f1633 Luka lit from behind
             # (hm_bakc_Light as the key, half the face black) instead of from the front as in LP1.
             vals = b"".join(struct.pack("<4f", -a, -b, -c, d) for a, b, c, d in s.values(j))
+        elif t == 7 and oc == "uPointLight" and nm == "mColor":   # Room1 2026-12-22 (POINT_LIGHT)
+            vals = b"".join(struct.pack("<4f", *([c * POINT_LIGHT_K for c in v[:3]] + [LIGHT_ALPHA])) for v in s.values(j))
         elif t == 7 and oc in ("uInfiniteLight", "uHemiSphereLight") and nm in ("mColor", "mRevColor"):
             vals = b"".join(struct.pack("<4f", a * LIGHT_SCALE, b * LIGHT_SCALE, c * LIGHT_SCALE, LIGHT_ALPHA)
                             for a, b, c, d in s.values(j))
