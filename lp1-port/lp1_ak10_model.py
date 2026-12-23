@@ -648,6 +648,7 @@ def build(out_root, dry=False):
         base = t.split(B)[-1]
         files[base + ".tex"], rep["texture_notes"][base] = convert_texture(lp1_res(model_dir + B + base, T_TEX1), base)
     ld = lp1_res(MOTION, T_LMT1)
+    lp1_tex.fix_clear_masks(files)       # Hair1 2026-12-22: LP2 draws no see-through material with a DXT5 mask
     files["ak10.lmt"] = lmt28_to_38(ld)
     rep["lmt_check"] = check_lmt(ld, files["ak10.lmt"], every=1)
     summary = dict(generated_by="work\\lp1-port\\lp1_ak10_model.py (Ak10, 2026-11-03)",
@@ -700,4 +701,6 @@ def main():
 
 
 if __name__ == "__main__":
+    import safeargs
+    safeargs.check(__doc__)
     main()

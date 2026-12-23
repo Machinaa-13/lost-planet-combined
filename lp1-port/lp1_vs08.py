@@ -515,6 +515,7 @@ def main():
     if a.dry:
         return
     os.makedirs(out_dir, exist_ok=True)
+    lp1_tex.fix_clear_masks(files)       # Hair1 2026-12-22: LP2 draws no see-through material with a DXT5 mask
     files["report.json"] = json.dumps(rep2, indent=1).encode()
     for fn, d in files.items():
         p = os.path.join(out_dir, fn)

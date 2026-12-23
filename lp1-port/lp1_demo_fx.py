@@ -60,6 +60,21 @@ QUAD_STAND = tuple(tuple(float(v) for v in p.split(",")) for p in
 # (212, 155, 12), 0.3 (211, 194, 17). d22x02_vs00r4 is the same 89 sprites.
 SET_BRIGHT = {k.lower(): float(v) for k, v in (e.split(":") for e in
               os.environ.get("LP1FX_SET_BRIGHT", "d22x00_03b_v:0.18,d22x02_vs00r4:0.18").split(",") if e)}
+def _per_set(name, default):
+    return {k.lower(): float(v) for k, v in (e.split(":") for e in os.environ.get(name, default).split(",") if e)}
+
+
+# Cine9 2026-12-22 (m01-CS28, d22x01 f431-515): brightness factor per set, every sprite / quad / model element (DEMO_BRIGHT
+# is camera-facing sprites only). LP1's sprite shader halves the colour and its tone map doubles it; ours leave the
+# shader whole and get the scene's exposure (lum 2.59), so LP1's level is 2 / 2.59 = 0.77 of ours (Cine11's ratio).
+# At 1.0 the Green Eye's breath, the ice wave and the freeze glow summed to one white picture. Only these sets are
+# checked against LP1 (f484: wall 217, floor 213 / LP1 224, 214); the others keep 1.0. 11_h 0.5 is by eye. "" = off.
+SET_LUM = _per_set("LP1FX_SET_LUM", "d22x01_08b_a:0.77,d22x01_03_s:0.77,d22x01_11_h:0.5")
+# Depth offset (cm) per set instead of LP1's. LP2 pulls a sprite the whole offset toward the eye, LP1 only to first order
+# (d k / (d + k), lp1_fx.cpp Flicker2; that rule skips cut-scene units): the breath's -150 / -200 covered the frozen
+# soldier. LP1 has the haze just in front of him at f473 (pale body) and just behind at f484 (clear): -100 is the value
+# that does both (0 / -80: he stays dark at f473; -120: covered at f484). "" = off.
+SET_DEPTH = _per_set("LP1FX_SET_DEPTH", "d22x01_08b_a:-100")
 HOLD_WORLD_SETS = [x for x in os.environ.get("LP1FX_HOLD_WORLD_SETS",
                    "d22x00_03_v,d22x02_011_v,d22x02_081_v,d22x02_181_v").lower().split(",") if x]
 # End10 2026-12-22 (m01-CS06, d22x02 f2277): sets on the cockpit model (omc017's mEffectEmitter, every instance joint
@@ -179,6 +194,14 @@ def convert_demo(demo, game, log=print, lpc_out=None):
                 db = bytearray(el2.blocks[1])
                 for oc in (0x4B, 0x4F):
                     db[oc] = max(0, min(255, int(round(db[oc] * ka))))
+                el2.blocks[1] = bytes(db)
+            name = esl.split(B)[-1].lower()   # Cine9 2026-12-22 (SET_LUM, SET_DEPTH)
+            if el2 and el2.kinds[1] in (0, 1, 2, 5) and el2.blocks[1] and (name in SET_LUM or name in SET_DEPTH):
+                db = bytearray(el2.blocks[1])
+                if name in SET_LUM:
+                    L.setf(db, 0x018, "ff", *[v * SET_LUM[name] for v in struct.unpack_from("<ff", db, 0x18)])
+                if name in SET_DEPTH:
+                    L.setf(db, 0x00C, "i", int(SET_DEPTH[name]))
                 el2.blocks[1] = bytes(db)
             kb = DEMO_BRIGHT
             if el2 and kb != 1.0 and el2.kinds[1] == 0 and el2.blocks[1] and len(el2.blocks[1]) > 0x20:
@@ -348,4 +371,6 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    import safeargs
+    safeargs.check(__doc__)
     sys.exit(main(sys.argv[1:]))

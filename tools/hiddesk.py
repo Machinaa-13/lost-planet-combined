@@ -146,4 +146,10 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lp1-port"))
+    import safeargs
+    k = 1          # our options end at the program's name; the rest is its own
+    while sys.argv[k:k + 1] and sys.argv[k] in ("--timeout", "--cwd"):
+        k += 2
+    safeargs.check(__doc__, argv=sys.argv[1:k + 1])
     sys.exit(main(sys.argv[1:]))

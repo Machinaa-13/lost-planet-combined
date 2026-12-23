@@ -1041,9 +1041,11 @@ def write_baked(dst, src, scale, om, blend, add=None):
         write(lm7(dst), fastbc.bake_lightmap(src, scale, om, blend, add=add, bc7=True))
 
 
-def write_lm7_table(out, name, rels, root):
-    """lpc\\lm7\\<name>.txt: rTexture lines from each baked lightmap (nativePC-relative, no extension) to its twin."""
-    rels = sorted({r for r in rels if os.path.exists(lm7(os.path.join(root, r + ".tex")))})
+def write_lm7_table(out, name, rels, root, find=None):
+    """lpc\\lm7\\<name>.txt: rTexture lines from each baked lightmap (nativePC-relative, no extension) to its twin.
+    find(rel + ".tex") -> the file (default: under root)."""
+    find = find or (lambda r: os.path.join(root, r))
+    rels = sorted({r for r in rels if os.path.exists(lm7(find(r + ".tex")))})
     write(os.path.join(out, "lm7", name + ".txt"),
           "".join("rTexture\t%s\t%s_7\r\n" % (r, r) for r in rels).encode())
     return len(rels)

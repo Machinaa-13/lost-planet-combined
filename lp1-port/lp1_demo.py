@@ -88,6 +88,10 @@ def lp2_light_group(v):
     group isn't a plain group bit. LP1 bit 7 goes to bit 19 instead; bits 0..6 stay at 20..26."""
     v &= 0xFFFFFFFF
     return ((v & 0x7F) << LIGHT_SHIFT) | (((v >> 7) & 1) << (LIGHT_SHIFT - 1)) | (((v >> 8) << (LIGHT_SHIFT + 8)) & 0x7FFFFFFF)
+# Cine9 2026-12-22 (m01-CS08, d22x06's white and pink sky): LP1 group 1 becomes bit 20, which s223's own red hemisphere light
+# (1.1, 0.46, 0.24) uses, and LP2 adds a model's lights to the unlit sky dome: red-white over LP1's dark clouds. A sky dome a
+# demo places (scr\...\*sky: d22x06, d22x02) gets no light group. LP1DEMO_SKY_UNLIT=0 = off.
+SKY_UNLIT = os.environ.get("LP1DEMO_SKY_UNLIT", "1") == "1"
 LIGHT_SCALE = 1.0                      # LP1 light colour -> LP2 (tuned in game, see notes)
 LIGHT_ALPHA = 0.0                      # LP2 lights keep w = 0 (d000); LP1 has 1
 # fields dropped per LP1 class (LP2 lacks them or they point at resources we don't convert yet)
@@ -185,6 +189,23 @@ BLOOM_T_SCALE, BLOOM_T_ADD, BLOOM_GAIN = 1.0, 0.5, 1.0 / 3   # door tests: d11x0
 # scale / offset for everything below the offset. LP2's (Lp2Shader PS_BloomExtraction) is a hard knee: c x (max - thr)
 # / max. BLOOM_OFFSET_GAIN > 0: LP2 colour = LP1 colour x scale x BLOOM_OFFSET_GAIN / offset and threshold = LP1 x
 # BLOOM_T_SCALE + BLOOM_OFFSET_T (a linear response like LP1's low end); 0 = Cine2's 11-08 rule above.
+# Cine9 2026-12-22: every cut-scene motion has loop frame 0, but LP1's timeline sets the motion frame and stops at the
+# end: read live at d22x01 f468, ak10 49 / 50, hm04 145 / 146, hmc0 329 / 330. LP2 plays loop 0 as a loop: our actors
+# jumped back to frame 0 of an ended motion (ak10 stood 15 m off, its breath cloud with it). -1 = hold.
+# Checked in d22x01 only, so only there (the other five have loop frame 0 everywhere too); comma list, "" = off, "*" = all.
+HOLD_END = [x for x in os.environ.get("LP1DEMO_HOLD_END", "d22x01").split(",") if x]
+# Cine9 2026-12-22 (m01-CS28): records whose effect flies along the OWNER JOINT's +Z, not along mDir. The Green Eye's breath
+# (motion kind 7, path header +0x5C axis 4, +0x5F "use the owner's matrix" 1, instance joint 50): LP1's live particles at
+# d22x01 f468 fly along (-0.053, 0.079, 0.994) = joint 50's Z axis; with mDir our unit turned to (0.19, -0.06, 0.98) and the
+# cloud sank through the road, so LP1's white haze was missing. No mDir = our unit keeps the joint's axes. "" = off.
+# breath4 (group 2, same path flags, joint 0): with mDir its haze blew over the road at f562, where LP1's road is clear.
+JOINT_DIR_RECORDS = set(filter(None, os.environ.get("LP1DEMO_JOINT_DIR", "d22x01:G_eye_breath2,d22x01:G_eye_breath3,d22x01:G_eye_breath4").split(",")))
+# Cine9 2026-12-22 (m01-CS28, d22x01 white road at f363 / f560): BLOOM_GAIN 1/3 was tuned on d11x00. LP1's bright pass here is
+# b = h / (h + 20) x 2 x 1.2: 0.114 at h = 1, 0.22 at h = 2; ours, (h - 0.5) x 0.8, adds 0.4 and 1.2. 0.08 (colour 0.19)
+# gives 0.10 / 0.29. Per demo, checked on d22x01 and d22x06 (f265 snow 222 -> 176, LP1 171). LP1DEMO_BLOOM_GAIN="" = 1/3 everywhere.
+BLOOM_GAIN_DEMO = {k: float(v) for k, v in (e.split(":") for e in
+                   os.environ.get("LP1DEMO_BLOOM_GAIN", "d22x01:0.08,d22x06:0.08").split(",") if e)}
+BLOOM_ENABLE_KEYS = os.environ.get("LP1DEMO_BLOOM_KEYS", "1") == "1"   # Cine9 2026-12-22: "0" = EnableBloom only at the colour's own keys
 BLOOM_OFFSET_GAIN, BLOOM_OFFSET_T = [float(x) for x in os.environ.get("LP1DEMO_BLOOM", "0,0.5").split(",")]
 DEMO_FX = True                   # False = no effect records (the old behaviour)
 DEMO_LIGHT_DIR_SIGN = 1          # Cine2 2026-11-08: LP1 uInfiniteLight mDir as is (-1 = the old negation)
@@ -204,6 +225,28 @@ LIGHT_ATTR = os.environ.get("LP1DEMO_LIGHT_ATTR", "1") == "1"
 # if a balance-aware path ever draws them). The Green Eye's matte look is AK_CUBE's (f712: 59.6 -> 62.2 mean).
 # LP1DEMO_ATTR2_K=0.5 = Cine11's halving.
 ATTR2_K = float(os.environ.get("LP1DEMO_ATTR2_K", "1.0"))
+# UNTIL THE BLOOM STEP (Room1 2026-12-22, lead): people LP1 has in its cast shadow in a cut (about x 0.5), which ours lack;
+# at full light they are blown out white (d11x00 f1221 Luka: face 224, LP1 140; d70000 f2307, f4859, f6116).
+# (demo, light): [(first, last frame of the cut, factor)], on the light's colour. To be replaced by LP1's own shade when
+# LP1's bloom is in. LP1DEMO_SHADE_UNTIL_BLOOM=0 = off.
+SHADE_UNTIL_BLOOM = {
+    # Luka 1171-1706 (two cuts), Yuri 114-195
+    ("d11x00", "hm_front_Light"): [(114, 195, 0.6), (1171, 1706, 0.5)],
+    ("d11x00", "hm_bakc_Light"): [(114, 195, 0.6)],
+    ("d11x00", "hm_sabu_Light"): [(114, 195, 0.6)],
+    ("d11x00", "yuri_G3_Light"): [(114, 195, 0.6), (1171, 1437, 0.5)],
+    # everybody 2263-2446, Wayne 2447-2644 / 5426-5915 / 6066-6373, Yuri 2983-3232 / 4810-5115
+    ("d70000", "hm_mainLight"): [(2263, 2446, 0.5), (2983, 3232, 0.5)],
+    ("d70000", "hm_backLight"): [(2983, 3232, 0.5)],
+    ("d70000", "hm_subLight"): [(2983, 3232, 0.5)],
+    ("d70000", "yuri_mainLight"): [(2263, 2446, 0.5), (2983, 3232, 0.5), (4810, 5115, 0.5)],
+    ("d70000", "byon_mainLight"): [(2263, 2548, 0.5), (6066, 6373, 0.5)],
+    ("d70000", "byon_backLight"): [(2263, 2446, 0.5), (2549, 2644, 0.5), (2983, 3232, 0.5), (5426, 5915, 0.5), (6066, 6373, 0.5)],
+    ("d70000", "byon_subLight"): [(2263, 2548, 0.5), (5426, 5915, 0.5), (6066, 6373, 0.5)],
+    ("d70000", "subLight"): [(2263, 2548, 0.5)],
+}
+if os.environ.get("LP1DEMO_SHADE_UNTIL_BLOOM", "1") != "1":
+    SHADE_UNTIL_BLOOM = {}
 # End12 2026-12-22 (d22x06 f421, the opening: ours near black where LP1 shows the VS squad half faded in): LP1 blends its
 # black image-plane fades on the displayed picture, LP2 draws the plane into the scene before the tone curve, so a
 # fade at alpha a leaves (1 - a)^2.2 of the picture instead of 1 - a (measured d22x06 410-445: ours / full = 0.04, 0.21,
@@ -221,6 +264,18 @@ FADE_STEP = 3
 # cube changes per cut in LP1, one colour can't follow it. LP1DEMO_AK_CUBE=0 = none (LP2's area cube).
 _akc = os.environ.get("LP1DEMO_AK_CUBE", "144,148,152,1.0")
 AK_CUBE = tuple(int(v) for v in _akc.split(",")[:3]) + (float(_akc.split(",")[3]),) if _akc != "0" else None
+
+# Room1 2026-12-22 (Chris, d11x00: "a little too blue"; m01-CS11 / CS27): LP1 keys a set's mLightMapScale (gXfLightMapScale
+# of the whole model: x the material's own) per cut: d11x00's cave s111_s (0.56, 0.46, 0.31) and (0.68, 0.58, 0.44), the
+# briefing room s700 0.70..1.2. LP2's uModel has no such field, so ours drew the cave about twice too bright and too red
+# (which a fitted blue grade then covered). One copy of the set
+# per scale now (<set>_lm<n>.mod in the demo's folder: the same model with its materials' fLightMapScale, words 20..22,
+# multiplied), each shown in the cuts of its scale. Scales within LM_SCALE_TOL are one copy. LP1DEMO_LM_SCALE=0 = before.
+LM_SCALE = os.environ.get("LP1DEMO_LM_SCALE", "1") == "1"
+LM_SCALE_TOL = 0.03
+# d70000's sky dome (0.84 / 0.37 / 0.41): LP1's bloom lifts it back to a bright blue; ours has no such bloom yet, so scaled
+# it was dark grey (f3394, f3578). Left at 1 until the bloom is LP1's.
+LM_SCALE_SKIP = set(filter(None, os.environ.get("LP1DEMO_LM_SCALE_SKIP", "s131_8").split(",")))
 
 _ids1 = None
 _core = None
@@ -450,6 +505,7 @@ def far_lod_meshes(d, skin):
 
 
 FLAT_NM_FILL, FLAT_NM = True, "lpc_flat_NM"   # Fog 2026-11-24: see convert_model
+FLAT_MM_FILL = os.environ.get("LP1DEMO_FLAT_MM", "1") == "1"   # Room1 2026-12-22: see convert_model
 
 
 # End9 2026-12-10 (m01-CS06): LP1 draws "glow id" materials (word 0 bit 0x4000: omc017's cockpit screens, materials 4 /
@@ -520,6 +576,13 @@ def glow_id_materials(mod, rel_dir, out_dir, files):
     return bytes(mod)
 
 
+# Hair1 2026-12-22 (Gale without hair in d22x00 / d22x01 / d22x02): LP2 draws nothing for a see-through material
+# whose mask map is DXT5 (format 23), whatever its alpha; opaque ones draw. hm84 (his fringe) is the one cut-scene model
+# with that pair. Such masks become BC1 like every other mask (lp1_tex.mask_to_bc1; colours unchanged).
+# LP1DEMO_CLEAR_MASK_BC1=0 = before.
+CLEAR_MASK_BC1 = os.environ.get("LP1DEMO_CLEAR_MASK_BC1", "1") == "1"
+
+
 def convert_model(src, path, out_dir, rel_dir):
     """LP1 skinned MOD -> LP2 MOD(s) on the model's own LP1 skeleton + its textures.
     Returns ([model bytes, ...] (more than one when LP1's model has more vertices than one LP2 model can index:
@@ -542,6 +605,15 @@ def convert_model(src, path, out_dir, rel_dir):
             skin.m.textures = list(skin.m.textures) + [path.rsplit(B, 1)[0] + B + FLAT_NM]
             for i in need:
                 skin.mats[i][7] = len(skin.m.textures)
+    # Room1 2026-12-22 (d11x00: the briefing room's stools omc700 white-cyan): an opaque LP1 material with neither normal /
+    # mask feature (bits 0x81: no 0x4000, no 0x400) has no reflection in LP1; LP2 binds a white mask to the empty slot and
+    # mirrors the area's cube at full strength. A black mask = LP1's. LP1DEMO_FLAT_MM=0 = before.
+    if FLAT_MM_FILL:
+        need = [w for w in skin.mats if (w[0] & 0xFF) == 0x43 and w[6] and not w[8] and not w[1] & 0x4400]
+        if need:
+            skin.m.textures = list(skin.m.textures) + [path.rsplit(B, 1)[0] + B + GLOW_MM]
+            for w in need:
+                w[8] = len(skin.m.textures)
     # vertex buffer segments: mesh +0x14 = byte offset of the mesh's vertices in the vertex buffer (the face rigs
     # hm90 / hm94 split theirs; bodies have 0 everywhere); indices and vertexStart count from there. lp1_geo /
     # lp1_char read every mesh from the buffer start (fine for the bodies they convert).
@@ -689,10 +761,16 @@ def convert_model(src, path, out_dir, rel_dir):
     files = {}
     model_dir = path.rsplit(B, 1)[0]
     t_tex1 = mtlib.lp1_type_id("rTexture")
+    # Hair1 2026-12-22: the textures of see-through materials (word 0 low byte 0x03 / 0x83), see CLEAR_MASK_BC1
+    clear_masks = {skin.m.textures[t - 1].split(B)[-1].lower() for w in skin.mats if (w[0] & 0xFF) in (0x03, 0x83)
+                   for t in w[6:15] if t}
     for t in sorted(texs_used):
         base = t.split(B)[-1]
         if base == FLAT_NM:   # Fog 2026-11-24: ours, see FLAT_NM_FILL
             files[os.path.join(out_dir, base + ".tex")] = stage_mod.flat_normal_tex()
+            continue
+        if base == GLOW_MM:   # Room1 2026-12-22: ours, see FLAT_MM_FILL
+            files[os.path.join(out_dir, base + ".tex")] = stage_mod.black_mask_tex()
             continue
         tsrc = src.get(model_dir + B + base, typ=t_tex1) or src.find_texture(base)
         if tsrc is None:
@@ -707,6 +785,8 @@ def convert_model(src, path, out_dir, rel_dir):
             tex = bytes(t2)
         elif tinfo.get("scale_lost"):
             tex = lp1_char.bake_colour_scale(tex, tinfo["scale"][:3])
+        if CLEAR_MASK_BC1 and "_MM" in base.upper() and base.lower() in clear_masks:   # Hair1 2026-12-22
+            tex = lp1_tex.mask_to_bc1(tex)
         files[os.path.join(out_dir, base + ".tex")] = tex
     if GLOW_ID and path.split(B)[-1].lower() in GLOW_MODELS:   # End9 2026-12-10 (see GLOW_ID)
         mods = [glow_id_materials(m, rel_dir, out_dir, files) for m in mods]
@@ -740,6 +820,27 @@ def lp2_mod_textures(d):
         return []
     n, o = struct.unpack_from("<I", d, 0x1C)[0], struct.unpack_from("<I", d, 0x2C)[0]
     return [d[o + 64 * i:o + 64 * i + 64].split(b"\0")[0].decode("latin1") for i in range(n)]
+
+
+def scaled_lightmaps(mod, scale):
+    """Room1 2026-12-22 (LM_SCALE): an LP2 scenery MOD with every lit material's fLightMapScale (words 20..22) x scale"""
+    import lp1_mod
+    m = lp1_mod.Lp2Model(mod)
+    for w in m.materials:
+        if w[3 + lp1_mod.SLOT_LM]:
+            for c in range(3):
+                v = struct.unpack("<f", struct.pack("<I", w[20 + c]))[0]
+                w[20 + c] = struct.unpack("<I", struct.pack("<f", v * scale[c]))[0]
+    return m.encode()
+
+
+def step_at(vals, frames, f, default):
+    """a keyed value at frame f (step)"""
+    v = default
+    for x, k in zip(vals or [], frames or []):
+        if k <= f:
+            v = x
+    return v
 
 
 def write(path, data):
@@ -842,7 +943,7 @@ def build(name, models_done):
             if data is None:
                 return None
             p = rel + path.split(B)[-1]
-            files[os.path.join(out_dir, path.split(B)[-1] + ".lmt")] = lp1_lmt.to_lp2(data, keep_ik=KEEP_IK)   # Cine2 2026-11-07
+            files[os.path.join(out_dir, path.split(B)[-1] + ".lmt")] = lp1_lmt.to_lp2(data, keep_ik=KEEP_IK, hold_end=name in HOLD_END or "*" in HOLD_END)   # Cine2 2026-11-07
             report["motions"][path] = p
             preload.append(("rMotionList", p))
             return cls, p
@@ -859,6 +960,16 @@ def build(name, models_done):
                     preload_tex.append(("rTexture", t))
             preload.append(("rModel", mrel))
             report["scenery"].append(mrel)
+            sc = lm_scales[0]
+            if sc:                                     # Room1 2026-12-22 (LM_SCALE): this copy's lightmap scale
+                sc = sc[min(cur_part[0], len(sc) - 1)]
+                if any(abs(c - 1.0) > 1e-3 for c in sc):
+                    vn = "%s_lm%02X%02X%02X" % ((path.split(B)[-1],) + tuple(min(255, int(round(c * 100))) for c in sc))
+                    vp = os.path.join(out_dir, vn + ".mod")
+                    if vp not in files:
+                        files[vp] = scaled_lightmaps(open(mp, "rb").read(), sc)
+                    preload.append(("rModel", rel + vn))
+                    return cls, rel + vn
             return cls, mrel
         if cls == "rModel" and path.lower().startswith("model" + B):
             mname = path.split(B)[-1]
@@ -933,6 +1044,7 @@ def build(name, models_done):
             return cls, path                        # Cine9 2026-12-02: LP2 ships system\FILTER\VolumeNoise too
         return None
 
+    lm_scales = [None]   # Room1 2026-12-22: the lightmap scales of the scenery record being written, one per copy
     cur_part = [0]       # which part of a split model the object record being written gets
     freeze_part = [None]   # Cine8 2026-11-26: the copy of a freezing actor that draws its frozen look
 
@@ -983,6 +1095,7 @@ def build(name, models_done):
         return 1
 
     fx_copies = {}       # Cine2 2026-11-24: effect record -> the joints of its per-joint copies
+    lm_copies = {}       # Room1 2026-12-22: scenery record -> its distinct lightmap scales, one copy each
     freeze_copy = {}     # Cine8 2026-11-26: actor record -> the copy index of its frozen look
 
     def rec_group(i):
@@ -1066,6 +1179,8 @@ def build(name, models_done):
     for i in keep:
         c = s.cls(i)
         drops = (DROP_FIELDS.get(c, set()) | DROP_FIELDS["*"]) - KEEP_FIELDS.get(c, set())   # Cine2 2026-11-08
+        if "%s:%s" % (name, s.name(i)) in JOINT_DIR_RECORDS:   # Cine9 2026-12-22
+            drops = drops | {"mDir"}
         mv, _ = s.field(i, "mpModel")
         scenery = bool(mv and isinstance(mv[0], tuple) and mv[0][1].lower().startswith("scr" + B))
         # Cine2 2026-11-07: an image plane that shows a picture of the demo's own (d22x00's archive footage) keeps
@@ -1191,8 +1306,35 @@ def build(name, models_done):
                                                   bytes(1 if a and z else 0 for a, z in zip(on, frz))], [keys, keys]), None))
                 freeze_copy[i] = 1
                 report["objects"].append("%s frozen copy (mFreezeSet %s)" % (s.name(i), list(zip(ff, fv))))
+        if scenery and LM_SCALE and s.name(i) not in LM_SCALE_SKIP:   # Room1 2026-12-22 (see LM_SCALE)
+            lv, lf = s.field(i, "mLightMapScale")
+            tv, tf = s.field(i, "Trans")
+            fs = [f for f in sorted(set(lf or [0]) | set(tf or [0]) | {0}) if f < s.frames]
+            scs, use = [], []                          # distinct scales; per frame key the copy to show (-1 = hidden)
+            for f in fs:
+                v = None
+                for x, k in zip(lv or [], lf or []):
+                    if k <= f or v is None:
+                        v = x[:3]
+                if v is None or not step_at(tv, tf, f, 1):
+                    use.append(-1)
+                    continue
+                n = next((n for n, x in enumerate(scs) if all(abs(a - b) <= LM_SCALE_TOL for a, b in zip(x, v))), None)
+                if n is None:
+                    scs.append(v)
+                    n = len(scs) - 1
+                use.append(n)
+            if scs and (len(scs) > 1 or any(abs(c - 1.0) > LM_SCALE_TOL for c in scs[0])):
+                keys = struct.pack("<%dI" % len(fs), *fs)
+                kw = (len(fs) << 16) | 0x0309
+                recs = [(j, k) for j, k in recs if isinstance(j, tuple) or s.name(j) != "Trans"]
+                recs.append((("Trans", [kw] * len(scs), [bytes(1 if u == n else 0 for u in use) for n in range(len(scs))],
+                              [keys] * len(scs)), None))
+                lm_copies[i] = scs
+                print("    %s: lightmap scales %s" % (s.name(i), " ".join("%.2f/%.2f/%.2f" % x for x in scs)))
         newidx[i] = pos
-        copies = len(fx_copies[i]) if i in fx_copies else parts_of(i) + (1 if i in freeze_copy else 0)
+        copies = len(fx_copies[i]) if i in fx_copies else len(lm_copies[i]) if i in lm_copies else \
+            parts_of(i) + (1 if i in freeze_copy else 0)
         pos += copies * (1 + sum(1 + (len(k) if k else 0) for _, k in recs))
         plan.append((i, recs, copies))
 
@@ -1230,6 +1372,10 @@ def build(name, models_done):
         nm, oc = s.name(j), s.cls(s.recs[j][1]) if s.ttype(s.recs[j][1]) in (2, 3) else s.cls(s.recs[s.recs[j][1]][1])
         if t == 6 and nm in ("mLightGroup", "mGroup"):
             vv = [lp2_light_group(v) for v in s.values(j)]   # Cine2 2026-11-07
+            if SKY_UNLIT and nm == "mLightGroup" and s.ttype(s.recs[j][1]) in (2, 3):   # Cine9 2026-12-22 (SKY_UNLIT)
+                sm, _ = s.field(s.recs[j][1], "mpModel")
+                if any(isinstance(v, tuple) and v[1].lower().endswith("sky") for v in sm or []):
+                    vv = [0] * len(vv)
             vals = struct.pack("<%di" % len(vv), *vv)
         elif t == 7 and oc == "uInfiniteLight" and nm == "mDir" and DEMO_LIGHT_DIR_SIGN != 1:
             # Cine2 2026-11-08: LP1's demo light directions already point toward the light, as LP2's (and as env_mod
@@ -1254,6 +1400,18 @@ def build(name, models_done):
                     elif at_ & 2:
                         k = ATTR2_K   # End11 2026-12-22 (was 0.5, see ATTR2_K)
                     out.append(struct.pack("<4f", a * LIGHT_SCALE * k, b * LIGHT_SCALE * k, c * LIGHT_SCALE * k, LIGHT_ALPHA))
+                cuts = SHADE_UNTIL_BLOOM.get((name, s.name(obj)))
+                if cuts and keys:                      # Room1 2026-12-22: the cut's first and next frame get a key
+                    ks = {x & 0xFFFFFF: (x & 0xFF000000, struct.unpack("<4f", o)) for x, o in zip(s.keys(j), out)}
+                    for f in [f for f0, f1, _ in cuts for f in (f0, f1 + 1) if f not in ks and f < s.frames]:
+                        nx = min((x for x in ks if x > f), default=None)
+                        assert nx is None or not ks[nx][0], "SHADE_UNTIL_BLOOM: %s %d inside an interpolated stretch" % (s.name(obj), f)
+                        ks[f] = (0, ks[max(x for x in ks if x < f)][1])
+                    fs = sorted(ks)
+                    fac = [next((x for f0, f1, x in cuts if f0 <= f <= f1), 1.0) for f in fs]
+                    out = [struct.pack("<4f", *([c * x for c in ks[f][1][:3]] + [ks[f][1][3]])) for f, x in zip(fs, fac)]
+                    kind = (kind & 0xFFFF) | (len(fs) << 16)
+                    keys = struct.pack("<%dI" % len(fs), *[f | ks[f][0] for f in fs])
                 vals = b"".join(out)
         elif t == 8 and oc == "uInfiniteLight" and nm == "mDiffuseFactor" and LIGHT_ATTR:   # Cine11 2026-12-04
             av, af = s.field(s.recs[j][1], "mAttr")
@@ -1268,9 +1426,19 @@ def build(name, models_done):
                 en, enf = s.field(obj, "EnableBloom")
                 of, off = s.field(obj, "mBloomOffset")   # Fog 2026-11-24
                 def gain(f):
-                    return BLOOM_OFFSET_GAIN / max(1.0, at(of, off, f, 20.0)) if BLOOM_OFFSET_GAIN > 0 else BLOOM_GAIN
+                    return BLOOM_OFFSET_GAIN / max(1.0, at(of, off, f, 20.0)) if BLOOM_OFFSET_GAIN > 0 else BLOOM_GAIN_DEMO.get(name, BLOOM_GAIN)
+                cv = list(s.values(j))
+                extra = sorted({f for t_, f_ in ((en, enf), (sc, scf)) if t_ for f in f_} - set(fr)) if BLOOM_ENABLE_KEYS and keys else []
+                if extra:   # Cine9 2026-12-22 (m01-CS28): d22x01 keys the colour once (f0) and EnableBloom 1 / 0 / 1 at
+                    # f0 / 397 / 515: without keys of its own our bloom stayed on and turned the ice spikes and the
+                    # floor into one white block. Step keys at every EnableBloom / BloomScale change
+                    kr = dict(zip(fr, struct.unpack("<%dI" % len(fr), keys)))
+                    cv = [at(cv, fr, f, cv[0]) for f in sorted(fr + extra)]
+                    fr = sorted(fr + extra)
+                    keys = struct.pack("<%dI" % len(fr), *[kr.get(f, f) for f in fr])
+                    kind = (kind & 0xFFFF) | len(fr) << 16   # the record's key count
                 vals = b"".join(struct.pack("<4f", *([c * at(sc, scf, f, 1.0) * gain(f) * (1 if at(en, enf, f, 1) else 0)
-                                                      for c in v[:3]] + [0.0])) for v, f in zip(s.values(j), fr))
+                                                      for c in v[:3]] + [0.0])) for v, f in zip(cv, fr))
             else:
                 vals = struct.pack("<%df" % len(fr), *[v * BLOOM_T_SCALE + (BLOOM_OFFSET_T if BLOOM_OFFSET_GAIN > 0 else BLOOM_T_ADD)
                                                        for v in s.values(j)])
@@ -1417,6 +1585,7 @@ def build(name, models_done):
         for cp in range(copies):
             cur_part[0] = cp
             freeze_part[0] = freeze_copy.get(i)   # Cine8 2026-11-26
+            lm_scales[0] = lm_copies.get(i)       # Room1 2026-12-22
             fx_group[0] = fx_copies[i][cp] if i in fx_copies else None
             fx_recgroup[0] = None if KEY_GROUPS else rec_group(i)
             fx_keygroups[0] = s.field(i, "mGroupNo") if KEY_GROUPS and s.cls(i) in EFFECT_CLASSES else None
@@ -1447,6 +1616,7 @@ def build(name, models_done):
                     for k in kids:
                         emit_field(k, g)
         cur_part[0] = 0
+        lm_scales[0] = None
         freeze_part[0] = None
         fx_group[0] = None
         fx_recgroup[0] = None
@@ -1619,4 +1789,6 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    import safeargs
+    safeargs.check(__doc__)
     sys.exit(main(sys.argv[1:]))

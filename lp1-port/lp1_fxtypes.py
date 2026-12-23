@@ -495,6 +495,8 @@ def check():
 
 
 if __name__ == "__main__":
+    import safeargs
+    safeargs.check(__doc__)
     if sys.argv[1:2] == ["check"]:
         check()
     else:

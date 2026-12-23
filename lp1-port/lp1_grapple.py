@@ -649,6 +649,8 @@ def run(stage, root, min_h, max_h, per_pair, write_files=True, log=print):
 
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "survey":
+        import safeargs
+        safeargs.check(__doc__)
         for st in sys.argv[2:]:
             try:
                 run(st, GAME, 200.0, 1000.0, 4, write_files=False)

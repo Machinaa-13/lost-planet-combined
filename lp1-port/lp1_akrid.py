@@ -256,6 +256,7 @@ def build(native, dry=False, only=None):
                 "# src\\lp1\\lp1_akrid.cpp ([LP1Test] %s): LP1 stages only. Generated from the player's own LP1" % spec["switch"],
                 "# files: never commit."]
         files[spec["table"]] = (chr(10).join(head + lines) + chr(10)).encode()
+    A.lp1_tex.fix_clear_masks(files)     # Hair1 2026-12-22: LP2 draws no see-through material with a DXT5 mask
     res = {}
     for fn, d in files.items():
         res[fn] = write_new(os.path.join(out_dir, fn), d, stamp, native, dry)

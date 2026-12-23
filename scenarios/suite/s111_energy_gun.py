@@ -7,7 +7,11 @@ uWp03 (Capcom's port of LP1's gun) with LP1's data and rules. Picked up, charged
    each shot costs T-ENG 3 / 0.5 (LP1 12 / 2 at its 120 Hz step); LP1's effects and SEs are made instead of LP2's;
    with no T-ENG the release shoots nothing (LP1);
 5. kill: level-2 shots until the nest (LP1 1500 -> ours 150 solo) is dead: 2 shots, as in LP1;
-6. carried to s104 (picked-up guns carry over: Chris) it is still in your hand and charges / fires there.
+6. carried on: [Rules] Loadout = Custom (LP2 carries what you hold) to s104: still in your hand, its archive pinned, and
+   it charges / fires there; [Rules] Loadout = Game (default, Loadout1 2026-12-08, LP1's rule) a new mission start
+   (s104 again) gives LP1's start set instead (MG in your hand, no energy gun). Roar5 2026-12-22: step 6 warped to
+   s104 with the default rule since Loadout1 and failed there (a warp to a mission's first stage is a mission start:
+   LP1 resets PlInfo). Stage changes inside a mission carry, also by the real exit: roar5_lp1_gun_carry.
 Needs the converted data: python lp1-port/lp1_osf.py s111 (the uWp03 pickup + its archive) and
 python lp1-port/lp1_wp03.py (textures, effects, SEs)."""
 NAME = "s111 energy gun: LP2's uWp03 with LP1's charge, lock-on, homing shell, damage, T-ENG cost, effects"
@@ -24,6 +28,7 @@ import _aim  # noqa: E402
 NEST = (2308.1, 290.5, -19877.8)     # s111's first uAk0D (group 5), 14 m from the gun
 PICK = (3323.2, 101.4, -18941.7)
 VT_WP03 = 0x01526958
+VT_WP30 = 0x01543140   # LP1's MG twin (LP1's start set)
 
 
 def nest(s):
@@ -174,7 +179,10 @@ def run(s):
     s.check("one more level-2 shot kills the nest (150 = 20 + 75 + 75: LP1's hits to kill)", shots == 1 and (left or 0) <= 0,
             shots=shots, life=left)
 
-    # 6. carried on (Chris 2026-12-02: picked-up guns carry over, as LP2 keeps them): to s104 and it still works there
+    # 6. carried on (Chris 2026-12-02: picked-up guns carry over, as LP2 keeps them). Since Loadout1 (Chris 12-08: LP1
+    # missions start with what LP1 gives) only inside a mission with [Rules] Loadout = Game; s111 is Mission 1's last
+    # stage, and s104 is a mission start. With Loadout = Custom LP2 carries it everywhere: to s104 and it works there.
+    s.ini("Rules.Loadout", "Custom")
     s.warp("lp1 104")
     s.ok("cheat", "god", "on")
     s.ok("cheat", "notarget", "on")
@@ -193,3 +201,24 @@ def run(s):
                 lvl == 2 and s.read("lp1.wp03Fires") == f0 + 1 and s.read("lp1.wp03Fx") - x0 >= 3 and
                 2.8 < (e0 or 0) - (s.read("@player+0x18E4:f32") or 0) < 3.3,
                 level=lvl, shots=s.read("lp1.wp03Fires") - f0, fx=s.read("lp1.wp03Fx") - x0)
+
+    # 6b. Loadout = Game: a mission start gives LP1's start set (cMissionBase::start resets PlInfo): the MG in your hand,
+    # no energy gun in any slot
+    s.ini("Rules.Loadout", "Game")
+    s.warp("lp1 104", fresh=True)
+    s.ok("cheat", "god", "on")
+    s.ok("cheat", "notarget", "on")
+    h = 0
+    t0 = time.time()
+    while time.time() - t0 < 8:   # lp1_loadout.cpp applies the set a second or two after your body stands
+        if s.read("lp1.loadoutApplied") == 1:
+            break
+        time.sleep(0.25)
+    h = s.read("@player+0x1688:u32") or 0
+    vts = []
+    for slot in range(8):
+        a = s.read("@player+0x%X:u32" % (0x1688 + 4 * slot)) or 0
+        vts.append(s.call("read", "@0x%08X:u32" % a, unsafe=True).get("value") if a else 0)
+    s.check("Loadout = Game, s104 mission start: LP1's start set (MG in your hand, no energy gun)",
+            s.read("lp1.loadoutApplied") == 1 and vts[0] == VT_WP30 and VT_WP03 not in vts,
+            hand=hex(h), vtables=[hex(v or 0) for v in vts])

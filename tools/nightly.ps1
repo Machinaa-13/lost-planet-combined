@@ -10,6 +10,7 @@
 # Output: work\scratch\nightly\latest.md (rolling, after every job), work\scratch\nightly\daily\<date>.md,
 # work\scratch\nightly\<cycle>\report.md. Stop it: create work\STOP (it stops between jobs and closes its copies).
 # Never creates a scheduled task or changes a system setting.
+[CmdletBinding()]
 param([string]$Until = '', [int]$Copies = 2, [switch]$Dry, [switch]$Status, [string]$Extra = '', [switch]$New)
 $ErrorActionPreference = 'Stop'
 $work = (Resolve-Path "$PSScriptRoot\..").Path
