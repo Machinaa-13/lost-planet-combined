@@ -71,9 +71,10 @@ def _per_set(name, default):
 # checked against LP1 (f484: wall 217, floor 213 / LP1 224, 214); the others keep 1.0. 11_h 0.5 is by eye. "" = off.
 SET_LUM = _per_set("LP1FX_SET_LUM", "d22x01_08b_a:0.77,d22x01_03_s:0.77,d22x01_11_h:0.5")
 # Depth offset (cm) per set instead of LP1's. LP2 pulls a sprite the whole offset toward the eye, LP1 only to first order
-# (lp1_fx.cpp, Flicker2): the breath (-150 / -200) covered the frozen soldier LP1 shows clear in front of it. LP1's rule
-# (tried) still covers most of him, 0 looks as LP1 (Crumble7 found the same for s10422); why is open. "" = off.
-SET_DEPTH = _per_set("LP1FX_SET_DEPTH", "d22x01_08b_a:0")
+# (d k / (d + k), lp1_fx.cpp Flicker2; that rule skips cut-scene units): the breath's -150 / -200 covered the frozen
+# soldier. LP1 has the haze just in front of him at f473 (pale body) and just behind at f484 (clear): -100 is the value
+# that does both (0 / -80: he stays dark at f473; -120: covered at f484). "" = off.
+SET_DEPTH = _per_set("LP1FX_SET_DEPTH", "d22x01_08b_a:-100")
 HOLD_WORLD_SETS = [x for x in os.environ.get("LP1FX_HOLD_WORLD_SETS",
                    "d22x00_03_v,d22x02_011_v,d22x02_081_v,d22x02_181_v").lower().split(",") if x]
 # End10 2026-12-22 (m01-CS06, d22x02 f2277): sets on the cockpit model (omc017's mEffectEmitter, every instance joint

@@ -187,13 +187,19 @@ BLOOM_T_SCALE, BLOOM_T_ADD, BLOOM_GAIN = 1.0, 0.5, 1.0 / 3   # door tests: d11x0
 # BLOOM_T_SCALE + BLOOM_OFFSET_T (a linear response like LP1's low end); 0 = Cine2's 11-08 rule above.
 # Cine9 2026-12-22: every cut-scene motion has loop frame 0, but LP1's timeline sets the motion frame and stops at the
 # end: read live at d22x01 f468, ak10 49 / 50, hm04 145 / 146, hmc0 329 / 330. LP2 plays loop 0 as a loop: our actors
-# jumped back to frame 0 of an ended motion (ak10 stood 15 m off, its breath cloud with it). -1 = hold. "0" = loop.
-HOLD_END = os.environ.get("LP1DEMO_HOLD_END", "1") == "1"
+# jumped back to frame 0 of an ended motion (ak10 stood 15 m off, its breath cloud with it). -1 = hold.
+# Checked in d22x01 only, so only there (the other five have loop frame 0 everywhere too); comma list, "" = off, "*" = all.
+HOLD_END = [x for x in os.environ.get("LP1DEMO_HOLD_END", "d22x01").split(",") if x]
 # Cine9 2026-12-22 (m01-CS28): records whose effect flies along the OWNER JOINT's +Z, not along mDir. The Green Eye's breath
 # (motion kind 7, path header +0x5C axis 4, +0x5F "use the owner's matrix" 1, instance joint 50): LP1's live particles at
 # d22x01 f468 fly along (-0.053, 0.079, 0.994) = joint 50's Z axis; with mDir our unit turned to (0.19, -0.06, 0.98) and the
 # cloud sank through the road, so LP1's white haze was missing. No mDir = our unit keeps the joint's axes. "" = off.
 JOINT_DIR_RECORDS = set(filter(None, os.environ.get("LP1DEMO_JOINT_DIR", "d22x01:G_eye_breath2,d22x01:G_eye_breath3").split(",")))
+# Cine9 2026-12-22 (m01-CS28, d22x01 white road at f363 / f560): BLOOM_GAIN 1/3 was tuned on d11x00. LP1's bright pass here is
+# b = h / (h + 20) x 2 x 1.2: 0.114 at h = 1, 0.22 at h = 2; ours, (h - 0.5) x 0.8, adds 0.4 and 1.2. 0.08 (colour 0.19)
+# gives 0.10 / 0.29. Per demo, checked on d22x01 only. LP1DEMO_BLOOM_GAIN="" = 1/3 everywhere.
+BLOOM_GAIN_DEMO = {k: float(v) for k, v in (e.split(":") for e in
+                   os.environ.get("LP1DEMO_BLOOM_GAIN", "d22x01:0.08").split(",") if e)}
 BLOOM_ENABLE_KEYS = os.environ.get("LP1DEMO_BLOOM_KEYS", "1") == "1"   # Cine9 2026-12-22: "0" = EnableBloom only at the colour's own keys
 BLOOM_OFFSET_GAIN, BLOOM_OFFSET_T = [float(x) for x in os.environ.get("LP1DEMO_BLOOM", "0,0.5").split(",")]
 DEMO_FX = True                   # False = no effect records (the old behaviour)
@@ -844,7 +850,7 @@ def build(name, models_done):
             if data is None:
                 return None
             p = rel + path.split(B)[-1]
-            files[os.path.join(out_dir, path.split(B)[-1] + ".lmt")] = lp1_lmt.to_lp2(data, keep_ik=KEEP_IK, hold_end=HOLD_END)   # Cine2 2026-11-07
+            files[os.path.join(out_dir, path.split(B)[-1] + ".lmt")] = lp1_lmt.to_lp2(data, keep_ik=KEEP_IK, hold_end=name in HOLD_END or "*" in HOLD_END)   # Cine2 2026-11-07
             report["motions"][path] = p
             preload.append(("rMotionList", p))
             return cls, p
@@ -1272,7 +1278,7 @@ def build(name, models_done):
                 en, enf = s.field(obj, "EnableBloom")
                 of, off = s.field(obj, "mBloomOffset")   # Fog 2026-11-24
                 def gain(f):
-                    return BLOOM_OFFSET_GAIN / max(1.0, at(of, off, f, 20.0)) if BLOOM_OFFSET_GAIN > 0 else BLOOM_GAIN
+                    return BLOOM_OFFSET_GAIN / max(1.0, at(of, off, f, 20.0)) if BLOOM_OFFSET_GAIN > 0 else BLOOM_GAIN_DEMO.get(name, BLOOM_GAIN)
                 cv = list(s.values(j))
                 extra = sorted({f for t_, f_ in ((en, enf), (sc, scf)) if t_ for f in f_} - set(fr)) if BLOOM_ENABLE_KEYS and keys else []
                 if extra:   # Cine9 2026-12-22 (m01-CS28): d22x01 keys the colour once (f0) and EnableBloom 1 / 0 / 1 at
