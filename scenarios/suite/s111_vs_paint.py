@@ -11,10 +11,10 @@ NAME = "s111 parked uVs04: tan armour, black machinery (not pale grey)"
 NEEDS = "lp1 111"
 TAGS = ("lp1", "s111", "look", "vspaint")
 XFAIL = None
-# 2026-12-22, dark / armour and tan: LP1 0.12 / 0.34; ours 0.21 / 0.35 on main's light, 0.37-0.39 / 0.22 on Doors1's
-# (e8295f1d); before 0.49 / 0.08 on main's light, on Doors1's the armour is burnt out (255, tan 0)
-MAX_DARK = 0.44
-MIN_TAN = 0.15
+# Limits near LP1's own numbers, not today's picture. 2026-12-22, dark / armour and tan: LP1 0.12 / 0.34; ours 0.21 / 0.35 on
+# main's light (266e73b3), 0.37-0.39 / 0.22 with Doors1's e8295f1d; before Paint1 0.49 / 0.08, burnt out with e8295f1d
+MAX_DARK = 0.28
+MIN_TAN = 0.28
 
 
 def shot(s):
@@ -104,7 +104,7 @@ def run(s):
     lg = s.read("@0x%08X:u32" % (a + 0x14C))
     s.check("in LP1's object lights only (0x2000, no human rig 0x10000)", lg == 0x2000, value=hex(lg or 0))
     env = [s.read("@0x%08X:f32" % (m + 0x3C)) for m in mats(s, a)]
-    s.check("its reflection is turned down (VsEnvScale) but not 0", bool(env) and all(0 < e < 0.5 for e in env), value=env)
+    s.check("its reflection has s111's factor (VsEnvScale 0.15)", bool(env) and all(abs(e - 0.15) < 0.01 for e in env), value=env)
     px, mask = measure(s, u)
     if not s.check("found its pixels", mask is not None and 8000 < mask.sum() < 400000,
                    value=None if mask is None else int(mask.sum())):

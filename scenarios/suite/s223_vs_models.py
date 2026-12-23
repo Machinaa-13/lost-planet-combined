@@ -6,8 +6,8 @@ layout drew nothing). Checks: both set-ups logged with LP1's model, the live mod
 VsLook 2026-11-26 (the "tint"): LP1's class -> model table is crossed: class uVs00 (your bay VS) loads model file vs08
 (tan, "08 80" markings), class uVs08 (the squad's) model file vs00 (grey-white) (LP1 uVs00::vfunc_32 -> 0x007CDFF0,
 uVs08::vfunc_32 -> 0x00801210; live s223: the bay uVs00's materials sample vs08_BM-*). Before, ours had them the other
-way round (white bay VS against LP1's tan one). Also: both get our humans' light group 0x12000 (LP1: VSs and humans
-share one light set, 0x2002), and the bay VS reads tan in the front shot (warm pixels on the armour)."""
+way round (white bay VS against LP1's tan one). Also: both are in light group 0x2000, LP1's object lights (Paint1 2026-12-22;
+before 0x12000, whose 0x10000 half is LP2's human rim rig), and the bay VS reads tan in the front shot (warm pixels on the armour)."""
 NAME = "s223 VS models: LP1 class uVs00 -> file vs08 (bay, tan), uVs08 -> file vs00 (squad), lit as humans"
 NEEDS = None
 TAGS = ("lp1", "s223", "vs", "vsmodel")
