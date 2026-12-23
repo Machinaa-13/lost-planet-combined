@@ -134,8 +134,10 @@ DROP_FIELDS.update({"uDOFFilter": {"mPass", "mPriority", "mTransMode"},
 # Room1 2026-12-22 (Chris: "the other cutscene has no glow"; LP1's soft lamps and screens in Gale's cockpit, d11x00 f218's
 # door): LP1 runs its depth-of-field blur mBlurCount times (1..5, keyed per cut); LP2's uDOFFilter blurs once whatever the
 # count (door, d22x00 f5851: count 2 / 4 = no change). So mBlurSize = LP1's size x count, keyed as the count. Sharpness of
-# the panel / face, LP1 39 / 10: ours 43 / 22 at size 0.4, 36 / 11 at 0.8..1.2. LP1DEMO_DOF_COUNT=0 = LP1's size alone.
-DOF_COUNT = os.environ.get("LP1DEMO_DOF_COUNT", "1") == "1"
+# the panel / face, LP1 39 / 10: ours 43 / 22 at size 0.4, 36 / 11 at 0.8..1.2, 34 / 8 at 2 (count 3); f6383 (count 2) LP1
+# 4.7 / 3.6: ours 6.5 / 4.8 at 0.8, 5.3 / 4.1 at 1.6; d11x00 f218 (count 3) LP1 1.02: ours 2.4 at 0.4, 1.07 at 1.6. Hence x 2
+# (LP1 720 lines, ours 900: checked at 900 only). LP1DEMO_DOF_COUNT=<factor>, 0 = LP1's size alone.
+DOF_COUNT = float(os.environ.get("LP1DEMO_DOF_COUNT", "2"))
 if DOF_COUNT:
     DROP_FIELDS["uDOFFilter"].add("mBlurCount")
 # Cine2 2026-11-24 (audit #8): LP1's radial blur (d70000's wake-up, d22x00's charge, d22x01's Green Eye) as LP2's own
@@ -223,6 +225,11 @@ BLOOM_OFFSET_GAIN, BLOOM_OFFSET_T = [float(x) for x in os.environ.get("LP1DEMO_B
 # Room1 2026-12-22: this is the rule now ("0,0.5" = the old one), with LP1's own threshold, colour, scale and offset per key.
 # Swept live on LP2's filter (door, paused): d11x00 f1736 / f1221 match LP1 at colour 0.20 = 0.85 x 1.5 x 1.2 / 8 (wall 80 / 84,
 # coat 66 / 68, Luka 137 / 140), the cave f1040 at 0.10-0.13. Demos in BLOOM_GAIN_DEMO keep their own gain and threshold.
+# Room1 2026-12-22 (d70000's lantern: LP1 has an orange-red halo and orange glass): LP2's bloom source is clipped at white, LP1's
+# lamps carry their real over-bright values into the bloom. So these demos get a second uBloomFilter that takes only what is
+# (nearly) clipped: demo: (threshold, gain). Off while LP1 keys a threshold of its own (d70000's snow). LP1DEMO_HOT_BLOOM="" = none.
+HOT_BLOOM = {k: tuple(float(x) for x in v.split("/")) for k, v in
+             (e.split(":") for e in os.environ.get("LP1DEMO_HOT_BLOOM", "d70000:0.9/1.0,d22x00:0.9/1.0,d11x00:0.9/1.0").split(",") if e)}
 DEMO_FX = True                   # False = no effect records (the old behaviour)
 DEMO_LIGHT_DIR_SIGN = 1          # Cine2 2026-11-08: LP1 uInfiniteLight mDir as is (-1 = the old negation)
 # Cine11 2026-12-04 (Green Eye glossy silver in d22x01 / d22x02, LP1 matte olive): LP1 lights by mAttr (Lumen12, LP1
@@ -241,7 +248,8 @@ LIGHT_ATTR = os.environ.get("LP1DEMO_LIGHT_ATTR", "1") == "1"
 # if a balance-aware path ever draws them). The Green Eye's matte look is AK_CUBE's (f712: 59.6 -> 62.2 mean).
 # LP1DEMO_ATTR2_K=0.5 = Cine11's halving.
 ATTR2_K = float(os.environ.get("LP1DEMO_ATTR2_K", "1.0"))
-# UNTIL THE BLOOM STEP (Room1 2026-12-22, lead): people LP1 has in its cast shadow in a cut (about x 0.5), which ours lack;
+# LP1'S SHADE ON PEOPLE BY CUT (Room1 2026-12-22, lead: "until the bloom step"; the bloom is in since, and with it these
+# halves give LP1's own values, so they stay until LP1's cast shadow is ported): people LP1 has in its cast shadow in a cut (about x 0.5), which ours lack;
 # at full light they are blown out white (d11x00 f1221 Luka: face 224, LP1 140; d70000 f2307, f4859, f6116).
 # (demo, light): [(first, last frame of the cut, factor)], on the light's colour. To be replaced by LP1's own shade when
 # LP1's bloom is in. LP1DEMO_SHADE_UNTIL_BLOOM=0 = off.
@@ -260,6 +268,7 @@ SHADE_UNTIL_BLOOM = {
     ("d70000", "byon_backLight"): [(2263, 2446, 0.5), (2549, 2644, 0.5), (2983, 3232, 0.5), (5426, 5915, 0.5), (6066, 6373, 0.5)],
     ("d70000", "byon_subLight"): [(2263, 2548, 0.5), (5426, 5915, 0.5), (6066, 6373, 0.5)],
     ("d70000", "subLight"): [(2263, 2548, 0.5)],
+    ("d70000", "PointLight"): [(2263, 2446, 0.4), (2549, 2644, 0.4), (2983, 3232, 0.6)],   # the lantern on Yuri and the bed
 }
 if os.environ.get("LP1DEMO_SHADE_UNTIL_BLOOM", "1") != "1":
     SHADE_UNTIL_BLOOM = {}
@@ -540,6 +549,23 @@ GLOW_TM, GLOW_MM = "lpc_white_TM", "lpc_black_MM"
 GLOW_MODELS = [x for x in os.environ.get("LP1DEMO_GLOW_MODELS", "omc017").lower().split(",") if x]
 
 
+# Room1 2026-12-22 (d70000's lantern: LP1's glass is white-hot with a red halo): LP1 keys an actor's mLightMapScale too, a
+# factor on its materials' glow (_TM, word 1 bit 0x40; words 20..22). omc006: 1.6 to f2262, 1.2 to f2702, 2.2 after; one
+# value here (LP2 has no such field on an actor). LP1DEMO_PROP_GLOW="" = 1.
+PROP_GLOW = {k: float(v) for k, v in (e.split(":") for e in os.environ.get("LP1DEMO_PROP_GLOW", "omc006:1.4").split(",") if e)}
+
+
+def scaled_glow(mod, k):
+    """A converted model with its _TM glow colours x k (see PROP_GLOW)"""
+    mod = bytearray(mod)
+    hdr = struct.unpack_from("<HHHHIIIIIIIIIIIII", mod, 4)
+    for m in range(hdr[2]):
+        o = hdr[12] + 64 * hdr[8] + 0xA0 * m
+        if struct.unpack_from("<I", mod, o + 4)[0] & 0x40:
+            struct.pack_into("<3f", mod, o + 80, *[c * k for c in struct.unpack_from("<3f", mod, o + 80)])
+    return bytes(mod)
+
+
 def glow_id_materials(mod, rel_dir, out_dir, files):
     """Give a converted model's glow-id materials (LP2 word 0 bit 0x4000, opaque 0x43) LP2's _TM glow (see GLOW_ID).
     Appends the new texture names to the model, writes the textures into files."""
@@ -804,6 +830,8 @@ def convert_model(src, path, out_dir, rel_dir):
         if CLEAR_MASK_BC1 and "_MM" in base.upper() and base.lower() in clear_masks:   # Hair1 2026-12-22
             tex = lp1_tex.mask_to_bc1(tex)
         files[os.path.join(out_dir, base + ".tex")] = tex
+    if path.split(B)[-1].lower() in PROP_GLOW:   # Room1 2026-12-22
+        mods = [scaled_glow(m, PROP_GLOW[path.split(B)[-1].lower()]) for m in mods]
     if GLOW_ID and path.split(B)[-1].lower() in GLOW_MODELS:   # End9 2026-12-10 (see GLOW_ID)
         mods = [glow_id_materials(m, rel_dir, out_dir, files) for m in mods]
     if AK_CUBE and path.lower().startswith("model" + B + "ak"):   # Cine11 2026-12-04 (see AK_CUBE)
@@ -1351,6 +1379,8 @@ def build(name, models_done):
         newidx[i] = pos
         copies = len(fx_copies[i]) if i in fx_copies else len(lm_copies[i]) if i in lm_copies else \
             parts_of(i) + (1 if i in freeze_copy else 0)
+        if s.cls(i) == "uToneMapFilter" and name in HOT_BLOOM:   # Room1 2026-12-22
+            copies = 2
         pos += copies * (1 + sum(1 + (len(k) if k else 0) for _, k in recs))
         plan.append((i, recs, copies))
 
@@ -1399,7 +1429,9 @@ def build(name, models_done):
             # (hm_bakc_Light as the key, half the face black) instead of from the front as in LP1.
             vals = b"".join(struct.pack("<4f", -a, -b, -c, d) for a, b, c, d in s.values(j))
         elif t == 7 and oc == "uPointLight" and nm == "mColor":   # Room1 2026-12-22 (POINT_LIGHT)
-            vals = b"".join(struct.pack("<4f", *([c * POINT_LIGHT_K for c in v[:3]] + [LIGHT_ALPHA])) for v in s.values(j))
+            cuts = SHADE_UNTIL_BLOOM.get((name, s.name(s.recs[j][1])), ())   # its keys sit on the cuts
+            vals = b"".join(struct.pack("<4f", *([c * POINT_LIGHT_K * next((x for f0, f1, x in cuts if f0 <= f & 0xFFFFFF <= f1), 1.0)
+                                                  for c in v[:3]] + [LIGHT_ALPHA])) for v, f in zip(s.values(j), s.keys(j) or [0]))
         elif t == 7 and oc in ("uInfiniteLight", "uHemiSphereLight") and nm in ("mColor", "mRevColor"):
             vals = b"".join(struct.pack("<4f", a * LIGHT_SCALE, b * LIGHT_SCALE, c * LIGHT_SCALE, LIGHT_ALPHA)
                             for a, b, c, d in s.values(j))
@@ -1447,7 +1479,9 @@ def build(name, models_done):
                 def gain(f):
                     return BLOOM_OFFSET_GAIN / max(1.0, at(of, off, f, 20.0)) if bloom_rule else BLOOM_GAIN_DEMO.get(name, BLOOM_GAIN)
                 cv = list(s.values(j))
-                extra = sorted({f for t_, f_ in ((en, enf), (sc, scf)) + (((of, off),) if bloom_rule else ()) if t_ for f in f_} - set(fr)) if BLOOM_ENABLE_KEYS and keys else []
+                hot = HOT_BLOOM[name] if cur_part[0] == 1 and name in HOT_BLOOM else None   # Room1 2026-12-22: the second filter
+                th, thf = s.field(obj, "mBloomThreshold")
+                extra = sorted({f for t_, f_ in ((en, enf), (sc, scf)) + (((of, off),) if bloom_rule else ()) + (((th, thf),) if hot else ()) if t_ for f in f_} - set(fr)) if BLOOM_ENABLE_KEYS and keys else []
                 if extra:   # Cine9 2026-12-22 (m01-CS28): d22x01 keys the colour once (f0) and EnableBloom 1 / 0 / 1 at
                     # f0 / 397 / 515: without keys of its own our bloom stayed on and turned the ice spikes and the
                     # floor into one white block. Step keys at every EnableBloom / BloomScale change
@@ -1458,6 +1492,10 @@ def build(name, models_done):
                     kind = (kind & 0xFFFF) | len(fr) << 16   # the record's key count
                 vals = b"".join(struct.pack("<4f", *([c * at(sc, scf, f, 1.0) * gain(f) * (1 if at(en, enf, f, 1) else 0)
                                                       for c in v[:3]] + [0.0])) for v, f in zip(cv, fr))
+                if hot:
+                    vals = b"".join(struct.pack("<4f", *([hot[1] if at(en, enf, f, 1) and not at(th, thf, f, 0.0) else 0.0] * 3 + [0.0])) for f in fr)
+            elif cur_part[0] == 1 and name in HOT_BLOOM:
+                vals = struct.pack("<%df" % len(fr), *[HOT_BLOOM[name][0]] * len(fr))
             else:
                 vals = struct.pack("<%df" % len(fr), *[v * BLOOM_T_SCALE + (BLOOM_OFFSET_T if bloom_rule else BLOOM_T_ADD)
                                                        for v in s.values(j)])
@@ -1493,7 +1531,7 @@ def build(name, models_done):
         if oc == "uDOFFilter" and DOF_COUNT and nm == "mBlurSize":   # Room1 2026-12-22 (see DOF_COUNT): the count's keys
             cj = next((q for q in s.children(s.recs[j][1]) if s.name(q) == "mBlurCount"), None)
             if cj is not None and s.keys(cj):
-                size, fr = s.values(j)[0], list(s.keys(cj))
+                size, fr = s.values(j)[0] * DOF_COUNT, list(s.keys(cj))
                 kind = (kind & 0xFFFF) | len(fr) << 16
                 keys = struct.pack("<%dI" % len(fr), *[x & 0xFFFFFF for x in fr])
                 vals = struct.pack("<%df" % len(fr), *[size * max(1, v) for v in s.values(cj)])
