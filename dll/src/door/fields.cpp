@@ -32,6 +32,17 @@ namespace ui { bool HudAmmoDoorGet(const char* name, double* v); }   // AmmoHud 
 bool Lp1SoundLoopDoorGet(const char* name, double* v);   // Loop 2026-11-29 (lp1\lp1_soundloop.cpp: soundloop.*)
 bool D3dHooksDoorGet(const char* name, double* v);   // Lumen16 2026-12-03 (d3d11hooks.cpp: d3d.*)
 bool Hdr16DoorGet(const char* name, double* v);      // Lumen16 2026-12-03 (hdr16.cpp: hdr16.*)
+bool Lp1Lm7DoorGet(const char* name, double* v);     // Look7 2026-12-22 (lp1_lm7.cpp: lm7.*)
+bool Lp1Lm7DoorSet(double v);
+bool GetLm7_on(double* v) { return Lp1Lm7DoorGet("on", v); }
+bool SetLm7_on(double v) { return Lp1Lm7DoorSet(v); }
+bool GetLm7_hits(double* v) { return Lp1Lm7DoorGet("hits", v); }
+bool GetLm7_lines(double* v) { return Lp1Lm7DoorGet("lines", v); }
+bool Lp1SeaDoorGet(const char* name, double* v);     // Look7 2026-12-22 (lp1_sea.cpp: sea.*)
+bool Lp1SeaDoorSet(double v);
+bool GetSea_on(double* v) { return Lp1SeaDoorGet("on", v); }
+bool SetSea_on(double v) { return Lp1SeaDoorSet(v); }
+bool GetSea_draws(double* v) { return Lp1SeaDoorGet("draws", v); }
 bool Lp1SoundLoopDoorSet(const char* name, double v);
 bool MsgLoopDoorGet(const char* name, double* v);   // Crash4 2026-12-03: src\msgloop.cpp
 #include <cmath>
@@ -732,6 +743,11 @@ const Field kFields[] = {
     {"hdr16.on", nullptr, 0, T::Fn, 0, 0, false, "d3d", "Lumen15 2026-12-03: 1 = [Display] HdrFloat16 layers are in (R11G11B10_FLOAT scene targets become R16G16B16A16_FLOAT)", GetH16_on, NoSet},
     {"hdr16.textures", nullptr, 0, T::Fn, 0, 0, false, "d3d", "Lumen15 2026-12-03: textures created as R16G16B16A16_FLOAT instead of R11G11B10_FLOAT", GetH16_textures, NoSet},
     {"hdr16.views", nullptr, 0, T::Fn, 0, 0, false, "d3d", "Lumen15 2026-12-03: SRV / RTV / UAV descs moved to R16G16B16A16_FLOAT with their texture", GetH16_views, NoSet},
+    {"lm7.on", nullptr, 0, T::Fn, 0, 1, true, "lp1", "Look7 2026-12-22: 1 = LP1 stages load their lightmaps as BC7 (lp1_lm7.cpp, [LP1Look] SmoothLightmaps); write 0 / 1, counts from the next stage load on", GetLm7_on, SetLm7_on},
+    {"lm7.hits", nullptr, 0, T::Fn, 0, 0, false, "lp1", "Look7 2026-12-22: lightmap requests sent to their BC7 twin", GetLm7_hits, NoSet},
+    {"lm7.lines", nullptr, 0, T::Fn, 0, 0, false, "lp1", "Look7 2026-12-22: lightmaps with a BC7 twin (lpc\\lm7\\*.txt)", GetLm7_lines, NoSet},
+    {"sea.on", nullptr, 0, T::Fn, 0, 1, true, "lp1", "Look7 2026-12-22: 1 = LP1's water shader draws this stage's sea (lp1_sea.cpp, [LP1Look] SeaShader); write 0 / 1 (live; also reads env\\sea.txt again)", GetSea_on, SetSea_on},
+    {"sea.draws", nullptr, 0, T::Fn, 0, 0, false, "lp1", "Look7 2026-12-22: sea draws done with LP1's water shader", GetSea_draws, NoSet},
     {"locks.healed", nullptr, 0, T::Fn, 0, 0, false, "locks", "Hang 2026-11-25: LP2 sound / resource locks a faulting guarded call left held and we gave back (each one would have frozen the game)", GetLk_healed, NoSet},
     {"locks.faults", nullptr, 0, T::Fn, 0, 0, false, "locks", "Hang 2026-11-25: exceptions caught in guarded LP2 sound / resource calls (lp1 voice / demo)", GetLk_faults, NoSet},
     {"locks.heldIdle", nullptr, 0, T::Fn, 0, 0, false, "locks", "Hang 2026-11-25: locks found still held by the game thread between frames (a leak from an unguarded path; LPC.log WARNING)", GetLk_heldIdle, NoSet},
