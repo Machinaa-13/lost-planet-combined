@@ -156,6 +156,26 @@ def mask_to_bc1(tex):
     return bytes(out + table + body)
 
 
+def fix_clear_masks(files):
+    """files: {file name: bytes} of one converted model folder (.mod and .tex). The masks its see-through materials use
+    become BC1 (mask_to_bc1), in place. Returns the names changed."""
+    done = []
+    for d in [v for k, v in files.items() if k.lower().endswith(".mod")]:
+        h = struct.unpack_from("<HHHHIIIIIIIIIIIII", d, 4)     # h[3] materials, h[8] textures, h[12] their offset
+        nt, o = h[8], h[12]
+        names = [d[o + 64 * i:o + 64 * i + 64].split(b"\0")[0].decode("latin1") for i in range(nt)]
+        for k in range(h[3]):
+            w = struct.unpack_from("<12I", d, o + 64 * nt + 0xA0 * k)
+            if (w[0] & 0xFF) not in (0x03, 0x83):
+                continue
+            for t in w[3:12]:
+                fn = names[t - 1].split("\\")[-1] + ".tex" if 0 < t <= nt else ""
+                if "_MM" in fn.upper() and fn in files and mask_to_bc1(files[fn]) != files[fn]:
+                    files[fn] = mask_to_bc1(files[fn])
+                    done.append(fn)
+    return done
+
+
 def convert(d, name=""):
     if d[:4] != b"TEX\0" or struct.unpack_from("<H", d, 4)[0] != 0x70:
         raise ValueError("not an LP1 v0x70 texture")

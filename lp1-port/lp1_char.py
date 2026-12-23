@@ -1189,6 +1189,7 @@ def build(names, out_root, dry=False):
             if tinfo.get("scale_lost"):
                 scales[base] = tinfo["scale"]
                 files[base + ".tex"] = bake_colour_scale(files[base + ".tex"], tinfo["scale"][:3])
+        lp1_tex.fix_clear_masks(files)   # Hair1 2026-12-22: LP2 draws no see-through material with a DXT5 mask
         for fn, d in files.items():
             probs = check(d) if fn.endswith(".mod") else []
             if probs:

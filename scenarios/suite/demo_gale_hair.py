@@ -123,6 +123,6 @@ def run(s):
     s.number("noise_pct", round(noise, 2))
     s.number("hair_pct", round(hid, 2))
     s.log("   with hair %s, hidden %s" % (a[0], c[0]))
-    # measured 2026-12-22 on LP2g: 2.7 with the hair (a dark picture), 0.0 with the old mask, noise 0.0
+    # measured 2026-12-22 on LP2g: 2.7 with the hair (6.5 on main fe582f27), 0.0 with the old mask, noise 0.0
     s.check("hiding the hair changes the picture over his face (> 1 % of it, and 5 x the still picture's noise)",
             hid > 1.0 and hid > 5 * noise, hair=hid, noise=noise)
