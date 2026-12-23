@@ -126,7 +126,8 @@ void ShowRoofPieces() {
     int n = 0;
     for (auto& h : g_hidden) {
         DWORD fl = 0;
-        if (Rd(h.unit + 4, &fl) && ((fl & 7) == 1 || (fl & 7) == 2) && UnitGroup(h.unit) == 42 && WrU(h.unit + 4, fl | 0x800u)) n++;
+        // Cine9 2026-12-22: IsObject too: a remembered address, so ask that it is still an object before the write
+        if (Rd(h.unit + 4, &fl) && ((fl & 7) == 1 || (fl & 7) == 2) && IsObject(h.unit) && UnitGroup(h.unit) == 42 && WrU(h.unit + 4, fl | 0x800u)) n++;
     }
     if (!g_hidden.empty()) Lp1MissionLog("final: s104 roof broken (13/1 after group 42's wake): %d roof piece(s) drawn again", n);
     g_hidden.clear();
