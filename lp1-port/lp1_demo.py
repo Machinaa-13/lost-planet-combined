@@ -172,6 +172,76 @@ if os.environ.get("LP1DEMO_VOLNOISE", "0") == "1":
     DROP_FIELDS["uVolumeNoiseFilter"] = {"mPass", "mPriority", "mTransMode", "mStencilFunc", "mStencilRef", "mEaseCurve",
                                          "mDeltaTime"}
     EXTRA_FIELDS["uVolumeNoiseFilter"] = [("mPriority", 0x00010606, struct.pack("<i", 26002))]
+# Cine9 2026-12-23 (m01-CS20; first try Room1 2026-12-22): LP1's cast shadow (uShadow, keyed per cut) -> LP2 events' own
+# uEventLightSpaceShadow (d100's record: three copies, LODType 1 / 2 / 4 = the quality setting's). LP2's mLightDir points at the
+# light, LP1's away from it. LP1's mShadowType: 0 cascade, 1 one map, 2 uniform, 3 spot, 4 = NO shadow (uShadow::vfunc_09
+# 0x00620340 has no case for it): Trans is 0 there. How dark: LP1 keeps 1 - a of the light (mShadowColor), which is LP2's
+# uAmbientLight mColor + mLightMapAtten (Look8's rule for the stages). LP1DEMO_SHADOW="" = none.
+SHADOW_DEMOS = {x for x in os.environ.get("LP1DEMO_SHADOW", "d11x00,d22x00,d22x01,d22x02,d70000").split(",") if x}
+SHADOW_LODS = (1, 2, 4)
+SHADOW_BACK = 4000.0             # mBackforwardViewDistance (cm, casters this far toward the light): LP1's own default (0x0061DAD0)
+# A set that casts (LP1: only d11x00's room, in three cuts) gets one more copy that only casts, as LP2's own maps do it
+# (a101_shadow.mod). The cast bit on the visible set is no use: its meshes stay out of the shadow map and it stops taking
+# shadows (people behind the table show through it: Room1's first try; RenderDoc, f913). Both games' shadow passes leave out faces
+# the light sees from behind, so the ceiling lets the light in and only beams and pipes cast.
+SHADOW_CASTER = os.environ.get("LP1DEMO_SHADOW_CASTER", "1") == "1"
+CASTER_MODE = int(os.environ.get("LP1DEMO_CASTER_MODE", "0x08"), 0)
+SHADOW_ENV = float(os.environ.get("LP1DEMO_SHADOW_ENV", "0.75"))
+if SHADOW_DEMOS:
+    CLASS_MAP["uShadow"] = "uEventLightSpaceShadow"
+
+
+def shadow_keys(s, i, src, default):
+    """a uShadow field as (frames, values); the default when LP1 doesn't key it"""
+    v, k = s.field(i, src)
+    return ([f for f in k if f < s.frames], [x for x, f in zip(v, k) if f < s.frames]) if v else ([0], [default])
+
+
+def shadow_on(s, i):
+    """(frames, 0 / 1): LP1 draws this shadow (Trans and a type other than 4)"""
+    tk, tv = shadow_keys(s, i, "Trans", 1)
+    yk, yv = shadow_keys(s, i, "mShadowType", 1)
+    at = lambda K, V, f: [x for k, x in zip(K, V) if k <= f or k == K[0]][-1]
+    fs = sorted(set(tk) | set(yk) | {0})
+    return fs, [1 if at(tk, tv, f) and at(yk, yv, f) != 4 else 0 for f in fs]
+
+
+def shadow_fields(s, i):
+    """uEventLightSpaceShadow's fields from LP1's uShadow record i, as (name, kind, values[, keys]) tuples."""
+    def put(dst, typ, fmt, k, v, f=lambda v: (v,)):
+        return (dst, (len(k) << 16) | typ, b"".join(struct.pack(fmt, *f(x)) for x in v), struct.pack("<%dI" % len(k), *k))
+    keyed = lambda src, dst, typ, fmt, default, f=lambda v: (v,): put(dst, typ, fmt, *shadow_keys(s, i, src, default), f)
+    one = lambda n, typ, fmt, *v: (n, 0x10000 | typ, struct.pack(fmt, *v))
+    return [one("Move", 0x309, "<B", 1), put("Trans", 0x309, "<B", *shadow_on(s, i)), one("mDrawView", 0x606, "<i", 15),
+            one("mShadowGroup", 0x606, "<i", 0), one("mShadowMapType", 0x606, "<i", 0), one("mMapSize", 0x606, "<i", 2048),
+            keyed("mShadowViewDistance", "mShadowViewDistance", 0xC08, "<f", 8192.0),
+            keyed("mShadowDepthBias", "mShadowDepthBias", 0xC08, "<f", 10.0),
+            keyed("mShadowSlopeDepthBias", "mShadowSlopeDepthBias", 0xC08, "<f", 0.0),
+            keyed("mAlphaThreshold", "mAlphaThreshold", 0xC08, "<f", 0.125),
+            keyed("mBackforwardViewDistance", "mBackforwardViewDistance", 0xC08, "<f", SHADOW_BACK),
+            one("mForceHiZ", 0x309, "<B", 1), one("mVSMBlurType", 0x606, "<i", 0), one("mDispersion", 0xC08, "<f", 1.0),
+            one("mVarianceEpsilon", 0xC08, "<f", 0.0001), one("mPmaxPower", 0xC08, "<f", 4.0),
+            one("mPCFType", 0x606, "<i", 1), keyed("mBorderGradation", "mBorderGradation", 0xC08, "<f", 0.5),
+            keyed("mInfiniteLightDir", "mLightDir", 0x1407, "<4f", (0.0, -1.0, 0.0, 0.0), lambda v: (-v[0], -v[1], -v[2], 0.0)),
+            one("mTargetLightEnable", 0x309, "<B", 0), one("mCascadeEnable", 0x309, "<B", 1),
+            one("mSmoothCascade", 0x309, "<B", 0), one("mAdjustNearPlane", 0x309, "<B", 0),
+            one("mNearPlaneDistance", 0xC08, "<f", 16.0), one("mLSMMaxReduction", 0xC08, "<f", 0.0),
+            ("LODType", 0x10606, [struct.pack("<i", x) for x in SHADOW_LODS])]
+
+
+def shadow_ambient_fields(s, i):
+    """The demo's uAmbientLight: LP2's shaders do light = lerp(light, min(light, mColor), shadow x mLightMapAtten); LP1 mixes
+    toward mShadowColor by its alpha."""
+    k, v = shadow_keys(s, i, "mShadowColor", (0.0, 0.0, 0.0, 0.5))
+    kb, n = struct.pack("<%dI" % len(k), *k), len(k) << 16
+    one = lambda nm, typ, fmt, *x: (nm, 0x10000 | typ, struct.pack(fmt, *x), struct.pack("<I", 0))
+    return [one("Move", 0x309, "<B", 1), one("Trans", 0x309, "<B", 1), one("mDrawView", 0x606, "<i", 15),
+            one("mGroup", 0x606, "<i", -1), one("mPriority", 0x606, "<i", 0), one("mBalance", 0xC08, "<f", 0.0),
+            ("mColor", n | 0x1407, b"".join(struct.pack("<4f", *x[:3], 0.0) for x in v), kb),
+            ("mLightMapAtten", n | 0xC08, b"".join(struct.pack("<f", x[3]) for x in v), kb),
+            one("mEnvMapAtten", 0xC08, "<f", SHADOW_ENV)]
+
+
 SPLIT_FX_JOINTS = os.environ.get("LP1FX_SPLIT_JOINTS", "1") == "1"   # Cine2 2026-11-24 (0 = the 11-24 majority joint)
 # Cine3 2026-11-24: the instance group per set key (records) and per group key (actor emitters); 0 = Cine2's one group
 # per record (its last mGroupNo), emitters all instances
@@ -921,6 +991,51 @@ def lp2_mod_textures(d):
     return [d[o + 64 * i:o + 64 * i + 64].split(b"\0")[0].decode("latin1") for i in range(n)]
 
 
+def caster_set(mod):
+    """Cine9 2026-12-23 (SHADOW_CASTER): an LP2 scenery MOD as a model that only casts: one joint, one opaque mesh without
+    textures, as our demo props (layout 0x14D40019, material 0x80000043). Two things that look right don't cast in an LP2 event:
+    a jointless uModel (no caster shader: 0x00670A40 returns 0 and 0x0048BFD0 drops the draw without a word) and LP2's shadow-mesh
+    material 0x80000007 (cMaterial::vfunc_06 0x00542A30 refuses run-time flags 0x14 in the caster pass)."""
+    import lp1_char, lp1_mod
+    m = lp1_mod.Lp2Model(mod)
+    pts, nrm, idx = [], [], []
+    for me in m.meshes:
+        if me["order"]:                                    # sky / blended surfaces
+            continue
+        o, base = me["voff"] + me["vstart"] * me["stride"], len(pts)
+        for k in range(me["vcount"]):
+            pts.append(struct.unpack_from("<3f", m.vb, o + k * me["stride"]))
+            nrm.append(m.vb[o + k * me["stride"] + 12:o + k * me["stride"] + 15])
+        idx += [x - me["vstart"] + base for x in m.indices[me["istart"]:me["istart"] + me["icount"]]]
+    assert 0 < len(pts) <= 0xFFFF
+    mn, mx = ([f(p[a] for p in pts) for a in range(3)] for f in (min, max))
+    size = max(b - a for a, b in zip(mn, mx))
+    vb = b"".join(struct.pack("<3hh", *(int(round((p[a] - mn[a]) / size * 32767)) for a in range(3)), 32767)
+                  + n + b"\x7f\xfe\x7f\x7f\xff" + bytes(12) for p, n in zip(pts, nrm))
+    ident = [1.0 if i % 5 == 0 else 0.0 for i in range(16)]
+    deq = [size, 0, 0, 0, 0, size, 0, 0, 0, 0, size, 0, *mn, 1]
+    far = max(math.dist(p, (0, 0, 0)) for p in pts)
+    bones = struct.pack("<BBBBff3f", 0, 255, 0, 0, far, 0.0, 0.0, 0.0, 0.0) + struct.pack("<16f", *ident) \
+        + struct.pack("<16f", *deq) + b"\0" + b"\xff" * 255
+    mesh = dict(mask=0xFFFF, vcount=len(pts), packed=0xFF << 24, b8=0x21, order=0, stride=28, prim=3, vstart=0, voff=0,
+                vfmt=lp1_char.VF_SKIN4, istart=0, icount=len(idx), ibase=0, nbox=1, batch=0, imin=0, imax=len(pts) - 1, ptr=0)
+    o_group = 0x80 + len(bones)
+    o_mesh = o_group + 32 + 0xA0
+    o_vb = o_mesh + 0x30 + 4 + 0x90
+    c = [(a + b) / 2 for a, b in zip(mn, mx)]
+    ball = struct.pack("<4f", *c, max(math.dist(p, c) for p in pts))
+    out = b"MOD\0" + struct.pack("<HHHHIIIIIIIIIIIII", 0xC5, 1, 1, 1, len(pts), len(idx), len(idx) // 3, len(vb), 0, 1, 0x80, o_group,
+                                 o_group + 32, o_mesh, o_vb, o_vb + len(vb), 0)
+    out += ball + struct.pack("<8f", *mn, 0.0, *mx, 0.0) + struct.pack("<4I", 200000, 400000, 0, 0) + bones
+    out += struct.pack("<4I", 0, 0, 0, 0) + ball
+    mat = lp1_char.lp2_material([0x80000007, 0x83] + [0] * 38, {})
+    mat[0] = 0x80000043                                    # opaque, as our demo props
+    out += struct.pack("<40I", *mat)
+    out += lp1_char._MESH.pack(*[mesh[k] for k in lp1_char.MESH_FIELDS]) + struct.pack("<I", 1) + lp1_char.bounds_box(pts, 0)
+    assert len(out) == o_vb
+    return out + vb + struct.pack("<%dH" % len(idx), *idx)
+
+
 def scaled_lightmaps(mod, scale):
     """Room1 2026-12-22 (LM_SCALE): an LP2 scenery MOD with every lit material's fLightMapScale (words 20..22) x scale"""
     import lp1_mod
@@ -1132,6 +1247,11 @@ def build(name, models_done):
             sc = lm_scales[0]
             if sc:                                     # Room1 2026-12-22 (LM_SCALE): this copy's lightmap scale
                 sc = sc[min(cur_part[0], len(sc) - 1)]
+                if sc == "cast":                       # Cine9 2026-12-23 (SHADOW_CASTER)
+                    vn = path.split(B)[-1] + "_cast"
+                    files.setdefault(os.path.join(out_dir, vn + ".mod"), caster_set(moddata))
+                    preload.append(("rModel", rel + vn))
+                    return cls, rel + vn
                 if any(abs(c - 1.0) > 1e-3 for c in sc):
                     vn = "%s_lm%02X%02X%02X" % ((path.split(B)[-1],) + tuple(min(255, int(round(c * 100))) for c in sc))
                     vp = os.path.join(out_dir, vn + ".mod")
@@ -1308,7 +1428,7 @@ def build(name, models_done):
             if not have:
                 report["dropped"].append("%s (%s: effect sets not converted yet)" % (s.name(i), c))
                 continue
-        if c in CLASS_MAP:
+        if c in CLASS_MAP and (c != "uShadow" or (name in SHADOW_DEMOS and any(shadow_on(s, i)[1]))):   # Cine9 2026-12-23
             keep.append(i)
         else:
             report["dropped"].append("%s (%s)" % (s.name(i), c))
@@ -1501,8 +1621,29 @@ def build(name, models_done):
                               [keys] * len(scs)), None))
                 lm_copies[i] = scs
                 print("    %s: lightmap scales %s" % (s.name(i), " ".join("%.2f/%.2f/%.2f" % x for x in scs)))
+        if scenery and name in SHADOW_DEMOS:           # Cine9 2026-12-23 (see SHADOW_CASTER)
+            k, v = shadow_keys(s, i, "mTransMode", 0x35)
+            n = len(lm_copies.get(i, [0]))
+            cv = [CASTER_MODE] if any(x & 8 for x in v) and SHADOW_CASTER else []
+            mv = [x & ~8 for x in v] if SHADOW_CASTER else v
+            pk = lambda q: struct.pack("<%dI" % len(q), *q)
+            recs.append((("mTransMode", [(len(k) << 16) | 0x606] * n + [0x10606] * len(cv), [pk(mv)] * n + [pk(cv)] * len(cv),
+                          [pk(k)] * n + [pk([0])] * len(cv)), None))
+            if cv:                                     # one more copy of the set: it only casts, in the cuts where LP1's does
+                shd = next(x for x in s.objects() if s.cls(x) == "uShadow")
+                (ok, ov), (tk, tv) = shadow_on(s, shd), shadow_keys(s, i, "Trans", 1)
+                fs = sorted(set(k) | set(ok) | set(tk) | {0})
+                on = bytes(1 if step_at(v, k, f, 0) & 8 and step_at(ov, ok, f, 0) and step_at(tv, tk, f, 1) else 0 for f in fs)
+                old = next((j for j, _ in recs if isinstance(j, tuple) and j[0] == "Trans"), None)
+                recs = [(j, q) for j, q in recs if (j[0] if isinstance(j, tuple) else s.name(j)) != "Trans"]
+                a = old[1:] if old else ([(len(tk) << 16) | 0x309], [bytes(1 if x else 0 for x in tv)], [pk(tk)])
+                recs.append((("Trans", a[0] + [(len(fs) << 16) | 0x309], a[1] + [on], a[2] + [pk(fs)]), None))
+                lm_copies[i] = lm_copies.get(i, [(1.0, 1.0, 1.0)]) + ["cast"]
+                print("    %s: casts a shadow, keys %s" % (s.name(i), " ".join("%d:%d" % x for x in zip(fs, on))))
+        if c == "uShadow":                             # Cine9 2026-12-23 (see SHADOW_DEMOS)
+            recs = [(x, None) for x in shadow_fields(s, i)]
         newidx[i] = pos
-        copies = len(fx_copies[i]) if i in fx_copies else len(lm_copies[i]) if i in lm_copies else \
+        copies = len(SHADOW_LODS) if c == "uShadow" else len(fx_copies[i]) if i in fx_copies else len(lm_copies[i]) if i in lm_copies else \
             parts_of(i) + (1 if i in freeze_copy else 0)
         if s.cls(i) == "uToneMapFilter" and name in HOT_BLOOM:   # Room1 2026-12-22
             copies = 2
@@ -1810,6 +1951,11 @@ def build(name, models_done):
         fx_group[0] = None
         fx_recgroup[0] = None
         fx_keygroups[0] = None
+    for i in keep:                                     # Cine9 2026-12-23: how dark the shadow is, per cut
+        if s.cls(i) == "uShadow":
+            e = w.add(s.recs[i][0], 8, "ShadowAmbient", mtlib.type_id("uAmbientLight"))
+            for f in shadow_ambient_fields(s, i):
+                w.add(f[1], e, f[0], 0, f[3], f[2])
     if DEMO_FX:   # Cine2 2026-11-08: an actor's mEffectEmitter groups as uPlanetEffectEmitter records parented to it
         rkind = next((s.recs[j][0] & 0xFFFF for j in range(s.n) if s.ttype(j) == 0xA), 0x0A) | 0x10000
         n_em = 0
