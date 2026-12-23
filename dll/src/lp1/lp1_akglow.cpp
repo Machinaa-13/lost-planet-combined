@@ -19,7 +19,9 @@
 // remembered per material the first time it is seen (before LP2's first write) and again whenever the slot holds
 // something other than the value written last (a material made anew). Left alone: the Green Eye and uAk40 (their own
 // LP1 rules in the vfunc_77 hook) and the nests uAk0D (Map111 bakes their look into the stage table: no double apply).
-// [LP1Test] AkridGlowLp1=1 (0 = LP2's values). Counters: Lp1AkGlowWrites() / Lp1AkGlowMaterials().
+// The Sepia (Dead5 2026-12-22): LP1 fills its table at construction (petals x3, red dots x6, SepiaScale); LP2 never drives
+// its glow, so ours drew the petals dull brown next to LP1's glowing orange. [LP1Test] SepiaGlowLp1=1 (0 = file colour).
+// [LP1Test] AkridGlowLp1=1 (0 = LP2's values). Counters: Lp1AkGlowWrites() / Lp1AkGlowMaterials() / Lp1AkGlowSepiaWrites().
 #include "../lpc.h"
 #include "mission.h"
 #include "lp1_greeneye.h"
@@ -60,14 +62,39 @@ bool Wr3(u8* p, const float* v) {
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 
+bool g_sepia = true;
+volatile LONG g_sepiaWrites;
+
+bool Alive(u8* self) {
+    float life = 0.f;
+    return LifeOf(self, &life) && life > 0.f;
+}
+
+// LP1's Sepia glow table (Dead5 2026-12-22, parity s104 orange lobes): uAk0B::uAk0B 0x00762AB0 sets 4 entries
+// (uAkrid::setGlowTable +0x1A30, 4) and fills three at construction, never changed while it lives: FUN_007BC0B0(1) and
+// (3) = FUN_007BB9F0(slot, 255, 255, 255, 3.0), FUN_007BB9F0(2, 255, 255, 255, 6.0). uAkrid::vfunc_216 0x007BB950
+// gives rgb x timer / 255 for a slot whose bit (+0x1A28) is set, else (1, 1, 1): slot 1 / 3 -> x3, slot 2 -> x6, 0 -> x1.
+// The slot is the material's (+0x10 >> 15) & 0xFF (LP1 file w0 bits 15..: ak0b 3 3 1 1 0 0 2 2; LP2's ak0b 1 1 3 3 0 0
+// 2 2, the same colours per slot): petals (0.6, 0.3, 0) and (0.7, 0.574, 0) x3, red dots (1, 0, 0) x6, shell x1.
+// (LP1 fades the table to 0 when +0xBEC bits 2..4 are set, FUN_007BAEC0; a dead Sepia is left to the freeze rules.)
+void SepiaScale(unsigned id, float* s) {
+    float k = (id == 1 || id == 3) ? 3.f : id == 2 ? 6.f : 1.f;
+    s[0] = s[1] = s[2] = k;
+    InterlockedIncrement(&g_sepiaWrites);
+}
+
 using V24_t = void(__fastcall*)(u8* self, void* edx, u8* mat);
 V24_t oV24;
 
 void __fastcall hkV24(u8* self, void* edx, u8* mat) {
     DWORD flag2 = 0, type = 0;
     unsigned cls = 0;
-    bool mine = g_on && mat && self && Rd(self + 0xD84, &flag2) && (flag2 & 0x10000000) && Rd(self + 0x1C, &type) &&
-                (type >> 24) == 3 && (cls = (type >> 16) & 0xFF) != 0x40 && cls != 0x0D && Lp1BossStageUp();
+    // Dead5 2026-12-22: the Sepia (uAk0B) is a table user too, but LP2 never drives its glow (flag2 bit 28 clear): ours
+    // drew its petals at 1 x file colour. Taken here while it is alive, flag or not (see SepiaScale).
+    bool sepia = false;
+    bool mine = g_on && mat && self && Rd(self + 0xD84, &flag2) && Rd(self + 0x1C, &type) && (type >> 24) == 3 &&
+                (cls = (type >> 16) & 0xFF) != 0x40 && cls != 0x0D &&
+                ((flag2 & 0x10000000) || (sepia = g_sepia && cls == 0x0B && Alive(self))) && Lp1BossStageUp();
     if (!mine) { oV24(self, edx, mat); return; }
     float cur[3] = {};
     DWORD w0 = 0;
@@ -114,6 +141,7 @@ void __fastcall hkV24(u8* self, void* edx, u8* mat) {
         float a = ((1.f - r) + 1.f) * 3.f;
         s[0] = a; s[1] = a * f; s[2] = a * f;
     }
+    if (sepia) SepiaScale(id, s);
     float v[3] = {s[0] * file[0], s[1] * file[1], s[2] * file[2]};
     if (!Wr3(mat + 0x60, v)) return;
     AcquireSRWLockExclusive(&g_lock);
@@ -145,6 +173,7 @@ const Lp1StageHook kEnvHook = {"akglow: Akrid env power per stage (Dead3)", null
 }  // namespace
 
 long Lp1AkGlowWrites() { return g_writes; }
+long Lp1AkGlowSepiaWrites() { return g_sepiaWrites; }
 long Lp1AkGlowMaterials() { AcquireSRWLockShared(&g_lock); long n = (long)g_mats.size(); ReleaseSRWLockShared(&g_lock); return n; }
 
 void Lp1AkGlowInstall() {
@@ -152,6 +181,7 @@ void Lp1AkGlowInstall() {
     if (done) return;
     done = true;
     g_on = GetPrivateProfileIntW(L"LP1Test", L"AkridGlowLp1", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
+    g_sepia = GetPrivateProfileIntW(L"LP1Test", L"SepiaGlowLp1", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;   // Dead5
     if (!g_on) { Log("lp1 akglow: [LP1Test] AkridGlowLp1=0: LP2's Akrid glow-map scales on LP1 stages"); return; }
     { wchar_t v[256] = {}; GetPrivateProfileStringW(L"LP1Look", L"AkridEnvScale", L"s223:2", v, 256, (g_gameDir + L"\\LPC.ini").c_str()); g_envTable = v; }   // Dead3
     Lp1MissionAddHook(&kEnvHook);
