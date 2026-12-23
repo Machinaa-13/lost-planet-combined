@@ -93,8 +93,25 @@ def run(s):
         s.number("f484_%s_spread" % k, v[1])
     s.check("f484: the ice spikes are not one flat white (spread > 20; before 0-2, LP1 51)", n["ice"][1] > 20, frame=fr, ice=n["ice"])
     s.check("f484: the floor is not one flat white (spread > 20; before 0, LP1 48)", n["floor"][1] > 20, frame=fr, floor=n["floor"])
-    s.check("f484: LP1's white haze lies on the back wall (luma 180-250; before 100, LP1 224)", 180 < n["wall"][0] < 250, wall=n["wall"])
+    s.check("f484: LP1's white haze lies on the back wall (luma 180-250, LP1 224; the old data passes this one too)", 180 < n["wall"][0] < 250, wall=n["wall"])
     s.check("f484: the haze does not cover the frozen soldier (his back < 200)", n["body"][0] < 200, body=n["body"])
     fr, p = upto(560)
     road = _luma(p, LEGS)
     s.check("f560 'Retreat!': the road is not white (lower left luma < 195; before 213-232, LP1 142)", road < 195, frame=fr, road=road)
+
+    # d22x06: LP1's sky dome got s223's red stage light (light group clash, lp1_demo SKY_UNLIT) and 3 x LP1's bloom
+    s.call("time", "resume")
+    s.call("mission", "demo", "skip")
+    for i in range(60):
+        if s.call("mission", "demo", "status").get("state") == "idle":
+            break
+        s.sleep(0.5)
+    s.ok("mission", "demo", "play", "d22x06")
+    fr, p = upto(265)
+    sky = _luma(p, WALL)
+    s.number("d22x06_f265_sky", sky)
+    s.check("d22x06 f265: dark clouds, not a white sky (luma < 130; before 181-247, LP1 62)", sky < 130, frame=fr, sky=sky)
+    fr, p = upto(656)
+    town = _luma(p, LEGS)
+    s.number("d22x06_f656_town", town)
+    s.check("d22x06 f656: the town is not washed out (roofs lower left, luma < 125; before 143, LP1 72)", town < 125, frame=fr, town=town)

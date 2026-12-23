@@ -88,6 +88,10 @@ def lp2_light_group(v):
     group isn't a plain group bit. LP1 bit 7 goes to bit 19 instead; bits 0..6 stay at 20..26."""
     v &= 0xFFFFFFFF
     return ((v & 0x7F) << LIGHT_SHIFT) | (((v >> 7) & 1) << (LIGHT_SHIFT - 1)) | (((v >> 8) << (LIGHT_SHIFT + 8)) & 0x7FFFFFFF)
+# Cine9 2026-12-22 (m01-CS08, d22x06's white and pink sky): LP1 group 1 becomes bit 20, which s223's own red hemisphere light
+# (1.1, 0.46, 0.24) uses, and LP2 adds a model's lights to the unlit sky dome: red-white over LP1's dark clouds. A sky dome a
+# demo places (scr\...\*sky: d22x06, d22x02) gets no light group. LP1DEMO_SKY_UNLIT=0 = off.
+SKY_UNLIT = os.environ.get("LP1DEMO_SKY_UNLIT", "1") == "1"
 LIGHT_SCALE = 1.0                      # LP1 light colour -> LP2 (tuned in game, see notes)
 LIGHT_ALPHA = 0.0                      # LP2 lights keep w = 0 (d000); LP1 has 1
 # fields dropped per LP1 class (LP2 lacks them or they point at resources we don't convert yet)
@@ -194,12 +198,13 @@ HOLD_END = [x for x in os.environ.get("LP1DEMO_HOLD_END", "d22x01").split(",") i
 # (motion kind 7, path header +0x5C axis 4, +0x5F "use the owner's matrix" 1, instance joint 50): LP1's live particles at
 # d22x01 f468 fly along (-0.053, 0.079, 0.994) = joint 50's Z axis; with mDir our unit turned to (0.19, -0.06, 0.98) and the
 # cloud sank through the road, so LP1's white haze was missing. No mDir = our unit keeps the joint's axes. "" = off.
-JOINT_DIR_RECORDS = set(filter(None, os.environ.get("LP1DEMO_JOINT_DIR", "d22x01:G_eye_breath2,d22x01:G_eye_breath3").split(",")))
+# breath4 (group 2, same path flags, joint 0): with mDir its haze blew over the road at f562, where LP1's road is clear.
+JOINT_DIR_RECORDS = set(filter(None, os.environ.get("LP1DEMO_JOINT_DIR", "d22x01:G_eye_breath2,d22x01:G_eye_breath3,d22x01:G_eye_breath4").split(",")))
 # Cine9 2026-12-22 (m01-CS28, d22x01 white road at f363 / f560): BLOOM_GAIN 1/3 was tuned on d11x00. LP1's bright pass here is
 # b = h / (h + 20) x 2 x 1.2: 0.114 at h = 1, 0.22 at h = 2; ours, (h - 0.5) x 0.8, adds 0.4 and 1.2. 0.08 (colour 0.19)
-# gives 0.10 / 0.29. Per demo, checked on d22x01 only. LP1DEMO_BLOOM_GAIN="" = 1/3 everywhere.
+# gives 0.10 / 0.29. Per demo, checked on d22x01 and d22x06 (f265 snow 222 -> 176, LP1 171). LP1DEMO_BLOOM_GAIN="" = 1/3 everywhere.
 BLOOM_GAIN_DEMO = {k: float(v) for k, v in (e.split(":") for e in
-                   os.environ.get("LP1DEMO_BLOOM_GAIN", "d22x01:0.08").split(",") if e)}
+                   os.environ.get("LP1DEMO_BLOOM_GAIN", "d22x01:0.08,d22x06:0.08").split(",") if e)}
 BLOOM_ENABLE_KEYS = os.environ.get("LP1DEMO_BLOOM_KEYS", "1") == "1"   # Cine9 2026-12-22: "0" = EnableBloom only at the colour's own keys
 BLOOM_OFFSET_GAIN, BLOOM_OFFSET_T = [float(x) for x in os.environ.get("LP1DEMO_BLOOM", "0,0.5").split(",")]
 DEMO_FX = True                   # False = no effect records (the old behaviour)
@@ -1240,6 +1245,10 @@ def build(name, models_done):
         nm, oc = s.name(j), s.cls(s.recs[j][1]) if s.ttype(s.recs[j][1]) in (2, 3) else s.cls(s.recs[s.recs[j][1]][1])
         if t == 6 and nm in ("mLightGroup", "mGroup"):
             vv = [lp2_light_group(v) for v in s.values(j)]   # Cine2 2026-11-07
+            if SKY_UNLIT and nm == "mLightGroup" and s.ttype(s.recs[j][1]) in (2, 3):   # Cine9 2026-12-22 (SKY_UNLIT)
+                sm, _ = s.field(s.recs[j][1], "mpModel")
+                if any(isinstance(v, tuple) and v[1].lower().endswith("sky") for v in sm or []):
+                    vv = [0] * len(vv)
             vals = struct.pack("<%di" % len(vv), *vv)
         elif t == 7 and oc == "uInfiniteLight" and nm == "mDir" and DEMO_LIGHT_DIR_SIGN != 1:
             # Cine2 2026-11-08: LP1's demo light directions already point toward the light, as LP2's (and as env_mod
