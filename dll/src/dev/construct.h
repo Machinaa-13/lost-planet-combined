@@ -41,6 +41,7 @@ struct ConstructItemView {
     bool outMode = false;                                             // Forge7: not in the mode the play-test previews (drawn faint)
     int colour = 0; float bright = 1.f, range = 1000.f;               // Forge8: lights: colour preset, brightness, reach (cm)
     int request = 0;                                                  // Forge8: sound emitters: the bank's request number
+    int style = -1; std::string styleLabel;                           // Forge10: building blocks: surface (index of KitStyles(), -1 none)
 };
 // Forge7: gametype labels for later Versus (LP2's Versus modes): an item can be limited to some of them; the map's
 // "PLAY-TEST AS" setting previews one (items not labelled for it stay out of the play-test)
@@ -59,6 +60,7 @@ enum ConstructProp { kPropTeam = 1, kPropOrder, kPropRespawn, kPropAmmo, kPropCo
                      kPropMapLeave,                    // Forge8 (ForgeCheck 27): leave Construct (back to normal play)
                      kPropColour, kPropBright, kPropRange, kPropRequest,   // Forge8: lights, sound emitters
                      kPropMapMission, kPropMapLevelItems,                 // Forge9: MISSION off / on, LEVEL PICKUPS
+                     kPropStyle,                                          // Forge10: building blocks' surface (index of KitStyles())
                      kPropLast };
 struct ConstructPalView { int type; std::string cls, label; float size[3] = {}; };   // size: building blocks (cm)
 struct ConstructView {
