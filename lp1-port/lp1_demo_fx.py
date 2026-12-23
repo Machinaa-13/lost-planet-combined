@@ -63,10 +63,8 @@ QUAD_STAND = tuple(tuple(float(v) for v in p.split(",")) for p in
 # (255, 113, 12) sprites along the overhead lamp tubes; overlapping in LP2's HDR buffer and doubled by the demo exposure
 # they summed to lime yellow (211, 211, 34) where LP1's 8-bit buffer gives orange (248, 194, 6); 0.15 gave
 # (212, 155, 12), 0.3 (211, 194, 17). d22x02_vs00r4 is the same 89 sprites.
-# End13 2026-12-22: d22x00_07_h (NEVEC goggle lenses, 4 additive layers at the head joint) summed to white discs where LP1's
-# lenses read red with a red glow (f4465 / f4682); 0.3 gives red lenses with a soft glow, 0.15 loses the glow.
 SET_BRIGHT = {k.lower(): float(v) for k, v in (e.split(":") for e in
-              os.environ.get("LP1FX_SET_BRIGHT", "d22x00_03b_v:0.18,d22x02_vs00r4:0.18,d22x00_07_h:0.3").split(",") if e)}
+              os.environ.get("LP1FX_SET_BRIGHT", "d22x00_03b_v:0.18,d22x02_vs00r4:0.18").split(",") if e)}
 HOLD_WORLD_SETS = [x for x in os.environ.get("LP1FX_HOLD_WORLD_SETS",
                    "d22x00_03_v,d22x02_011_v,d22x02_081_v,d22x02_181_v").lower().split(",") if x]
 # End10 2026-12-22 (m01-CS06, d22x02 f2277): sets on the cockpit model (omc017's mEffectEmitter, every instance joint
@@ -90,6 +88,11 @@ FLOOR_QUADS = [x for x in os.environ.get("LP1FX_FLOOR_QUADS", "d22x00_28_a,d22x0
 # pixels LP1 22118, before 490, as sprites 48445 (standing spray), flat 9178. "exact" (quad_exact without the soft fade)
 # drew nothing at all (not followed up).
 FLOOR_MODE = os.environ.get("LP1FX_FLOOR_MODE", "lp2")
+# End13 2026-12-22 (SET_BRIGHT, kept here, away from the SET_BRIGHT line other branches edit): d22x00_07_h (NEVEC goggle
+# lenses, 4 additive layers on the head joint) summed to white discs where LP1's lenses read red with a red glow
+# (f4465 / f4682): 0.3 gives red lenses with a soft glow, 0.15 loses the glow. LP1FX_SET_BRIGHT set = only its list.
+if "LP1FX_SET_BRIGHT" not in os.environ:
+    SET_BRIGHT.setdefault("d22x00_07_h", 0.3)
 EXACT_QUADS = [x for x in os.environ.get("LP1FX_EXACT_QUADS", "d22x06_3,d22x06_5,d22x01_03_s").lower().split(",") if x]
 
 
