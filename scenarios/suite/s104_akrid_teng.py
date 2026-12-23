@@ -5,7 +5,7 @@ out in 4 uOm7000 pickups (Chryatis 150, Dongo 50) as it shatters; shooting the c
 with that value in 1 pickup. No item crates. LP2 does the same (vfunc_321 / vfunc_322) but adds uOm7004 item crates
 when the freeze starts (3 for the Chryatis' fall) and at a kill by shots: lp1_akteng.cpp drops them on LP1 stages
 ([LP1Test] Lp1AkridTeng=1; door `akteng log`).
-  1. fresh s104, the first Chryatis woken and killed (mLife 0): no uOm7004 crate within 25 s; the rule caught LP2's
+  1. fresh s104, the first Chryatis woken (it carries LP1's 350 T-ENG; LP2's params 700) and killed (mLife 0): no uOm7004 crate within 25 s; the rule caught LP2's
      freeze-start crates; carcass hold 14.5..15.5 s; at the shatter one 4-pickup set of 150 (4 uOm7000 seen).
   2. a Dongo killed, its carcass shot: it breaks within 3 s (act 0x17 = LP1's 0xF) with one pickup of 50."""
 NAME = "s104 frozen Akrid give their T-ENG as LP1 (hold 15 s, value at the shatter or when shot; no item crates)"
@@ -64,11 +64,15 @@ def run(s):
     s.sleep(2.0)
     s.call("cheat", "notarget", "on")
     a = int(u["addr"], 16)
+    mx = s.read("@0x%X+0x18E0:f32" % a)
+    en = s.read("@0x%X+0x18E4:f32" % a)
+    s.number("chryatis_teng", en)
+    s.check("1. the Chryatis carries LP1's 350 T-ENG (LP2's params: 700)", mx == 350 and en == 350, max=mx, now=en)
     before = {x["addr"] for x in s.units("--kind", "all", "--raw", "--limit", "0")}
     s.call("akteng", "reset")
     b0 = s.call("akteng").get("boxes_dropped", 0)
     s.write("unit:%s.mLife" % u["ref"], 0, unsafe=True, undo=False)
-    t0 = time.time(); hold = shatter = None; seen = {}
+    t0 = time.time(); hold = shatter = tim = None; seen = {}
     while time.time() - t0 < 25:
         t = time.time() - t0
         if gone(s, u["addr"]):
@@ -79,6 +83,7 @@ def run(s):
             k = act(s, a)
             if k == (4, 0x16, 2) and hold is None:
                 hold = t
+                tim = s.read("@0x%X+0xB80:f32" % a)
             if k[:2] == (4, 0x16) and k[2] >= 3 and shatter is None:
                 shatter = t
         for o in new_om(s, before):
@@ -93,8 +98,11 @@ def run(s):
     s.check("1. no item crate (LP1 has none)", not crates, crates=crates)
     s.check("1. LP2's freeze-start crates caught by the rule", r.get("boxes_dropped", 0) - b0 >= 1,
             boxes_dropped=r.get("boxes_dropped", 0) - b0)
-    s.check("1. the carcass holds 14.5..15.5 s (LP1 450 frames = 15.05 s)", hold and shatter and 14.5 <= shatter - hold <= 15.5,
-            hold=hold and round(hold, 2), shatter=shatter and round(shatter, 2))
+    s.number("hold_timer", tim if tim is not None else -1)
+    # the rule is the timer (LP1 450 frames = 15.05 s measured); wall time is looser (10 copies at once slow frames)
+    s.check("1. the carcass holds 450 frames (timer 440..451 as it starts) and 14..17.5 s of wall time (LP1 15.05 s)",
+            tim is not None and 440 <= tim <= 451 and hold and shatter and 14.0 <= shatter - hold <= 17.5,
+            timer=tim, hold=hold and round(hold, 2), shatter=shatter and round(shatter, 2))
     s.check("1. at the shatter: one set of 150 T-ENG in 4 pickups (LP1: 4 uOm7000, param 150)",
             len(sets) == 1 and sets[0]["amount"] == 150 and sets[0]["count"] == 4 and len(teng) >= 4 and
             all(abs(x[0] - shatter) < 1.0 for x in teng), sets=[(c["amount"], c["count"]) for c in sets],

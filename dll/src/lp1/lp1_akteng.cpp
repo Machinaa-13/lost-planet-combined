@@ -15,6 +15,7 @@
 //   2. a doubled kill drop (uCharacterBase::vfunc_315 0x009C2B10 / uAkrid::vfunc_315): LP2's damage core passes
 //      mEnergy x 2 when 0x007E8080 (difficulty 0 / 3 + a game-manager mode) and unlock bit (0, 10) say so; LP1
 //      always passes what the Akrid carries (+0x1224). The amount becomes mEnergy.
+//   3. what an Akrid carries: LP1's class value (uAk00 350, uAk0E 200; LP2's params give 700 / 400), see Carry().
 // [LP1Test] Lp1AkridTeng=1 (0 = LP2's way). Door: akteng [log | reset]: every T-ENG drop (0x00CE3FE0 sets, 0x00CE3C70
 // single pickups) with its caller, the kill drops and the boxes dropped.
 #include "../door/door_internal.h"
@@ -41,6 +42,7 @@ One_t oOne;
 using Box_t = int(__cdecl*)(float* pos, int kind, float* dir, int count, int item, int life, unsigned char* unit);
 Box_t oBox;
 using Kill_t = void(__fastcall*)(unsigned char* self, void* edx, float* pos, float amount);
+volatile LONG g_carry;
 using Items_t = void(__fastcall*)(unsigned char* self, void* edx, float* pos, float* dir, int count, int item);
 Items_t oItems;
 Kill_t oKill, oKillBase;
@@ -119,7 +121,53 @@ void __fastcall hkItems(unsigned char* self, void* edx, float* pos, float* dir, 
     oItems(self, edx, pos, dir, count, item);
 }
 
+// 3. what an Akrid carries: LP2's class params give some LP1 classes another T-ENG (s104: uAk00 700, LP1 350; uAk0E 400,
+//    LP1 200). LP1's class param record +0x04 (lp1-rules\units.md "Per-class numbers") -> mEnergyMax +0x18E0 and
+//    mEnergy +0x18E4 (scaled by the same ratio: what was already released stays released), set on the unit walk every
+//    0.25 s of LP1 mission frames and again before a kill drop reads them. Bosses (uAk10 / uAk15 / uAk40) keep their own rules.
+float Lp1Carry(unsigned cls) {
+    switch (cls) {
+    case 0x00: return 350.f;   // uAk00 Chryatis 0x00CA4918
+    case 0x01: return 10.f;    // uAk01 Trilid 0x00CA0F30
+    case 0x09: case 0x89: return 150.f;   // uAk09 / uAk89 Dongo 0x00CA1638
+    case 0x0B: return 15.f;    // uAk0B Sepia 0x00CA18E8
+    case 0x0D: case 0x0E: return 200.f;   // nests 0x00CA1A08 / 0x00CA1AF8
+    case 0x80: return 2000.f;  // uAk80 0x00CA4738
+    default: return -1.f;
+    }
+}
+
+void Carry(unsigned char* self) {
+    uint32_t type = 0;
+    float mx = 0.f, e = 0.f;
+    if (!LpAkrid(self) || !Rd(self + 0x1C, &type) || !Rd(self + 0x18E0, &mx) || !Rd(self + 0x18E4, &e)) return;
+    const float want = Lp1Carry((type >> 16) & 0xFF);
+    if (want < 0.f || mx == want || mx <= 0.f) return;
+    const float ne = e * want / mx;
+    __try { *(float*)(self + 0x18E0) = want; *(float*)(self + 0x18E4) = ne; } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+    InterlockedIncrement(&g_carry);
+}
+
+void OnFrame(const char*, double now, float) {   // every LP1 mission frame: new Akrid get LP1's carried T-ENG
+    static double last = 0.0;
+    if (g_on <= 0 || now - last < 0.25) return;
+    last = now;
+    unsigned char* su = nullptr;
+    if (!Rd((void*)0x018D0CD0, &su) || !su) return;   // g_sPlanetUnit: line i at +0x20 + 0x18 i, first unit +0xC, next +0xC
+    for (int line = 0; line < 64; line++) {
+        unsigned char* u = nullptr;
+        Rd(su + 0x20 + line * 0x18 + 0xC, &u);
+        for (int guard = 0; u && guard < 4000; guard++) {
+            Carry(u);
+            if (!Rd(u + 0xC, &u)) break;
+        }
+    }
+}
+
+const Lp1StageHook kHook = {"Akrid T-ENG (Dead4)", nullptr, nullptr, OnFrame, nullptr, nullptr};
+
 float KillAmount(unsigned char* self, float amount, uintptr_t who) {
+    Carry(self);
     float e = 0.f;
     const char* did = "kill drop";
     if (LpAkrid(self) && Rd(self + 0x18E4, &e) && e >= 0.f && amount > e + 0.5f) {   // LP1: what it carries, never x2
@@ -145,7 +193,7 @@ Json AkTengCommand(const std::vector<std::string>& args, const std::string&) {
     Json j = Json::Object();
     std::string sub = args.empty() ? "log" : args[0];
     j["ok"] = true;
-    j["enabled"] = g_on; j["calls"] = (double)g_n; j["boxes_dropped"] = (double)g_boxes; j["kill_drops"] = (double)g_kills; j["kill_x2_undone"] = (double)g_halved;
+    j["enabled"] = g_on; j["calls"] = (double)g_n; j["boxes_dropped"] = (double)g_boxes; j["kill_drops"] = (double)g_kills; j["kill_x2_undone"] = (double)g_halved; j["carry_set"] = (double)g_carry;
     Json a = Json::Array();
     AcquireSRWLockExclusive(&g_lock);
     for (const Call& c : g_calls) {
@@ -174,5 +222,6 @@ void Lp1AkTengInstall() {
     ok = HookCode((void*)0x009C29F0, (void*)hkItems, (void**)&oItems, "item drop 0x009C29F0 (no Akrid item crates on LP1 stages, Dead4)") && ok;
     ok = HookCode((void*)0x009C2B10, (void*)hkKillBase, (void**)&oKillBase, "uCharacterBase::vfunc_315 0x009C2B10 (LP1's kill drop = what it carries, Dead4)") && ok;
     ok = HookCode((void*)0x00A44740, (void*)hkKill, (void**)&oKill, "uAkrid::vfunc_315 0x00A44740 (LP1's kill drop = what it carries, Dead4)") && ok;
-    Log("lp1 akteng: [LP1Test] Lp1AkridTeng=%d (LP1's Akrid T-ENG: no freeze-start item boxes, kill drop x1)%s", g_on, ok ? "" : ": HOOK FAILED");
+    Lp1MissionAddHook(&kHook);
+    Log("lp1 akteng: [LP1Test] Lp1AkridTeng=%d (LP1's Akrid T-ENG: carried value, no item crates, kill drop x1)%s", g_on, ok ? "" : ": HOOK FAILED");
 }
