@@ -4,10 +4,11 @@ r"""Map111 2026-12-02 (s111 map 1:1, batch 1): two things a player saw everywher
    lightmapped floor to black. lp1_stageshadow.cpp clears its move + draw bits on [LP1Look] NoStageShadow stages (s111).
 2. The iris uOm8300 membranes: LP1 lights them (petals near white, warm orange between); our flat-lightmapped stand-ins
    were a dull orange smudge. lp1_doors.py GLOW_MODELS bakes LP1's look into om8300_BM (mean luma ~73 -> ~165).
-3. The eggs uOm860f: LP1 lights them gold all over (its _TM is a light map over the albedo); LP2's om860f came out
-   dark red with an orange rim. lp1_boss.py bakes BM x (kd + kt x TM) + a warm term into lpc\boss\om860f_BM-00 and
-   redirects the egg's _BM / _MM there (s111's stage table, lpc\boss\redirect_s111.txt): mean luma ~79 -> ~140.
-Data: python lp1-port/lp1_doors.py s111 (after env_mod, the usual order); python lp1-port/lp1_boss.py."""
+3. The eggs uOm860f: solid orange-gold in LP1. Hive8 2026-12-22: LP2's own egg effect (an orange halo and a dark card that
+   always faces you) is LP1's om861002 now (lp1_fxtwin.py), over LP1's _BM / _MM and LP1's material words (lp1_boss.py;
+   before: a bake made for LP2's effect and a quarter of LP1's sun).
+Data: python lp1-port/lp1_doors.py s111 (after env_mod, the usual order); python lp1-port/lp1_boss.py;
+python lp1-port/lp1_fxtwin.py."""
 import os
 import struct
 import sys
@@ -55,12 +56,20 @@ def run(s):
     s.number("om8300_BM mean luma", round(lum, 1), "(LP1's raw base map 73; lit bake ~165)")
     s.check("the iris base map carries LP1's lit look (GLOW_MODELS bake)", lum > 130, luma=round(lum, 1), want="> 130")
     red = open(os.path.join(lpc, "boss", "redirect_s111.txt"), encoding="utf-8", errors="replace").read()
-    s.check("s111's stage table sends the eggs' _BM / _MM to the LP1-lit bake",
-            "om860f_BM-00\tlpc\\boss\\om860f_BM-00" in red and "om860f_MM-00" in red)
-    s.check("s111's stage table sends the nests' (uAk0D = LP1 ak0d) _BM to the LP1-lit bake",
-            "lpc\\akrid\\ak0d_BM-00\tlpc\\boss\\ak0d_BM-00" in red)
+    s.check("s111's stage table sends the eggs' _BM / _MM and model to LP1's",
+            "om860f_BM-00\tlpc\\boss\\om860f_BM-00" in red and "om860f_MM-00" in red and
+            "rModel\tmodel\\om\\om860f\\om860f\tlpc\\boss\\om860f" in red)
     log = open(os.path.join(ROOT, "game", s.copy, "LPC.log"), encoding="utf-8", errors="replace").read()
     s.check("the stage table's lines go first (they override the akrid table's self-line)", "lines first)" in log)
-    egg = bm_luma(os.path.join(lpc, "boss", "om860f_BM-00.tex"), fmt=19)
-    s.number("egg _BM mean luma", round(egg, 1), "(LP2's om860f 79; LP1-lit bake ~140)")
-    s.check("the egg base map carries LP1's lit look", egg > 115, luma=round(egg, 1), want="> 115")
+    eggs = s.call("units", "--kind", "all", "--class", "uOm860f", "--raw", "--limit", "0").get("units") or []
+    bad = 0
+    for u in eggs:
+        a = int(u["addr"], 16)
+        m = s.read("@0x%08X:u32" % s.read("@0x%08X:u32" % (a + 0x124)))
+        got = [s.read("@0x%08X:f32" % (m + o)) for o in (0x34, 0x38, 0x60, 0x64, 0x68)]
+        bad += any(not isinstance(v, (int, float)) or abs(v - w) > 0.01 for v, w in zip(got, (0.02, 0.2, 0.6, 0.42, 0.0)))
+    s.number("eggs", len(eggs))
+    s.check("every egg has LP1's fresnel, bias and glow colour", bool(eggs) and not bad, bad=bad)
+    twin = open(os.path.join(lpc, "fx", "twin", "twin.txt"), encoding="utf-8", errors="replace").read()
+    s.check("LP2's egg light is LP1's om861002", "act_om8612_and_egglight uOm860f on om861002" in twin and
+            os.path.exists(os.path.join(lpc, "fx", "twin", "om861002.efl")))

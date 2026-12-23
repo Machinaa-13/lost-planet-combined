@@ -1,35 +1,23 @@
-r"""Hive7 2026-12-22 (s111-OB04): the hive nests (uAk0D) read as lit grey-green hair round a deep red ring, not a black mound.
-- Glow: LP2 wrote its own pulsing orange (up to 2.7, 1.2, 0) into the nests near the player; lp1_akglow.cpp now gives
-  them LP1's file colour (0.8, 0.24, 0) like every other Akrid ([LP1Test] NestGlowLp1).
-- Colour: lp1_boss.py's nest bake no longer takes green and blue out of the hair (it was black through s111's look).
+r"""s111 hive nests uAk0D / uAk0E: LP1's glow rule on LP1's own base map (parity s111-OB04).
+LP1 0x0076D720: f = life / (max life x 1.5), the glow map's scale = (10 (1 - f), 10 (1 - f) f, the same) x the file colour
+(0.8, 0.24, 0). A whole nest (2.67, 0.53, 0), a hurt one redder and brighter. lp1_akglow.cpp NestScale, [LP1Test]
+NestGlowLp1 (Hive8 2026-12-22; before: 1 x the file colour and a 6 x brighter baked base map).
 Data: python lp1-port/lp1_boss.py."""
 import os
-import struct
-import sys
 
-NAME = "s111 hive nests: lit hair, LP1's red glow"
+NAME = "s111 hive nests: LP1's glow by life, LP1's base map"
 NEEDS = "lp1 111"
 TAGS = ("lp1", "s111", "look", "nestlook")
 XFAIL = None
 
-HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+FILE = (0.8, 0.24, 0.0)
 
 
-def hair(path):
-    """Mean RGB of the hair lattice (the band of ak0d's _BM outside the glow map: x 400..620, y 145..200)."""
-    sys.path.insert(0, os.path.join(HERE, "lp1-port"))
-    import lp1_texdec
-    t = open(path, "rb").read()
-    _, b, c, f = struct.unpack_from("<IIII", t, 4)
-    w, h = (b >> 17) & 0x1FFF, c & 0x1FFF
-    p = lp1_texdec.decode(19 if f in (19, 25) else 23, w, h, t[struct.unpack_from("<I", t, 0x14)[0]:])
-    s = [0, 0, 0]
-    for y in range(145, 200):
-        for x in range(400, 620):
-            for i in range(3):
-                s[i] += p[(y * w + x) * 4 + i]
-    return [v / (55 * 220.0) for v in s]
+def lp1_glow(life, most):
+    f = min(max(life / (most * 1.5), 0.0), 1.0)
+    a = (1.0 - f) * 10.0
+    return (a * FILE[0], a * f * FILE[1], a * f * FILE[2])
 
 
 def run(s):
@@ -37,27 +25,38 @@ def run(s):
     s.call("cheat", "notarget", "on")
     s.cleanups.append(lambda: s.call("cheat", "god", "off"))
     s.cleanups.append(lambda: s.call("cheat", "notarget", "off"))
-    s.sleep(2.0)
-    us = s.call("units", "--kind", "all", "--class", "uAk0D", "--raw", "--limit", "0").get("units") or []
+    s.call("teleport", "3000", "130", "-19500")      # the bridge: a nest gets its glow when it is first drawn
+    s.call("freecam", "on")
+    s.cleanups.append(lambda: s.call("freecam", "off"))
+    s.call("freecam", "pose", "3000", "300", "-19500", "-1000", "0", "-23000", "60")
+    s.sleep(4.0)
+    q = ("--kind", "all", "--raw", "--limit", "0")
+    us = [u for c in ("uAk0D", "uAk0E") for u in s.call("units", "--class", c, *q).get("units") or []]
+    us = [u for u in us if (u.get("life") or 0) > 0]
+    us = [u for u in us if u["class"] == "uAk0D" and abs(u["pos"][2] + 20000) < 2500]    # the two at the bridge
     s.number("nests", len(us))
     s.check("the hive's nests are there", len(us) > 0)
-    worst, seen = 0.0, 0
-    for _ in range(6):      # LP2's own value pulses over a few seconds
+
+    def off_by():
+        worst, seen = 0.0, 0
         for u in us:
             a = int(u["addr"], 16)
+            want = lp1_glow(u["life"], s.read("@0x%08X:f32" % (a + 0x18D4)) or 1.0)
             mats, n = s.read("@0x%08X:u32" % (a + 0x124)), s.read("@0x%08X:u32" % (a + 0x128))
             for i in range(min(n or 0, 8)):
                 m = s.read("@0x%08X:u32" % (mats + 4 * i))
                 g = [s.read("@0x%08X:f32" % (m + o)) for o in (0x60, 0x64, 0x68)]
                 if all(isinstance(v, (int, float)) for v in g):
                     seen += 1
-                    worst = max(worst, max(abs(v - r) for v, r in zip(g, (0.8, 0.24, 0.0))))
+                    worst = max(worst, max(abs(v - r) for v, r in zip(g, want)))
+        return worst, seen
+    worst, seen = 0.0, 0
+    for _ in range(6):      # LP2's own value pulses over a few seconds
+        w, n = off_by()
+        worst, seen = max(worst, w), seen + n
         s.sleep(0.5)
     s.number("nest_glow_off_by", round(worst, 3))
-    s.check("every nest glows with LP1's colour (0.8, 0.24, 0), no LP2 orange pulse", seen > 0 and worst < 0.01)
-    lpc = os.path.join(ROOT, "game", s.copy, "nativePC", "lpc")
-    a, b = hair(os.path.join(lpc, "akrid", "ak0d_BM-00.tex")), hair(os.path.join(lpc, "boss", "ak0d_BM-00.tex"))
-    k = [q / p for p, q in zip(a, b)]
-    s.number("hair_gain", [round(v, 2) for v in k])
-    s.check("the bake lifts the hair at least 3x and keeps its grey-green (green and blue not taken out)",
-            min(k) >= 3.0 and min(k) / max(k) > 0.8)
+    s.check("every nest glows by LP1's life rule, no LP2 orange pulse", seen > 0 and worst < 0.05)
+    red = open(os.path.join(ROOT, "game", s.copy, "nativePC", "lpc", "boss", "redirect_s111.txt"),
+               encoding="utf-8", errors="replace").read()
+    s.check("the nests draw LP1's own base map, not a bake", "ak0d_BM" not in red)
