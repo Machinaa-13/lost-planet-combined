@@ -8,6 +8,7 @@
 
 struct KitPieceInfo {
     std::string name, kind, label;   // "ramp", "concrete", "Ramp to 1 m"
+    std::string style;               // Forge10: its default surface style (an id of KitStyles(); "" = no object look)
     float size[3] = {};              // cm (x width, y height, z depth), footprint centred on the origin
 };
 
@@ -18,12 +19,19 @@ struct KitPlaced {
     std::string model;               // its world-space model path (lpc\construct\live\...)
 };
 
+struct KitStyle { std::string id, label; };   // Forge10: "wood", "Wood"
 bool KitLoad(std::string* why);                              // reads nativePC\lpc\construct\kit\kit.txt (again)
 const std::vector<KitPieceInfo>& KitPieces();
 const KitPieceInfo* KitFind(const std::string& name);
 // makes the collision and the look at pos (ground point, cm) turned by yawDeg (0 = front to +z)
 // Forge5: pitch / roll tilt it (construct_rot.h: R = Ry(yaw) Rx(pitch) Rz(roll) about the bottom centre)
-bool KitPlace(const std::string& name, const float pos[3], float yawDeg, KitPlaced* out, std::string* why, float pitchDeg = 0.f, float rollDeg = 0.f);
+// Forge10: style = a surface id of KitStyles() ("" or unknown = the piece's default); the look is a lit uPlanetModel
+bool KitPlace(const std::string& name, const float pos[3], float yawDeg, KitPlaced* out, std::string* why, float pitchDeg = 0.f, float rollDeg = 0.f,
+              const std::string& style = std::string());
+const std::vector<KitStyle>& KitStyles();
+std::string KitStyleFor(const std::string& piece, const std::string& style);   // the style it gets
+bool KitObjectLook();                                        // [Construct] KitLook=1 (0: the old flat scenery copy)
+void KitSetObjectLook(bool on);
 void KitRemove(KitPlaced* p);                                // both gone (nothing if the area changed since)
 void KitCleanFiles();                                        // deletes old live models (start-up)
 std::string KitStatus();                                     // for the door / F11

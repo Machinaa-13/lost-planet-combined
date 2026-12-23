@@ -1260,6 +1260,13 @@ void ConBuild() {
     if (g_conMaps[g_conGroup].empty()) g_conGroup = g_conMaps[1].empty() ? 2 : 1;
     for (int g = 0; g < 3; g++) if (g_conIdx[g] >= (int)g_conMaps[g].size()) g_conIdx[g] = 0;
     Log("ui: construct maps: %zu dev, %zu LP1, %zu LP2", g_conMaps[0].size(), g_conMaps[1].size(), g_conMaps[2].size());
+    {   // Forge10: the maps still without a picture (work\ui-assets\map_pictures.py <copy> takes them from this line)
+        PicturesForgetMissing();
+        std::string miss;
+        int n = 0;
+        for (auto& l : g_conMaps) for (auto& m : l) if (!ChapterPicture(m.st)) { n++; miss += " " + PictureKey(m.st); }
+        Log("ui: construct maps without a picture: %d%s", n, miss.c_str());
+    }
 }
 ConMap* ConCur() {
     auto& l = g_conMaps[g_conGroup];
