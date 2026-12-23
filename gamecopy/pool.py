@@ -274,6 +274,7 @@ def claim(name, why="", prefer=None, exclude=(), allow=()):
         if running().get(c):   # started without a claim right now: not ours
             release(c, name, force=True)
             continue
+        look_warning(c)         # here, so the train and the nightly runner say it too
         return c
     return None
 
@@ -689,7 +690,6 @@ def main(argv=None):
             return 1
         print("claimed game\\%s for %s: install with -Claimant %s, release with: python %s release %s --name %s" % (
             got, a.name, a.name, os.path.join(HERE, "pool.py"), got, a.name), file=sys.stderr)
-        look_warning(got)
         print(json.dumps({"copy": got}) if a.json else got)
         return 0
     if a.cmd == "release":

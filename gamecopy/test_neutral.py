@@ -80,7 +80,7 @@ def test_pool(game):
         make(game, "LP2c", ini_text(change={("Display", "BrightnessLP1"): "1.5"}))
         inis = {c: open(os.path.join(game, c, "LPC.ini"), "rb").read() for c in ("LP2", "LP2b", "LP2c")}
         rc, out, err = run("claim", "Tester", "--prefer", "LP2c")
-        assert rc == 0 and out[-1] == "LP2c" and "WARNING" in err and "BrightnessLP1=1.5   (neutral: 1)" in err
+        assert rc == 0 and out[-1] == "LP2c" and err.count("WARNING") == 1 and "BrightnessLP1=1.5   (neutral: 1)" in err
         rc, out, err = run("claim", "Tester", "--prefer", "LP2b", "--json")
         assert rc == 0 and out == ['{"copy": "LP2b"}'] and "WARNING" not in err
         rc, out, err = run("release", "LP2c", "--name", "Other")
@@ -97,6 +97,40 @@ def test_pool(game):
         pool.GAME, pool.running, pool.busy = keep
 
 
+def test_fix(game):
+    d = os.path.join(game, "LP2b")
+
+    def refused(copy, *a, **k):
+        try:
+            neutral.fix(copy, *a, game=game, **k)
+        except ValueError as e:
+            return str(e)
+        raise AssertionError("not refused: %s" % copy)
+    text = ini_text(change={("Camera", "FOV"): "91"}, extra={("LP1Test", "Weather"): "0", ("Audio", "MasterVolume"): "0"},
+                    drop=[("LP1Look", "FilterGamma"), ("Display", "BrightnessLP1")])
+    make(game, "LP2b", text)
+    make(game, "LP2", text)
+    path = os.path.join(d, "LPC.ini")
+    twin = os.path.join(game, "twin.ini")
+    os.link(path, twin)
+    assert "not a test copy" in refused("LP2", running={}) and "not a test copy" in refused("LP1b", running={})
+    assert "not a test copy" in refused("../LP2b", running={}) and "doesn't exist" in refused("LP2y", running={})
+    assert "runs" in refused("LP2b", running={"LP2b": [1]})
+    with open(os.path.join(d, "CLAIM.txt"), "w") as f:
+        f.write("Look7 2026-12-23 12:58 (asked by Tester) [pool.py]")
+    assert "claimed" in refused("LP2b", running={}) and "claimed" in refused("LP2b", "Tester", running={})
+    assert sorted(os.listdir(d)) == ["CLAIM.txt", "LP2DX11.exe", "LPC.ini"]
+    assert len(neutral.fix("LP2b", "look7", game=game, running={})) == 3
+    with open(path, newline="") as f:
+        now = f.read()
+    assert neutral.lines("LP2b", game) == [] and "FilterGamma=1\r\n" in now and "Weather=0" not in now
+    assert "BrightnessLP1" not in now and "MasterVolume=0" in now and "; test" in now
+    for p in (path + ".bak-neutral", twin, os.path.join(game, "LP2", "LPC.ini")):
+        with open(p, newline="") as f:
+            assert f.read() == text, p
+    assert neutral.fix("LP2b", "Look7", game=game, running={}) == [] and not os.path.exists(path + ".new")
+
+
 def main():
     argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
     test_table()
@@ -104,6 +138,8 @@ def main():
         test_differences(game)
     with tempfile.TemporaryDirectory() as game:
         test_pool(game)
+    with tempfile.TemporaryDirectory() as game:
+        test_fix(game)
     print("neutral.py / pool.py picture warning: ok")
     return 0
 

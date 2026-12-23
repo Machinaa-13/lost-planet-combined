@@ -1,6 +1,11 @@
 """The neutral picture settings of the test copies, and what a copy's LPC.ini has instead.
 
-    python work\\gamecopy\\neutral.py [LP2r ...]      the copies that differ (default: all); only reads
+    python work\\gamecopy\\neutral.py [LP2r ...]                  the copies that differ (default: all); only reads
+    python work\\gamecopy\\neutral.py --fix LP2r --name <You>     writes the neutral values into that copy's LPC.ini
+
+--fix changes only the keys that differ (an extra switch is removed; a missing key is added only when the DLL's default
+isn't the neutral value). The old file stays beside it as LPC.ini.bak-neutral. It refuses game\\LP2, a running copy, and a
+copy whose CLAIM.txt doesn't name you (no claim at all is fine).
 
 Why (2026-12-23): a day of pictures was measured on LP2r with BrightnessLP1=1.5 while every other copy and Chris's game
 had 1. pool.py claim and release now print every difference as a warning; they never refuse and never change a copy.
@@ -109,10 +114,62 @@ def warning(copy, leaving=False, game=None):
          "  Pictures and numbers from it don't compare with other copies: set these back first, or say so in your notes."])
 
 
+def fix(copy, name=None, game=None, running=None):
+    """Writes the neutral values; returns the lines that were different. Raises ValueError when it may not."""
+    import pool
+    game = game or GAME
+    if not re.fullmatch(r"LP2[b-z]", copy):
+        raise ValueError("%s is not a test copy (LP2b..LP2z)" % copy)
+    path = os.path.join(game, copy, "LPC.ini")
+    if not os.path.isfile(path):
+        raise ValueError("%s doesn't exist" % path)
+    pids = (pool.running() if running is None else running).get(copy)
+    if pids:
+        raise ValueError("game\\%s runs (pid %s): close it first" % (copy, pids))
+    try:
+        with open(os.path.join(game, copy, "CLAIM.txt"), encoding="utf-8-sig", errors="replace") as f:
+            claimed = f.read().strip() or "(empty CLAIM.txt)"
+    except FileNotFoundError:
+        claimed = None
+    if claimed and (not name or claimed.split()[0].lower() != name.lower()):
+        raise ValueError("game\\%s is claimed: %s" % (copy, claimed))
+    was = lines(copy, game)
+    if not was:
+        return []
+    with open(path, "rb") as f:
+        old = f.read()
+    ini = ini_sync.Ini(path)
+    for sect, key, _, want, _ in differences(copy, game):
+        if want is None:
+            ini.delete(sect, key)
+        else:
+            ini.set(sect, key, want)
+    with open(path + ".bak-neutral", "wb") as f:
+        f.write(old)
+    ini.save(path + ".new")
+    os.replace(path + ".new", path)       # a new file: never through a hard link
+    return was
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("copy", nargs="*", help="LP2b..LP2z (default: every copy)")
+    ap.add_argument("--fix", metavar="LP2x", help="write the neutral values into this copy's LPC.ini")
+    ap.add_argument("--name", help="--fix: your name, as in the copy's CLAIM.txt")
     a = ap.parse_args()
+    if a.fix and a.copy:
+        ap.error("--fix takes one copy")
+    if a.fix:
+        try:
+            was = fix(a.fix, a.name)
+        except (ValueError, OSError) as e:
+            print("not changed: %s" % e, file=sys.stderr)
+            return 1
+        print("%s: %s" % (a.fix, "%d set to neutral (old file: LPC.ini.bak-neutral), before:" % len(was) if was else
+                          "already neutral"))
+        for l in was:
+            print("    " + l)
+        return 0
     names = a.copy or sorted(d for d in os.listdir(GAME) if re.fullmatch(r"LP2[b-z]", d))
     for c in names:
         ls = lines(c)
