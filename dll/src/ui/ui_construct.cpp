@@ -936,8 +936,10 @@ void ConstructUiDraw() {
     // key hints along the bottom of the centre 16:9
     float hy = H - H * 0.05f, hx = cx0 + H * 0.04f;
     // Forge8 (new-user pass): a soft dark band under the hints, so they read over bright sand / snow too
-    dl->AddRectFilledMultiColor(ImVec2(cx0, hy - H * 0.03f), ImVec2(W - cx0, H), WithA(col::Shade, 0), WithA(col::Shade, 0),
-                                WithA(col::Shade, 150), WithA(col::Shade, 150));
+    // Forge9 12-23: solid under the text itself (the fade alone left white labels on bright snow), a fade above it
+    dl->AddRectFilledMultiColor(ImVec2(cx0, hy - H * 0.045f), ImVec2(W - cx0, hy - H * 0.012f), WithA(col::Shade, 0), WithA(col::Shade, 0),
+                                WithA(col::Shade, 190), WithA(col::Shade, 190));
+    dl->AddRectFilled(ImVec2(cx0, hy - H * 0.012f), ImVec2(W - cx0, H), WithA(col::Shade, 190));
     char play[16];
     _snprintf_s(play, _TRUNCATE, "%s", v.keyVk == 0xC0 ? "`" : (v.keyVk >= 'A' && v.keyVk <= 'Z') ? std::string(1, (char)v.keyVk).c_str() : "KEY");
     if (v.keyVk != 0xC0 && !(v.keyVk >= 'A' && v.keyVk <= 'Z')) {   // Forge8 (ForgeCheck minor): Windows' name of the key, not "KEY"
