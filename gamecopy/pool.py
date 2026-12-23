@@ -5,6 +5,9 @@
     python work\\gamecopy\\pool.py release <copy> [--name <YourName>] [--force]
     python work\\gamecopy\\pool.py list [--json]
 
+claim and release also print every picture setting of the copy that isn't neutral (brightness, filter, FOV, size, theme,
+[LP1Test] switches; the table is neutral.py's) as a warning on stderr. They don't refuse and don't change the LPC.ini.
+
 A copy is free when: game\\<copy>\\LP2DX11.exe exists, no LP2DX11.exe runs from it, it has no CLAIM.txt, and it is not
 reserved. Reserved (never handed out): LP2 (Chris's game), LP2p (merge train smoke copy), LP2q (the lead's install
 smoke + second train shard), LP2z (the lead's: Flawed Oberron's xlive test). The least recently used free copy is taken
@@ -610,6 +613,17 @@ def slot_lines(st=None):
     return out
 
 
+def look_warning(copy, leaving=False):
+    """neutral.py's warning to stderr (stdout's last line is the copy's name); a claim never fails because of it."""
+    try:
+        import neutral
+        text = neutral.warning(copy, leaving, GAME)
+    except Exception as e:  # noqa: BLE001
+        text = "WARNING: couldn't check game\\%s's picture settings: %s" % (copy, e)
+    if text:
+        print(text, file=sys.stderr, flush=True)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd")
@@ -675,11 +689,14 @@ def main(argv=None):
             return 1
         print("claimed game\\%s for %s: install with -Claimant %s, release with: python %s release %s --name %s" % (
             got, a.name, a.name, os.path.join(HERE, "pool.py"), got, a.name), file=sys.stderr)
+        look_warning(got)
         print(json.dumps({"copy": got}) if a.json else got)
         return 0
     if a.cmd == "release":
         ok, msg = release(a.copy, a.name, a.force)
         print(msg)
+        if ok:
+            look_warning(a.copy, leaving=True)
         return 0 if ok else 1
     if a.cmd == "list":
         st = status()
