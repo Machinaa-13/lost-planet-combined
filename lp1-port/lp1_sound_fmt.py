@@ -415,5 +415,7 @@ def selftest():
 
 
 if __name__ == "__main__":
+    import safeargs
+    safeargs.check(__doc__)
     for k, (n, bad) in selftest().items():
         print(k, "files", n, "not byte-identical", len(bad), bad[:5])

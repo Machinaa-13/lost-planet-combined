@@ -259,16 +259,17 @@ def convert_track(t, frames, bone_map=None, keep_ik=False):
     raise ValueError("LP1 compression %d not known" % t.comp)
 
 
-def to_lp2(d, bone_map=None, keep_root=True, keep_ik=False):
+def to_lp2(d, bone_map=None, keep_root=True, keep_ik=False, hold_end=False):
     """LP1 LMT v0x28 bytes -> LP2 LMT v0x38 bytes. bone_map {LP1 bone id: LP2 bone id} (None = keep ids);
-    keep_root=False drops usage 3/4 (root motion); keep_ik=True keeps IK goal tracks and joint types (Cine2)."""
+    keep_root=False drops usage 3/4 (root motion); keep_ik=True keeps IK goal tracks and joint types (Cine2);
+    hold_end=True: loop frame -1, the motion stays on its last frame (Cine9 2026-12-22, cut-scenes)."""
     out = lmt2.LMT()
     for m in load(d):
         if m is None:
             out.motions.append(None)
             continue
         n = lmt2.Motion()
-        n.frames, n.loop, n.end_trans, n.end_rot = m.frames, m.loop, m.end_trans, m.end_rot
+        n.frames, n.loop, n.end_trans, n.end_rot = m.frames, -1 if hold_end else m.loop, m.end_trans, m.end_rot
         n.events = [(ids, runs) for ids, runs in m.events] + [(b"\0" * 0x40, []), (b"\0" * 0x40, [])]
         n.src_events = [None] * 4
         n.src_tracks = None
@@ -356,4 +357,6 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    import safeargs
+    safeargs.check(__doc__)
     sys.exit(main(sys.argv[1:]))

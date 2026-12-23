@@ -5,6 +5,7 @@
 #   WS_EX_APPWINDOW, or neither WS_EX_TOOLWINDOW nor WS_EX_NOACTIVATE.
 # -All also prints the visible top-level windows that are NOT in the list (with the reason); -Games only LP2 / LP1 ones.
 # Output: one line per window, then "alt+tab: N windows, of them M game copies (pids ...)". Exit code = M (0 = no copy).
+[CmdletBinding()]
 param([switch]$All, [switch]$Games)
 Add-Type -TypeDefinition @'
 using System;

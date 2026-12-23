@@ -33,6 +33,11 @@ GLARE_HALO = os.environ.get("LP1FX_GLARE_HALO", "1") == "1"
 GLARE_K = float(os.environ.get("LP1FX_GLARE_K", "0.04"))   # head width (cm) -> sprite size (m) x 4: f1331 checked
 GLARE_ALPHA = float(os.environ.get("LP1FX_GLARE_ALPHA", "2.0"))
 GLARE_SEQ = int(os.environ.get("LP1FX_GLARE_SEQ", "11"))
+# End13 2026-12-22 (Eyes1: d22x00 NEVEC goggles with orange ribbons and ghost discs in the air, f4312 / f4374 / f4682):
+# LP1 type-13 lens elements as LP2 trails keep a 20-point world history, so every head turn and camera cut drew a
+# ribbon from where the lens was. Demo type-13 elements now give only their glare halo (above); LP1FX_DEMO_TYPE13_TRAILS=1
+# = the trails too.
+TYPE13_TRAILS = os.environ.get("LP1FX_DEMO_TYPE13_TRAILS", "0") == "1"
 # Cine9 2026-11-29: d22x06's lightning (efc-kaminari records, 6 strikes in the city view f607-804) = big type-2 sky-flash
 # quads living 4-6 ticks, glow sprites, a 605 m warm point light (LP1 f642: it lights the far mountains tan too) and in
 # 50_s the bolt itself (a type-1 trail, build mode 2, head 100 m: not ported). lp1_effects drops the quads as
@@ -60,6 +65,21 @@ QUAD_STAND = tuple(tuple(float(v) for v in p.split(",")) for p in
 # (212, 155, 12), 0.3 (211, 194, 17). d22x02_vs00r4 is the same 89 sprites.
 SET_BRIGHT = {k.lower(): float(v) for k, v in (e.split(":") for e in
               os.environ.get("LP1FX_SET_BRIGHT", "d22x00_03b_v:0.18,d22x02_vs00r4:0.18").split(",") if e)}
+def _per_set(name, default):
+    return {k.lower(): float(v) for k, v in (e.split(":") for e in os.environ.get(name, default).split(",") if e)}
+
+
+# Cine9 2026-12-22 (m01-CS28, d22x01 f431-515): brightness factor per set, every sprite / quad / model element (DEMO_BRIGHT
+# is camera-facing sprites only). LP1's sprite shader halves the colour and its tone map doubles it; ours leave the
+# shader whole and get the scene's exposure (lum 2.59), so LP1's level is 2 / 2.59 = 0.77 of ours (Cine11's ratio).
+# At 1.0 the Green Eye's breath, the ice wave and the freeze glow summed to one white picture. Only these sets are
+# checked against LP1 (f484: wall 217, floor 213 / LP1 224, 214); the others keep 1.0. 11_h 0.5 is by eye. "" = off.
+SET_LUM = _per_set("LP1FX_SET_LUM", "d22x01_08b_a:0.77,d22x01_03_s:0.77,d22x01_11_h:0.5")
+# Depth offset (cm) per set instead of LP1's. LP2 pulls a sprite the whole offset toward the eye, LP1 only to first order
+# (d k / (d + k), lp1_fx.cpp Flicker2; that rule skips cut-scene units): the breath's -150 / -200 covered the frozen
+# soldier. LP1 has the haze just in front of him at f473 (pale body) and just behind at f484 (clear): -100 is the value
+# that does both (0 / -80: he stays dark at f473; -120: covered at f484). "" = off.
+SET_DEPTH = _per_set("LP1FX_SET_DEPTH", "d22x01_08b_a:-100")
 HOLD_WORLD_SETS = [x for x in os.environ.get("LP1FX_HOLD_WORLD_SETS",
                    "d22x00_03_v,d22x02_011_v,d22x02_081_v,d22x02_181_v").lower().split(",") if x]
 # End10 2026-12-22 (m01-CS06, d22x02 f2277): sets on the cockpit model (omc017's mEffectEmitter, every instance joint
@@ -74,6 +94,20 @@ NO_FADE_SETS = [x for x in os.environ.get("LP1FX_NO_FADE_SETS", "d22x02_vs00r2,d
 # (lp1_effects.quad_exact). d22x06's sky: the cloud sheets, the 900 m sunrise glare and the lightning's sky flashes lie
 # flat overhead in LP1; as camera-facing sprites they stood up as white and pink blobs. d22x01_03_s (m01-CS28): the ice
 # wave's 450 white mist sheets, 3 m wide, lie on the road in LP1; standing they walled the frozen troopers in. "" = off.
+# End13 2026-12-22 (m01-CS03): FLOOR_QUADS = EXACT_QUADS lying on the floor, without the soft-particle depth fade
+# (draw +0x38; 1-2 cm above the floor it faded them to nothing, as quad_lp2 found). d22x00_28_a / 32_a / 40_a = the
+# green Akrid blood pools (plane 2, 0.5-3.5 m, placed by the d22x00_efc sub-scheduler, lp1_demo SUB_SCHEDULERS) lie
+# on the floor in LP1; as sprites they stood up as green spray. "" = off.
+FLOOR_QUADS = [x for x in os.environ.get("LP1FX_FLOOR_QUADS", "d22x00_28_a,d22x00_32_a,d22x00_40_a").lower().split(",") if x]
+# FLOOR_MODE "lp2" = SnowFeel2's quad_lp2 (orient 0x642, flat on the emitter's axes, no soft fade): f3029 floor green
+# pixels LP1 22118, before 490, as sprites 48445 (standing spray), flat 9178. "exact" (quad_exact without the soft fade)
+# drew nothing at all (not followed up).
+FLOOR_MODE = os.environ.get("LP1FX_FLOOR_MODE", "lp2")
+# End13 2026-12-22 (train 9: demo_visor_glow failed): d22x00_07_h at 0.3 left the troopers' line-up (f899) with ~10 red
+# pixels (LP1 1161, before ~500, test limit 150), so the lens layers stay at 1.0. The white glow beside the lenses in
+# close-ups (f4682) was the type-13 glare halo: NO_HALO_SETS leave it out for these sets (f899 red 209 with or without
+# it; f4682 white halo gone). LP1FX_DEMO_NO_HALO="" = halo everywhere.
+NO_HALO_SETS = [x for x in os.environ.get("LP1FX_DEMO_NO_HALO", "d22x00_07_h").lower().split(",") if x]
 EXACT_QUADS = [x for x in os.environ.get("LP1FX_EXACT_QUADS", "d22x06_3,d22x06_5,d22x01_03_s").lower().split(",") if x]
 
 
@@ -168,9 +202,14 @@ def convert_demo(demo, game, log=print, lpc_out=None):
                 el2, w = None, "error: %s" % ex
             lq = s.elements[inst["elem"]]
             exact = bool(el2) and el2.kinds[1] == 0 and lq.type in (2, 14) and any(
-                esl.split(B)[-1].lower().startswith(p) for p in EXACT_QUADS)
+                esl.split(B)[-1].lower().startswith(p) for p in EXACT_QUADS + FLOOR_QUADS)
+            floor = exact and any(esl.split(B)[-1].lower().startswith(p) for p in FLOOR_QUADS)   # End13
+            if floor and FLOOR_MODE == "lp2":
+                el2, exact = X.quad_lp2(el2, lq), False
             if exact:   # Cine9 2026-12-22 (EXACT_QUADS)
                 el2 = X.quad_exact(el2, lq)
+                if el2.kinds[1] == 2 and any(esl.split(B)[-1].lower().startswith(p) for p in FLOOR_QUADS):   # End13
+                    db = bytearray(el2.blocks[1]); L.setf(db, 0x038, "I", 0); el2.blocks[1] = bytes(db)
             if (el2 and not exact and X.QUAD_ASPECT in ("demo", "all") and X.quad_ok(lq) and lq.b[lq.o + 0x14C] in (0, 1, 2, 3)
                     and el2.kinds[1] == 0):
                 el2 = X.quad_lp2(el2, lq, stand=QUAD_STAND)   # End9 2026-12-10: LP1 quads lying flat stay flat (lp1_effects QUAD_ASPECT)
@@ -179,6 +218,14 @@ def convert_demo(demo, game, log=print, lpc_out=None):
                 db = bytearray(el2.blocks[1])
                 for oc in (0x4B, 0x4F):
                     db[oc] = max(0, min(255, int(round(db[oc] * ka))))
+                el2.blocks[1] = bytes(db)
+            name = esl.split(B)[-1].lower()   # Cine9 2026-12-22 (SET_LUM, SET_DEPTH)
+            if el2 and el2.kinds[1] in (0, 1, 2, 5) and el2.blocks[1] and (name in SET_LUM or name in SET_DEPTH):
+                db = bytearray(el2.blocks[1])
+                if name in SET_LUM:
+                    L.setf(db, 0x018, "ff", *[v * SET_LUM[name] for v in struct.unpack_from("<ff", db, 0x18)])
+                if name in SET_DEPTH:
+                    L.setf(db, 0x00C, "i", int(SET_DEPTH[name]))
                 el2.blocks[1] = bytes(db)
             kb = DEMO_BRIGHT
             if el2 and kb != 1.0 and el2.kinds[1] == 0 and el2.blocks[1] and len(el2.blocks[1]) > 0x20:
@@ -224,7 +271,8 @@ def convert_demo(demo, game, log=print, lpc_out=None):
                     el2.blocks[2] = bytes(env2)
                     rep["held_static"] = rep.get("held_static", 0) + 1
                 # Cine7 2026-11-26: LP1 key curve 1 (emitter shape over the emit ticks) -> slices (shape_slices)
-                for e3 in cv.shape_slices(inst, s.elements[inst["elem"]], el2):
+                trail13 = s.elements[inst["elem"]].type == 13 and not TYPE13_TRAILS   # End13 (TYPE13_TRAILS)
+                for e3 in ([] if trail13 else cv.shape_slices(inst, s.elements[inst["elem"]], el2)):
                     els.append(e3)
                     kept.append((k_inst, e3))
                     by_joint.setdefault(max(joints[k_inst], 0), []).append(e3)
@@ -242,7 +290,7 @@ def convert_demo(demo, game, log=print, lpc_out=None):
                     env3[0xE] &= 0xFE
                     el2.blocks[2] = bytes(env3)
                     rep["held_static"] = rep.get("held_static", 0) + 1
-                if GLARE_HALO and lp1e.type == 13 and lp1e.b[lp1e.o + 0x158]:
+                if GLARE_HALO and lp1e.type == 13 and lp1e.b[lp1e.o + 0x158] and esl.split(B)[-1].lower() not in NO_HALO_SETS:
                     v = struct.unpack_from("<I", el2.blocks[1], 0x48)[0]
                     col = bytes(((v >> 16) & 255, (v >> 8) & 255, v & 255, min(255, int(((v >> 24) & 255) * GLARE_ALPHA))))
                     hw = lp1e.f(0x130, "f")
@@ -348,4 +396,6 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    import safeargs
+    safeargs.check(__doc__)
     sys.exit(main(sys.argv[1:]))

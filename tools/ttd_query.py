@@ -64,4 +64,8 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lp1-port"))
+    import safeargs
+    # raw: the words after it are the debugger's (dx -r1 ...)
+    safeargs.check(__doc__, argv=sys.argv[1:3] if sys.argv[2:3] == ["raw"] else sys.argv[1:])
     sys.exit(main(sys.argv[1:]))

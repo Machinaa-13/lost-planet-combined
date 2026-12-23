@@ -29,6 +29,8 @@ def nav_piece_at(m, x, z, y):
     return best
 
 
+import safeargs  # noqa: E402
+safeargs.check(__doc__)
 for st in [("s" + s.lstrip("s")) for s in sys.argv[1:]]:
     w = os.path.join(LPC, st, "walk_aArea_1_08")
     T = "redirect_walk_keep_notrig_hk_nav_visible.txt" if st == "s112" else \

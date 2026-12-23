@@ -19,6 +19,12 @@
 // sets its draw bit meanwhile (LP2's own classes keep their say); door stand-ins also
 // stay hidden while lp1_doors wants them hidden (open / broken). Starts 2 s after a stage load (lp1_final.cpp hides
 // s104's roof pieces at 1 s and owns them). [LP1Test] Lp1DrawRange=20000 (cm; 0 = off).
+//
+// LP2's occluder walls (Cine9 2026-12-22; Chris, d22x06: "the bridge in the cutscene has black"). LP1 stages borrow LP2's
+// chapter 1-08, whose rOccluder (tool\Occluder\aArea_1_08_occ, 5 quads up to 1970 m long) stays loaded in sOccluder:
+// everything behind one of those invisible walls was skipped although LP1's map has nothing there (the building under the
+// arch and the third VS in d22x06). sOccluder::mUseOccluder (+0x20) is off while an LP1 stage is loaded and gets its old
+// value back when it goes. [LP1Test] LP2Occluders=1 = keep LP2's.
 #include "../lpc.h"
 #include "mission.h"
 #include <cmath>
@@ -32,6 +38,7 @@ int Lp1DoorsUnits(void** units, bool* hidden, float* pos, int max);   // lp1_doo
 namespace {
 
 typedef unsigned char u8;
+constexpr DWORD kOccluder = 0x018DE844;     // LP2 g_sOccluder; +0x20 mUseOccluder (bool)
 constexpr DWORD kPlanetUnit = 0x018D0CD0;   // LP2 sPlanetUnit (move lines at +0x20, 0x18 each, first unit +0xC)
 
 template <class T> bool Rd(const void* p, T* out) {
@@ -81,7 +88,24 @@ void Apply(u8* u, bool isNear, bool ownerHides) {
     }
 }
 
+int g_keepOcc = 0;       // [LP1Test] LP2Occluders
+bool g_occOff = false;   // we cleared mUseOccluder
+void Occluders(bool lp1) {
+    u8* o = nullptr; u8 v = 0;
+    if (!Rd((void*)kOccluder, &o) || !o || !Rd(o + 0x20, &v)) return;
+    if (lp1 && !g_keepOcc && v) {
+        __try { o[0x20] = 0; } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+        if (!g_occOff) Lp1MissionLog("viscull: LP2's occluder walls off (they belong to the borrowed LP2 level)");
+        g_occOff = true;
+    } else if (!lp1 && g_occOff) {
+        __try { o[0x20] = 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+        g_occOff = false;
+    }
+}
+
 void OnLoad(const char* stage) {
+    g_keepOcc = GetPrivateProfileIntW(L"LP1Test", L"LP2Occluders", 0, (g_gameDir + L"\\LPC.ini").c_str());
+    Occluders(true);
     g_stage = stage ? stage : "";
     g_loadAt = 0;
     g_hid.clear();
@@ -90,6 +114,7 @@ void OnLoad(const char* stage) {
 }
 
 void OnFrame(const char* stage, double now, float) {
+    Occluders(true);   // the new area may have set it again
     if (g_range <= 0.f || g_stage != (stage ? stage : "")) return;
     if (!g_loadAt) g_loadAt = now;
     if (now - g_loadAt < 2.0 || (++g_frames & 3)) return;
@@ -129,7 +154,7 @@ void OnFrame(const char* stage, double now, float) {
                       g_hidTotal - before, g_shownTotal - shownBefore, p[0], p[1], p[2], g_hid.size());
 }
 
-void OnUnload(const char*) { g_hid.clear(); g_stage.clear(); }
+void OnUnload(const char*) { Occluders(false); g_hid.clear(); g_stage.clear(); }
 
 const Lp1StageHook kHook = {"viscull: LP1 200 m object draw range", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
 
