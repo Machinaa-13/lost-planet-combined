@@ -25,6 +25,7 @@
 #include "../door/json.h"
 #include "../rebuild/rebuild.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
+#include "../dev/construct_profile.h"   // Forge9m 2026-12-22: Construct writes no marks / ranks
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -230,7 +231,8 @@ unsigned MarksEver(int mission, int level, unsigned add) {
     swprintf_s(key, L"m%02d_L%d", mission, level < 0 ? 1 : level);
     GetPrivateProfileStringW(sec.c_str(), key, L"0", v, 32, StatsIniPath().c_str());
     unsigned old = (unsigned)wcstoul(v, nullptr, 0), now = old | add;
-    if (now != old) {
+    if (now != old && CProfileNoProgress()) CProfileRefused("marks");   // Forge9m 2026-12-22
+    else if (now != old) {
         swprintf_s(v, L"0x%X", now);
         WritePrivateProfileStringW(sec.c_str(), key, v, StatsIniPath().c_str());
     }

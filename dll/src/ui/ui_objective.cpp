@@ -5,6 +5,7 @@
 #include "../lp1/mission.h"
 #include "../lp1/lp1_objectives.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
+#include "../dev/construct_profile.h"   // Forge9m 2026-12-22
 #include <atomic>
 #include <cfloat>
 #include <cmath>
@@ -124,7 +125,7 @@ void ObjectiveTick() {
             v.rdHead[0] = ls.rdHeadObjectives; v.rdHead[1] = ls.rdHeadDestination; v.rdHead[2] = ls.rdHeadOther;
             v.rdText[0] = ls.rdObjective; v.rdText[1] = ls.rdDestination; v.rdText[2] = ls.rdOther;
         }
-    } else if (ep >= 1 && ep <= 6 && !Lp1TablesLoaded()) {
+    } else if (ep >= 1 && ep <= 6 && !Lp1TablesLoaded() && !CProfileEmptyNow()) {   // Forge9m 2026-12-22: Construct EMPTY: no objective
         int part = PartOf(ep, area);
         char t[96], c[32];
         if (part == 0) sprintf_s(t, "LOST PLANET 2  -  EPISODE %d  -  PROLOGUE", ep);
