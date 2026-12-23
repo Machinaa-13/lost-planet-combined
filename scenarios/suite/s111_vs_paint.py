@@ -16,9 +16,9 @@ XFAIL = None
 #   LP1 0.12 / 0.34 (dark 17, armour 146)
 #   LP1's vertex shade in the model (lp1_vs08.py SHADE) 0.10 / 0.273 (16, 156)
 #   the same without it 0.375 / 0.219 (76, 202); before Paint1, main's light 0.49 / 0.08
-# MIN_TAN was 0.28 for a few hours: a guess, 0.25 sits between the models with and without the shade
+# The tan limit (0.28, still missed at 0.273) is checked in s111_vs_tan.py, a known failure, so this one stays strict.
 MAX_DARK = 0.28
-MIN_TAN = 0.25
+MIN_TAN = 0.28
 
 
 def shot(s):
@@ -99,7 +99,7 @@ def setup(s):
     s.call("freecam", "on")
 
 
-def run(s):
+def run(s, tan_only=False):
     setup(s)
     u = parked(s)
     if not s.check("the parked uVs04 is there", u is not None):
@@ -116,5 +116,7 @@ def run(s):
     ratio, tan, lo, hi = numbers(px, mask)
     for k, v in (("dark_over_armour", ratio), ("tan", tan), ("dark", lo), ("armour", hi)):
         s.number(k, round(float(v), 3))
+    if tan_only:
+        s.check("the armour is tan", tan > MIN_TAN, value=round(tan, 3), want="> %s" % MIN_TAN)
+        return
     s.check("the machinery is dark against the armour", ratio < MAX_DARK, value=round(ratio, 3), want="< %s" % MAX_DARK)
-    s.check("the armour is tan", tan > MIN_TAN, value=round(tan, 3), want="> %s" % MIN_TAN)
