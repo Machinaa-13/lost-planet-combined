@@ -51,6 +51,7 @@ void Lp1ShadowLightsStage(const std::string& stage);
 bool Lp1ShadowLightsActive();
 void Lp1ShadowLightsUpdate();
 float Lp1ShadowLightsScale(uint32_t g);
+bool Lp1ShadowLightsPerUnit(uint32_t attr);   // Doors1 2026-12-22
 
 namespace {
 
@@ -714,7 +715,9 @@ void LooksExtra(bool on) {
                 uint32_t g = 0;
                 if (!ReadU(u + 0x28, &g)) continue;                       // uLight mGroup
                 float k = (g & 0x210000) ? g_look.charRig : (g & 0x2000) ? g_look.charStage : 1.f;   // human rig / LP1's
-                if (shadows) k *= Lp1ShadowLightsScale(g);   // Lumen10 2026-12-02
+                uint32_t attr = 0;
+                if (shadows && !(c < 3 && ReadU(u + 0x24, &attr) && Lp1ShadowLightsPerUnit(attr)))   // Doors1: SH lights dim per unit
+                    k *= Lp1ShadowLightsScale(g);   // Lumen10 2026-12-02
                 bool mine = false;
                 for (auto& x : g_owned) if (x.unit == u && x.off == 0x40) { mine = true; break; }
                 if (k == 1.f && !mine) continue;   // Lumen10: once owned, keep writing (back to x1 when out of shadow)

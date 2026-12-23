@@ -11,6 +11,13 @@
 // the factor at the player's centre (pos + 90 cm) and dim the lights through lp1_interior.cpp's LooksExtra (the same
 // "own a light colour" path as the character-light scale). Everything in that group near the player is dimmed alike:
 // squad members elsewhere get the player's value (an approximation of LP1's per-object rule).
+// Doors1 2026-12-22: that approximation is gone for every light that reaches units through the SH (mAttr 2: LP1's soft
+// suns, hemispheres, point lights, env_mod.py). LP2's per-object light set-up 0x005984F0 (worker threads) calls each such
+// light's vfunc_14 (infinite 0x00531C40, hemisphere 0x00536C70, point 0x00532970: thiscall (ctx, bounding sphere, SH out),
+// RET 0xC) and sums the answers; we scale the answer by 1 - the dim at the object's own centre, as LP1 does. The
+// per-pixel lights (mAttr 8: the specular sun, the spot light) keep one constant block for all objects, so they still
+// take the player's value. Point lights also fall off from the unit's
+// centre, as LP1 does (hkSh). [LP1Look] ShadowPerUnit=1 (0 = the player's value for all, LP2's point falloff).
 // Data: lpc\<stage>\env\shadowlights.txt (env_mod.py). [LP1Look] ShadowLights=1 (0 = off). Door: lights shadows.
 #include "../door/door_internal.h"
 #include "../lpc.h"
@@ -102,6 +109,66 @@ void Load(const std::string& stage) {
     Log("lp1 shadow lights: %s: %zu (lpc\\%s\\env\\shadowlights.txt)", stage.c_str(), g_sh.size(), stage.c_str());
 }
 
+// ---- per unit (Doors1): an immutable copy of the table for the draw threads; an old one is never freed
+struct Tab { int n; Shadow s[1]; };
+Tab* volatile g_tab;
+int g_perUnit = -1;
+volatile LONG g_dimmed;
+
+void Publish() {
+    Tab* t = nullptr;
+    if (g_on != 0 && g_perUnit > 0 && !g_sh.empty()) {
+        t = (Tab*)malloc(sizeof(Tab) + sizeof(Shadow) * g_sh.size());
+        if (t) { t->n = (int)g_sh.size(); memcpy(t->s, g_sh.data(), sizeof(Shadow) * g_sh.size()); }
+    }
+    InterlockedExchangePointer((void* volatile*)&g_tab, t);
+}
+
+// ball: the object's bounding sphere (x y z r); sh: the answer, 36 floats (0x90 bytes)
+void Dim(uint8_t* light, const float* ball, float* sh) {
+    const Tab* t = g_tab;
+    if (!t || (*(uint32_t*)(light + 0x24) & 0xA) != 2) return;
+    const uint32_t g = *(uint32_t*)(light + 0x28);
+    float m = 0.f;
+    for (int i = 0; i < t->n; i++) {
+        const Shadow& s = t->s[i];
+        if (!(s.group & g) || s.k <= m) continue;
+        float v = s.kind == 2 ? Box(s, ball) : Seg(s, ball);
+        if (v > m) m = v;
+    }
+    if (m <= 0.f) return;
+    const float k = m >= 1.f ? 0.f : 1.f - m;
+    for (int i = 0; i < 36; i++) sh[i] *= k;   // the caller sums all 36 floats
+    InterlockedIncrement(&g_dimmed);
+}
+
+typedef char(__fastcall* ShFn)(uint8_t*, void*, void*, const float*, float*);
+ShFn g_orig[3];
+volatile bool g_lp1Stage;
+template <int N> char __fastcall hkSh(uint8_t* self, void* edx, void* ctx, const float* ball, float* sh) {
+    // a point light's falloff: LP2 takes the distance to the unit's SURFACE (centre distance - ball radius, 0x00532ACF),
+    // LP1 to its centre (0x005B4060). LP2's way lights big units (VSs, bosses) too strongly, so LP1 stages get radius 0.
+    float centre[4];
+    const float* b = ball;
+    if (N == 2 && g_lp1Stage) { centre[0] = ball[0]; centre[1] = ball[1]; centre[2] = ball[2]; centre[3] = 0.f; b = centre; }
+    char ok = g_orig[N](self, edx, ctx, b, sh);
+    if (ok) Dim(self, ball, sh);
+    return ok;
+}
+
+void InstallPerUnit() {
+    static bool done;
+    if (done) return;
+    done = true;
+    g_perUnit = GetPrivateProfileIntW(L"LP1Look", L"ShadowPerUnit", 1, (g_gameDir + L"\\LPC.ini").c_str());
+    if (g_perUnit <= 0) return;
+    bool ok = HookCode((void*)0x00531C40, (void*)hkSh<0>, (void**)&g_orig[0], "uInfiniteLight::vfunc_14") &&
+              HookCode((void*)0x00536C70, (void*)hkSh<1>, (void**)&g_orig[1], "uHemiSphereLight::vfunc_14") &&
+              HookCode((void*)0x00532970, (void*)hkSh<2>, (void**)&g_orig[2], "uPointLight::vfunc_14");
+    if (!ok) g_perUnit = 0;
+    Log("lp1 shadow lights: per unit %s", ok ? "on" : "FAILED (the player's value for all)");
+}
+
 bool ReadPos(float* p) {
     uint8_t* u = (uint8_t*)door::PlayerUnit();
     if (!u) return false;
@@ -113,9 +180,15 @@ bool ReadPos(float* p) {
 
 // lp1_interior.cpp's StageOf result on a stage change (or "" off LP1 stages)
 void Lp1ShadowLightsStage(const std::string& stage) {
-    if (stage != g_stage) Load(stage);
     if (g_on < 0) g_on = GetPrivateProfileIntW(L"LP1Look", L"ShadowLights", 1, (g_gameDir + L"\\LPC.ini").c_str());
+    if (stage == g_stage) return;
+    Load(stage);
+    if (!stage.empty() && g_on != 0) InstallPerUnit();
+    g_lp1Stage = !stage.empty();
+    Publish();
 }
+// Doors1: this light is already dimmed per unit in its SH answer, so its colour must stay whole
+bool Lp1ShadowLightsPerUnit(uint32_t attr) { return g_perUnit > 0 && (attr & 0xA) == 2; }
 bool Lp1ShadowLightsActive() { return g_on != 0 && !g_sh.empty(); }
 
 // once per LooksExtra pass: the player's centre
@@ -142,9 +215,9 @@ float Lp1ShadowLightsScale(uint32_t g) {
 }
 
 std::string Lp1ShadowLightsStatus() {
-    char b[256];
-    snprintf(b, sizeof b, "stage %s, %zu shadow lights, %s; player centre %.0f %.0f %.0f; scale(0x2000) %.3f",
+    char b[320];
+    snprintf(b, sizeof b, "stage %s, %zu shadow lights, %s; player centre %.0f %.0f %.0f; scale(0x2000) %.3f; per unit %s, %ld answers dimmed",
              g_stage.c_str(), g_sh.size(), Lp1ShadowLightsActive() ? "on" : "off", g_pos[0], g_pos[1], g_pos[2],
-             Lp1ShadowLightsScale(0x2000));
+             Lp1ShadowLightsScale(0x2000), g_perUnit > 0 ? "on" : "off", g_dimmed);
     return b;
 }
