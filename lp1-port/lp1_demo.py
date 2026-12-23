@@ -280,6 +280,11 @@ if os.environ.get("LP1DEMO_SHADE_UNTIL_BLOOM", "1") != "1":
 # shape. LP1DEMO_FADE_GAMMA=0 = LP1's alpha as is.
 FADE_GAMMA = float(os.environ.get("LP1DEMO_FADE_GAMMA", "2.2"))
 FADE_STEP = 3
+# End13 2026-12-22 (Eyes1, m01-CS03: d22x00's green Akrid blood pools, wall bullet marks, debris and haze missing): they
+# are uEffectEdit records in a sub-scheduler, event\d22x00\d22x00_efc (uSchedulerEdit effect_sdl, same 8199 frames,
+# Frame 0 = runs with the demo), which was dropped. Its records are merged into the demo's own (Sdl9.merge); the
+# only one in Missions 0 / 1. LP1DEMO_SUB_SCHED=0 = dropped as before.
+SUB_SCHEDULERS = os.environ.get("LP1DEMO_SUB_SCHED", "1") == "1"
 # Cine11 2026-12-04: LP1's Akrid materials reflect sShader's XfEnvCube (d22x01 / d22x02 uEnvMap: the scene, re-rendered
 # at every cut around the camera target): a dull fog-grey sheen. Without a _CM slot LP2 bound its area cube and the
 # demo Green Eye came out chrome (sharp bright reflections; with the sheen words zeroed it is a matte dark brown). Demo
@@ -435,6 +440,39 @@ class Sdl9:
 
     def objects(self):
         return [i for i in range(self.n) if self.ttype(i) in (2, 3)]
+
+    def merge(self, sub):
+        """End13 2026-12-22: append a sub-scheduler's records (uSchedulerEdit mpScheduler, same frame count) as if they
+        were this SDL's: data and strings appended, field owners / record indices renumbered, resource string offsets
+        moved, its root left out. Returns the number of records added."""
+        base, n0 = len(self.d), self.n
+        ds = base - self.o_str + sub.o_str              # sub string offset -> offset in self.strs
+        keep = [k for k in range(sub.n) if sub.ttype(k) != 1]
+        idx = {k: n0 + m for m, k in enumerate(keep)}
+        extra = bytearray()
+        recs = []
+        for k in keep:
+            r = list(sub.recs[k])
+            t = sub.ttype(k)
+            if t not in (2, 3):
+                r[1] = idx.get(r[1], 0)
+            r[2] += ds
+            if r[4]:
+                r[4] += base
+            if r[5]:
+                if t in (0xA, 0xB):
+                    vv = list(struct.unpack_from("<%dI" % sub.count(k), sub.d, r[5]))
+                    vv = [(v + ds if v else 0) if t == 0xB else idx.get(v, 0) for v in vv]
+                    r[5] = base + len(sub.d) + len(extra)
+                    extra += struct.pack("<%dI" % len(vv), *vv)
+                else:
+                    r[5] += base
+            recs.append(r)
+        self.d = self.d + sub.d + bytes(extra)
+        self.strs = self.d[self.o_str:]
+        self.recs += recs
+        self.n = len(self.recs)
+        return len(recs)
 
     def field(self, obj, name, idx=None):
         """(values, frames) of a field (searched one group level deep)."""
@@ -900,6 +938,18 @@ def build(name, models_done):
     src = Source(name)
     sdl_path = "event" + B + name + B + name
     s = Sdl9(src.get(sdl_path, b"SDL\0"))
+    sub_added = []
+    if SUB_SCHEDULERS:   # End13 2026-12-22 (see SUB_SCHEDULERS)
+        for i in s.objects():
+            if s.cls(i) != "uSchedulerEdit":
+                continue
+            sv, _ = s.field(i, "mpScheduler")
+            p = next((v[1] for v in (sv or []) if isinstance(v, tuple)), None)
+            d = src.get(p, b"SDL\0") if p else None
+            if d:
+                sub = Sdl9(d)
+                if sub.frames == s.frames:
+                    sub_added.append((p, s.merge(sub)))
     # Cine9 2026-12-02: LP1's colour-space filter itself runs at Present now (lp1_demopost.cpp): the stills stay in
     # LP1's sepia (graying them here too turned them cyan under the colour-space turn). LP1DEMO_GREY_STILLS=1 = old.
     colour_space = (os.environ.get("LP1DEMO_GREY_STILLS", "0") == "1"
@@ -908,6 +958,7 @@ def build(name, models_done):
     rel = REL + name + B
     files, report = {}, dict(name=name, source=os.path.basename(src.path), frames=s.frames, objects=[], dropped=[],
                              models={}, motions={}, scenery=[])
+    report["sub_schedulers"] = sub_added   # End13
     w = Sdl20Writer(s.frames)
     w.add(1, 0, "Root")
     newidx = {}
@@ -1763,7 +1814,8 @@ def build(name, models_done):
               scenery=report["scenery"],
               own_filters=sorted({CLASS_MAP[s.cls(i)] for i in keep} & {"uDOFFilter", "uBloomFilter"}),   # Cine2 2026-11-08
               narrow_cuts=NARROW_CUTS.get(name, []),   # Cine9 2026-11-29 (see NARROW_CUTS)
-              fx_sets=sorted(fx_sets))   # own scenery, converted or not (d11x00 / d70000: s700): the stage's goes
+              fx_sets=sorted(fx_sets),   # own scenery, converted or not (d11x00 / d70000: s700): the stage's goes
+              sub_schedulers=[dict(sdl=p, records=n) for p, n in report.get("sub_schedulers", [])])   # End13 (SUB_SCHEDULERS)
     files[os.path.join(out_dir, "demo.json")] = json.dumps(js, indent=1).encode("utf-8")
     # Cine2 2026-11-08: for Flake4's effects converter: one LP1 set path per line -> lpc\fx\demo\<demo>\<set>.efl
     files[os.path.join(out_dir, "fx_sets.txt")] = ("".join(x + "\n" for x in sorted(fx_sets))).encode("latin1")
