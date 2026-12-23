@@ -1714,12 +1714,12 @@ bool Lp1MissionOverlayWanted() {
 
 void Lp1MissionDraw() {
     if (Lp1IntermissionNow().up) { Lp1DemoScreenUp(); return; }   // Flow 2026-11-24: nothing of the stage (radio line, prompts) over the InterMission screen; Cine5 2026-11-25: ends a held black
-    Lp1DemoDraw();   // Cine 2026-11-03: LP1 cut-scene subtitles / fades (lp1_demo.cpp; own lock, no mission lock)
+    const bool covered = Lp1RadioCovered();   // HudFeel 2026-12-02 (m01-HU10): no radio line / HUD prompt over our menus
+    Lp1DemoDraw(covered);   // Cine 2026-11-03: LP1 cut-scene subtitles / fades (lp1_demo.cpp; own lock, no mission lock); Roar7: not over our menus
     std::string text, panel;
     bool showPanel, armed = false;
     int speaker = -1;   // Callsign 2026-11-05: the caller (lp1_radio_ui.cpp)
     std::string subKey;   // HudFeel 2026-12-02: which message (LP1's window opens / CALL per message)
-    const bool covered = Lp1RadioCovered();   // HudFeel 2026-12-02 (m01-HU10): no radio line / HUD prompt over our menus
     {
         std::lock_guard<std::recursive_mutex> l(g_lock);
         if (!g_on) return;
@@ -1839,3 +1839,4 @@ std::string Lp1MissionStage() { std::lock_guard<std::recursive_mutex> l(g_lock);
 int Lp1MissionNumber() { std::lock_guard<std::recursive_mutex> l(g_lock); return g_loaded ? g_st.mission : -1; }
 std::string Lp1MissionNextStage() { std::lock_guard<std::recursive_mutex> l(g_lock); return g_loaded && g_st.lastOfMission ? g_st.nextStage : std::string(); }   // Roar6 2026-12-23
 void* Lp1MissionPlayer() { return Me(); }
+int Lp1MissionRespawns() { return g_respawns; }   // Roar7 2026-12-23 (lp1_loadout.cpp: LP2's respawn gets the Retry's set)

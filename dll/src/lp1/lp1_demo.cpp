@@ -982,13 +982,19 @@ bool Lp1DemoOverlayWanted() {
     return g_st != St::Idle && !g_stale;
 }
 
-void Lp1DemoDraw() {
+static std::atomic<int> g_subDrawn{0};   // Roar7: 1 = the last Present drew a demo subtitle (door 'mission demo' subtitle_drawn)
+void Lp1DemoDraw(bool covered) {
+    // Roar7 2026-12-23: the subtitle, the fades and the 16:9 bars go on ImGui's foreground list, over everything: with
+    // our pause menu (or another full-screen menu of ours) open over a cut-scene they lay on top of it (seen at 13:50,
+    // "They killed our comrades..." across the MODIFIERS page). Nothing while covered; the demo runs on, so whatever
+    // is still due shows again when the menu closes.
+    if (covered) { g_subDrawn = 0; return; }
     float black, frame;
     std::string text;
     bool narrow = false;
     {
         std::lock_guard<std::mutex> l(g_m);
-        if (g_st == St::Idle) return;
+        if (g_st == St::Idle) { g_subDrawn = 0; return; }
         black = g_black;
         frame = g_frame;
         if (g_subIdx >= 0 && g_subIdx < (int)g_demo.subs.size()) text = g_demo.subs[g_subIdx].text;
@@ -1009,6 +1015,7 @@ void Lp1DemoDraw() {
         dl->AddRectFilled(ImVec2(0, 0), ImVec2(bar, H), IM_COL32(0, 0, 0, 255));
         dl->AddRectFilled(ImVec2(W - bar, 0), ImVec2(W, H), IM_COL32(0, 0, 0, 255));
     }
+    g_subDrawn = text.empty() ? 0 : 1;
     if (!text.empty()) {
         // LP1's cut-scene lines: one or two centred lines low on the 16:9 area, ice-white with a shadow
         float scale = H / 1080.f;
@@ -1036,6 +1043,7 @@ Json Lp1DemoJson() {
     j["frames"] = g_demo.frames;
     j["seconds"] = g_st == St::Playing ? NowS() - g_t0 : 0.0;
     j["subtitle"] = g_subIdx >= 0 && g_subIdx < (int)g_demo.subs.size() ? g_demo.subs[g_subIdx].text : std::string();
+    j["subtitle_drawn"] = g_subDrawn.load() != 0;   // Roar7 2026-12-23: false while one of our full-screen menus covers it
     char b[32];
     _snprintf_s(b, _TRUNCATE, "%p", g_sched.raw()); j["scheduler"] = b;
     BYTE** vc = ViewportCamera();
