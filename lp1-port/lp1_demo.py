@@ -505,6 +505,13 @@ def glow_id_materials(mod, rel_dir, out_dir, files):
     return bytes(mod)
 
 
+# Hair1 2026-12-22 (Gale without hair in d22x00 / d22x01 / d22x02): LP2 draws nothing for a see-through material
+# whose mask map is DXT5 (format 23), whatever its alpha; opaque ones draw. hm84 (his fringe) is the one cut-scene model
+# with that pair. Such masks become BC1 like every other mask (lp1_tex.mask_to_bc1; colours unchanged).
+# LP1DEMO_CLEAR_MASK_BC1=0 = before.
+CLEAR_MASK_BC1 = os.environ.get("LP1DEMO_CLEAR_MASK_BC1", "1") == "1"
+
+
 def convert_model(src, path, out_dir, rel_dir):
     """LP1 skinned MOD -> LP2 MOD(s) on the model's own LP1 skeleton + its textures.
     Returns ([model bytes, ...] (more than one when LP1's model has more vertices than one LP2 model can index:
@@ -674,6 +681,9 @@ def convert_model(src, path, out_dir, rel_dir):
     files = {}
     model_dir = path.rsplit(B, 1)[0]
     t_tex1 = mtlib.lp1_type_id("rTexture")
+    # Hair1 2026-12-22: the textures of see-through materials (word 0 low byte 0x03 / 0x83), see CLEAR_MASK_BC1
+    clear_masks = {skin.m.textures[t - 1].split(B)[-1].lower() for w in skin.mats if (w[0] & 0xFF) in (0x03, 0x83)
+                   for t in w[6:15] if t}
     for t in sorted(texs_used):
         base = t.split(B)[-1]
         if base == FLAT_NM:   # Fog 2026-11-24: ours, see FLAT_NM_FILL
@@ -692,6 +702,8 @@ def convert_model(src, path, out_dir, rel_dir):
             tex = bytes(t2)
         elif tinfo.get("scale_lost"):
             tex = lp1_char.bake_colour_scale(tex, tinfo["scale"][:3])
+        if CLEAR_MASK_BC1 and "_MM" in base.upper() and base.lower() in clear_masks:   # Hair1 2026-12-22
+            tex = lp1_tex.mask_to_bc1(tex)
         files[os.path.join(out_dir, base + ".tex")] = tex
     if GLOW_ID and path.split(B)[-1].lower() in GLOW_MODELS:   # End9 2026-12-10 (see GLOW_ID)
         mods = [glow_id_materials(m, rel_dir, out_dir, files) for m in mods]

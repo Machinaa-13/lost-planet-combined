@@ -127,6 +127,35 @@ def bc1_to_bc3(data):
     return b"".join(_bc1_to_bc3_block(data[i:i + 8]) for i in range(0, len(data) - 7, 8))
 
 
+def mask_to_bc1(tex):
+    """Hair1 2026-12-22 (Gale had no hair in d22x00 / d22x01 / d22x02): a converted mask (_MM) in DXT5 (format 23) -> BC1
+    (format 25, what LP2's own masks and every other LP1 character's use). LP2 draws nothing for a see-through
+    material (word 0 low byte 0x03) with a format-23 mask, whatever its alpha (tested on hm84 with alpha 255 everywhere:
+    still nothing; the same mask on an opaque material 0x43 draws). Colours stay the same: a BC3 colour block is
+    always the 4-colour kind, so the end points are ordered c0 > c1 with the indices swapped to match. Other formats come back unchanged."""
+    if tex[:4] != b"TEX\0" or struct.unpack_from("<I", tex, 0x10)[0] != FMT_DXT5_COLOUR:
+        return tex
+    w1, w2 = struct.unpack_from("<II", tex, 8)
+    if w1 & 15 != 2:                                      # 2D textures only
+        return tex
+    mips, w, h = (w1 >> 4) & 31, w1 >> 17, w2 & 0x1FFF
+    offs = struct.unpack_from("<%dI" % mips, tex, 0x14)
+    out = bytearray(tex[:0x14])
+    struct.pack_into("<I", out, 0x10, FMT_DXT1_LINEAR)
+    table, body = bytearray(), bytearray()
+    start = 0x14 + 4 * mips
+    for m, o in enumerate(offs):
+        table += struct.pack("<I", start + len(body))
+        for b in range(o, o + mip_size(max(1, w >> m), max(1, h >> m), 16), 16):
+            c0, c1, idx = struct.unpack_from("<HHI", tex, b + 8)
+            if c0 < c1:
+                c0, c1, idx = c1, c0, idx ^ 0x55555555    # 0 <-> 1, 2 <-> 3
+            elif c0 == c1:
+                idx = 0                                   # one colour (index 3 would be black in BC1's 3-colour kind)
+            body += struct.pack("<HHI", c0, c1, idx)
+    return bytes(out + table + body)
+
+
 def convert(d, name=""):
     if d[:4] != b"TEX\0" or struct.unpack_from("<H", d, 4)[0] != 0x70:
         raise ValueError("not an LP1 v0x70 texture")
