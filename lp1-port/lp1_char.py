@@ -693,6 +693,7 @@ def build_model(skin, ref, tris, vert, tex_prefix, tangents=True, all_bones=Fals
                 buf += struct.pack("<3hH", *qq, 0) + bytes(j) + bytes(ws) + nrm + b"\xff"
             else:
                 tan = bytes(v["t"][:3]) + b"\xff" if tangents and v["t"][:3] != b"\xff\xff\xff" else b"\xc8\xc8\xc8\xff"
+                tan = tan[:3] + bytes([v.get("shade", 255)])      # Paint1: only lp1_vs08.py sets it (SHADE)
                 w0 = int(round(w[0][1] * 32767))
                 buf += struct.pack("<3hh", *qq, w0) + nrm + b"\x7f" + tan + bytes(j)
                 buf += struct.pack("<HHHH", f16(v["uv"][0]), f16(v["uv"][1]), f16(w[1][1]), f16(w[2][1]))
