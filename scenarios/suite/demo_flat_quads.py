@@ -25,7 +25,7 @@ WALL, ICE, FLOOR = (420, 10, 560, 90), (340, 130, 600, 270), (300, 330, 780, 445
 BODY = (430, 120, 560, 200)   # f484: the frozen soldier's back
 
 
-TOWN, SKYTOP = (0, 171, 800, 450), (0, 0, 800, 50)
+SHADE, SKYTOP = (60, 408, 90, 424), (0, 0, 800, 50)
 
 
 def _pct(path, box, q):
@@ -124,9 +124,10 @@ def run(s):
     town = _luma(p, LEGS)
     s.number("d22x06_f656_town", town)
     s.check("d22x06 f656: the town is not washed out (roofs lower left, luma < 125; before 143, LP1 72)", town < 125, frame=fr, town=town)
-    # LP1's occlusion and own light scale on the set (lp1_demo SCENERY_LM), its plain exposure and bloom: dark walls, burning sky
-    shade, glow = _pct(p, TOWN, 25), _pct(p, SKYTOP, 95)
+    # LP1's occlusion and own light scale on the set (lp1_demo SCENERY_LM): the shaded snow by the front roof, lower left. The
+    # limit holds at BrightnessLP1 1 and 1.5 (without them 142 / 157, with them 48 / 65). The sky's glow is only noted: its
+    # clouds are random per play (95 % point 221-255 with the same data)
+    shade = _luma(p, SHADE)
     s.number("d22x06_f656_shade", shade)
-    s.number("d22x06_f656_glow", glow)
-    s.check("d22x06 f656: the town's walls are in deep shade (quarter point of the town < 35; before 49, LP1 15)", shade < 35, frame=fr, shade=shade)
-    s.check("d22x06 f656: the sky burns out to white (top, 95 % point > 242; before 230, LP1 255)", glow > 242, frame=fr, glow=glow)
+    s.number("d22x06_f656_glow", _pct(p, SKYTOP, 95))
+    s.check("d22x06 f656: the snow in the houses' shade is dark (lower left, luma < 100; before 142, LP1 50)", shade < 100, frame=fr, shade=shade)
