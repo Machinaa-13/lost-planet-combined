@@ -4,7 +4,8 @@ through before: closed, seen from the hall, it was black (10 of LP1's 57) while 
    scenery group 2 (own 0x2) keep all of their light, and the closed door's 0x2000 lights are dimmed by its shadow light
 2. the scenery sun loses nothing in LP2's cast shadow (ShadowGroup0 0; it was 0.82)
 3. pictures, 6.5 m in front of the door's middle: brightness of the panel against real LP1 at the same pose (LP1d 2026-12-23,
-   filter 1 / 1). Doors that stand open in either game at that point are left out."""
+   filter 1 / 1). Doors that stand open in either game at that point are left out. The tower door stands open until you
+   step on the walkway behind it (LP1 flag 13/23), then shuts for good: go there first and check that it is down."""
 import importlib.util
 import math
 import os
@@ -16,7 +17,7 @@ NEEDS = None
 TAGS = ("lp1", "s223", "look", "objlight", "doorslit")
 XFAIL = None
 
-# name, door x y z, yaw, side, LP1's mean luma of the box. The closed tower door first: it opens once you have been inside.
+# name, door x y z, yaw, side, LP1's mean luma of the box
 VIEWS = [
     ("tower door, closed", (6512, 2371, -60479), 182, 180, 72.0),
     ("walkway door front", (17431, 1488, -50290), 0, 0, 56.2),
@@ -24,6 +25,7 @@ VIEWS = [
     ("street door front", (15980, 71, -55681), 89, 0, 59.0),
     ("street door back", (15980, 71, -55681), 89, 180, 38.7),
 ]
+SHUTS = (6515, 2400, -60050)     # on the walkway: the tower door comes down behind you
 LOW, HIGH = 0.70, 1.40      # of LP1's brightness
 BOX = (130, 55, 190, 125)   # of 320 x 180: the panel
 
@@ -34,6 +36,16 @@ def _light():
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     return m
+
+
+def door_y(s, at):
+    """how high the door's unit is now (mode 1 lifts the whole unit), or None"""
+    for u in s.call("lights", "units", "uOm8317").get("units", []):
+        a = int(u.split()[0], 16)
+        x, y, z = (s.call("read", "@0x%X:f32" % (a + o)).get("value") for o in (0x30, 0x34, 0x38))
+        if None not in (x, y, z) and abs(x - at[0]) < 5 and abs(z - at[2]) < 5:
+            return y
+    return None
 
 
 def rule(s, name, at, yaw):
@@ -59,6 +71,9 @@ def run(s):
     s.call("write", "shot.hideHud", 1)
     s.cleanups.append(lambda: s.call("write", "shot.hideHud", 0))
 
+    s.teleport(*SHUTS, settle=4.0)
+    y = door_y(s, VIEWS[0][1])
+    s.check("the tower door is shut", y is not None and abs(y - VIEWS[0][1][1]) < 5, height=y, shut=VIEWS[0][1][1])
     keep = rule(s, *VIEWS[0][:3])
     s.check("1. the closed door's shadow light still dims the 0x2000 lights", bool(keep) and max(keep) < 0.9, keep=sorted(set(keep)))
     rule(s, *VIEWS[1][:3])
