@@ -23,7 +23,7 @@
 //              aAreaEpisodeBase::vfunc_07 0x0087B8C0, as lp1_area_script.cpp does for 1-08); rAreaSetLayout /
 //              rAreaHitLayout come from the dev room's inert files (lp1_redirect.cpp); parked VS / pickups refused at
 //              the spawner unless switched on (unlinked records only: LP2 OSFs have cross-file parent links); awake
-//              enemies (team +0xD86 >= 2 humans / Akrid, team 3 VS) leave quietly (LP1's delete request, as
+//              enemies and mission NPCs (side +0xCD0 3 / 2: humans, Akrid, manned VS) leave quietly (LP1's delete request, as
 //              mission.cpp Despawn); aEvent switches dropped.
 //     both:    clearArea 0x0084DBC0 bits 0 / 1, requestGameOver 0x007F3060 (1 / 0xC), a requestArea 0x0083B7A0 from
 //              LP2's own code while in an area, and the scene switches to aCampaignResult / aGameOver are dropped
@@ -391,14 +391,15 @@ void Sweep() {
     EachUnit([&](u8* u, int line) {
         if (u == me || line == 13 || g_sweptUnits.count(u)) return;
         DWORD fl = 0;
-        u8 cat = 0, act = 0, grp = 0, team = 0;
+        u8 cat = 0, act = 0, grp = 0, side = 0;
         unsigned short grp2 = 0;
         if (!Rd(u + 4, &fl) || ((fl & 7) != 1 && (fl & 7) != 2)) return;   // alive
         if (!Rd(u + 0x1F, &cat) || cat < 1 || cat > 3 || !Rd(u + 0x18, &act) || act != 1) return;
         if (!Rd(u + 0xCD1, &grp) || grp == 127 || (Rd(u + 0x1160, &grp2) && grp2 == 127)) return;   // ours / dev spawns
-        if (!Rd(u + 0xD86, &team)) return;
-        bool enemy = cat == 2 ? team == 3 : team >= 2;   // you and the AI partners are team 1
-        if (enemy) go.push_back(u);
+        // side +0xCD0 (LP2: 1 player / partner, 2 NPC, 3 enemy, 5 object, 0 an empty VS). Not +0xD86: that is LP1's
+        // team byte; in LP2 units it reads 0x30 for everyone (measured 2026-12-22 in 1-3)
+        if (!Rd(u + 0xCD0, &side)) return;
+        if (side == 2 || side == 3) go.push_back(u);
     });
     int n = 0;
     for (u8* u : go) if (QuietLeave(u)) { g_sweptUnits.insert(u); n++; }
@@ -439,7 +440,8 @@ bool ConstructProgressBlocked() { return g_blocked; }
 bool CProfileActive() { return ConstructProfileNow().kind != CProfile::Off; }
 bool CProfileEmptyNow() { return ConstructProfileNow().kind == CProfile::Empty; }
 bool CProfileMissionNow() { return ConstructProfileNow().kind == CProfile::Mission; }
-bool CProfileNoProgress() { return g_blocked || CProfileActive(); }
+// the profile set for the coming load counts too: Warp / the menu write their progress lines before the area loads
+bool CProfileNoProgress() { return g_blocked || CProfileActive() || ConstructProfileNext().kind != CProfile::Off; }
 
 void CProfileRefused(const char* what) {
     long n;
@@ -637,7 +639,19 @@ door::Json CProfileCommand(const std::vector<std::string>& args, const std::stri
         ConstructProfileOnEnd(v == "on" ? fn : nullptr);
         return ok();
     }
-    if (sub != "status" && !sub.empty()) return err("cprofile set empty|mission|off [pickups] [vs] | status | block on|off | endtest on|off");
+    if (sub == "simulate") {   // tests: feed a gate as if LP2's own code had called it (the gate's answer; nothing of LP2 runs)
+        std::string w = arg(1);
+        bool took;
+        if (w == "clear") took = CProfileGateClearArea(0, true);
+        else if (w == "gameover") took = CProfileGateClearArea(1, true);
+        else if (w == "area") took = CProfileGateRequestArea(1, 2, true);
+        else if (w == "results") took = CProfileGateScene("aCampaignResult", true);
+        else return err("cprofile simulate clear|gameover|area|results");
+        Json j = ok();
+        j["intercepted"] = took;
+        return j;
+    }
+    if (sub != "status" && !sub.empty()) return err("cprofile set empty|mission|off [pickups] [vs] | status | block on|off | endtest on|off | simulate clear|gameover|area|results");
     ConstructProfile now = ConstructProfileNow(), next = ConstructProfileNext();
     Json j = ok();
     j["now"] = Name(now.kind);

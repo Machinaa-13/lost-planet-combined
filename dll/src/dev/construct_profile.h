@@ -29,7 +29,7 @@ void ConstructProfileInstall();
 bool CProfileActive();         // Now().kind != Off
 bool CProfileEmptyNow();       // Now().kind == Empty
 bool CProfileMissionNow();     // Now().kind == Mission
-bool CProfileNoProgress();     // ConstructProgressBlocked() || CProfileActive(): progress writers refuse
+bool CProfileNoProgress();     // ConstructProgressBlocked() || a profile now or for the next load: progress writers refuse
 // a progress writer refused (counted for `cprofile status`; what = "stats", "unlocks", "rank", "ini", "hints" ...)
 void CProfileRefused(const char* what);
 // lp1\lp1_match.cpp hkSpawn: true = don't make this ObjSet record (kind 0 Hm .. 4 Wp) in an EMPTY profile

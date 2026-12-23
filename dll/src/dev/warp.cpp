@@ -704,7 +704,8 @@ bool ApplyTables(const WarpLevel& l) {
     // same, so the mission prefix (lp1\mission.cpp Lp1MissionPrefix) is rebuilt for the load
     const bool profile = ConstructProfileNext().kind != CProfile::Off || ConstructProfileNow().kind != CProfile::Off;
     if ((profile || !SameTables(Lp1CurrentTable(), want)) && !Lp1SetTable(want)) return false;  // every ";"-separated table, extras added by lp1_redirect
-    if (CProfileNoProgress()) CProfileRefused("ini [LP1Test] Redirect");   // Forge9m 2026-12-22: Construct never writes the Continue state
+    // Forge9m 2026-12-22: Construct never writes the Continue state; what counts is the profile of the load this warp makes
+    if (ConstructProgressBlocked() || ConstructProfileNext().kind != CProfile::Off) CProfileRefused("ini [LP1Test] Redirect");
     else WritePrivateProfileStringW(L"LP1Test", L"Redirect", Wide(DropBakeTables(want)).c_str(), (g_gameDir + L"\\LPC.ini").c_str());   // Forge8 (ForgeCheck 20)
     return true;
 }
