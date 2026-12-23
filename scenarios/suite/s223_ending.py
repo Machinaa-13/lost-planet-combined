@@ -8,9 +8,13 @@ notes\lp1-missions.md "Mission 0's ending (End0, 2026-11-08)"):
      the gate, lunges again, then cmd 0x10 (0x006E8440 = requestMissionClear): the mission clear. LP1: 37 s after 13/26.
   4. Then d22x02 (the flow's next row) and the report.
 Drives our copy through the zones in LP1's order by teleports (cut-scenes skipped), then boards the VS through the
-door (`mission board`: LP2's own ride, cThink::commandRideVs), walks it through the gate and waits."""
+door (`mission board`: LP2's own ride, cThink::commandRideVs), walks it through the gate and waits.
+Guard1 2026-12-22 (s223-SQ13, had no test): between 13/26 and the clear the squad's two VS fight by LP1's programs. LP1
+(squad12\end_tour1, end_tour2): record 5 = uVs08 dashes between points x 539..4611, record 7 = uVs04 strafes round
+(3138..3954, z -51472..-49442); both fire."""
 import json
 import math
+import re
 import time
 
 NAME = "s223 ending: no clear at VS boarding; gate, 13/19 -> 11/5, Green Eye cmd 0x10 ends the mission (LP1)"
@@ -47,6 +51,28 @@ def flag(s, kind, no):
         return bool(w & (0x80000000 >> no))
     except (IndexError, ValueError):
         return None
+
+
+def squad_vs(s, vs, shots, vs04_t, ge):
+    """s223-SQ13: both squad VS follow LP1's fight programs and fire (positions once a second, 13/26 -> clear; shots from
+    the squad's own event lines, which are not in the door's event ring)"""
+    span = {k: [min(p[0] for p in v), max(p[0] for p in v), min(p[2] for p in v), max(p[2] for p in v)] if v else None
+            for k, v in vs.items()}
+    s.log("    squad VS x / z ranges %s, shots %s" % (span, {k: (v[0], v[-1]) if v else None for k, v in shots.items()}))
+    a, b = span[5], span[7]
+    s.check("s223-SQ13: uVs08 dashes across the hall (LP1 x 539..4611 = 41 m)", a is not None and a[1] - a[0] >= 3000, span=a,
+            samples=len(vs[5]))
+    # LP1's uVs04 can be dead ~18 s after 13/26 (row s223-SQ13), so only that long is compared. OPEN GAP (Guard1 2026-12-22), so a
+    # number and not a check: LP1 drifts EAST (squad12\\end_tour1, foes3\\end_a: x 3139..4992), ours WEST (3 of 3 runs, to x < 2900)
+    early = [p for t, p in vs04_t if t <= 18.0]
+    xs, zs = [p[0] for p in early] or [0], [p[2] for p in early] or [0]
+    moved = sum(1 for i in range(1, len(xs)) if math.hypot(xs[i] - xs[i - 1], zs[i] - zs[i - 1]) > 15)   # LP2's brain: 3 of 16
+    s.number("uvs04_x_18s", xs[-1], " (LP1 3877 / 4743)")
+    s.check("s223-SQ13: uVs04 strafes, not standing (LP2's brain stood)", len(early) >= 8 and
+            math.hypot(max(xs) - min(xs), max(zs) - min(zs)) >= 400 and moved >= 0.6 * (len(early) - 1), moved=moved, x=[round(v) for v in xs], z=[round(v) for v in zs])
+    s.log("    Green Eye while uVs04 fights (x, z): %s" % ge)
+    s.check("s223-SQ13: both fire at Green Eye", all(len(v) >= 1 and v[-1] > 0 for v in shots.values()),
+            shots={str(k): v[-1:] for k, v in shots.items()})
 
 
 def wait_flag(s, seq, kind, no, timeout):
@@ -232,12 +258,28 @@ def run(s):
     # 3. Green Eye script 12: 13/26, walk north, lunge, cmd 0x10 = the clear
     f26 = wait_flag(s, seq, 13, 26, 60)   # first run: Green Eye #2 reaches script 12 ~31 s after 11/5 (LP1 31.5 s)
     s.check("Green Eye script 12 sets 13/26 after 11/5", f26.get("ok"))
-    clr = s.wait_event("lp1_log", since=seq, timeout=120, text="*uAk10*cmd 0x10*requestMissionClear*")
+    vs, shots, vs04_t, ge = {5: [], 7: []}, {5: [], 7: []}, [], []
+    t_c, clr = time.time(), {}
+    while time.time() - t_c < 120 and not clr.get("ok"):
+        clr = s.wait_event("lp1_log", since=seq, timeout=1, text="*uAk10*cmd 0x10*requestMissionClear*")
+        sq = s.call("mission", "squad")
+        us = [u.get("pos") for u in s.call("mission", "ak10").get("units", []) if u.get("pos")]
+        ge.append([(round(q[0]), round(q[2])) for q in us])
+        for line in sq.get("events", []):
+            m = re.search(r"VS #(\d+) fight: step .* (\d+) shots", line)
+            if m and int(m.group(1)) in shots:
+                shots[int(m.group(1))].append(int(m.group(2)))
+        for m in sq.get("members", []):
+            if m.get("vs") and m.get("id") in vs and m.get("pos"):
+                vs[m["id"]].append(m["pos"])
+                if m["id"] == 7:
+                    vs04_t.append((time.time() - t_c, m["pos"]))
     s.check("the mission clear comes from Green Eye's cmd 0x10 (LP1 0x006E8440)", clr.get("ok"))
     if f26.get("ok") and clr.get("ok"):
         dt = clr["event"]["t"] - f26["event"]["t"]
         s.number("13_26_to_clear", dt, " s")
         s.check("13/26 -> clear within 15..90 s (LP1 37 s)", 15 <= dt <= 90, dt=dt)
+        squad_vs(s, vs, shots, vs04_t, ge)
     s.shot()
 
     # 4. Flow2 2026-11-25 (Chris: "an after action report after every mission, even LP1"): our Action Report at the
