@@ -159,13 +159,12 @@ TWINS = [
     # ticks (1.2 s). " hold": such elements (motion kind 0) get hold 0xFFFF ticks, bit 0 cleared (Cine9's held_static for
     # the demos); " replace" ends them (the DLL ends the other idx's sets of the same list on the post, so nobody <->
     # taken swaps them). Spawned in the open on LP2h (s104): drawn and kept 8 s (scratch break6 fxtest q12.jpg).
-    # Still OFF (Break6): LP2 asks for the post's lamp while the stage loads. The first load: before our stage start
-    # (fxtwin not on yet) -> LP2's white stars stay; a later load (s111 -> s104): twinned, but the set is gone when the
-    # stage runs (fxtwin children 0, nothing drawn, c4). Asked again at run time (door fxtwin request uOm7100
-    # dataposts) the held sets stay on the post (children 3, c6). Needed: the DLL re-asks kept rules after the load.
-    # ("act_om7100_ikd_dataposts", "uOm7100", "on", "om710001", [], "idx=0x18 fixmat=0 replace hold", "uOm7100::captureUpdate 0x00877DA0 (0x50000E9)"),
-    # ("act_om7100_ikd_dataposts", "uOm7100", "on", "om710002", [1], "g=1 idx=0x18 fixmat=0 replace hold", "uOm7100::captureUpdate 0x00877DA0 (0x50000EA)"),
-    # ("act_om7100_ikd_dataposts", "uOm7100", "on", "om710002", [0], "g=0 idx=0x19 fixmat=0 replace hold", "uOm7100::captureUpdate 0x00877DA0 (0x50000EB)"),
+    # LP2 asks for the post's lamp while the stage loads: the first load before our stage start (LP2's white stars
+    # stayed), a later load twinned but queued and dropped at the unload (nothing). The DLL keeps a hold rule's
+    # requests and asks again 1 s into the stage (lp1_fxtwin.cpp KeptFrame; door fxtwin status kept_*).
+    ("act_om7100_ikd_dataposts", "uOm7100", "on", "om710001", [], "idx=0x18 fixmat=0 replace hold joint", "uOm7100::captureUpdate 0x00877DA0 (0x50000E9)"),
+    ("act_om7100_ikd_dataposts", "uOm7100", "on", "om710002", [1], "g=1 idx=0x18 fixmat=0 replace hold joint", "uOm7100::captureUpdate 0x00877DA0 (0x50000EA)"),
+    ("act_om7100_ikd_dataposts", "uOm7100", "on", "om710002", [0], "g=0 idx=0x19 fixmat=0 replace hold joint", "uOm7100::captureUpdate 0x00877DA0 (0x50000EB)"),
     # debris (uOm862e family): LP2's twin of the contact rule asks its provider index 7 for kind-0 pieces; LP1's dust
     # comes from lp1_fxtwin.cpp's contact callback (DUST below) for every kind
     ("*", "uOm862e", "drop", "-", [], "idx=7", "LP1: om__0030..32 / om863301 from the contact (DUST)"),
@@ -384,6 +383,10 @@ def convert(out, log=print):
                         rest_on_ground(el2, rest_tpl)
                     if " hold" in " " + opts:
                         hold_while_kept(el2)
+                    if " joint" in " " + opts.replace(" joints", "") and mode == "on" and inst["joint"] >= 0:
+                        # Break6: on the owner's joint as LP1 (common +0x3C; the post is LP1's model, same joint ids):
+                        # the halo is 102 cm above joint 6 (45 cm) = at the cap; from the origin it was inside the post
+                        blk = bytearray(el2.blocks[0]); L.setf(blk, 0x3C, "i", inst["joint"]); el2.blocks[0] = bytes(blk)
                     els.append(el2)
             written.add(name)
             if not els:
