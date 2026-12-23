@@ -177,6 +177,42 @@ void PartyFrame(void* ctrlCamera) {  // camera update (rebuild.cpp), main thread
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 
+// Roar4 2026-12-22: walls that switch on during play (s111's dome hull at the boss wake, lp1_final.cpp) can leave a
+// partner on the wrong side, closer than the 40 m catch-up: it stays stuck there. Called by the wall's owner.
+int PartyGatherAcross(const float o[3], const float n[3], float back, float halfWidth, float ahead, const char* why) {
+    int moved = 0;
+    __try {
+        BYTE* me = g_me;
+        if (!me || Online() || DevFly()) return 0;
+        const float* mp = (const float*)(me + 0x30);
+        if (mp[0] == 0.f && mp[1] == 0.f && mp[2] == 0.f) return 0;
+        float l = sqrtf(n[0] * n[0] + n[2] * n[2]);
+        if (l < 1e-3f) return 0;
+        float nx = n[0] / l, nz = n[2] / l;
+        int slot = 0;
+        for (BYTE* u = LineFirst(13); u; u = *(BYTE**)(u + 0xC), slot++) {
+            if (u == me || slot >= 16) continue;
+            if (!(*(DWORD*)(u + 4) & 0x400)) continue;   // frozen (door 'party off'): leave it parked
+            float* p = (float*)(u + 0x30);
+            float along = (p[0] - o[0]) * nx + (p[2] - o[2]) * nz;          // < 0: behind o (outside)
+            float lateral = fabsf((p[0] - o[0]) * nz - (p[2] - o[2]) * nx);  // off the axis
+            if (along >= 0.f || along < -back || lateral > halfWidth) continue;   // your side, or not in the corridor
+            float before[3] = {p[0], p[1], p[2]};
+            float side = 60.f * float(moved + 1);
+            p[0] = mp[0] + nx * ahead - nz * side;
+            p[1] = mp[1] + 20.f;
+            p[2] = mp[2] + nz * ahead + nx * side;
+            Moved& m = g_moved[slot];
+            m.unit = u; m.t = Now(); m.retried = false;   // the catch-up's fall check covers it too
+            m.to[0] = p[0]; m.to[1] = p[1]; m.to[2] = p[2];
+            moved++;
+            Log("party: %s: %s in the corridor (%.0f, %.0f, %.0f; %.1f m behind, %.1f m off the axis) -> (%.0f, %.0f, %.0f)",
+                why, ClassName(u), before[0], before[1], before[2], -along / 100.f, lateral / 100.f, p[0], p[1], p[2]);
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return moved;
+}
+
 // ---------------------------------------------------------------- engage range
 // Each partner's cCharParam keeps the game's own values (base) and what we last wrote (applied). If the game
 // rewrites a value (a new unit at the same address, a respawn, an FSM "Char Param Set"), the new one becomes the base.

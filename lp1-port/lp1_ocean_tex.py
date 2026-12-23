@@ -55,6 +55,30 @@ OCEAN_FAR_COLOUR = (0.90, 0.96, 1.0)
 OCEAN_FAR_W = (0.0, 0.4, 0.7, 0.85, 0.95)
 
 
+# Look7 2026-12-22: the constants of the DLL's sea shader (dll/src/lp1/lp1_sea.cpp: LP1's XfWater formula per pixel on
+# our plane; the bakes below are only what shows with [LP1Look] SeaShader=0). Geometry, repeats, bump height and speed are
+# LP1's own; the colours are in LP2's pre-fog space, fitted to real LP1 at s104 s6 (near, player on the ledge) and r03 (far).
+SEA_LOOK = dict(fresnel=(0.1, 0.0, 0.05, 0.1),            # F.x, F.y, horizon band half width, rim gain
+                deep=(0.30, 0.37, 0.44), shallow=(0.30, 0.37, 0.44),
+                sky=(0.95, 1.02, 1.1), low=(0.36, 0.42, 0.50))
+
+
+def sea_files(waves, oc):
+    """(sea.txt, sea_waves.bin) for lp1_sea.cpp from LP1's wave map (rTexture bytes) and env_mod.lp1_ocean's dict."""
+    import numpy as np
+    out, info = lp1_tex.convert(waves, "ocean_waves")
+    if info["lp2_format"] != lp1_tex.FMT_BGRA8 or info["w"] != 256:
+        raise ValueError("sea: expected a 256 px uncompressed wave map, got format %d, %d px" % (info["lp2_format"], info["w"]))
+    img = np.frombuffer(out, np.uint8, 256 * 256 * 4, struct.unpack_from("<I", out, 0x14)[0]).reshape(256, 256, 4)
+    L = SEA_LOOK
+    txt = ["# LP1's OceanWater for lp1_sea.cpp (stage_mod.py / lp1_ocean_tex.sea_files, Look7)",
+           "plane %g %g %g %g" % (oc["x0"], oc["z0"], oc["y"], oc["bump"]),
+           "tile %.9g %.9g" % (oc["tex_scale"][0] / (oc["x1"] - oc["x0"]), oc["tex_scale"][1] / (oc["z1"] - oc["z0"])),
+           "speed %g %g" % tuple(oc["bump_speed"]), "fresnel %g %g %g %g" % L["fresnel"]]
+    txt += ["%s %g %g %g" % ((k,) + L[k]) for k in ("deep", "shallow", "sky", "low")]
+    return ("\n".join(txt) + "\n").encode(), img[..., [2, 1]].tobytes()
+
+
 def _tex_bgra_levels(levels, like):
     """LP2 TEX format 39 from BGRA8 levels (bytes, largest first, square), header fields copied from `like` (a format-39
     TEX made by lp1_tex.convert)."""

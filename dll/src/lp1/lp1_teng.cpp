@@ -30,7 +30,7 @@
 // HUD: LP2's cockpit reads mEnergy itself, so the T-ENG gauge (ours and LP2's) shows the drain. lp1_vsonly.cpp (s223,
 // on foot with no T-ENG after the gate = death) reads the same gauge and works with any mode.
 // Switches: [Rules] ThermalEnergy (host rule, live: re-read every second); [LP1Test] TengVsDrain=1 (0 = keep LP2's own
-// VS drain in LP1 drain mode). Notes: notes\engine\units-and-characters.md "T-ENG rules (Thermal)", notes\lp1-missions.md.
+// VS drain in LP1 drain mode), TengHitLp1=1 (T-ENG lost to hits as LP1). Notes: notes\engine\units-and-characters.md "T-ENG rules (Thermal)", notes\lp1-missions.md.
 #include "../lpc.h"
 #include "lp1_teng.h"
 #include <intrin.h>
@@ -284,28 +284,26 @@ int __fastcall hkEnergy(u8* u, void* edx, int a) {
 
 bool Lp1Heal(u8* u) { return IsLocal(u) && TengModeNow() == TengMode::Lp1Drain; }
 
-}  // namespace
-
-// Diff2 2026-12-10: LP1 damageCore 0x00716950 at 0x007172CF: a hit on the unit the local player controls (not invincible)
-// costs it damage x 0.01 (0x00C5CE00) T-ENG (addEnergy 0x00701AB0) when it is a VS (category 2) or the level is Extreme.
-// Measured in real LP1 (LP1b, s104, the mound uAk00 on you; work\scratch\diff2\hitdrain_*.json): Normal 500 life ->
-// T-ENG only the drain's step, Extreme 450 / 450 / 1050 life -> 4.5 / 4.5 / 10.5 T-ENG at the hit frame. LP1 drain mode.
-// Called by lp1_tough.cpp's damage rules with the damage as dealt (our units = LP1's / 10).
-void Lp1TengOnHit(void* unit, float dmg) {
-    u8* u = (u8*)unit;
-    if (!(dmg > 0.f) || !IsLocal(u) || TengModeNow() != TengMode::Lp1Drain) return;
-    u8 cat = 0;
-    if (!Rd(u + kCat, &cat) || !(cat == 2 || Lp1Level() == 3)) return;
-    float e = 0.f;
-    if (!Rd(u + kEnergy, &e)) return;
-    float loss = dmg * 10.f * 0.01f;   // our damage = LP1's / 10 (the [Melee] / [Blast] tables), whatever your mLifeMax
-    float ne = e - loss;
-    Wr(u + kEnergy, ne > 0.f ? ne : 0.f);
-    g_st.hitLoss += e - (ne > 0.f ? ne : 0.f);
-    g_st.hits++;
+// T-ENG lost to hits (Diff2 2026-12-10, Vs9 2026-12-22). LP1 damageCore 0x00716950 at 0x007172CF: a hit on the unit the
+// local player controls (not invincible) costs it damage x 0.01 (0x00C5CE00) T-ENG when it is a VS (category 2, every
+// level) or the level is Extreme. LP2 kept the rule at the end of its own damage core (0x009D6635, call of addEnergy
+// 0x009C3AC0 at 0x009D667E, x 0.01 = 0x0136B6FC), but its damage is LP1's / 10 (life 100 / 600 instead of 1000 / 6000):
+// a tenth of LP1's loss. In LP1 drain mode that one call is scaled to LP1's damage, for you on foot and in your VS.
+// (Diff2 first took the on-foot loss itself, on top of LP2's own tenth: 1.1x.) [LP1Test] TengHitLp1=1 (0 = LP2's tenth).
+constexpr uintptr_t kHitLossReturn = 0x009D6683;
+constexpr float kLp1PerLp2Damage = 10.f;
+typedef bool(__fastcall* AddEnergy_t)(u8*, void*, float);
+AddEnergy_t oAddEnergy;
+int g_hitLp1 = 1;
+bool __fastcall hkAddEnergy(u8* u, void* edx, float d) {
+    if ((uintptr_t)_ReturnAddress() != kHitLossReturn || !(d < 0.f)) return oAddEnergy(u, edx, d);
+    if (g_hitLp1 && IsLocal(u) && TengModeNow() == TengMode::Lp1Drain) d *= kLp1PerLp2Damage;
+    float e0 = 0.f, e1 = 0.f;
+    Rd(u + kEnergy, &e0);
+    bool r = oAddEnergy(u, edx, d);
+    if (IsLocal(u) && Rd(u + kEnergy, &e1)) { g_st.hitLoss += e0 - e1; g_st.hits++; }
+    return r;
 }
-
-namespace {
 
 // ---- 0x00C54E50 heal start test (thiscall, one stack arg, RET 4)
 typedef bool(__fastcall* HealStart_t)(u8*, void*, int);
@@ -437,6 +435,8 @@ void Lp1TengInstall() {
     done = true;
     g_ini = g_gameDir + L"\\LPC.ini";
     g_vsDrain = GetPrivateProfileIntW(L"LP1Test", L"TengVsDrain", 1, g_ini.c_str());
+    g_hitLp1 = GetPrivateProfileIntW(L"LP1Test", L"TengHitLp1", 1, g_ini.c_str());
+    HookCode((void*)0x009C3AC0, (void*)hkAddEnergy, (void**)&oAddEnergy, "uCharacterBase::addEnergy 0x009C3AC0 (Vs9: LP1's T-ENG loss on hits)");
     bool ok = HookCode((void*)0x009C3CA0, (void*)hkEnergy, (void**)&oEnergy, "LP2 energy update 0x009C3CA0 (Thermal: LP1 T-ENG drain)");
     ok &= HookCode((void*)0x00C54E50, (void*)hkHealStart, (void**)&oHealStart, "heal start test 0x00C54E50 (Thermal: LP1 heal)");
     ok &= HookCode((void*)0x00C54EE0, (void*)hkHealDelay, (void**)&oHealDelay, "heal delay 0x00C54EE0 (Thermal: LP1 heal)");
@@ -446,5 +446,5 @@ void Lp1TengInstall() {
     if (!ok) Log("ERROR: teng: hooks incomplete: THERMAL ENERGY may only partly work");
     g_rulesPoll = 0;
     PollRules();
-    Log("teng: THERMAL ENERGY host rule installed: [Rules] ThermalEnergy = %s ([LP1Test] TengVsDrain=%d)", TengModeName(g_mode), g_vsDrain);
+    Log("teng: THERMAL ENERGY host rule installed: [Rules] ThermalEnergy = %s ([LP1Test] TengVsDrain=%d TengHitLp1=%d)", TengModeName(g_mode), g_vsDrain, g_hitLp1);
 }

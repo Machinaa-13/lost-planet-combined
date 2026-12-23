@@ -332,10 +332,11 @@ def props2_walk(stage, nat, out_root, boxes, dry, name="walk_props", slot=None, 
     return rel, walk_row(stage, nat, out_root, rel, slot, rep, redirect, dry)
 
 
-def walk_row(stage, nat, out_root, rel, slot, rep, redirect, dry):
+def walk_row(stage, nat, out_root, rel, slot, rep, redirect, dry, para3=0):
     """The stage's ScrList (the one its redirect table names): one walk row (mType 2, mPara2 1) for our collision file
     `rel` in `slot`, and `rel` in the stage's redirect_doors.txt. Returns rep (with "scrlist" / "redirect").
-    (Roar2 2026-12-22: split out of props2_walk for the LP1 code-loaded collisions, code_cols.)"""
+    (Roar2 2026-12-22: split out of props2_walk for the LP1 code-loaded collisions, code_cols.)
+    para3 = the row's mPara3: != 0 = LP2 registers the collision switched off (Roar4: s111's dome hull, as LP1)."""
     sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "xfs"))
     import xfs8
     if redirect is not None:
@@ -363,7 +364,7 @@ def walk_row(stage, nat, out_root, rel, slot, rep, redirect, dry):
     ours = lambda r: (r.get("mListName") or "").lower().startswith(mine) or \
         (r.get("mListName") or "").lower() in CODE_COL_PATHS   # Roar2: the code-loaded LP1 collisions are ours too
     have = [r for r in rows if r and r.get("mType") == 2 and (r.get("mListName") or "").lower() == rel.lower()]
-    if have and have[0].get("mPara1") == slot:
+    if have and have[0].get("mPara1") == slot and (have[0].get("mPara3") or 0) == para3:
         rep["scrlist"] = "already has the row: " + sl
         return rep
     taken = [r for r in rows if r and r.get("mType") == 2 and r.get("mPara1") == slot and r not in have]
@@ -375,12 +376,14 @@ def walk_row(stage, nat, out_root, rel, slot, rep, redirect, dry):
     for r in taken:
         r.update(mType=0, mListName="", mPara1=0, mPara2=0, mPara3=0, mPara4=0)
     if have:
+        moved = have[0].get("mPara1") != slot
         have[0]["mPara1"] = slot
+        have[0]["mPara3"] = para3   # Roar4: an older row of ours (mPara3 0) gets the new registration state
         k = rows.index(have[0])
-        how = "row %d moved to slot %d" % (k, slot)
+        how = "row %d %s" % (k, ("moved to slot %d" % slot) if moved else ("mPara3 set to %d" % para3))
     else:
         k = next(i for i, r in enumerate(rows[:256]) if r and not r.get("mType"))
-        rows[k].update(mType=2, mListName=rel, mPara1=slot, mPara2=1, mPara3=0, mPara4=0)
+        rows[k].update(mType=2, mListName=rel, mPara1=slot, mPara2=1, mPara3=para3, mPara4=0)
         how = "row %d added" % k
     write(sl, xfs8.from_json(j), dry)
     rep["scrlist"] = "%s%s to %s" % (how, " (freed from %d older row(s))" % len(taken) if taken else "", sl)
@@ -392,9 +395,12 @@ def walk_row(stage, nat, out_root, rel, slot, rep, redirect, dry):
 # FUN_009c9b90(slot, path, type) (type 1 walk, 2 bullet, 3 both). s111: cScr111::vfunc_05 (LP1 0x009C4E20) puts
 # scr\stage1\s111\ataris111_e3 (in m10_s110.arc; 450 faces, 323 copies of ataris111's, the rest smooth the dome) in
 # slot 5 as walk. The boss's ceiling crawl (uAk40, probe ray + walk adjust) climbs the dome on it; without it ours got
-# stuck at (-950, 3540, -30960). (LP1 stage, LP1 path, arc that holds it, LP1 slot, kind 1 walk / 2 bullet)
-CODE_COLS = {"s111": [("scr\\stage1\\s111\\ataris111_e3", "m10_s110", 5, 1)]}
-CODE_COL_PATHS = set(("lpc" + B + p).lower() for v in CODE_COLS.values() for p, _, _, _ in v)
+# stuck at (-950, 3540, -30960). (LP1 stage, LP1 path, arc that holds it, LP1 slot, kind 1 walk / 2 bullet, off)
+# Roar4 2026-12-22: off = 1: registered switched OFF (ScrList mPara3 1), as LP1's cScr111::vfunc_05 leaves it (it
+# switches slot 5 off right after the load); uOm8300::updateDoor 0x008839A0 switches it on with 13/6 at the boss wake
+# (ours: lp1_final.cpp, slot 5 follows 13/6). Solid from the load, it closed the hive entrance (final_s111_iris).
+CODE_COLS = {"s111": [("scr\\stage1\\s111\\ataris111_e3", "m10_s110", 5, 1, 1)]}
+CODE_COL_PATHS = set(("lpc" + B + v_[0]).lower() for v in CODE_COLS.values() for v_ in v)
 
 
 def code_cols(stage, nat, out_root, dry, redirect):
@@ -402,7 +408,7 @@ def code_cols(stage, nat, out_root, dry, redirect):
     + a ScrList row in LP1's slot + the path in redirect_doors.txt. Returns [rep]."""
     import lp1_sbc
     out = []
-    for path, arc, slot, kind in CODE_COLS.get(stage, []):
+    for path, arc, slot, kind, off in CODE_COLS.get(stage, []):
         e = find_entry([arc], path, mtlib.lp1_type_id("rCollision"))
         if e is None:
             out.append(dict(file=path, scrlist="not found in %s.arc: not added" % arc))
@@ -414,9 +420,9 @@ def code_cols(stage, nat, out_root, dry, redirect):
             raise RuntimeError("%s: %s" % (path, probs[:3]))
         rel = "lpc" + B + path
         write(_lpc(out_root, rel + ".sbc"), data, dry)
-        rep = dict(file=rel + ".sbc", slot=slot, faces=info.get("polys"), why="LP1 loads it from code (cScr vfunc_05)")
+        rep = dict(file=rel + ".sbc", slot=slot, faces=info.get("polys"), off=off, why="LP1 loads it from code (cScr vfunc_05)")
         if kind == 1:
-            walk_row(stage, nat, out_root, rel, slot, rep, redirect, dry)
+            walk_row(stage, nat, out_root, rel, slot, rep, redirect, dry, para3=off)
         else:
             rep["scrlist"] = "bullet collision: no row written (walk rows only so far)"
         out.append(rep)

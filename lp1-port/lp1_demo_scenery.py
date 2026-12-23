@@ -81,7 +81,7 @@ def main(argv):
         data, rep = lp1_mod.convert(e.data, "lpc\\", flat_nm=flat_nm, black_mm=black_mm, black_cm=black_cm,
                                     white_lm=white_lm)
         mdl = lp1_mod.Lp2Model(data)
-        baked = 0
+        baked, lm7 = 0, []
         if not raw_lm:
             for k, t in enumerate(mdl.textures):
                 lp1name = t[4:] if t.lower().startswith("lpc" + B) else t
@@ -90,8 +90,8 @@ def main(argv):
                 srcp = os.path.join(root, t + ".tex")
                 dst_rel = t + "_lpcbake"
                 scale = stage_mod.lp1_tex_scale(lp1tex[lp1name])
-                stage_mod.write(os.path.join(root, dst_rel + ".tex"),
-                                stage_mod.bake_lightmap(open(srcp, "rb").read(), scale, None, 0.0))
+                stage_mod.write_baked(os.path.join(root, dst_rel + ".tex"), open(srcp, "rb").read(), scale, None, 0.0)
+                lm7.append(dst_rel)
                 mdl.textures[k] = dst_rel
                 baked += 1
             mdl.tex_raw = None
@@ -112,6 +112,8 @@ def main(argv):
                 data = mdl.encode()
                 print("   mirrors: %d materials (%s)" % (len(mf), ", ".join(sorted({rt for _, rt, _ in mf}))))
         stage_mod.write(os.path.join(root, "lpc", path + ".mod"), data)
+        if lm7:   # Look7 2026-12-22: the BC7 twins (stage_mod.write_baked)
+            stage_mod.write_lm7_table(os.path.join(root, "lpc"), path.replace(B, "_").lower(), lm7, root)
         print("%s: %s.mod (%d textures, %d lightmaps baked, %d materials, %d meshes) -> game\\%s" % (
             demo, "lpc" + B + path, n, baked, len(rep["materials"]), len(rep["meshes"]), copy))
         for k, v in rep["dropped"].items():
