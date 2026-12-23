@@ -26,6 +26,12 @@ So each LP2 Akrid model that has an LP1 model of the same name gets LP1's words 
 counts match, else LP1's first lit material's) and VsModel2's neutral cube (lp1_vs08.env_cube_tex / add_env_cube) in
 its _CM slot. Mesh, skeleton, textures, LP2's own glow words 20..22 (lp1_akglow.cpp drives them) stay LP2's.
 The light half (LP1's warm attr-8 specular sun) is env_mod.py's (Lumen12).
+
+The mask (Hive8, 2026-12-22): MM in the formula above. LP2 could ship a white 8 x 8 dummy as the _MM of models whose own
+materials show no sheen; LP1's _MM of the same models averages 40..150 of 255. With LP1's words and LP2's white mask the
+sheen was up to 6x LP1's: the hive's walkers (ak0b, LP1 76) were chrome. A model whose LP2 _MM is white now uses LP1's
+_MM (<out>\\lpc\\akrid\\spec\\<name>, bound in the model's texture list). Models where LP2 kept a real mask (ak00, 02, 04,
+08, 0f, 11, 13, 15, 18: LP1's, within 2 of 255) are left alone. MASK_HOLD: white in LP2 too, but not changed yet.
 """
 import argparse, glob, os, struct, sys, zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -115,6 +121,53 @@ def patch(d2, words1):
     return bytes(d), log
 
 
+MASK_HOLD = {"ak09": "the Dongo's s223 reflection (AkridEnvScale s223:2, Dead3) was fitted with the white mask"}
+
+
+def lp1_akrid_masks():
+    """LP1's Akrid _MM textures by lower-case path (first pack that has each)."""
+    t1, out = mtlib.lp1_type_id("rTexture"), {}
+    for p in sorted(glob.glob(os.path.join(SRC1, "*.arc"))):
+        for n, d in arc_find(p, lambda t, n: t == t1 and n.lower().startswith(B.join(("model", "ak", "")))
+                             and "_mm" in n.lower().split(B)[-1]).items():
+            out.setdefault(n, d)
+    return out
+
+
+def lp2_white_masks():
+    """Paths of LP2's Akrid _MM textures that are plain white (no mask)."""
+    import lp1_texdec
+    t2, out = mtlib.type_id("rTexture"), set()
+    for p in sorted(glob.glob(os.path.join(AUTOARC, "uAk*.arc"))):
+        for n, t in arc_find(p, lambda y, n: y == t2 and "_mm" in n.lower().split(B)[-1]).items():
+            _, b, c, f = struct.unpack_from("<IIII", t, 4)
+            w, h = (b >> 17) & 0x1FFF, c & 0x1FFF
+            if f not in (19, 23, 25) or w * h > 1024:     # the dummies are 8 x 8 / 32 x 32
+                continue
+            px = lp1_texdec.decode(19 if f in (19, 25) else 23, w, h, t[struct.unpack_from("<I", t, 0x14)[0]:])
+            if min(px[i] for i in range(0, len(px)) if i % 4 != 3) >= 250:
+                out.add(n)
+    return out
+
+
+def bind_masks(d, white, masks):
+    """MOD bytes with each white LP2 _MM in its texture list replaced by LP1's; (bytes, {our path: LP1 texture})."""
+    d, use = bytearray(d), {}
+    hdr = struct.unpack_from("<HHHHIIIIIIIIIIIII", d, 4)
+    for i in range(hdr[8]):
+        o = hdr[12] + 64 * i
+        path = bytes(d[o:o + 64]).split(b"\0")[0].decode("latin1").lower()
+        if path not in white:
+            continue
+        # a model with more masks in LP2 than in LP1 (ak16_MM-01..): LP1's first one
+        src = path if path in masks else min((k for k in masks if k.rsplit(B, 1)[0] == path.rsplit(B, 1)[0]), default=None)
+        if src:
+            ours = SUB + src.split(B)[-1]
+            use[ours] = masks[src]
+            d[o:o + 64] = ours.encode("latin1").ljust(64, b"\0")
+    return bytes(d), use
+
+
 def write(path, data, dry):
     if dry:
         return "dry"
@@ -146,6 +199,7 @@ def main():
         return os.path.join(out, rel[4:] if lpc_mode and rel.lower().startswith("lpc" + B) else rel)
     only = {x.strip().lower() for x in a.only.split(",") if x.strip()}
     m1, m2 = lp1_models(), lp2_models()
+    white, masks = lp2_white_masks(), lp1_akrid_masks()
     lines = ["# LP1's Akrid sheen (lp1_akspec.py, Lumen12): LP2's Akrid models with LP1's specular / fresnel / reflection"
              " words and LP1's neutral reflection cube. LP1 stages only (src\\lp1\\lp1_akrid.cpp, [LP1Look] AkridLp1Spec)."]
     n = 0
@@ -163,12 +217,22 @@ def main():
             print("%-6s LP1 model has no lit material: skipped" % key)
             continue
         d, log = patch(d2, words1)
+        used = {}
+        if key not in MASK_HOLD:
+            d, used = bind_masks(d, white, masks)
         d = lp1_vs08.add_env_cube(d, CUBE)
         rel = SUB + key
         st = write(dst(rel + ".mod"), d, a.dry)
         print("%-6s %s -> %s.mod (%s): %s" % (key, name2, rel, st, "; ".join("m%d %s -> %s" % x for x in log[:3]) +
                                               (" ..." if len(log) > 3 else "")))
         lines.append("rModel\t%s\t%s" % (name2, rel))
+        for ours, src in sorted(used.items()):
+            import lp1_ak10_model
+            tex = lp1_ak10_model.convert_texture(src, ours.split(B)[-1])[0]
+            print("       mask %s.tex (%s): LP1's for LP2's white one" % (ours, write(dst(ours + ".tex"), tex, a.dry)))
+            line = "rTexture\t%s\t%s" % (ours, ours)   # not in any archive: loaded from the file
+            if line not in lines:
+                lines.append(line)
         n += 1
     # the nests: Kin2's LP1 ak0d (lp1_akrid.py, LP1's own words already) drawn for LP2's ak65; same model again with the
     # cube, under the same key, in its own table (lp1_akrid.cpp lists it before redirect_lp1_akrid.txt, nests on only)
