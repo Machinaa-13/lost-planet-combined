@@ -669,6 +669,8 @@ Json StatusJson() {
 
 }  // namespace
 
+bool Lp1WalkSlot(int slot, bool on, int* id) { return WalkSlot(slot, on, id); }   // Roar4 2026-12-22 (lp1_final.cpp: s111's dome hull)
+
 // Props2 2026-11-08: lpc\<stage>\doors\redirect_doors.txt (lp1_doors.py: the props' own collision files, s223's catwalks) for
 // Lp1MissionPrefix: in front of the stage's tables, so the pipeline's env tables can't drop it. "" = none.
 std::string Lp1BreakPrefix(const std::string& stage) {

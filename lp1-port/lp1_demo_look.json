@@ -458,7 +458,6 @@
   ],
   "pairs": 6,
   "note": "6 pairs; luma LP1 90.5, ours 79.1 -> 89.5; sat LP1 0.38, ours 0.19 -> 0.37",
-  "grade": "fit",
-  "grade_note": "Cine8 2026-11-26: LP1's exact level correct is further from LP1 here (s111's hive cave renders much redder than LP1's before the grade): the fitted curves stay"
+  "grade_note": "Room1 2026-12-22: LP1's exact level correct (was the fitted curves since Cine8 2026-11-26: our cave was twice too bright and red because LP1's per-cut mLightMapScale was not converted; lp1_demo.py LM_SCALE does it now)"
  }
 }

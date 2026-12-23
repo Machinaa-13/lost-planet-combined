@@ -28,6 +28,7 @@
 #include "../lpc.h"
 #include "mission.h"
 #include "lp1_hints.h"   // Hint 2026-11-24
+#include "lp1_break.h"   // Roar4 2026-12-22: Lp1WalkSlot (s111's dome hull)
 #include <cstdio>
 #include <cstring>
 #include <mutex>
@@ -55,6 +56,21 @@ int g_hints;                 // pages asked for since the install (log / status)
 bool g_akHint;               // s223: 1/1 already set for this load
 // 2. s111
 bool g_bossWoke;
+// Roar4 2026-12-22: s111's dome hull scr\stage1\s111\ataris111_e3 (ScrList slot 5, lp1_doors.py CODE_COLS). LP1's
+// cScr111::vfunc_05 0x009C4E20 registers it and switches it OFF at once; uOm8300::updateDoor 0x008839A0 switches it ON
+// on s111 when 13/6 is set (uAk40's set-up at group 6's wake), as the iris shuts. So you walk in through the iris and
+// the boss climbs the dome. Ours: slot 5 follows 13/6 on every s111 frame (also off at a load with 13/6 clear, whatever
+// the ScrList row says: an old row without mPara3 can't block the entrance), switched in the frame of the wake.
+int g_hullSync = 1;          // [LP1Test] S111HullOnWake=1 (0 = leave slot 5 as the ScrList registered it)
+int g_hullOn = -1;           // state we put slot 5 in during this load (-1 = not yet)
+bool g_hullMissing;          // slot 5 has no collision in this load (logged once)
+// With the hull on the entrance is shut: AI partners still in the hive corridor (they follow ~3-8 m behind you, inside
+// the 40 m catch-up) were stuck outside for the whole fight. LP1 has no partners (Missions 0 / 1); ours go across the
+// iris plane next to you, once a second while the hull is on (party.cpp PartyGatherAcross). [LP1Test] S111HullPartners=1
+int g_hullPartners = 1;
+double g_hullGatherAt;
+const float kIrisPos[3] = {525.f, 1191.f, -31531.f};   // s111 Om[1] uOm8300 (the hive's iris)
+const float kIrisIn[3] = {-113.f, 0.f, -1110.f};        // into the hall: (763, 1220, -30923) -> (650, 1568, -32033)
 // 3. s104 -> next stage
 bool g_roofWoke;             // s104 group 42 woke during this load
 bool g_roofPending;          // set 13/2 when the next stage of mission 1 loads
@@ -126,7 +142,8 @@ void ShowRoofPieces() {
     int n = 0;
     for (auto& h : g_hidden) {
         DWORD fl = 0;
-        if (Rd(h.unit + 4, &fl) && ((fl & 7) == 1 || (fl & 7) == 2) && UnitGroup(h.unit) == 42 && WrU(h.unit + 4, fl | 0x800u)) n++;
+        // Cine9 2026-12-22: IsObject too: a remembered address, so ask that it is still an object before the write
+        if (Rd(h.unit + 4, &fl) && ((fl & 7) == 1 || (fl & 7) == 2) && IsObject(h.unit) && UnitGroup(h.unit) == 42 && WrU(h.unit + 4, fl | 0x800u)) n++;
     }
     if (!g_hidden.empty()) Lp1MissionLog("final: s104 roof broken (13/1 after group 42's wake): %d roof piece(s) drawn again", n);
     g_hidden.clear();
@@ -144,6 +161,9 @@ void OnLoad(const char* stage) {
     g_mission = mission;
     g_akHint = false;
     g_bossWoke = false;
+    g_hullOn = -1;
+    g_hullMissing = false;
+    g_hullGatherAt = 0;
     g_roofWoke = false;
     g_hidden.clear();
     g_scanned = false;
@@ -164,6 +184,27 @@ void OnFrame(const char* stage, double now, float) {
         if (!T(13, 6)) {
             S(13, 6, "LP1 uAk40 set-up 0x0079E9D0 (s111: its group 6 woke)");
             Lp1MissionLog("final: s111 boss group 6 woke: uAk40's set-up sets 13/6, the hive's iris opens (LP1 0x008839A0)");
+        }
+    }
+    if (g_stage == "s111" && g_hullSync && !g_hullMissing) {
+        int want = T(13, 6) ? 1 : 0;
+        if (want != g_hullOn) {
+            int id = -1;
+            if (Lp1WalkSlot(5, want != 0, &id)) {
+                g_hullOn = want;
+                Lp1MissionLog("final: s111 dome hull ataris111_e3 (slot 5, sCollision id %d) %s (LP1: off at the stage load, on with 13/6 in uOm8300::updateDoor 0x008839A0)",
+                              id, want ? "ON: 13/6 is set" : "OFF: 13/6 clear, you can walk in");
+            } else {
+                g_hullMissing = true;
+                Lp1MissionLog("final: s111 has no collision in ScrList slot 5 (no ataris111_e3 row: run lp1_doors.py s111); nothing to switch");
+            }
+        }
+        if (g_hullOn == 1 && g_hullPartners && now - g_hullGatherAt >= 1.0) {
+            g_hullGatherAt = now;
+            // the hive corridor: up to 30 m behind the iris, 6 m either side of the way in (the hall's own floor
+            // north-west of the iris is 8+ m off that axis: partners fighting there stay put)
+            int n = PartyGatherAcross(kIrisPos, kIrisIn, 3000.f, 600.f, 250.f, "s111 dome hull on (entrance shut)");
+            if (n) Lp1MissionLog("final: s111 dome hull on: %d partner(s) outside the iris moved in next to you", n);
         }
     }
     if (g_stage == "s104") {
@@ -188,6 +229,8 @@ const Lp1StageHook kHook = {"final: audit fixes (hints, s111 boss flag, s104 roo
 void Lp1FinalInstall() {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     g_on = GetPrivateProfileIntW(L"LP1Test", L"FinalFixes", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
+    g_hullSync = GetPrivateProfileIntW(L"LP1Test", L"S111HullOnWake", 1, (g_gameDir + L"\\LPC.ini").c_str());
+    g_hullPartners = GetPrivateProfileIntW(L"LP1Test", L"S111HullPartners", 1, (g_gameDir + L"\\LPC.ini").c_str());
     Lp1MissionAddHook(&kHook);
     Log("lp1 final: audit fixes %s ([LP1Test] FinalFixes): LP1 hint flags, s111 13/6 at the boss wake, s104 13/2 / roof pieces",
         g_on ? "on" : "off");

@@ -19,6 +19,13 @@ DMG = (0.8, 1.0, 1.2, 1.5)
 MELEE = {(1, 0): 40.0, (1, 1): 40.0, (1, 2): 70.0, (1, 3): 70.0, (1, 0xA): 50.0, (1, 0xB): 50.0, (1, 0x10): 30.0}
 
 
+def lost_ok(d, want, tol=0.6):
+    """The life lost is `want`, or twice that when this hit's record has a critical chance (hit +0x42, %; both games roll
+    it and double the damage)."""
+    lost = d.get("drop", -1)
+    return abs(lost - want) <= tol or ((d.get("crit") or 0) > 0 and abs(lost - 2 * want) <= 2 * tol)
+
+
 def count(s, cls):
     r = s.units("--class", cls, "--kind", "all", "--limit", "0")
     r = r if isinstance(r, list) else r.get("units", [])
@@ -92,12 +99,12 @@ def run_level(s, lv):
         a = int(d.get("att_act", -1))
         want = MELEE.get((a >> 8, a & 0xFF))
         want = None if want is None else want * DMG[lv]
-        if want is None or abs(d["out"] - want) > 0.05:
-            bad.append((hex(a), d["in"], d["out"], want))
+        if want is None or not lost_ok(d, want):   # Vs9: the life really lost (LP2's own level scale runs after "out")
+            bad.append((hex(a), d["in"], d["out"], d.get("drop"), want))
     s.check("uAk00 hits on you = LP1 / 10 per act x %.1f on %s (LP1's enemy damage by level)" % (DMG[lv], LEVELS[lv]), not bad,
-            hits=[(hex(int(d.get("att_act", -1))), d["in"], d["out"]) for d in calls][:12], bad=bad[:6])
+            hits=[(hex(int(d.get("att_act", -1))), d["in"], d["out"], d.get("drop")) for d in calls][:12], bad=bad[:6])
     hl, hd = s.read("teng.hitLoss") - hl0, s.read("teng.hitDrains") - hd0
-    dealt = sum(d["out"] for d in calls)
+    dealt = sum(d.get("drop", 0) for d in calls)
     s.number("teng_hit_loss", round(hl, 2))
     if lv == 3:
         s.check("Extreme: each hit on you cost LP1's damage x 0.01 T-ENG (LP1 drain)", hd == len(calls) and abs(hl - dealt * 0.1) < 0.05,

@@ -13,8 +13,6 @@ bool TengModeFromHost();         // true when the value came from the session ho
 // "rules"); a guest's HostRule() answers from that copy, everyone else from their own LPC.ini. "" = not set.
 std::string HostRule(const char* key, bool* fromHost = nullptr);
 bool TengDoorGet(const char* name, double* v);   // door fields teng.* (door/fields.cpp)
-// Diff2 2026-12-10: LP1's T-ENG loss when your unit is hit on Extreme (or in a VS): damage (our life units) x LP1's 0.01
-void Lp1TengOnHit(void* unit, float dmg);
 
 // Flow3 2026-11-25: LP1 builds your character anew at a mission start and after MISSION FAILED > Retry
 // (cInfoGame::loadContinue 0x009A3940 keeps no T-ENG): T-ENG 1000 (measured, game\LP1e). mission.cpp arms it at such a
