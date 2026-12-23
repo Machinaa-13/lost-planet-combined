@@ -31,7 +31,12 @@ def run(s):
     seq0 = s.event_seq()
     s.teleport(17855, 60, -49192)   # zone h2: the leader's run to the walkway (LP1 cmd 1 33)
     rows, t0 = [], time.time()
-    while time.time() - t0 < 14:
+    # Squad7 2026-12-22: until the climb (0x2800) is over, at most 25 s (was a fixed 14 s: on a loaded PC the climb was
+    # still running when the window closed)
+    while time.time() - t0 < 25:
+        acts_now = [a for _, a, _ in rows]
+        if 0x2800 in acts_now and acts_now[-1] != 0x2800 and time.time() - t0 > 8:
+            break
         gt = s.call("read", "time.gameTime").get("value") or 0
         for u in s.call("units", "list", "--kind", "H", "--class", "uHm04", "--fields", "mActNo", "--limit", "4").get("units", []):
             if 15500 < u["pos"][0] < 17600 and -50300 < u["pos"][2] < -48200:
@@ -65,6 +70,22 @@ def run(s):
         j -= 1
     aim = round(pull[1] - seq[j][1], 2) if j < i else None
     turned = any(x[0] == 0x2002 for x in seq[j:i])
+    # the game's own game-time stamps when the log has them (the door polls above can stall on a loaded PC): the turn
+    # act's length ("squad turn act: #0 done after X s game time") + the wire's start after it ("squad grapple: member
+    # #0 act 2500 ... (+Y s)", counted from the anchor's start)
+    import re
+    turn_s, wire_s = None, None
+    for e in s.events(seq0, "lp1_log"):
+        t = str(e.get("text") or e.get("msg") or "")
+        m = re.search(r"squad turn act: #0 done after ([\d.]+) s game time", t)
+        if m and wire_s is None:
+            turn_s = float(m.group(1))
+        m = re.search(r"squad grapple: member #0 act 2500 status \S+ at .*\(\+([\d.]+) s\)", t)
+        if m and wire_s is None:
+            wire_s = float(m.group(1))
+    if wire_s is not None:
+        aim = round((turn_s or 0.0) + wire_s, 2)
+        turned = turn_s is not None
     s.number("aim_s", aim, " s (LP1 0x1100 0.6-0.72)")
     s.check("he turns / aims before the shot (LP1 0x1100: 0.6-0.72 s to 0x2500)", aim is not None and 0.45 <= aim <= 0.95,
             aim=aim, turn_act=turned, acts=["%04X" % (x[0] or 0) for x in seq[j:i + 1]])
