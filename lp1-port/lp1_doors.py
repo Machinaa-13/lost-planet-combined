@@ -175,7 +175,9 @@ MODEL_PATH = {"uOm8637": "scr\\stage2\\s223\\om8637"}   # Props2 2026-11-08: mod
 # blade tips turn away from the light and only the dark red BM is left: the MM part fades in between these two distances
 # from the texture's middle (by eye from w1). LPC_IRIS="kd,ks,scale,gamma,core0,core1" for tests ("1.35,1.25,1,1,-2,-1" =
 # before).
-_IRIS = [float(x) for x in os.environ.get("LPC_IRIS", "0.5,1.0,2.2,1.4,0.07,0.13").split(",")]
+# Doors1 2026-12-23 (lead): back to the values of before; 0.5,1.0,2.2,1.4,0.07,0.13 burnt the petals white at 6.5 m
+# (47 / 73 % of the middle against LP1's 0 / 9 %). Hive10 refits it with LP1's colour on team/hive11.
+_IRIS = [float(x) for x in os.environ.get("LPC_IRIS", "1.35,1.25,1,1,-2,-1").split(",")]
 GLOW_MODELS = {
     "om8300": dict(kd=_IRIS[0], ks=_IRIS[1], tint=(1.0, 0.93, 0.74), lm=1.0, scale=_IRIS[2], gamma=_IRIS[3], core=_IRIS[4:6]),
 }
