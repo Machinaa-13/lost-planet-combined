@@ -55,9 +55,19 @@ def run(s):
     if not order:
         return
     i = seq.index(pull)
-    aim = seq[i - 1] if i > 0 else None
-    s.check("he stops and aims before the shot (act 0, LP1 0x1100 0.6 s)", aim is not None and aim[0] == 0 and 0.4 <= aim[2] - aim[1] + 0.05 <= 0.9,
-            aim=aim and round(aim[2] - aim[1], 2))
+    # Squad7 2026-12-22: LP1's "aim" is its turn act 0x1100 (uHuman::vfunc_345 0x00830F20: turn motion 0xC / 0xD, 17
+    # frames), and 0x2500 starts when it ends: LP1p 60 Hz (work\scratch\squad7\lp1_startturn.json) 0x1100 0.025 ->
+    # 0x2500 0.744 s = 0.72 s; Squad2's LP1i trace 0.6 s. Ours: the turn act (0x2002, lp1_leadermot.cpp) + 0.15 s
+    # (lp1_sqgrapple.cpp kAimAfterTurn), or 0.6 s standing (act 0) when no turn motion plays. So the check is the time
+    # from the first of those acts to 0x2500, LP1 0.6-0.72 s, either way
+    j = i
+    while j > 0 and seq[j - 1][0] in (0, 0x2002):
+        j -= 1
+    aim = round(pull[1] - seq[j][1], 2) if j < i else None
+    turned = any(x[0] == 0x2002 for x in seq[j:i])
+    s.number("aim_s", aim, " s (LP1 0x1100 0.6-0.72)")
+    s.check("he turns / aims before the shot (LP1 0x1100: 0.6-0.72 s to 0x2500)", aim is not None and 0.45 <= aim <= 0.95,
+            aim=aim, turn_act=turned, acts=["%04X" % (x[0] or 0) for x in seq[j:i + 1]])
     hang_s = climb[1] - hang[1]
     s.number("hang_s", round(hang_s, 2), " s (LP1 0.6)")
     s.check("hangs at the rim ~0.6 s (LP1 0x2600 0.6 s)", 0.4 <= hang_s <= 0.85, hang_s=hang_s)
