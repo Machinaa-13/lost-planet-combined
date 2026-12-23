@@ -42,8 +42,12 @@ struct Mat { float file[3]; float last[3]; float envFile = -1.f, envLast = -1.f;
 // words 16..19 + VsModel2's neutral cube) read 6-24 % darker at LP1's spot and facing. Same pose, live writes
 // (work\scratch\dead3\sheen_var.py): env power word 19 (material +0x3C) x2 gives far / near / side 68.3 / 70.9 / 45.2
 // vs LP1 61.8 / 77.1 / 42.0 (x1: 57.9 / 58.5 / 34.6). [LP1Look] AkridEnvScale = "stage:factor,..." (default s223:2).
+// Hive8 2026-12-22: "stage/class:factor" (class = hex, 09 = Dongo) beats the stage's own number for that class. The Dongo
+// needed it: its x2 was fitted over LP2's white specular mask; with LP1's mask (lp1_akspec.py) the same look is a larger
+// number, and the Green Eye / Trilids / nests, whose masks were LP1's all along, keep x2.
+float g_envClass[256];    // 0 = none
 float g_envScale = 1.f;   // the loaded stage's factor (1 = the file's env power)
-std::wstring g_envTable = L"s223:2";
+std::wstring g_envTable = L"s223:2,s223/09:6.3";
 volatile LONG g_envWrites;
 std::unordered_map<u8*, Mat> g_mats;
 SRWLOCK g_lock = SRWLOCK_INIT;
@@ -97,7 +101,7 @@ void __fastcall hkV24(u8* self, void* edx, u8* mat) {
     oV24(self, edx, mat);
     {   // Dead3 2026-12-22: the stage's env power factor (the file value remembered per material)
         float env = 0.f;
-        const float k = g_envScale;
+        const float k = g_envClass[cls] > 0.f ? g_envClass[cls] : g_envScale;
         if (Rd(mat + 0x3C, &env)) {
             AcquireSRWLockExclusive(&g_lock);
             auto e = g_mats.find(mat);
@@ -132,6 +136,7 @@ void __fastcall hkV24(u8* self, void* edx, u8* mat) {
 
 void EnvLoad(const char* stage) {
     float k = 1.f;
+    memset(g_envClass, 0, sizeof g_envClass);
     std::wstring t = g_envTable + L",";
     size_t at = 0;
     while (stage && at < t.size()) {
@@ -141,12 +146,17 @@ void EnvLoad(const char* stage) {
         size_t colon = e.find(L':');
         if (colon == std::wstring::npos) continue;
         std::string st(e.begin(), e.begin() + colon);
-        if (_stricmp(st.c_str(), stage) == 0) { float v = (float)_wtof(e.c_str() + colon + 1); if (v > 0.f && v <= 8.f) k = v; }
+        const float v = (float)_wtof(e.c_str() + colon + 1);
+        if (!(v > 0.f && v <= 16.f)) continue;
+        const size_t slash = st.find('/');
+        if (_stricmp(st.substr(0, slash).c_str(), stage) != 0) continue;
+        if (slash == std::string::npos) k = v;
+        else g_envClass[strtoul(st.c_str() + slash + 1, nullptr, 16) & 0xFF] = v;
     }
     g_envScale = k;
     Lp1MissionLog("akglow: %s: Akrid env power x %.2f (AkridEnvScale), %ld env writes so far", stage, k, (long)g_envWrites);
 }
-void EnvUnload(const char*) { g_envScale = 1.f; }
+void EnvUnload(const char*) { g_envScale = 1.f; memset(g_envClass, 0, sizeof g_envClass); }
 const Lp1StageHook kEnvHook = {"akglow: Akrid env power per stage (Dead3)", nullptr, EnvLoad, nullptr, nullptr, EnvUnload};
 
 }  // namespace
@@ -161,7 +171,7 @@ void Lp1AkGlowInstall() {
     g_on = GetPrivateProfileIntW(L"LP1Test", L"AkridGlowLp1", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
     g_nest = GetPrivateProfileIntW(L"LP1Test", L"NestGlowLp1", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
     if (!g_on) { Log("lp1 akglow: [LP1Test] AkridGlowLp1=0: LP2's Akrid glow-map scales on LP1 stages"); return; }
-    { wchar_t v[256] = {}; GetPrivateProfileStringW(L"LP1Look", L"AkridEnvScale", L"s223:2", v, 256, (g_gameDir + L"\\LPC.ini").c_str()); g_envTable = v; }   // Dead3
+    { wchar_t v[256] = {}; GetPrivateProfileStringW(L"LP1Look", L"AkridEnvScale", L"s223:2,s223/09:6.3", v, 256, (g_gameDir + L"\\LPC.ini").c_str()); g_envTable = v; }   // Dead3
     Lp1MissionAddHook(&kEnvHook);
     bool ok = HookCode((void*)0x009AF090, (void*)hkV24, (void**)&oV24,
                        "uCharacter::vfunc_24 0x009AF090 (LP1 Akrid glow-map scale x file colour on LP1 stages, Lumen11)");
