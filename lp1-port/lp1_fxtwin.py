@@ -95,6 +95,12 @@ TWINS = [
     ("grn_ak09_gak_rolllanding", "uAk09", "at", "ak0904", [], "mat=0", "uAk09::vfunc_460 0x00757C30"),
     ("grn_ak09_gak_rolllanding_pc", "uAk09", "at", "ak0904", [], "mat=0", "uAk09::vfunc_460 0x00757C30"),
     ("grn_ak09_gak_apear_dash", "uAk09", "at", "ak0909", [], "", "0x007551D0 (uAk09 appear)"),
+    # Dead3 2026-12-10: LP2's uAk09 drools from its eye when it wakes (requestProviderEffect, s223 tutorial Dongo);
+    # LP1's uAk09 makes no drool set (LP1u s223 fxtrace from the drop to the hold: ak0910, ak0902, ak0900, ak__0b).
+    # ak0910 = uAk09::vfunc_52 0x00754930 (set-up) -> 0x0067CB40(0x600004F, 0, 0, unit, 0, 8, 0, 0x12): group -1 (no
+    # case in the kind-6 switch), but all 6 of its instances (two eye glows, joint 21: sprites + type-12 flares) are
+    # group 1, so buildInstances keeps none at that moment: not twinned (what turns them on is not traced)
+    ("act_ak09_gak_eye_yodare", "uAk09", "drop", "-", [], "", "LP1: no uAk09 drool (s223 fxtrace, Dead2)"),
     # uAk0B (s104) coming out: uAk0B::vfunc_61 0x0076CDA0 -> 0x007681A0 -> 0x0067C1C0(0x5000058, unit pos, dir): ak0b11
     ("act_ak0b_gak_gene_appear", "uAk0B", "at", "ak0b11", [], "", "0x007681A0 (uAk0B::vfunc_61)"),
     # LP2's Akrid step dust: LP1's Akrid feet are the FEET lines below (classes with a FEET line only)
@@ -172,6 +178,10 @@ BREATH = [
 # variant (m, 0)); 0x40000C2 om863301 when the user word has 0x4000000 (case 0x49: no material instances)
 DUST = ["om__0030", "om__0031", "om__0032", "om863301",
         "om863300"]   # Parity6 2026-12-06: uOm862e set-up 0x008DE050, user word & 0x4000000 -> 0x0067C1C0(0x500010D) (Lp1FxTwinRockSetup)
+# Break4 2026-12-10: sets spawned whole at a point by other DLL code (no LP2 request): ak0018 = the s104 roof uAk00's
+# landing (LP1 uAk00::state10 0x00734C90 step 7: vfunc_467 = 0x4000042 at the unit with the ground material under it;
+# every ak0018 instance is material / group -1), spawned by lp1_audit.cpp through Lp1FxTwinSpawnAt
+WHOLE = [("sl_AK", "ak0018")]
 
 
 def lp1_arcs():
@@ -188,6 +198,9 @@ def convert(out, log=print):
     cv.arcs = lp1_arcs() + cv.arcs
     cv.unit_sets = True        # no blanket near fade for effects at units (as lp1_effects.convert_unit_sets)
     cv.type6_sprites = os.environ.get("LP1FXTWIN_TYPE6", "1") != "0"   # LP1 type-6 streaks (drool, sparks) as stretched sprites (GreenEye2's way)
+    # Break4 2026-12-10: type-6 strands on lp2000's ribbon cells are left out (drawn as sprites they were purple discs:
+    # ak0020's drool on s104's roof Akrid); LP1FXTWIN_RIBBON6=1 = drawn as before
+    cv.type6_skip_ribbon_cells = os.environ.get("LP1FXTWIN_RIBBON6", "0") != "1"
     # Fx4: LP1 trail build mode 2 (Cine9's port) in every twin set: the bullet-hit sparks (sh0001 / sh0003), the Akrid
     # snow sprays (uAk09 roll ak0902, uAk00 burst ak0015, boss contact ak1502) are mostly such ribbons. lp1_effects
     # converts them for TRAIL2 == "all" (Lumen10 makes that its default); this converter asks for it either way
@@ -328,6 +341,22 @@ def convert(out, log=print):
             if els:
                 cv.write(X.PREFIX + "twin" + B + name + ".efl", L.build(X.draw_order(els)))
                 log("dust %-14s %s material %s: %d elements" % (name, esl, v, len(els)))
+    for folder, lp1 in WHOLE:   # Break4
+        esl = "effect" + B + folder + B + lp1
+        d = cv.find(X.T_ESL, esl)
+        if not d:
+            missing.append(esl)
+            continue
+        s = X.Lp1Set(esl, d)
+        els = []
+        for inst in s.instances:
+            el2, why = cv.element(inst, s.elements[inst["elem"]])
+            if el2:
+                blk = bytearray(el2.blocks[0]); L.setf(blk, 0, "I", 0xFFFFFFFF); el2.blocks[0] = bytes(blk)
+                els.append(el2)
+        if els:
+            cv.write(X.PREFIX + "twin" + B + lp1 + ".efl", L.build(X.draw_order(els)))
+            log("whole %-13s %s: %d elements" % (lp1, esl, len(els)))
     cv.write(X.PREFIX + "twin" + B + "twin_fx.txt", (chr(10).join("res %s %s" % r for r in cv.resources) + chr(10)).encode())
     cv.write(X.PREFIX + "twin" + B + "twin.txt", (chr(10).join(rules) + chr(10)).encode())
     if missing:
