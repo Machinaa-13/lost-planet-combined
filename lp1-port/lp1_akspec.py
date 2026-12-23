@@ -31,7 +31,7 @@ The mask (Hive8, 2026-12-22): MM in the formula above. LP2 could ship a white 8 
 materials show no sheen; LP1's _MM of the same models averages 40..150 of 255. With LP1's words and LP2's white mask the
 sheen was up to 6x LP1's: the hive's walkers (ak0b, LP1 76) were chrome. A model whose LP2 _MM is white now uses LP1's
 _MM (<out>\\lpc\\akrid\\spec\\<name>, bound in the model's texture list). Models where LP2 kept a real mask (ak00, 02, 04,
-08, 0f, 11, 13, 15, 18: LP1's, within 2 of 255) are left alone. MASK_HOLD: white in LP2 too, but not changed yet.
+08, 0f, 11, 13, 15, 18: LP1's, within 2 of 255) are left alone.
 """
 import argparse, glob, os, struct, sys, zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -119,9 +119,6 @@ def patch(d2, words1):
         w[16:20] = new
         struct.pack_into("<40I", d, mo + 0xA0 * i, *w)
     return bytes(d), log
-
-
-MASK_HOLD = {"ak09": "the Dongo's s223 reflection (AkridEnvScale s223:2, Dead3) was fitted with the white mask"}
 
 
 def lp1_akrid_masks():
@@ -217,9 +214,7 @@ def main():
             print("%-6s LP1 model has no lit material: skipped" % key)
             continue
         d, log = patch(d2, words1)
-        used = {}
-        if key not in MASK_HOLD:
-            d, used = bind_masks(d, white, masks)
+        d, used = bind_masks(d, white, masks)
         d = lp1_vs08.add_env_cube(d, CUBE)
         rel = SUB + key
         st = write(dst(rel + ".mod"), d, a.dry)
