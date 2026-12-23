@@ -115,6 +115,7 @@ static void Init() {
     CameraInstall();
     FilesInstall();
     Lp1RedirectInstall();
+    { void Lp1Lm7Install(); Lp1Lm7Install(); }  // Look7 2026-12-22: [LP1Look] SmoothLightmaps, BC7 lightmaps on LP1 stages (src/lp1/lp1_lm7.cpp)
     Lp1HavokInstall();
     Lp1AreaScriptInstall();
     Lp1CharsInstall();  // Kin 2026-11-02: LP1 characters, [LP1Test] Characters=1 (src/lp1/lp1_chars.cpp, notes\lp1-characters.md)

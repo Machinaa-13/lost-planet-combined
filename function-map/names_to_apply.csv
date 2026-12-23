@@ -102873,6 +102873,7 @@ address,kind,namespace,name,confidence,evidence
 0x0188704c,label,,g_wp03LockDist,high,"Wp03 2026-12-02: uWp03 lock-on distance scores (weapon +0x2188), zero in LP2"
 0x01881738,label,,g_wp03LockAngle,high,"Wp03 2026-12-02: uWp03 lock-on angle scores (weapon +0x218C), zero in LP2"
 0x01896d28,label,,g_shell04WP03Rows,high,"Wp03 2026-12-02: Shell04HitParamTbl[WP03_BULLET_LV1] (6 rows x 0x68 for uWp03, then WP14 KIND4 rows)"
+0x018de844,label,,g_sOccluder,high,sOccluder instance: mUseOccluder +0x20 / mpOccluder +0x8480 (Cine9 2026-12-22; read and toggled live)
 0x00c77c10,function,uWeapon,reloadBegin,high,"Sound12 2026-12-02: vfunc_344 (twin of LP1 0x008430A0): mReloadTimer from data +0x36, slot 0x624/0x640/0x5A0/0x5BC; MG uWp30::vfunc_468 asks WP_10 11 inside it; thiscall, plain RET"
 0x00cd0d80,function,uWp30,seReload,medium,"Sound12 2026-12-02: vfunc_468: WP_10 request 11 at the gun (sPlanet2Sound::playSeAt), called from uWeapon::vfunc_344"
 0x00577190,function,sSound,seParamScale,high,"Sound12 2026-12-02: thiscall (res, req, owner, float v, byte, dB flag) RET 0x18 -> queueSe type 5 sub 2: voice +0x78 volume x v (0x0057D910)"
@@ -102981,6 +102982,14 @@ address,kind,namespace,name,confidence,evidence
 0x008081a0,function,sHavok,setWorldGravity,high,"Forge7 2026-12-10: thiscall (char own, float g[4]) RET 8: own 0 = sGameManager mHavokGravity (+0x511D0), else g; writes the hkpWorld gravity via 0x01067E10 (notes/engine/physics-havok.md)"
 0x007e1750,function,sGameManager,evSetGravity,high,"Forge7 2026-12-10: reflected event Set Gravity (createProperty seq 11): calls 0x008081A0(0, zero)"
 0x01067e10,function,hkpWorld,setGravity,medium,"Forge7 2026-12-10: writes 4 floats at this+0x10, RET 4; only caller sHavok 0x008081A0"
+0x016de488,label,nDraw,g_dxgiFormatTable,high,45 DWORDs: MT texture format word -> DXGI_FORMAT; word 27 patched to BC7 live and drawn (Look7)
+0x004628d0,function,nDraw,Texture_initDesc,medium,decompiled: fills the texture desc from the format word (DXGI table 0x016DE488) and its shader decode tag (Look7)
+0x00462450,function,nDraw,Texture_blockSize,medium,"decompiled: bytes per row / rows by format word, 16 or 8 byte blocks (Look7)"
+0x00462b60,function,nDraw,Texture_isGammaFormat,medium,decompiled: true for the format words read as gamma (Look7)
+0x00462bb0,function,nDraw,Texture_upload,medium,decompiled: creates the D3D11 texture and its view from the mip data (Look7)
+0x008081a0,function,sHavok,setWorldGravity,high,"Forge7 2026-12-10: thiscall (char own, float g[4]) RET 8: own 0 = sGameManager mHavokGravity (+0x511D0), else g; writes the hkpWorld gravity via 0x01067E10 (notes/engine/physics-havok.md)"
+0x007e1750,function,sGameManager,evSetGravity,high,"Forge7 2026-12-10: reflected event Set Gravity (createProperty seq 11): calls 0x008081A0(0, zero)"
+0x01067e10,function,hkpWorld,setGravity,medium,"Forge7 2026-12-10: writes 4 floats at this+0x10, RET 4; only caller sHavok 0x008081A0"
 0x00a002a0,function,uAk00,actDeath,high,"uAk00::vfunc_96 case 0: fall motion 0x75 / 0x72, step 1 -> ice act; LP1 0x007343E0 case 0 (Dead3 2026-12-22)"
 0x009baf20,function,uCharacterBase,actIceCarcassB,medium,"uAk00::vfunc_96 case 0x16 ice carcass act (30, 1500, 450, 30); stops the motion layers (Dead3 2026-12-22)"
 0x008424a0,function,sPlanetEffectVFR,createEffect,high,"Forge8: thiscall on *0x018DE7F0 (rEffectList*, pos[4], euler[4], 0, loopFrame), RET 0x14; returns the effect unit (Construct places effects)"
@@ -102994,3 +103003,14 @@ address,kind,namespace,name,confidence,evidence
 0x00ce1ec0,function,,spawnItemBoxes,high,"Dead4 2026-12-22: cdecl 7 args (pos, kind, dir, count, item, life, owner): uOm7004 item crates; vfunc_321 step 0 (3 x 0x12 / 8 x 0x11); LP1 has none"
 0x009c29f0,function,uCharacterBase,dropItemBoxes,medium,"Dead4 2026-12-22: thiscall (pos, dir, count, item; RET 0x10) from vfunc_317 -> spawnItemBoxes; one crate at a shot kill"
 0x00b175e0,function,,akridHitTEngRelease,high,"Dead4 2026-12-22: thiscall (unit, hit; RET 4) from cThink::vfunc_16: (acc damage / max life) x energy max, capped, 4 pickups; = LP1 0x007BBC40"
+0x01067e10,function,hkpWorld,setGravity,medium,"Forge7 2026-12-10: writes 4 floats at this+0x10, RET 4; only caller sHavok 0x008081A0"
+0x00f73f90,function,cInfoGame,scaleEnemyDamage,high,engine\ai-and-think.md Difficulty: an enemy unit's own hit x by level; only caller damageStateCore 0x009D4CA6 (Vs9)
+0x00b3a090,function,uVitalSuit,vfunc_168_scaleWeakHit,high,engine\ai-and-think.md Difficulty: weak-spot factor of a VS (Vs9)
+0x008081a0,function,sHavok,setWorldGravity,high,"Forge7 2026-12-10: thiscall (char own, float g[4]) RET 8: own 0 = sGameManager mHavokGravity (+0x511D0), else g; writes the hkpWorld gravity via 0x01067E10 (notes/engine/physics-havok.md)"
+0x007e1750,function,sGameManager,evSetGravity,high,"Forge7 2026-12-10: reflected event Set Gravity (createProperty seq 11): calls 0x008081A0(0, zero)"
+0x01067e10,function,hkpWorld,setGravity,medium,"Forge7 2026-12-10: writes 4 floats at this+0x10, RET 4; only caller sHavok 0x008081A0"
+0x00a002a0,function,uAk00,actDeath,high,"uAk00::vfunc_96 case 0: fall motion 0x75 / 0x72, step 1 -> ice act; LP1 0x007343E0 case 0 (Dead3 2026-12-22)"
+0x009baf20,function,uCharacterBase,actIceCarcassB,medium,"uAk00::vfunc_96 case 0x16 ice carcass act (30, 1500, 450, 30); stops the motion layers (Dead3 2026-12-22)"
+0x005e9c60,function,uEffect,moveParticle,medium,"Break5 2026-12-22: per particle: state +0 bits 0-1 (3 = dead: returns |1), then the motion kind switch (0x005EA160 kind 1, moveKind2, 0x005EB270..)"
+0x005ea160,function,uEffect,moveKind1,medium,"Break5 2026-12-22: motion kind 1 (speed / accel along dir; gravity accumulated at +0x1C), ground collision 0x005EEB10 while state bits 0-1 = 1"
+0x005eeb10,function,uEffect,particleCollide,medium,"Break5 2026-12-22: ray vs the scene (vfunc 0xCC / 0xD0); bounces left (particle +1): reflect x restitution; else the collision block's byte 0: 0 = dead (state |3), 1 = lies on the surface, 2 = passes; block = element +0x1A4 (the motion block's 0x100 tail)"

@@ -83,6 +83,8 @@ def report(lp1, lp2_sample=None):
 
 
 if __name__ == "__main__":
+    import safeargs
+    safeargs.check(__doc__)
     src = open(sys.argv[1], "rb").read()
     out, names = convert(src)
     open(sys.argv[2], "wb").write(out)

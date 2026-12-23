@@ -1,4 +1,5 @@
 @echo off
+if not "%~1"=="" (echo tools\audiorec\build.bat takes no arguments: it builds the program. Nothing done.& exit /b 2)
 rem Rig 2026-11-24: builds tools\audiorec\bin\audiorec.exe (ours, GUI subsystem: no console window) and Microsoft's
 rem unchanged ApplicationLoopback sample (tools\audiorec\sample, needs WIL in tools\audiorec\wil-*) as
 rem tools\audiorec\bin\ApplicationLoopback.exe (reference only; it is a console program, never run it in front of Chris).

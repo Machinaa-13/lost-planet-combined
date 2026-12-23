@@ -7,6 +7,9 @@ import os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "lp1-port"))
+import safeargs  # noqa: E402
+safeargs.check(__doc__, argv=safeargs.after_dashes())
 import bpy  # noqa: E402
 import io_lostplanet  # noqa: E402
 from io_lostplanet import bl_import  # noqa: E402

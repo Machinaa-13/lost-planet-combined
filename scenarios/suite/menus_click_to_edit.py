@@ -5,7 +5,8 @@ would be nice to press to be in the menu, so if I hover over something else it d
 Uses the pause menu (the runner's copy is in gameplay): the settings pages and the MODIFIERS rule list are the same code
 as the main menu's SETTINGS and the lobby's MODIFIERS (ui_setpages.cpp, ui_menu.cpp RulesList).
   1. hovering every pause row keeps the open page (OBJECTIVES); a click opens another
-  2. host rule CHANGE RULES MID-GAME On: MODIFIERS row; the wheel over a rule moves the highlight, changes nothing;
+  2. host rule CHANGE RULES MID-GAME On: MODIFIERS row; a click on the WEAPONS category opens it (Roar6); the wheel
+     over a rule moves the highlight, changes nothing;
      a click edits it (menu.editing), the wheel then changes it; Esc ends editing and stays on the page
   3. SETTINGS > CAMERA: the same; Enter ends editing; < > click steps once without editing; keys / pad Left / Right
      change the highlighted row directly
@@ -79,7 +80,12 @@ def run(s):
     click(s)
     s.check("a click opens MODIFIERS", s.read("ui.tab") == T_MOD, tab=s.read("ui.tab"))
 
-    # 2. the rule list: LOADOUTS (row 8)
+    # 2. the rule list: LOADOUTS (kRules row 8), in the WEAPONS category (Roar6 2026-12-22: categories first; a click
+    # on a category opens it)
+    g = hit(s, 5, 2)
+    point(s, g["hitX"], g["hitY"])
+    click(s)
+    s.check("modifiers: a click on WEAPONS opens it", s.read("menu.modCat") == 2, cat=s.read("menu.modCat"))
     c0 = s.read("menu.changes")
     g = hit(s, 2, 8)
     point(s, g["hitVX"], g["hitY"])

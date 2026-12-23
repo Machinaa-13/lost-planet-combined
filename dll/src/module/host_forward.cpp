@@ -45,6 +45,8 @@ void DevTeleported(const float p[3]) FWDV("DevTeleported", (const float*), (p))
 int PartyRead(PartyMember* out, int max) FWD(int, 0, "PartyRead", (PartyMember*, int), (out, max))
 float PartyEngageGet() FWD(float, 1.f, "PartyEngageGet", (), ())                 // Squad 2026-11-02: door coop.engage
 bool PartyEngageSet(float m) FWD(bool, false, "PartyEngageSet", (float), (m))
+int PartyGatherAcross(const float o[3], const float n[3], float back, float halfWidth, float ahead, const char* why)
+    FWD(int, 0, "PartyGatherAcross", (const float*, const float*, float, float, float, const char*), (o, n, back, halfWidth, ahead, why))   // Roar4 2026-12-22: lp1_final.cpp, s111 dome hull
 
 bool DevEnabled() {  // Warp's LPC.warp poll asks this every frame: answer from LPC.ini when no module runs
     {

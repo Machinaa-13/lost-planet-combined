@@ -186,7 +186,8 @@ void ValueChanged();                       // a value row changed (door menu.cha
 // value box behind a row's value: lit while editing; returns the arrow colour to use
 ImU32 ValueBox(ImDrawList* dl, ImVec2 a, ImVec2 b, float alpha, bool editing, float H);
 // door menu.hit*: where the lists drew their rows last frame (tests click / wheel at real row positions)
-enum HitList { HitCampaign = 1, HitModifiers = 2, HitSettings = 3, HitPause = 4 };  // HitPause: the pause menu's left list
+enum HitList { HitCampaign = 1, HitModifiers = 2, HitSettings = 3, HitPause = 4, HitModCats = 5 };  // HitPause: the pause menu's left list
+// HitModCats (Roar6 2026-12-22): modifier categories 0..7, 99 BACK, 100 RESET ALL, 101 a category's RESET, 200 + c its tab
 void HitRow(int list, int row, float x0, float y0, float x1, float y1, float vx0, float vx1, float lx, float rx);
 
 // ---------------------------------------------------------------- video backdrop (ui_backdrop.cpp)

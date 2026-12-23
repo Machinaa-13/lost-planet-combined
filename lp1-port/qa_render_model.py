@@ -183,6 +183,8 @@ def view_model(stage, eye, target, fov=55.0, w=480, h=270, out=None, fog=(3000.0
 
 
 if __name__ == "__main__":
+    import safeargs
+    safeargs.check(__doc__)
     a = sys.argv[1:]
     nums = [float(x) for x in a[1:7]]
     fov = float(a[7]) if len(a) > 7 else 55.0

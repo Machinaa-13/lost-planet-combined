@@ -1837,4 +1837,5 @@ void Lp1MissionRequestClear(const char* who) {
 }
 std::string Lp1MissionStage() { std::lock_guard<std::recursive_mutex> l(g_lock); return g_loaded ? g_st.name : std::string(); }
 int Lp1MissionNumber() { std::lock_guard<std::recursive_mutex> l(g_lock); return g_loaded ? g_st.mission : -1; }
+std::string Lp1MissionNextStage() { std::lock_guard<std::recursive_mutex> l(g_lock); return g_loaded && g_st.lastOfMission ? g_st.nextStage : std::string(); }   // Roar6 2026-12-23
 void* Lp1MissionPlayer() { return Me(); }

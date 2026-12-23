@@ -215,6 +215,33 @@ def reset_state(copy, agent):
     return {"changed": done, "notes": notes}
 
 
+def set_aside_construct(copy, tags):
+    """Turbo3 2026-12-22: a construct scenario starts without a layout someone left on this copy: entering edit offers
+    lpc\\construct\\<map>.autosave.json / <map>.json ("Load the auto-save?"), and that question eats the scenario's keys
+    (train 20261222-161257: construct_pad's A loaded an old floor + platform; the file is used up by that, so the next
+    run passed and the wrong branch was dropped). Moved, not deleted: construct\\set-aside\\ (the newest 20 stay)."""
+    if "construct" not in (tags or ()):
+        return []
+    d = os.path.join(lib.ROOT, "game", copy, "nativePC", "lpc", "construct")
+    keep = os.path.join(d, "set-aside")
+    moved = []
+    try:
+        for f in sorted(os.listdir(d)):
+            if f.lower().endswith(".json") and os.path.isfile(os.path.join(d, f)):
+                os.makedirs(keep, exist_ok=True)
+                os.replace(os.path.join(d, f), os.path.join(keep, "%s-%s" % (time.strftime("%Y%m%d-%H%M%S"), f)))
+                moved.append(f)
+        if moved:
+            for f in sorted(os.listdir(keep))[:-20]:
+                os.remove(os.path.join(keep, f))
+            say("    construct: %s left on this copy: moved to construct\\set-aside" % ", ".join(moved))
+    except FileNotFoundError:
+        pass
+    except OSError as e:
+        say("    construct: couldn't set %s aside: %s" % (d, e))
+    return moved
+
+
 def start_state(copy, agent):
     """Runner 2026-11-28: where the scenario starts: the LP1 stage, mission, checkpoint and its flag word 13 (s223's
     13/23 = 0x100 is the 'past h31' bit that broke s223 scenarios after a late one). One line; never fails the run."""
@@ -306,6 +333,7 @@ def run_one(path, copy, agent, speed=1.0):
     t_pre = time.time()
     settled = settle_first(copy, agent)
     reset = reset_state(copy, agent)
+    reset["construct_set_aside"] = set_aside_construct(copy, getattr(m, "TAGS", ()))
     start = start_state(copy, agent)
     s = lib.S(copy, agent=agent, log=say)
     # Turbo2 2026-12-02: START_STATE = True: the NEEDS warp is a save-state start (lib.S.start, notes\tools\

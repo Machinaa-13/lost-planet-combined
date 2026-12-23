@@ -653,6 +653,8 @@ std::string Lp1Wp03Tables() {
     return t;
 }
 
+bool Lp1Wp03Pin() { PinArchive(); return g_pin != nullptr; }
+
 bool Lp1Wp03DoorGet(const char* name, double* v) {
     if (!strcmp(name, "on")) { *v = g_on; return true; }
     if (!strcmp(name, "patched")) { *v = g_patched ? 1 : 0; return true; }
