@@ -298,9 +298,14 @@ long g_appliedNow, g_applies;
 
 bool g_ruleGame = true, g_ruleKeep = false;
 double g_ruleAt = -1e9;
+unsigned g_ruleGen;
 void ReadRule() {   // [Rules] Loadout / KeepWeapons (host rules), read at most once a second (LPC.ini on disk)
     double now = LpcTestNow();
-    if (now - g_ruleAt >= 1.0 || now < g_ruleAt) {
+    // Roar7 2026-12-23: and at once when the host-rules channel says the rules changed (a guest saw the host's change
+    // up to 2 s late: this timer on top of the channel's own once-a-second poll)
+    unsigned gen = HostRulesGen();
+    if (gen != g_ruleGen || now - g_ruleAt >= 1.0 || now < g_ruleAt) {
+        g_ruleGen = gen;
         g_ruleAt = now;
         std::string v = HostRule("Loadout");
         g_ruleGame = _stricmp(v.c_str(), "Custom") != 0;
