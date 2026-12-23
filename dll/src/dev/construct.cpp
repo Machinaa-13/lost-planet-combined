@@ -3709,6 +3709,7 @@ bool ConstructModeStart(const ConstructMapChoice& m, const std::string& stemIn, 
     if (!g_enabled) { *why = "Construct is switched off ([Construct] Enabled=0)"; return false; }
     if (g_sessAtomic) { *why = "a Construct session is already running"; return false; }
     if (m.key.empty()) { *why = "no map chosen"; return false; }
+    g_pieceStyle.clear();   // Forge10: each session starts with the pieces' own default surface
     std::string stem = stemIn.empty() ? (cont ? m.key : ConstructLayoutNewStem(m.key)) : stemIn;
     if (!StemOfMap(m.key, stem)) { *why = "that layout isn't on this map"; return false; }
     ConstructLayoutInfo li;
