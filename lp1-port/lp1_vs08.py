@@ -29,7 +29,7 @@ LP1's tan vs00; [LP1Test] Lp1Vs00Model=1).
 import argparse, collections, json, math, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import mtlib, lp1_tex, stage_mod
+import mtlib, lp1_tex, stage_mod, lp1_shade
 import lp1_char as K
 
 B = chr(92)
@@ -331,8 +331,7 @@ ENV_CUBE = (255, 255, 255, 1.2)       # r, g, b, scale
 # Paint1 2026-12-22: LP1's per-vertex shade = the tangent's 4th byte (vs04 mean 150 of 255, 124 on dark machinery, 193 on
 # bright armour; vse3 all 255). LP1's XfMaterialStandard multiplies specular, reflection and the per-pixel lights by it
 # (blob 0x11809c, v1.w), not the SH light; LP2's VS pixel shader (695ad245d7f2a18d, v2.w) does the same and the SH light
-# too. We used to write 255. --vertex-shade none = that.
-SHADE = True
+# too. We used to write 255 (lp1_shade.py).
 
 
 def env_cube_tex(r=255, g=255, b=255, scale=1.2, size=8):
@@ -429,7 +428,7 @@ def convert(lp1_data, prefix, rigid=True, mat_mode="lp1", model="vs08", layout=N
                 acc[bmap[b]] += w / 255.0
             tot = sum(acc.values()) or 1.0
             v["w"] = sorted(((bid, w / tot) for bid, w in acc.items()), key=lambda x: -x[1])[:4]
-            v["shade"] = v["t"][3] if SHADE else 255
+            v["shade"] = lp1_shade.of(v, "vs")
             vcache[(mi, k)] = v
         return vcache[(mi, k)]
 
@@ -446,7 +445,7 @@ def convert(lp1_data, prefix, rigid=True, mat_mode="lp1", model="vs08", layout=N
     if layout in ("rigid", "rigid1"):
         data, rep = build_rigid(skin, ref, tris, vert, prefix, mat_mode, one=layout == "rigid1")
     else:
-        data, rep = K.build_model(skin, ref, tris, vert, prefix, True, all_bones=True)
+        data, rep = K.build_model(skin, ref, tris, vert, prefix, True, all_bones=True, shade="vs")
         rep["layout"] = "skin4"
     rep["dropped_meshes"] = bad
     rep["bind_offsets"] = {str(b): o for b, o in bind_off.items() if o > 0.05}
@@ -469,11 +468,8 @@ def main():
     ap.add_argument("--env-cube", default="lp1",
                     help="lp1 (default, VsModel2): the materials' own neutral cube (ENV_CUBE, LP1's measured reflection) "
                          "in the _CM slot; r,g,b,scale for another; none = no cube (LP2 binds its area cube: the old sheen)")
-    ap.add_argument("--vertex-shade", default="lp1", choices=("lp1", "none"), help="LP1's per-vertex shade (SHADE)")
     ap.add_argument("--dry", action="store_true")
     a = ap.parse_args()
-    global SHADE
-    SHADE = a.vertex_shade == "lp1"
     name = a.model
     lp1_arc, lp2_arc, lp2_model, layout, _all = MODELS[name]
     layout = a.layout or layout

@@ -51,7 +51,7 @@ struct Mat { float file[3]; float last[3]; float envFile = -1.f, envLast = -1.f;
 // The Green Eye / Trilids, whose masks were LP1's all along, keep x2.
 float g_envClass[256];    // 0 = none
 float g_envScale = 1.f;   // the loaded stage's factor (1 = the file's env power)
-std::wstring g_envTable = L"s223:2,s223/09:2.5";
+std::wstring g_envTable = L"s223:2,s223/09:4.25";
 volatile LONG g_envWrites;
 std::unordered_map<u8*, Mat> g_mats;
 SRWLOCK g_lock = SRWLOCK_INIT;
@@ -271,7 +271,7 @@ void Lp1AkGlowInstall() {
     g_nest = GetPrivateProfileIntW(L"LP1Test", L"NestGlowLp1", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
     g_sepia = GetPrivateProfileIntW(L"LP1Test", L"SepiaGlowLp1", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;   // Dead5
     if (!g_on) { Log("lp1 akglow: [LP1Test] AkridGlowLp1=0: LP2's Akrid glow-map scales on LP1 stages"); return; }
-    { wchar_t v[256] = {}; GetPrivateProfileStringW(L"LP1Look", L"AkridEnvScale", L"s223:2,s223/09:2.5", v, 256, (g_gameDir + L"\\LPC.ini").c_str()); g_envTable = v; }   // Dead3
+    { wchar_t v[256] = {}; GetPrivateProfileStringW(L"LP1Look", L"AkridEnvScale", L"s223:2,s223/09:4.25", v, 256, (g_gameDir + L"\\LPC.ini").c_str()); g_envTable = v; }   // Dead3
     Lp1MissionAddHook(&kEnvHook);
     if (g_sepia || g_nest) Lp1MissionAddHook(&kSepiaHook);
     bool ok = HookCode((void*)0x009AF090, (void*)hkV24, (void**)&oV24,
