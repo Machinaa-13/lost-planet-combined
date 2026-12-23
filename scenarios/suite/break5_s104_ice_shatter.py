@@ -6,7 +6,13 @@ brown rock chunks (act_ak00_gak_b_ice_crush2 and the uAk0B / uAk09 ice_death lis
   "rest" = LP1's bouncing pieces get LP2's ground-collision motion block (kind 2 + the 0x100 block's sub-block: without
   it LP2 read past our 0x50 blocks and the pieces were never drawn).
 Checks: ak00f0_g0 has rest blocks; kill s104 group 41; the twin fires for b_ice_crush2; the set is above the carcass;
-LP2's own list not made."""
+LP2's own list not made.
+Break6 2026-12-23: LP1's instances on body joints go to <set>_j<id>.efl, made at that joint of the carcass ("joints="),
+the joint -1 ones at the carcass origin (no up= any more: LP1's kind 8 gets the unit, its position); rest pieces keep
+their life but fade only in the last 6 ticks (LP1: solid at 4 s, gone at 5 s). Checks now: rest pieces in the set's
+files (base + joints), rest fade <= 6 ticks, every joint set made at its joint (none at the fallback)."""
+
+import glob
 
 import os
 import struct
@@ -56,10 +62,13 @@ XFAIL = None
 
 def run(s):
     for name in ("ak00f0_g0", "ak0bf0_g0", "ak09f0_g0"):
-        f = twin_file(s, name)
-        els = L.parse(open(f, "rb").read())[1] if os.path.exists(f) else []
-        rest = sum(1 for e in els if len(e.blocks) > 3 and e.blocks[3] and len(e.blocks[3]) == 0x100 and e.kinds[3] == 2)
-        s.check("%s written with ground-resting pieces" % name, rest > 0, elements=len(els), rest=rest)
+        files = [f for f in [twin_file(s, name)] + sorted(glob.glob(twin_file(s, name + "_j*"))) if os.path.exists(f)]
+        els = [e for f in files for e in L.parse(open(f, "rb").read())[1]]
+        rests = [e for e in els if len(e.blocks) > 3 and e.blocks[3] and len(e.blocks[3]) == 0x100 and e.kinds[3] == 2]
+        s.check("%s written with ground-resting pieces" % name, len(rests) > 0, files=len(files), elements=len(els),
+                rest=len(rests))
+        fades = [struct.unpack_from("<H", e.blocks[2], 8)[0] for e in rests if e.blocks[2] and e.kinds[2] == 1]
+        s.check("%s rest pieces solid to the end (fade-out <= 6 ticks)" % name, fades and max(fades) <= 6, fades=sorted(set(fades)))
     st = s.ok("fxtwin", "status")
     h0 = rule_hits(st, "act_ak00_gak_b_ice_crush2", "ak00f0") or 0
     # no notarget: with it LP2 never shatters the carcass (4 runs, 50 s each)
@@ -90,10 +99,15 @@ def run(s):
         y = s.call("read", "@%s+0x34:f32" % hit["addr"]).get("value")
         car = last[0] if last else None   # where the carcass was last seen (gone by the shatter)
         s.number("set_y", y or 0)
-        s.check("the set is above the carcass (up=90)", car is not None and y is not None and y - car[1] > 40,
+        s.check("the set is at the carcass (origin or a body joint)", car is not None and y is not None and -30 < y - car[1] < 300,
                 set_y=y, carcass=car)
     st = s.ok("fxtwin", "status")
     s.number("ak00f0_made", (rule_hits(st, "act_ak00_gak_b_ice_crush2", "ak00f0") or 0) - h0)
+    jr = [r for r in st.get("rules", []) if r.lower().startswith("act_ak00_gak_b_ice_crush2 ") and " -> ak00f0 (" in r]
+    jt = jr[0].split("joints ")[1] if jr and "joints " in jr[0] else ""
+    at = int(jt.split(": ")[1].split(" at")[0]) if ": " in jt else 0
+    miss = int(jt.split("joint, ")[1].split(" not")[0]) if "joint, " in jt else -1
+    s.check("ak00f0's joint sets made at the carcass's joints", at > 0 and miss == 0, joints=jt)
     cen = s.call("fxtwin", "census").get("census", [])
     lp2 = sum(e["n"] - e["twinned"] for e in cen if "act_ak00_gak_b_ice_crush2" in e["key"].lower() and "_pc" not in e["key"].lower())
     s.check("LP2's brown rock list not made", lp2 == 0, lp2_made=lp2)
