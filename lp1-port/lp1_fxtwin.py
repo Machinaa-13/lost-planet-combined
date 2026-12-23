@@ -17,6 +17,7 @@ moments, groups and placements come from LP1's own creators (addresses = LP1, re
 """
 import argparse
 import os
+import struct
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -66,7 +67,9 @@ TWINS = [
     # --- thermal energy pickups uOm7000: appear uOm7000::vfunc_53 0x00871D90 -> 0x0067C1C0(0x50000F6 + size) on the
     # pickup: om700005 group = size (amount +0x1824 < 0.18 / 0.36 / 0.5 / more); taken (cThinkOm7000::vfunc_07 ->
     # 0x00872ED0) 0x50000FA + size: om700006 group = size. LP2 asks index 0x10 + size (Ewaiting) / 0x14 + size (fusing).
-    ("act_om7000_ikd_ewaiting", "uOm7000", "on", "om700005", [0, 1, 2, 3], "gi=0x10", "uOm7000::vfunc_53 0x00871D90"),
+    # Break5 2026-12-22 (m01-VI18): replace = one om700005 per pickup (its glow element is endless; stacked, the ~3
+    # sets per pickup were a bigger, yellower glow than LP1's); the sets lose the pickup's mScale (NO_PARENT_SCALE)
+    ("act_om7000_ikd_ewaiting", "uOm7000", "on", "om700005", [0, 1, 2, 3], "gi=0x10 replace", "uOm7000::vfunc_53 0x00871D90"),
     ("act_om7000_ikd_fusing", "uOm7000", "at", "om700006", [0, 1, 2, 3], "gi=0x14", "0x00872ED0 (cThinkOm7000::vfunc_07)"),
     # pickup gone (time out): uOm7000::vfunc_59 0x00875A60 -> 0x008755D0 -> 0x0067C1C0(0x5000090 / 91 / 92, at the
     # pickup) by amount +0xBA4 (< 51 / 51..100 / > 100): om700002 / 003 / 004 (group -1); LP2 asks Edeath 0xD / 0xE / 0xF
@@ -126,6 +129,33 @@ TWINS = [
     # (group 1, direction y = 0): gfloor = group g on the floor, g + 1 off it
     ("grn_ak01_gak_ice_death", "uAk01", "at", "ak01f1", [0, 1], "g=0 gfloor", "uAk01::vfunc_327 0x0073C720 (0x400004C / 4D by mHitFlag bit 0)"),
     ("grn_ak01_gak_ice_death_pc", "uAk01", "drop", "-", [], "", "LP1 makes one set"),
+    # Break5 2026-12-22: the ice shatter. LP1 0x00703250 (hold end) -> slot 0x51C(0) = uAk0B::vfunc_327 0x00763D40 /
+    # uAk09::vfunc_327 0x00757E00 / uAk00 0x00730D30 -> kind 8 0x0067D420(id, unit, 0, 0x12) (group = id - base; 0x00703760
+    # passes a position, the next id = group 1, only for a shot carcass): ak0bf0 0x8000019 / ak09f0 0x8000013 group 0;
+    # uAk00: vtable +0x760 0x8000000 ak00f0 g0 (body), +0x768 0x8000004 ak00f1 g0 / +0x77C 0x8000007 ak00f2 g1 while
+    # the claw is on (0x00701E50(1) / (0)). LP2 asks ice_death (+ _PC) / b_ice_crush2 (+ _PC), r / l_ice_crush there;
+    # its own sets were brown rock chunks. "free": a world set at the carcass (it is deleted 0.2-0.3 s later, a set
+    # on it would end with it; LP1's pieces fly on ~5 s).
+    # up=: that far above the carcass origin (body centre; uAk09's root joint is 1.3 m up); LP1's instances sit on body joints, at the
+    # carcass origin the slow pieces (2-3 cm/tick) started in the snow and were never seen
+    ("act_ak0b_gak_ice_death", "uAk0B", "at", "ak0bf0", [0], "g=0 free up=90 rest", "uAk0B::vfunc_327 0x00763D40 (0x8000019)"),
+    ("act_ak0b_gak_ice_death_pc", "uAk0B", "drop", "-", [], "", "LP1 makes one set"),
+    ("act_ak09_gak_ice_death", "uAk09", "at", "ak09f0", [0], "g=0 free up=110 rest", "uAk09::vfunc_327 0x00757E00 (0x8000013)"),
+    ("act_ak09_gak_ice_death_pc", "uAk09", "drop", "-", [], "", "LP1 makes one set"),
+    ("act_ak00_gak_b_ice_crush2", "uAk00", "at", "ak00f0", [0], "g=0 free up=90 rest", "0x00730D30 (vtable +0x760 0x8000000)"),
+    ("act_ak00_gak_b_ice_crush2_pc", "uAk00", "drop", "-", [], "", "LP1 makes one body set"),
+    ("act_ak00_gak_r_ice_crush", "uAk00", "at", "ak00f1", [0], "g=0 free up=90 rest", "0x00730D30 (vtable +0x768 0x8000004)"),
+    ("act_ak00_gak_l_ice_crush", "uAk00", "at", "ak00f2", [1], "g=1 free up=90 rest", "0x00730D30 (vtable +0x77C 0x8000007)"),
+    # Break5 2026-12-22 (s223-OB16): data post lights. LP1 uOm7100::captureUpdate 0x00877DA0, on a change of the level
+    # +0x5F4 (|level - 0x50| 0 = nobody, 0x50 = taken): kind 5 0x0067C1C0(id, 0, 0, post, 0, keep, 0, 0x12) on the post.
+    # Nobody: 0x50000E9 om710001 + 0x50000EA om710002 group 1 (orange halo); taken offline by your side (+0x5FA 0):
+    # 0x50000EB group 0 (halo, panel and cap lights) + 0x50000EC group 2 (no instances). LP2 asks its Dataposts list
+    # index 0x18 (nobody, the blue lamp) / 0x19 (taken).
+    # OFF (Break5 2026-12-22): the sets are made (fxtwin status 1 ok each) but nothing shows at the post in s223 and
+    # LP2's white stars go: not visible yet, cause open (post scale is 1, so not the T-ENG parent-scale case).
+    # ("act_om7100_ikd_dataposts", "uOm7100", "on", "om710001", [], "idx=0x18 fixmat=0 replace", "uOm7100::captureUpdate 0x00877DA0 (0x50000E9)"),
+    # ("act_om7100_ikd_dataposts", "uOm7100", "on", "om710002", [1], "g=1 idx=0x18 fixmat=0 replace", "uOm7100::captureUpdate 0x00877DA0 (0x50000EA)"),
+    # ("act_om7100_ikd_dataposts", "uOm7100", "on", "om710002", [0], "g=0 idx=0x19 fixmat=0 replace", "uOm7100::captureUpdate 0x00877DA0 (0x50000EB)"),
     # debris (uOm862e family): LP2's twin of the contact rule asks its provider index 7 for kind-0 pieces; LP1's dust
     # comes from lp1_fxtwin.cpp's contact callback (DUST below) for every kind
     ("*", "uOm862e", "drop", "-", [], "idx=7", "LP1: om__0030..32 / om863301 from the contact (DUST)"),
@@ -197,6 +227,43 @@ def lp1_arcs():
     return out
 
 
+# Break5 2026-12-22 (m01-VI18): LP1 draws a set on a unit at the unit's size 1 whatever the unit's own scale (LP1's T-ENG glow
+# is as wide as an unparented copy, its lump scaled as ours); LP2 multiplies a parented set by the unit's mScale. T-ENG
+# pickups (uOm7000, mScale 0.03-0.07 by amount) made the om700005 glow 15-30x smaller, hidden inside the lump.
+NO_PARENT_SCALE = {"uOm7000"}
+
+
+def lp2_rest_motion():
+    """Break5 2026-12-22: LP2's own landing-chunk motion block (0x100: kind 2 + the ground-collision sub-block at +0x50),
+    read from the player's LP2 (uAk00.arc, act_ak00_gak_b_ice_crush2, the first 0x100 block). Our 0x50 blocks with the
+    collision bit have no sub-block: LP2 reads past the block and the pieces were never seen (s104 shatter)."""
+    for root in (os.path.join(mtlib.ROOT, "game", "LP2"), os.path.join(mtlib.ROOT, "source-files", "LP2")):
+        path = os.path.join(root, "nativePC", "arcLp2Xml", "autoArc", "uAk00.arc")
+        if not os.path.exists(path):
+            continue
+        for e in mtlib.Arc(path).entries:
+            if e.name.lower().endswith("act_ak00_gak_b_ice_crush2"):
+                for el in L.parse(e.data)[1]:
+                    if len(el.blocks) > 3 and el.blocks[3] and len(el.blocks[3]) == 0x100:
+                        return el.blocks[3]
+    return None
+
+
+def rest_on_ground(el, tpl):
+    """Break5: an LP1 bouncing piece (collision bit, no acceleration) -> LP2 motion kind 2 with LP2's sub-block: it lands
+    and lies on the ground until its fade (flags 0x11 and flags2 bits 20 / 22 as LP2's chunks; damping 1 = none)."""
+    m = el.blocks[3]
+    if not m or len(m) != 0x50 or not struct.unpack_from("<I", m, 0)[0] & 1 or struct.unpack_from("<2f", m, 0x40) != (0.0, 0.0):
+        return False
+    m = bytearray(m) + bytearray(tpl[0x50:])
+    L.setf(m, 0x00, "I", 0x11)
+    L.setf(m, 0x04, "I", (struct.unpack_from("<I", m, 4)[0] & 0xFF00FFFF) | (struct.unpack_from("<I", tpl, 4)[0] & 0x00FF0000))
+    L.setf(m, 0x40, "ff", 1.0, 0.0)
+    el.blocks[3] = bytes(m)
+    el.kinds = [el.kinds[0], el.kinds[1], el.kinds[2], 2]
+    return True
+
+
 def convert(out, log=print):
     cv = X.Converter("s223", out, log)
     cv.arcs = lp1_arcs() + cv.arcs
@@ -211,6 +278,7 @@ def convert(out, log=print):
     if os.environ.get("LP1FXTWIN_TRAIL2", "1") != "0":
         X.TRAIL2 = "all"
     written, missing = set(), []
+    rest_tpl = lp2_rest_motion() if os.environ.get("LP1FXTWIN_REST", "1") != "0" else None
     rules = ["# LP1 effect twins for LP2's effect requests on LP1 stages (lp1_fxtwin.py, Fx3). Generated; do not edit.",
              "# twin <LP2 effect list> <owner class|*> <mode> <LP1 file> [g=<n>] [g2=<n>]"]
     for lp2, cls, mode, lp1, groups, opts, src in TWINS:
@@ -231,6 +299,9 @@ def convert(out, log=print):
         variants = [None]
         if " mat=" in " " + opts:   # LP1 passes a material: one file per variant the set has (materialNo -1 or v)
             variants = sorted({i["material"] for i in s.instances if i["material"] >= 0})
+        fixmat = None
+        if " fixmat=" in " " + opts:   # Break5: LP1 always passes this material (uOm7100: 0x0067C1C0(id, 0, ...)): its
+            fixmat = int(opts.split("fixmat=")[1].split()[0])   # instances, one file without a _v suffix
         for g in (groups or [None]):
           for v in variants:
             name = (lp1 if g is None else "%s_g%d" % (lp1, g)) + ("" if v is None else "_v%d" % v)
@@ -238,7 +309,7 @@ def convert(out, log=print):
                 continue
             els = []
             for inst in s.instances:
-                if inst["material"] != -1 and inst["material"] != v:
+                if inst["material"] != -1 and inst["material"] != (fixmat if fixmat is not None else v):
                     continue
                 if g is not None and inst["group"] not in (-1, g):
                     continue
@@ -246,7 +317,15 @@ def convert(out, log=print):
                     continue
                 el2, why = cv.element(inst, s.elements[inst["elem"]])
                 if el2:
-                    blk = bytearray(el2.blocks[0]); L.setf(blk, 0, "I", 0xFFFFFFFF); el2.blocks[0] = bytes(blk)
+                    blk = bytearray(el2.blocks[0]); L.setf(blk, 0, "I", 0xFFFFFFFF)
+                    if mode == "on" and cls in NO_PARENT_SCALE and os.environ.get("LP1FXTWIN_NOSCALE", "1") != "0":
+                        # Break5 2026-12-22: attach scaleMode (bits 24-27) 2 = the parent's scale is taken out
+                        # (LP2 0x005B62A0); 0 multiplied the pickup's mScale (0.065, 0.033, 0.065) into the glow
+                        a = struct.unpack_from("<I", blk, 0x70)[0]
+                        L.setf(blk, 0x70, "I", (a & ~0x0F000000) | 0x02000000)
+                    el2.blocks[0] = bytes(blk)
+                    if " rest" in " " + opts and rest_tpl:
+                        rest_on_ground(el2, rest_tpl)
                     els.append(el2)
             written.add(name)
             if not els:
