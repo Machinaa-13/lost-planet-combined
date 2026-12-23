@@ -10,6 +10,7 @@ are d22x02_vs00r4 on the same model. Two things kept them off the screen:
   renderFlags 0x10 (none set). lp1_demo_fx NO_FADE_SETS (d22x02_vs00r2, d22x02_vs00r4).
 Checks: the converted data, then d22x02 f2277 (paused): the screen region near LP1's (18, 67, 42) (before
 (98, 169, 150)). Region at 1920x1080: [200:500, 540:740] (x, y).
+End11 2026-12-22: + d22x02_182 (the spark streaks past the camera at f2277, e01) in NO_FADE_SETS: its g1-g3 files too.
 Data: lp1_demo.py build d22x02, lp1_demo_fx.py d22x02."""
 import os as _os, struct as _struct, sys as _sys, time
 _HERE = _os.path.dirname(_os.path.abspath(__file__))
@@ -42,12 +43,12 @@ def run(s):
     import lp2_efl
     fx = _os.path.join(ROOT, "game", s.copy, "nativePC", "lpc", "fx", "demo", "d22x02")
     fades = {}
-    for n in ("d22x02_vs00r2_g0", "d22x02_vs00r2_g1", "d22x02_vs00r4"):
+    for n in ("d22x02_vs00r2_g0", "d22x02_vs00r2_g1", "d22x02_vs00r4", "d22x02_182_g1", "d22x02_182_g2", "d22x02_182_g3"):   # End11: + 182 (sparks)
         p = _os.path.join(fx, n + ".efl")
         if _os.path.exists(p):
             els = lp2_efl.parse(p)[1]
             fades[n] = sum(1 for e in els if e.blocks[1] and _struct.unpack_from("<I", e.blocks[1], 4)[0] & 0x4)
-    s.check("cockpit sets carry no near-camera fade (flags04 0x4)", len(fades) == 3 and not any(fades.values()),
+    s.check("cockpit sets (screen, lamps, End11: 182 sparks) carry no near-camera fade (flags04 0x4)", len(fades) == 6 and not any(fades.values()),
             fades=fades)
     sdl = _os.path.join(ROOT, "game", s.copy, "nativePC", "lpc", "demo", "d22x02", "d22x02.sdl")
     d = open(sdl, "rb").read() if _os.path.exists(sdl) else b""
