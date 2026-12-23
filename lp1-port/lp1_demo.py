@@ -33,7 +33,7 @@ array index), u32 key offset, u32 value offset. Track types: 1 root, 2 unit, 3 s
 u32 frame | interpolation << 24. The only change between versions in the records we keep: resource properties are
 type 0x39 in LP1 and 0x80 in LP2; class ids are LP1 (MT19937) vs LP2 (CRC32) hashes of the same names.
 """
-import collections, json, math, os, struct, sys, time
+import collections, hashlib, json, math, os, struct, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import mtlib, lp1_lmt
@@ -174,19 +174,29 @@ if os.environ.get("LP1DEMO_VOLNOISE", "0") == "1":
     EXTRA_FIELDS["uVolumeNoiseFilter"] = [("mPriority", 0x00010606, struct.pack("<i", 26002))]
 # Cine9 2026-12-23 (m01-CS20; first try Room1 2026-12-22): LP1's cast shadow (uShadow, keyed per cut) -> LP2 events' own
 # uEventLightSpaceShadow (d100's record: three copies, LODType 1 / 2 / 4 = the quality setting's). LP2's mLightDir points at the
-# light, LP1's away from it. LP1's mShadowType: 0 cascade, 1 one map, 2 uniform, 3 spot, 4 = NO shadow (uShadow::vfunc_09
-# 0x00620340 has no case for it): Trans is 0 there. How dark: LP1 keeps 1 - a of the light (mShadowColor), which is LP2's
-# uAmbientLight mColor + mLightMapAtten (Look8's rule for the stages). LP1DEMO_SHADOW="" = none.
+# light, LP1's away from it. LP1's mShadowType: 0 cascade, 1 one map, 2 uniform, 3 spot, 4 = this unit draws nothing
+# (uShadow::vfunc_09 0x00620340 has no case for it): Trans is 0 there, or the stage's own shadow (STAGE_SHADOW). How dark: see
+# shadow_ambient_fields. LP1DEMO_SHADOW="" = none.
 SHADOW_DEMOS = {x for x in os.environ.get("LP1DEMO_SHADOW", "d11x00,d22x00,d22x01,d22x02,d70000").split(",") if x}
 SHADOW_LODS = (1, 2, 4)
 SHADOW_BACK = 4000.0             # mBackforwardViewDistance (cm, casters this far toward the light): LP1's own default (0x0061DAD0)
-# A set that casts (LP1: only d11x00's room, in three cuts) gets one more copy that only casts, as LP2's own maps do it
-# (a101_shadow.mod). The cast bit on the visible set is no use: its meshes stay out of the shadow map and it stops taking
-# shadows (people behind the table show through it: Room1's first try; RenderDoc, f913). Both games' shadow passes leave out faces
-# the light sees from behind, so the ceiling lets the light in and only beams and pipes cast.
+# A set that casts (LP1: only d11x00's room, in three cuts) gets one more copy that only casts (caster_set). The cast bit on the
+# visible set is no use: LP2 has no caster shader for it, and it stops taking shadows (people behind the table show through:
+# Room1's first try). Both games' shadow passes leave out faces the light sees from behind, so the ceiling lets the light in and only
+# beams and pipes cast.
 SHADOW_CASTER = os.environ.get("LP1DEMO_SHADOW_CASTER", "1") == "1"
 CASTER_MODE = int(os.environ.get("LP1DEMO_CASTER_MODE", "0x08"), 0)
-SHADOW_ENV = float(os.environ.get("LP1DEMO_SHADOW_ENV", "0.75"))
+SHADOW_LIGHTS = ("uInfiniteLight", "uPointLight", "uSpotLight")
+# While a scene's own uShadow is off, LP1 draws the one of the stage it plays in: d22x00 f1841's arm and gun keep 0.35-0.37 of the floor's
+# light = s223obj's alpha 0.65 (the scene's keys say 0.30 there), and where the scene's is on only that one shows (d22x01 f363). Only
+# these two scenes have a stage (campaign table 0x00B57D58). LP1DEMO_STAGE_SHADOW="" = none.
+STAGE_SHADOW = {d: ("s223", "toolPC\\mission00\\s223obj") for d in os.environ.get("LP1DEMO_STAGE_SHADOW", "d22x00,d22x01").split(",") if d}
+_stage_shadow = {}               # id(scene) -> (the stage's scheduler, its uShadow record)
+# LP2 has no receive shader for a jointless model whose world matrix is not exactly identity (uBaseModel::vfunc_18 0x0053EB70 picks
+# another vertex function, the look-up 0x00670A40 returns 0, the draw is dropped): the set takes no shadow, and what a claw or a
+# foot hides below the floor shows through it as a dark patch. LP1 moves sets by a few cm in some cuts (d22x00's s222 0 / -4 / -10 ...):
+# those get a copy of the set with the pose in its vertices. LP1DEMO_BAKE_POSE=0 = before.
+BAKE_POSE = os.environ.get("LP1DEMO_BAKE_POSE", "1") == "1"
 if SHADOW_DEMOS:
     CLASS_MAP["uShadow"] = "uEventLightSpaceShadow"
 
@@ -195,6 +205,23 @@ def shadow_keys(s, i, src, default):
     """a uShadow field as (frames, values); the default when LP1 doesn't key it"""
     v, k = s.field(i, src)
     return ([f for f in k if f < s.frames], [x for x, f in zip(v, k) if f < s.frames]) if v else ([0], [default])
+
+
+def shadow_field(s, i, src, default):
+    """a uShadow field with LP1's in-between flags on its keys; from the stage's own uShadow (STAGE_SHADOW) where the scene's is off"""
+    k, v = shadow_keys(s, i, src, default)
+    j = next((x for x in s.children(i) if s.name(x) == src), None)
+    fl = {x & 0xFFFFFF: x & 0xFF000000 for x in s.keys(j)} if j is not None else {}
+    k = [f | fl.get(f, 0) for f in k]
+    if id(s) not in _stage_shadow:
+        return k, v
+    t, j = _stage_shadow[id(s)]
+    base, (ok, ov) = shadow_keys(t, j, src, default)[1][0], shadow_on(s, i)
+    raw = dict(zip(k, v))
+    fs = sorted({f & 0xFFFFFF for f in k} | set(ok))
+    val = lambda f: raw[max((x for x in raw if x & 0xFFFFFF <= f), key=lambda x: x & 0xFFFFFF, default=k[0])]
+    on = [step_at(ov, ok, f, 0) for f in fs]
+    return [f | (fl.get(f, 0) if o else 0) for f, o in zip(fs, on)], [val(f) if o else base for f, o in zip(fs, on)]
 
 
 def shadow_on(s, i):
@@ -210,13 +237,15 @@ def shadow_fields(s, i):
     """uEventLightSpaceShadow's fields from LP1's uShadow record i, as (name, kind, values[, keys]) tuples."""
     def put(dst, typ, fmt, k, v, f=lambda v: (v,)):
         return (dst, (len(k) << 16) | typ, b"".join(struct.pack(fmt, *f(x)) for x in v), struct.pack("<%dI" % len(k), *k))
-    keyed = lambda src, dst, typ, fmt, default, f=lambda v: (v,): put(dst, typ, fmt, *shadow_keys(s, i, src, default), f)
+    keyed = lambda src, dst, typ, fmt, default, f=lambda v: (v,): put(dst, typ, fmt, *shadow_field(s, i, src, default), f)
     one = lambda n, typ, fmt, *v: (n, 0x10000 | typ, struct.pack(fmt, *v))
-    return [one("Move", 0x309, "<B", 1), put("Trans", 0x309, "<B", *shadow_on(s, i)), one("mDrawView", 0x606, "<i", 15),
+    return [one("Move", 0x309, "<B", 1), put("Trans", 0x309, "<B", *(shadow_on(s, i) if id(s) not in _stage_shadow else ([0], [1]))), one("mDrawView", 0x606, "<i", 15),
             one("mShadowGroup", 0x606, "<i", 0), one("mShadowMapType", 0x606, "<i", 0), one("mMapSize", 0x606, "<i", 2048),
             keyed("mShadowViewDistance", "mShadowViewDistance", 0xC08, "<f", 8192.0),
             keyed("mShadowDepthBias", "mShadowDepthBias", 0xC08, "<f", 10.0),
-            keyed("mShadowSlopeDepthBias", "mShadowSlopeDepthBias", 0xC08, "<f", 0.0),
+            # LP1 keys 12 in d70000, but only its random-filter receivers read it (64 of 256; mPCF is 0 / 1 in all six scenes).
+            # LP2 always does: the laptop's shadow (f4545) came loose from the laptop
+            one("mShadowSlopeDepthBias", 0xC08, "<f", 0.0),
             keyed("mAlphaThreshold", "mAlphaThreshold", 0xC08, "<f", 0.125),
             keyed("mBackforwardViewDistance", "mBackforwardViewDistance", 0xC08, "<f", SHADOW_BACK),
             one("mForceHiZ", 0x309, "<B", 1), one("mVSMBlurType", 0x606, "<i", 0), one("mDispersion", 0xC08, "<f", 1.0),
@@ -229,17 +258,26 @@ def shadow_fields(s, i):
             ("LODType", 0x10606, [struct.pack("<i", x) for x in SHADOW_LODS])]
 
 
+def shadow_light_mask(s, i):
+    """uLight mLightMask (float2, (1, 0) when absent) of the demo's lights: the share of a light LP2 takes away in cast shadow = LP1's alpha."""
+    k, v = shadow_field(s, i, "mShadowColor", (0.0, 0.0, 0.0, 0.5))
+    return ("mLightMask", (len(k) << 16) | 0x2207, b"".join(struct.pack("<4f", x[3], 0, 0, 0) for x in v), struct.pack("<%dI" % len(k), *k))
+
+
 def shadow_ambient_fields(s, i):
-    """The demo's uAmbientLight: LP2's shaders do light = lerp(light, min(light, mColor), shadow x mLightMapAtten); LP1 mixes
-    toward mShadowColor by its alpha."""
-    k, v = shadow_keys(s, i, "mShadowColor", (0.0, 0.0, 0.0, 0.5))
+    """The demo's uAmbientLight. LP1 draws its receivers a second time and blends mShadowColor over the finished picture by its
+    alpha (shader10 XfMaterialShadowReceiver), so everything on the surface keeps 1 - alpha. LP2 takes the shadow light by light:
+    light map / vertex light = lerp(l, min(l, mColor), shadow x mLightMapAtten), cube x (1 - shadow x mEnvMapAtten), a light
+    x (1 - shadow x its mLightMask): alpha in all three. Not shaded in LP2: the hemisphere light (SH)."""
+    k, v = shadow_field(s, i, "mShadowColor", (0.0, 0.0, 0.0, 0.5))
     kb, n = struct.pack("<%dI" % len(k), *k), len(k) << 16
     one = lambda nm, typ, fmt, *x: (nm, 0x10000 | typ, struct.pack(fmt, *x), struct.pack("<I", 0))
     return [one("Move", 0x309, "<B", 1), one("Trans", 0x309, "<B", 1), one("mDrawView", 0x606, "<i", 15),
-            one("mGroup", 0x606, "<i", -1), one("mPriority", 0x606, "<i", 0), one("mBalance", 0xC08, "<f", 0.0),
+            one("mGroup", 0x606, "<i", -1), one("mPriority", 0x606, "<i", 1),   # 1: above the stage's own unit
+            one("mBalance", 0xC08, "<f", 0.0),
             ("mColor", n | 0x1407, b"".join(struct.pack("<4f", *x[:3], 0.0) for x in v), kb),
             ("mLightMapAtten", n | 0xC08, b"".join(struct.pack("<f", x[3]) for x in v), kb),
-            one("mEnvMapAtten", 0xC08, "<f", SHADOW_ENV)]
+            ("mEnvMapAtten", n | 0xC08, b"".join(struct.pack("<f", x[3]) for x in v), kb)]
 
 
 SPLIT_FX_JOINTS = os.environ.get("LP1FX_SPLIT_JOINTS", "1") == "1"   # Cine2 2026-11-24 (0 = the 11-24 majority joint)
@@ -1036,6 +1074,33 @@ def caster_set(mod):
     return out + vb + struct.pack("<%dH" % len(idx), *idx)
 
 
+def posed_set(mod, pose):
+    """Cine9 2026-12-23 (BAKE_POSE): an LP2 scenery MOD with a pose (x, y, z, turn about y) in its vertices"""
+    import lp1_char, lp1_mod
+    m = lp1_mod.Lp2Model(mod)
+    c, sn = math.cos(pose[3]), math.sin(pose[3])
+    mv = lambda p: (p[0] * c + p[2] * sn + pose[0], p[1] + pose[1], p[2] * c - p[0] * sn + pose[2])
+    vb, done = bytearray(m.vb), set()
+    for me in m.meshes:
+        for k in range(me["vcount"]):
+            o = me["voff"] + (me["vstart"] + k) * me["stride"]
+            if o not in done:
+                done.add(o)
+                struct.pack_into("<3f", vb, o, *mv(struct.unpack_from("<3f", vb, o)))
+    m.vb, box, n = bytes(vb), [], 0
+    for me in m.meshes:                                # each mesh's boxes follow each other
+        pts = m.mesh_positions(me)[1]
+        for b in m.boxes[n:n + me["nbox"]]:
+            box.append(lp1_char.bounds_box(pts, struct.unpack_from("<I", b)[0]))
+        n += me["nbox"]
+    assert n == len(m.boxes)
+    m.boxes = box
+    m.sphere = mv(m.sphere[:3]) + (m.sphere[3],)
+    cs = [mv((x, y, z)) for x in (m.bmin[0], m.bmax[0]) for y in (m.bmin[1], m.bmax[1]) for z in (m.bmin[2], m.bmax[2])]
+    m.bmin, m.bmax = (tuple(f(p[a] for p in cs) for a in range(3)) + (w,) for f, w in ((min, m.bmin[3]), (max, m.bmax[3])))
+    return m.encode()
+
+
 def scaled_lightmaps(mod, scale):
     """Room1 2026-12-22 (LM_SCALE): an LP2 scenery MOD with every lit material's fLightMapScale (words 20..22) x scale"""
     import lp1_mod
@@ -1052,7 +1117,7 @@ def demo_lightmaps(src, path, mod, rel, out_dir, files):
     """Cine9 2026-12-22 (SCENERY_LM): the LP2 scenery MOD with a lightmap per material baked by LP1's own formula,
     LM.rgb * LM.a * range * gXfLightMapScale (+0x50) * lerp(1, _OM, +0x6C), as files of this demo. Highlights above 1 go
     into the material's scale (headroom)."""
-    import hashlib, lp1_mod, lp1_tex, stage_mod
+    import lp1_mod, lp1_tex, stage_mod
     ttex, tmod = mtlib.lp1_type_id("rTexture"), mtlib.lp1_type_id("rModel")
     ents = src.arc.entries
     e = next((x for x in ents if x.type == tmod and x.name.lower() == path.lower()), None)
@@ -1104,6 +1169,27 @@ def step_at(vals, frames, f, default):
         if k <= f:
             v = x
     return v
+
+
+def scenery_poses(s, i):
+    """(frames, (x, y, z, turn about y)) of a set LP1 moves or turns; None = always at zero, scaled, tilted or moving between keys"""
+    fs, at = {0}, {}
+    for nm in ("mPos", "mAngle", "mScale", "mQuat"):
+        v, k = s.field(i, nm)
+        j = next((x for x in s.children(i) if s.name(x) == nm), None)
+        raw = [x >> 24 for x in s.keys(j)] if j is not None and s.keys(j) else [0] * len(k or [])
+        zero = (1.0, 1.0, 1.0) if nm == "mScale" else (0.0, 0.0, 0.0)
+        v = [tuple(x[:3]) for x in v or [zero]]
+        if any(a and b != c for a, b, c in zip(raw, v, v[1:])) or nm in ("mScale", "mQuat") and any(x != zero for x in v):
+            return None
+        at[nm] = (v, k or [0])
+        fs |= set(k or [0])
+    fs = sorted(f for f in fs if f < s.frames)
+    out = [step_at(*at["mPos"], f, (0.0,) * 3) + (step_at(*at["mAngle"], f, (0.0,) * 3),) for f in fs]
+    if any(abs(a[3][0]) + abs(a[3][2]) > 1e-6 for a in out):
+        return None
+    out = [a[:3] + (a[3][1],) for a in out]
+    return (fs, out) if any(any(a) for a in out) else None
 
 
 def write(path, data):
@@ -1252,11 +1338,14 @@ def build(name, models_done):
                     files.setdefault(os.path.join(out_dir, vn + ".mod"), caster_set(moddata))
                     preload.append(("rModel", rel + vn))
                     return cls, rel + vn
-                if any(abs(c - 1.0) > 1e-3 for c in sc):
+                sc, pose = sc[:3], sc[3:]              # Cine9 2026-12-23 (BAKE_POSE)
+                if any(abs(c - 1.0) > 1e-3 for c in sc) or any(pose):
                     vn = "%s_lm%02X%02X%02X" % ((path.split(B)[-1],) + tuple(min(255, int(round(c * 100))) for c in sc))
+                    if any(pose):
+                        vn += "_" + hashlib.md5(repr([round(x, 4) for x in pose]).encode()).hexdigest()[:4]
                     vp = os.path.join(out_dir, vn + ".mod")
                     if vp not in files:
-                        files[vp] = scaled_lightmaps(moddata, sc)
+                        files[vp] = scaled_lightmaps(posed_set(moddata, pose) if any(pose) else moddata, sc)
                     preload.append(("rModel", rel + vn))
                     return cls, rel + vn
             return cls, mrel
@@ -1432,6 +1521,11 @@ def build(name, models_done):
             keep.append(i)
         else:
             report["dropped"].append("%s (%s)" % (s.name(i), c))
+    shadow_rec = next((i for i in keep if s.cls(i) == "uShadow"), None)   # Cine9 2026-12-23
+    if shadow_rec is not None and name in STAGE_SHADOW:
+        st, sp = STAGE_SHADOW[name]
+        t = Sdl9(next(e.data for e in mtlib.Arc(os.path.join(SRC1, st + ".arc")).entries if e.name.lower() == sp.lower()))
+        _stage_shadow[id(s)] = (t, next(j for j in t.objects() if t.cls(j) == "uShadow"))
     # an attached model whose parent we drop is dropped too
     changed = True
     while changed:
@@ -1505,6 +1599,8 @@ def build(name, models_done):
                     recs.append((("mPriority", 0x00010606, struct.pack("<i", PICTURE_PRIORITY)), None))
                 continue
             recs.append((ex, None))
+        if CLASS_MAP.get(c) in SHADOW_LIGHTS and shadow_rec is not None:
+            recs.append((shadow_light_mask(s, shadow_rec), None))
         if c == "uInfiniteLight" and LIGHT_ATTR:   # Cine11 2026-12-04 (see LIGHT_ATTR)
             av, _ = s.field(i, "mAttr")
             dv, _ = s.field(i, "mDiffuseFactor")
@@ -1595,32 +1691,41 @@ def build(name, models_done):
                                                   bytes(1 if a and z else 0 for a, z in zip(on, frz))], [keys, keys]), None))
                 freeze_copy[i] = 1
                 report["objects"].append("%s frozen copy (mFreezeSet %s)" % (s.name(i), list(zip(ff, fv))))
-        if scenery and LM_SCALE and s.name(i) not in LM_SCALE_SKIP:   # Room1 2026-12-22 (see LM_SCALE)
+        poses = scenery_poses(s, i) if scenery and BAKE_POSE and shadow_rec is not None else None   # Cine9 2026-12-23
+        if scenery and (LM_SCALE and s.name(i) not in LM_SCALE_SKIP or poses):   # Room1 2026-12-22 (see LM_SCALE)
             lv, lf = s.field(i, "mLightMapScale")
+            if s.name(i) in LM_SCALE_SKIP:
+                lv, lf = None, None
             tv, tf = s.field(i, "Trans")
-            fs = [f for f in sorted(set(lf or [0]) | set(tf or [0]) | {0}) if f < s.frames]
+            fs = [f for f in sorted(set(lf or [0]) | set(tf or [0]) | set(poses[0] if poses else ()) | {0}) if f < s.frames]
             scs, use = [], []                          # distinct scales; per frame key the copy to show (-1 = hidden)
             for f in fs:
                 v = None
                 for x, k in zip(lv or [], lf or []):
                     if k <= f or v is None:
                         v = x[:3]
-                if v is None or not step_at(tv, tf, f, 1):
+                if (v is None and not poses) or not step_at(tv, tf, f, 1):
                     use.append(-1)
                     continue
-                n = next((n for n, x in enumerate(scs) if all(abs(a - b) <= LM_SCALE_TOL for a, b in zip(x, v))), None)
+                v = v or (1.0, 1.0, 1.0)
+                if poses:
+                    v = tuple(v) + step_at(poses[1], poses[0], f, (0.0,) * 4)
+                n = next((n for n, x in enumerate(scs) if all(abs(a - b) <= LM_SCALE_TOL for a, b in zip(x, v[:3])) and x[3:] == v[3:]), None)
                 if n is None:
                     scs.append(v)
                     n = len(scs) - 1
                 use.append(n)
-            if scs and (len(scs) > 1 or any(abs(c - 1.0) > LM_SCALE_TOL for c in scs[0])):
+            if scs and poses:                          # the pose is in the copies: the record itself stays at zero
+                recs = [(j, k) for j, k in recs if isinstance(j, tuple) or s.name(j) not in ("mPos", "mAngle")]
+                print("    %s: poses in its vertices %s" % (s.name(i), " ".join("%d:%s" % (f, "/".join("%g" % round(x, 3) for x in p)) for f, p in zip(*poses))))
+            if scs and (len(scs) > 1 or any(abs(c - 1.0) > LM_SCALE_TOL for c in scs[0]) or poses):
                 keys = struct.pack("<%dI" % len(fs), *fs)
                 kw = (len(fs) << 16) | 0x0309
                 recs = [(j, k) for j, k in recs if isinstance(j, tuple) or s.name(j) != "Trans"]
                 recs.append((("Trans", [kw] * len(scs), [bytes(1 if u == n else 0 for u in use) for n in range(len(scs))],
                               [keys] * len(scs)), None))
                 lm_copies[i] = scs
-                print("    %s: lightmap scales %s" % (s.name(i), " ".join("%.2f/%.2f/%.2f" % x for x in scs)))
+                print("    %s: lightmap scales %s" % (s.name(i), " ".join("%.2f/%.2f/%.2f" % tuple(x[:3]) for x in scs)))
         if scenery and name in SHADOW_DEMOS:           # Cine9 2026-12-23 (see SHADOW_CASTER)
             k, v = shadow_keys(s, i, "mTransMode", 0x35)
             n = len(lm_copies.get(i, [0]))
