@@ -6,7 +6,7 @@ strands (model hm84, moved by uCloth) from under his cap; ours had none:
 Checks: data: no see-through demo material has a DXT5 mask; game, d22x00 f5851 (cockpit close-up) paused: the picture
 changes over his face when the hair unit is hidden (invisible hair changes nothing), and the fringe slants to LP1's
 side.
-Data: lp1_demo.py build d22x01."""
+Data: lp1_demo.py build d22x00."""
 import glob
 import os
 import struct
