@@ -3,15 +3,22 @@ r"""Map111 2026-12-02 (s111 map 1:1, batch 1): two things a player saw everywher
    shadows (LP1r route tour); ours had LP2's light-space shadow (aArea_1_08's uInGameLightSpaceShadow) darken LP1's
    lightmapped floor to black. lp1_stageshadow.cpp clears its move + draw bits on [LP1Look] NoStageShadow stages (s111).
 2. The iris uOm8300 membranes: LP1 lights them (petals near white, warm orange between); our flat-lightmapped stand-ins
-   were a dull orange smudge. lp1_doors.py GLOW_MODELS bakes LP1's look into om8300_BM (mean luma ~73 -> ~165).
+   were a dull orange smudge. Hive10 2026-12-23: LP1's own base map, its lights per vertex and the shine of its specular sun
+   (lp1_doors.py SUN_PROPS; before: a bake that could not be right from both sides). Shot from 6.5 m on both sides as Doors1's
+   LP1 pictures: tunnel side LP1 (195, 102, 44), veined orange; hall side (237, 190, 131), 4 % burnt white. The bake
+   (LPC_SUN_PROPS=0) is pale: blue / red 0.73 and 0.79 against LP1's 0.23 and 0.55.
 3. The eggs uOm860f: solid orange-gold in LP1. Hive8 2026-12-22: LP2's own egg effect (an orange halo and a dark card that
    always faces you) is LP1's om861002 now (lp1_fxtwin.py), over LP1's _BM / _MM and LP1's material words (lp1_boss.py;
    before: a bake made for LP2's effect and a quarter of LP1's sun).
 Data: python lp1-port/lp1_doors.py s111 (after env_mod, the usual order); python lp1-port/lp1_boss.py;
 python lp1-port/lp1_fxtwin.py."""
+import math
 import os
 import struct
 import sys
+
+import numpy as np
+from PIL import Image
 
 NAME = "s111: no cast shadows on the hive floor (LP1), iris membranes and eggs lit as LP1"
 NEEDS = "lp1 111"
@@ -23,17 +30,17 @@ WORK = os.path.dirname(os.path.dirname(HERE))
 ROOT = os.path.dirname(WORK)
 
 
-def bm_luma(path, fmt=23, gain=1.0):
-    """-> (mean luma x gain, share of texels at or above white)."""
-    sys.path.insert(0, os.path.join(WORK, "lp1-port"))
-    import lp1_texdec
-    d = open(path, "rb").read()
-    a, b, c, f = struct.unpack_from("<IIII", d, 4)
-    w, h = (b >> 17) & 0x1FFF, c & 0x1FFF
-    px = lp1_texdec.decode(fmt, w, h, d[struct.unpack_from("<I", d, 0x14)[0]:])
-    n = len(px) // 28
-    q = [(px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) * gain for i in range(0, n * 28, 28)]
-    return sum(q) / n, sum(1 for x in q if x > 254.9) / n
+def membrane(s, side):
+    """-> (mean rgb, share burnt white) of the closed membrane's middle from 6.5 m; side 0 = tunnel, 180 = hall."""
+    x, y, z, r = -1363.0, 2035.0, -31029.0, math.radians(side - 22)
+    dx, dz, q = math.sin(r), math.cos(r), (math.cos(r), -math.sin(r))
+    s.call("freecam", "off")
+    s.ok("teleport", "%.0f" % (x + dx * 500 + q[0] * 250), "%.0f" % (y + 30), "%.0f" % (z + dz * 500 + q[1] * 250)); s.sleep(5)
+    s.ok("freecam", "on")
+    s.ok("freecam", "pose", *["%.1f" % v for v in (x + dx * 650, y + 490, z + dz * 650, x, y + 450, z)], "50"); s.sleep(2.5)
+    f = s.ok("shot")["file"]; s.sleep(1.5)
+    a = np.asarray(Image.open(f).convert("RGB").resize((320, 180)), float)[55:125, 130:190].reshape(-1, 3)
+    return a.mean(0), float((a.min(1) > 245).mean())
 
 
 def run(s):
@@ -54,9 +61,6 @@ def run(s):
     doors = open(os.path.join(lpc, "s111", "doors.txt"), encoding="utf-8", errors="replace").read()
     s.check("both s111 irises are doors (Om[0] closed membrane, Om[1] the entrance flipbook)",
             doors.count("cls=uOm8300") == 2 and "anim=" in doors)
-    lum = bm_luma(os.path.join(lpc, "model", "om", "om8300", "om8300_BM.tex"))[0]
-    s.number("om8300_BM mean luma", round(lum, 1), "(LP1's raw base map 73; lit bake ~165)")
-    s.check("the iris base map carries LP1's lit look (GLOW_MODELS bake)", lum > 130, luma=round(lum, 1), want="> 130")
     red = open(os.path.join(lpc, "boss", "redirect_s111.txt"), encoding="utf-8", errors="replace").read()
     s.check("s111's stage table sends the eggs' _BM / _MM and model to LP1's",
             "om860f_BM-00\tlpc\\boss\\om860f_BM-00" in red and "om860f_MM-00" in red and
@@ -75,3 +79,18 @@ def run(s):
     twin = open(os.path.join(lpc, "fx", "twin", "twin.txt"), encoding="utf-8", errors="replace").read()
     s.check("LP2's egg light is LP1's om861002", "act_om8612_and_egglight uOm860f on om861002" in twin and
             os.path.exists(os.path.join(lpc, "fx", "twin", "om861002.efl")))
+    sys.path.insert(0, os.path.join(WORK, "lp1-port"))
+    import lp1_mod
+    m = lp1_mod.Lp2Model(open(os.path.join(lpc, "scr", "stage1", "s111", "s111.mod"), "rb").read())
+    f = lambda k: [round(struct.unpack("<f", struct.pack("<I", w[k]))[0], 2) for w in m.materials]
+    s.check("the wet rock: LP1's shine on the nest trunk (materials 8..10) over light at LP1's level (s111-VI26)",
+            min(f(19)[8:11]) > 2.0 and 0.99 < min(f(21)) and max(f(21)) < 1.1, shine=f(19)[8:11], light=[min(f(21)), max(f(21))],
+            want="> 2 (template 0.8), 1.0 (template 1.2)")
+    for a in (("cheat", "notarget", "on"), ("write", "shot.hideHud", "1"), ("write", "shot.hideParty", "1")):
+        s.ok(*a)
+    s.cleanups.append(lambda: s.call("freecam", "off"))
+    for side, name, lp1, white in ((0, "tunnel side", (195, 102, 44), 0.03), (180, "hall side", (237, 190, 131), 0.15)):
+        m, w = membrane(s, side)
+        d = float(np.abs(m - lp1).mean())
+        s.check("the closed membrane has LP1's colour from the %s and doesn't burn out" % name, d < 30 and w < white,
+                rgb=[round(x) for x in m], lp1=lp1, mean_off=round(d, 1), white=round(w, 2), want="< 30, white < %.2f" % white)
