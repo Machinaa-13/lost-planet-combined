@@ -29,6 +29,13 @@ B = "\\"
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOOK = os.path.join(HERE, "lp1_demo_look.json")
 MODE = os.environ.get("LP1DEMO_GRADE", "lp1")
+# Cine9 2026-12-22 (m01-CS08): LP1's cut-scenes run WITHOUT tone mapping (uToneMapFilter EnableToneMapping 0 in all six
+# demos' timelines), so exposure 1, no adaptation. In our units: uToneMapControl mMidGray 0.45 x lum = 1, lum 2.222. These demos
+# get that instead of the fitted "lum" + "pre" of lp1_demo_look.json (fitted on pictures without LP1's occlusion and
+# bloom: the curve lifted black to 0.083 and capped white at 0.887). Needs LP1's bloom (lp1_demo BLOOM_OFFSET_GAIN).
+# LP1DEMO_EXPOSURE= (empty) = the fitted values.
+EXPOSURE_LP1 = set(filter(None, os.environ.get("LP1DEMO_EXPOSURE", "d22x06").split(",")))
+LUM_LP1 = 1.0 / 0.45
 LC_FIELDS = ("mInputBlack", "mInputWhite", "mInputGamma", "mOutputBlack", "mOutputWhite")
 LC_DEFAULT = {"mInputBlack": (0.0, 0.0, 0.0, 0.0), "mInputWhite": (255.0, 255.0, 255.0, 0.0),
               "mInputGamma": (1.0, 1.0, 1.0, 0.0), "mOutputBlack": (0.0, 0.0, 0.0, 0.0),
@@ -70,9 +77,12 @@ def look_text(name):
     if lc:
         txt.append("grade lp1")
         txt += lc + hsv
-    if lj and lj.get("lum"):
+    plain = bool(lc) and name in EXPOSURE_LP1
+    if plain:
+        txt.append("lum %.4g" % LUM_LP1)
+    elif lj and lj.get("lum"):
         txt.append("lum %.4g" % lj["lum"])
-    if lc and lj and lj.get("pre"):
+    if lc and lj and lj.get("pre") and not plain:
         for k, ch in enumerate("RGB"):
             txt.append("pre %s %s %s" % (ch, " ".join("%.4f" % x for x in lj["pre"]["xs"]),
                                          " ".join("%.4f" % y for y in lj["pre"]["ys"][k])))

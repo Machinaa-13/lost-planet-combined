@@ -219,7 +219,9 @@ JOINT_DIR_RECORDS = set(filter(None, os.environ.get("LP1DEMO_JOINT_DIR", "d22x01
 # b = h / (h + 20) x 2 x 1.2: 0.114 at h = 1, 0.22 at h = 2; ours, (h - 0.5) x 0.8, adds 0.4 and 1.2. 0.08 (colour 0.19)
 # gives 0.10 / 0.29. Per demo, checked on d22x01 and d22x06 (f265 snow 222 -> 176, LP1 171). LP1DEMO_BLOOM_GAIN="" = 1/3 everywhere.
 BLOOM_GAIN_DEMO = {k: float(v) for k, v in (e.split(":") for e in
-                   os.environ.get("LP1DEMO_BLOOM_GAIN", "d22x01:0.08,d22x06:0.08").split(",") if e)}
+                   os.environ.get("LP1DEMO_BLOOM_GAIN", "d22x01:0.08").split(",") if e)}
+# Cine9 2026-12-22 (later): d22x06 is on Room1's rule below too, with LP1's plain exposure (lp1_demo_grade EXPOSURE_LP1).
+# Its HOT_BLOOM 0.9/1.0 is Room1's value for d70000's lantern, FITTED by eye, not an LP1 number (sky f656 / f786 closer to LP1, f128 / f526 a bit further).
 BLOOM_ENABLE_KEYS = os.environ.get("LP1DEMO_BLOOM_KEYS", "1") == "1"   # Cine9 2026-12-22: "0" = EnableBloom only at the colour's own keys
 BLOOM_OFFSET_GAIN, BLOOM_OFFSET_T = [float(x) for x in os.environ.get("LP1DEMO_BLOOM", "0.85,0").split(",")]
 # Room1 2026-12-22: this is the rule now ("0,0.5" = the old one), with LP1's own threshold, colour, scale and offset per key.
@@ -229,7 +231,7 @@ BLOOM_OFFSET_GAIN, BLOOM_OFFSET_T = [float(x) for x in os.environ.get("LP1DEMO_B
 # lamps carry their real over-bright values into the bloom. So these demos get a second uBloomFilter that takes only what is
 # (nearly) clipped: demo: (threshold, gain). Off while LP1 keys a threshold of its own (d70000's snow). LP1DEMO_HOT_BLOOM="" = none.
 HOT_BLOOM = {k: tuple(float(x) for x in v.split("/")) for k, v in
-             (e.split(":") for e in os.environ.get("LP1DEMO_HOT_BLOOM", "d70000:0.9/1.0,d22x00:0.9/1.0,d11x00:0.9/1.0").split(",") if e)}
+             (e.split(":") for e in os.environ.get("LP1DEMO_HOT_BLOOM", "d70000:0.9/1.0,d22x00:0.9/1.0,d11x00:0.9/1.0,d22x06:0.9/1.0").split(",") if e)}
 DEMO_FX = True                   # False = no effect records (the old behaviour)
 DEMO_LIGHT_DIR_SIGN = 1          # Cine2 2026-11-08: LP1 uInfiniteLight mDir as is (-1 = the old negation)
 # Cine11 2026-12-04 (Green Eye glossy silver in d22x01 / d22x02, LP1 matte olive): LP1 lights by mAttr (Lumen12, LP1

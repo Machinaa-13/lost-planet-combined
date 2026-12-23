@@ -25,6 +25,15 @@ WALL, ICE, FLOOR = (420, 10, 560, 90), (340, 130, 600, 270), (300, 330, 780, 445
 BODY = (430, 120, 560, 200)   # f484: the frozen soldier's back
 
 
+TOWN, SKYTOP = (0, 171, 800, 450), (0, 0, 800, 50)
+
+
+def _pct(path, box, q):
+    from PIL import Image
+    v = sorted(Image.open(path).convert("L").resize((800, 450)).crop(box).getdata())
+    return v[min(len(v) - 1, len(v) * q // 100)]
+
+
 def _luma(path, box, spread=False):
     from PIL import Image
     for k in range(40):   # the door writes the shot after its reply
@@ -115,3 +124,9 @@ def run(s):
     town = _luma(p, LEGS)
     s.number("d22x06_f656_town", town)
     s.check("d22x06 f656: the town is not washed out (roofs lower left, luma < 125; before 143, LP1 72)", town < 125, frame=fr, town=town)
+    # LP1's occlusion and own light scale on the set (lp1_demo SCENERY_LM), its plain exposure and bloom: dark walls, burning sky
+    shade, glow = _pct(p, TOWN, 25), _pct(p, SKYTOP, 95)
+    s.number("d22x06_f656_shade", shade)
+    s.number("d22x06_f656_glow", glow)
+    s.check("d22x06 f656: the town's walls are in deep shade (quarter point of the town < 35; before 49, LP1 15)", shade < 35, frame=fr, shade=shade)
+    s.check("d22x06 f656: the sky burns out to white (top, 95 % point > 242; before 230, LP1 255)", glow > 242, frame=fr, glow=glow)
