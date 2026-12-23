@@ -339,6 +339,7 @@ Json Handle(const Json& req) {
     if (cmd == "interior") return InteriorCommand(args, agent);  // Lumen3 2026-11-06: LP1 filter inside (src\lp1\lp1_interior.cpp)
     if (cmd == "mission") return MissionCommand(args, agent);  // Forge 2026-11-02: LP1 mission runtime (src\lp1\mission_door.cpp)
     if (cmd == "construct") return ConstructCommand(args, agent);  // Forge1 2026-12-08: src/dev/construct.cpp
+    if (cmd == "cprofile") { Json CProfileCommand(const std::vector<std::string>&, const std::string&); return CProfileCommand(args, agent); }  // Forge9m 2026-12-22: src/dev/construct_profile.cpp
     if (cmd == "dev" || cmd == "party") return DevRoomCommand(cmd, args, agent);  // Lab 2026-11-03: src\dev\devroom.cpp
     if (ProbeWants(cmd, args, req)) return ProbeCommand(cmd, args, req, agent);  // Probe 2026-11-06: units filters, events, fields-of
     if (cmd == "units") { Json j = Ok(); j["units"] = ShotListUnits(); return j; }  // Lens 2026-11-02 (read-only)

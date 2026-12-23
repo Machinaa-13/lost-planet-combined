@@ -19,6 +19,7 @@
 #include "../rebuild/rebuild.h"
 #include "../liveunit.h"
 #include "../lp1/lp1_loadout.h"   // Loadout1 2026-12-08: LP1 stages give LP1's start set ([Rules] Loadout=Game)
+#include "../dev/construct_profile.h"   // Forge9m 2026-12-22: Construct finds no weapons
 #include <cstdio>
 #include <map>
 #include <mutex>
@@ -81,6 +82,7 @@ void LoadUnlocks() {
     }
 }
 void SaveOne(uint32_t id, int st) {
+    if (CProfileNoProgress()) { CProfileRefused("unlocks"); return; }   // Forge9m 2026-12-22
     wchar_t k[16], v[4];
     swprintf_s(k, L"%08X", id);
     swprintf_s(v, L"%d", st);
@@ -179,6 +181,7 @@ void LoadoutGameThread() {
         if (!g_applied && g_givenTypes.count(id)) continue;  // spawn phase: a reload restoring our gift
         std::lock_guard<std::mutex> lk(g_mx);
         LoadUnlocks();
+        if (CProfileNoProgress()) continue;   // Forge9m 2026-12-22: a weapon picked up in Construct isn't "found"
         if (!g_found.count(id)) { g_found[id] = 1; SaveOne(id, 1); Log("loadout: found %08X (new: shows * in the loadout)", id); }
     }
     float life = 1.f;

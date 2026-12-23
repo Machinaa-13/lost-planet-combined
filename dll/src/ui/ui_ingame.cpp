@@ -28,6 +28,7 @@
 #include "../lp1/lp1_hints.h"   // LP1's hint screens hold the game with the same pause call
 #include "../lp1/lp1_flow.h"    // Flow 2026-11-24: Lp1FlowFrame
 #include "../door/json.h"
+#include "../dev/construct_profile.h"   // Forge9m 2026-12-22: Construct writes no hints seen
 #include "../rebuild/rebuild.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <algorithm>
@@ -307,6 +308,7 @@ bool HintSeen(int idx) {
     return GetPrivateProfileIntW(L"HintsSeen", k, 0, (g_gameDir + L"\\LPCStats.ini").c_str()) != 0;
 }
 void HintMarkSeen(int idx) {
+    if (CProfileNoProgress()) { CProfileRefused("hints seen"); return; }   // Forge9m 2026-12-22
     wchar_t k[16];
     swprintf_s(k, L"%d", idx);
     WritePrivateProfileStringW(L"HintsSeen", k, L"1", (g_gameDir + L"\\LPCStats.ini").c_str());

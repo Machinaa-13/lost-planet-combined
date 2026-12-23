@@ -18,6 +18,7 @@
 #include "lp1_vsboard.h"   // Board 2026-11-25
 #include "lp1_doors.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
+#include "../dev/construct_profile.h"   // Forge9m 2026-12-22: Construct EMPTY opens the doors that wait on the mission
 #include <cmath>
 #include <cstdio>
 #include <algorithm>
@@ -568,6 +569,8 @@ void StepDoor(Door& d, double now, float dt) {
     bool wantOpen = false;
     if (d.force >= 0) {
         wantOpen = d.force == 1;
+    } else if ((d.kind == "flag" || d.kind == "lift" || d.kind == "sink" || d.kind == "vsgate") && CProfileEmptyNow()) {
+        wantOpen = true;   // Forge9m 2026-12-22: Construct EMPTY: no mission sets their flags, so they stand open
     } else if (d.kind == "flag") {
         // s111: LP1's uAk40 sets mission [5] 0x2000000 in its set-up (slot 52 0x0079E9D0), i.e. when the stage's units
         // are created at load; the door (the hive's entrance) opens on it. We set it once per stage load.

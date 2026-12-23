@@ -26,6 +26,7 @@
 //                                      ; 2 = also drop LP2's area failure bit
 #include "../lpc.h"
 #include "mission.h"
+#include "../dev/construct_profile.h"   // Forge9m 2026-12-22: CProfileGateClearArea
 #include <intrin.h>
 #include <cstdio>
 
@@ -47,6 +48,12 @@ bool FromExe(DWORD ret) {
 
 void __fastcall hkClearArea(void* main, void* edx, int bit) {
     DWORD caller = (DWORD)(uintptr_t)_ReturnAddress();
+    // Forge9m 2026-12-22: a Construct profile (LP1 stages and LP2 chapters): LP2's own clear / failure bit ends nothing
+    // (MISSION: the end callback; dev\construct_profile.cpp)
+    if (CProfileGateClearArea(bit, FromExe(caller))) {
+        if (Lp1BossStageUp()) InterlockedIncrement(&g_dropped);
+        return;
+    }
     if (g_mode > 0 && Lp1BossStageUp()) {
         if (!FromExe(caller)) {
             InterlockedIncrement(&g_ours);
@@ -93,9 +100,8 @@ void Lp1LP2ClearInstall() {
     done = true;
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_mode = GetPrivateProfileIntW(L"LP1Test", L"LP2ClearGate", 1, ini.c_str());
-    if (g_mode > 0) {
-        HookCode((void*)0x0084DBC0, (void*)hkClearArea, (void**)&oClearArea, "clearArea 0x0084DBC0 (LP2 area clear gate on LP1 stages, Fence)");
-        Lp1MissionAddHook(&kHook);
-    }
+    // Forge9m 2026-12-22: hooked whatever the mode (Construct's profile gate is in it; with mode 0 it only passes on)
+    HookCode((void*)0x0084DBC0, (void*)hkClearArea, (void**)&oClearArea, "clearArea 0x0084DBC0 (LP2 area clear gate on LP1 stages, Fence; Construct profile)");
+    if (g_mode > 0) Lp1MissionAddHook(&kHook);
     Log("lp1 fence: [LP1Test] LP2ClearGate=%d (1 = LP2's own area clear dropped on LP1 stages, 2 = failure bit too)", g_mode);
 }

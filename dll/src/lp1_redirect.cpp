@@ -40,6 +40,7 @@
 #include "dev/debugkit.h"  // DebugKit 2026-11-29: getResource timing for the spike watch
 #include "shell/fileuse.h"  // Hearth (job 08 B): file-use log for the shell
 #include "lp1/mission.h"    // Forge 2026-11-02: Lp1MissionPrefix (LP1 mission mode)
+#include "dev/construct_profile.h"   // Forge9m 2026-12-22: CProfileRedirect
 #include <algorithm>  // Forge8: stable_partition
 #include <cctype>
 #include <cstdint>
@@ -182,6 +183,13 @@ void* __fastcall hkGetResource(void* self, void* edx, BYTE* dti, const char* pat
 
 void* __fastcall hkGetResourceBody(void* self, void* edx, BYTE* dti, const char* path, uint32_t flags) {
     if (path && FileUseOn()) FileUseResource(DtiName(dti), path, false);  // Hearth (job 08 B): file-use log
+    if (path) {   // Forge9m 2026-12-22: Construct EMPTY on an LP2 chapter: inert AreaSet / AreaHit layouts (dev\construct_profile.cpp)
+        if (const char* to = CProfileRedirect(DtiName(dti), path)) {
+            void* r = oGetResource(self, edx, dti, to, LoadFlags(flags));
+            if (r) return r;
+            Log("lp1: construct profile layout %s FAILED (null): the chapter's own", to);
+        }
+    }
     if (path && g_logRequests > 0 && (g_logFilter.empty() || Lower(path).find(g_logFilter) != std::string::npos)) {
         const char* cls = DtiName(dti);
         EnterCriticalSection(&g_lock);

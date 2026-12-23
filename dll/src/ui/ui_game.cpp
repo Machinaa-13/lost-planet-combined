@@ -16,6 +16,7 @@
 #include "../dev/shotcam.h"  // Lens 2026-11-02: door shot.hideHud
 #include "ui_cutscene.h"   // Cine2 2026-11-08
 #include "../lp1/lp1_objectives.h"  // Menus 2026-11-28: Lp1MissionTitle (LP1's own mission names)
+#include "../dev/construct_profile.h"   // Forge9m 2026-12-22: Construct keeps the Continue line
 #include <map>
 #include <cctype>
 #include <cstdlib>
@@ -227,9 +228,12 @@ bool StartCampaign(const StageEntry& st, int difficulty, bool pad, std::string* 
     g_state = (int)StartState::Running;
     char d[8];
     sprintf_s(d, "%d", difficulty);
-    IniWrite(L"UI", L"LastGame", st.game == 1 ? "1" : "2");
-    IniWrite(L"UI", L"LastStage", st.label.c_str());  // (Menus 2026-11-28: matched by label, or by its "(sNNN)" id)
-    IniWrite(L"UI", L"LastDifficulty", d);
+    if (CProfileNoProgress()) CProfileRefused("ini [UI] Last*");   // Forge9m 2026-12-22: the Continue line stays the campaign's
+    else {
+        IniWrite(L"UI", L"LastGame", st.game == 1 ? "1" : "2");
+        IniWrite(L"UI", L"LastStage", st.label.c_str());  // (Menus 2026-11-28: matched by label, or by its "(sNNN)" id)
+        IniWrite(L"UI", L"LastDifficulty", d);
+    }
     Log("ui: start %s (game %d, episode %d, area %d, table %s, difficulty %d = LP2 %d, %s, %s) through Warp",
         st.label.c_str(), st.game, st.episode, st.area, st.lp1Table.empty() ? "-" : st.lp1Table.c_str(), difficulty,
         o.difficulty, pad ? "controller" : "keyboard + mouse", o.direct ? "direct" : "menu macro");

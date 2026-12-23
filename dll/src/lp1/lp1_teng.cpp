@@ -33,6 +33,7 @@
 // VS drain in LP1 drain mode). Notes: notes\engine\units-and-characters.md "T-ENG rules (Thermal)", notes\lp1-missions.md.
 #include "../lpc.h"
 #include "lp1_teng.h"
+#include "../dev/construct_profile.h"   // Forge9m 2026-12-22: no LP1 drain in Construct's EMPTY profile
 #include <intrin.h>
 #include <cmath>
 #include <cstdio>
@@ -384,6 +385,7 @@ const char* TengModeName(TengMode m) {
 }
 TengMode TengModeNow() {
     PollRules();
+    if (g_mode == TengMode::Lp1Drain && CProfileEmptyNow()) return TengMode::Normal;   // Forge9m 2026-12-22: Construct EMPTY: LP1 drain held
     return g_mode;
 }
 bool TengModeFromHost() { PollRules(); return g_modeHost; }
