@@ -124,7 +124,8 @@ std::vector<Foot> g_feet;   // twin.txt "foot <class> <LP1 set> [g=<n>] [mat=<ar
 // hit=unit / hit=scene (Fx4): LP1 makes different sets for a shell hitting a unit (uShellEffect00::vfunc_42: sh0001
 // group 0) and the scene (vfunc_43: sh0003 group 1, the surface's material variant, along the surface normal); LP2 asks
 // the same list from both, uShell00::vfunc_93 0x00DEB4B0 (unit) and vfunc_94 0x00DEC8A0 (scene, hooked below)
-struct Rule { std::string lp2, cls, lp1; Mode mode = M_AT; int g = -1, g2 = -1, mat = -1, idx = -1, gi = -1, hit = -1; float up = 0.f; bool gfloor = false, free = false, replace = false, ok = false; unsigned hits = 0, fails = 0, none = 0; };
+struct Rule { std::string lp2, cls, lp1; Mode mode = M_AT; int g = -1, g2 = -1, mat = -1, idx = -1, gi = -1, hit = -1; float up = 0.f; bool gfloor = false, free = false, replace = false, ok = false; unsigned hits = 0, fails = 0, none = 0;
+             std::vector<int> joints; unsigned jointHits = 0, jointMiss = 0; bool hold = false; };
 // Fx4: contact <class> <LP1 set> g= mat=: an Akrid's ground-contact dust (LP1 uAk15::vfunc_458; see hkContactDust)
 struct Contact { std::string cls, lp1; int g = 0, mat = 0; unsigned n = 0, none = 0, fails = 0; };
 std::vector<Contact> g_contacts;
@@ -132,6 +133,7 @@ std::vector<Contact> g_contacts;
 struct Breath { std::string lp1; int g = 0, joint = 11, every = 60; unsigned n = 0, fails = 0; };
 std::vector<Breath> g_breath;
 std::vector<Rule> g_rules;
+SRWLOCK g_ruleLock = SRWLOCK_INIT;   // g_rules: rewritten by OnLoad, read here from any thread at any time
 bool g_rulesRead = false, g_resLoaded = false;
 int g_on = 1;
 int g_earlyOn = 1;   // [LP1Test] FxTwinEarly (Hive10, KeepEarly below)
@@ -215,10 +217,21 @@ void ReadRules() {
         // pickup's om700005 has an endless glow element; LP2 asks Ewaiting again at every resize, ~3 per pickup, and
         // the stacked additive glows came out bigger and yellower than LP1's one red glow)
         { const char* hash = strchr(line, '#'); const char* rp = strstr(line, " replace"); r.replace = rp && (!hash || rp < hash); }
+        // Break6 2026-12-23: " hold" = a kept set (LP1 keeps it while its owner's state lasts: the data post's lamp); the
+        // converter holds its particles; LP2 asks for it while the stage loads, so the DLL asks again once the stage runs
+        { const char* hash = strchr(line, '#'); const char* hd = strstr(line, " hold"); r.hold = hd && (!hash || hd < hash); }
         // Break5 2026-12-22: " up=<cm>" (with " free") = that far above the parent's origin (LP1's shatter instances sit
         // on body joints; at the carcass origin the slow ice pieces started in the snow and were never seen; the
         // carcass's joint matrices are not kept up, a joint read gave (0, 0, 0))
         { const char* hash = strchr(line, '#'); const char* u = strstr(line, " up="); if (u && (!hash || u < hash)) r.up = (float)atof(u + 4); }
+        // Break6 2026-12-23 (m01-VI19): " joints=<LP1 ids>" (with " free") = LP1's joint instances, one file each
+        // (<set>_j<id>.efl), spawned at that joint's world position: LP1 starts its shatter pieces on the body's joints
+        // (the frozen carcass keeps its joints posed until it is removed, read in LP2h on s104); joint -1 ones stay in
+        // <set>.efl at the carcass + up=
+        { const char* hash = strchr(line, '#'); const char* js = strstr(line, " joints=");
+          if (js && (!hash || js < hash)) for (const char* q = js + 8; *q >= '0' && *q <= '9';) {
+              char* e2 = nullptr; long v = strtol(q, &e2, 10); if (e2 == q) break;
+              r.joints.push_back((int)v); q = e2; if (*q == ',') q++; } }
         g_rules.push_back(r);
     }
     fclose(f);
@@ -290,6 +303,81 @@ void Keep(void* fx, u8* parent) {
     Child c;
     c.fx.set(fx); c.parent.set(parent);
     g_children.push_back(c);
+}
+// Break6 2026-12-23 (s223-OB16): kept rules (" hold"). LP2 asks for the data post's lamp while the stage loads: on the
+// first load before OnLoad (no twin: LP2's stars), on a later one twinned but queued and dropped at OnUnload, so the
+// post had nothing. Requests of a kept rule's owner are remembered (the latest per owner) and asked again through
+// hkReq once the stage has run 1 s, until a set of a kept rule is on that owner (3 tries, 1 s apart). On an LP1 stage
+// (Lp1StageUp) a kept request made before OnLoad does not go to LP2 (its stars would stay next to ours).
+struct KeptReq { LiveUnit owner; void* mgr = nullptr; u8* prov = nullptr; unsigned idx = 0; int sub = 0, flag = 0;
+                 float info[0x68 / 4] = {}; bool hasInfo = false; int tries = 0; double next = 0; bool done = false; };
+std::vector<KeptReq> g_kept;
+SRWLOCK g_keptLock = SRWLOCK_INIT;
+double g_loadT = 0;
+unsigned g_keptAsked = 0, g_keptHeld = 0;
+volatile LONG g_keptSwallowed = 0;
+bool KeptStageLp1() { const char* a = CurrentArea(); return Lp1TablesLoaded() && a && strcmp(a, "aArea_1_08") == 0; }   // as lp1_boss's Lp1StageUp
+bool KeptRule(const char* cls, const std::string& lp2, unsigned idx) {
+    for (const Rule& r : g_rules)
+        if (r.hold && r.lp2 == lp2 && _stricmp(r.cls.c_str(), cls) == 0 && (r.idx < 0 || (unsigned)r.idx == (idx & 0xFFFF))) return true;
+    return false;
+}
+void KeepRequest(void* mgr, u8* owner, u8* prov, unsigned idx, int sub, const float* info, int flag) {
+    AcquireSRWLockExclusive(&g_keptLock);
+    KeptReq* k = nullptr;
+    for (KeptReq& e : g_kept) if (e.owner.is(owner)) { k = &e; break; }
+    if (!k) { if (g_kept.size() >= 256) g_kept.erase(g_kept.begin()); g_kept.push_back(KeptReq()); k = &g_kept.back(); }
+    k->owner.set(owner); k->mgr = mgr; k->prov = prov; k->idx = idx; k->sub = sub; k->flag = flag;
+    k->hasInfo = info && Rd(info, &k->info[0]);
+    if (k->hasInfo) for (int i = 1; i < 0x68 / 4; i++) Rd(info + i, &k->info[i]);
+    k->tries = 0; k->next = 0; k->done = false;
+    ReleaseSRWLockExclusive(&g_keptLock);
+}
+bool KeptSetOn(u8* owner) {
+    for (const Child& c : g_children)
+        if (c.rule >= 0 && c.rule < (int)g_rules.size() && g_rules[c.rule].hold && c.parent.is(owner) && c.fx.getQuick()) return true;
+    return false;
+}
+void __fastcall hkReq(void* mgr, void* edx, u8* owner, u8* prov, unsigned idx, int sub, float* info, int flag);
+bool KeptBeforeLoad(void* mgr, u8* owner, u8* prov, unsigned idx, int sub, float* info, int flag) {
+    // a kept rule's request while an LP1 stage loads (before OnLoad): not to LP2, asked again once the stage runs
+    if (!g_stage.empty() || !prov || (idx & 0xFFFF) == 0xFFFF || g_on <= 0 || !g_rulesRead || !IsUnit(owner)) return false;
+    char e0[160]; int g0 = 0;
+    ReqEfl(prov, idx, sub, e0, sizeof e0, &g0);
+    if (!e0[0]) return false;
+    AcquireSRWLockShared(&g_ruleLock);   // OnLoad rewrites g_rules on the main thread
+    bool rule = KeptRule(ClassOf(owner), LastPart(e0), idx);
+    ReleaseSRWLockShared(&g_ruleLock);
+    if (!rule || !KeptStageLp1()) return false;
+    KeepRequest(mgr, owner, prov, idx, sub, info, flag);
+    InterlockedIncrement(&g_keptSwallowed);
+    return true;
+}
+bool AskKept(KeptReq* k, u8* o) {   // no C++ objects here (__try)
+    __try { hkReq(k->mgr, nullptr, o, k->prov, k->idx, k->sub, k->hasInfo ? k->info : nullptr, k->flag); return true; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+void KeptFrame(double now) {   // main thread, mission frame
+    if (g_stage.empty() || now - g_loadT < 1.0) return;
+    std::vector<KeptReq> ask;
+    AcquireSRWLockExclusive(&g_keptLock);
+    for (size_t i = 0; i < g_kept.size();) {
+        KeptReq& k = g_kept[i];
+        u8* o = k.owner.getQuick();
+        if (!o || k.tries >= 3) { g_kept[i] = g_kept.back(); g_kept.pop_back(); continue; }
+        if (!k.done && now >= k.next) {
+            if (KeptSetOn(o)) { k.done = true; g_keptHeld++; }
+            else { k.tries++; k.next = now + 1.0; ask.push_back(k); }
+        }
+        i++;
+    }
+    ReleaseSRWLockExclusive(&g_keptLock);
+    for (KeptReq& k : ask) {
+        u8* o = k.owner.getQuick();
+        if (!o) continue;
+        g_keptAsked++;
+        if (!AskKept(&k, o)) Log("lp1 fxtwin: kept request for %s faulted", ClassOf(o));
+    }
 }
 void* SpawnOn(const std::string& efl, u8* parent, int joint) {
     if (!g_resLoaded) { g_resLoaded = true; Lp1FxLoadResList("lpc\\fx\\twin\\twin_fx.txt"); }
@@ -437,7 +525,6 @@ void Enqueue(Pending& p) {
 // (LP2's effect is not made) and done at the first frame of that stage. [LP1Test] FxTwinEarly=0 = before.
 struct Early { int rule = -1, joint = -1; unsigned idx = 0; std::string lp2, stage; LiveUnit owner, parent; bool hasParent = false; };
 std::vector<Early> g_early;   // g_pendLock
-SRWLOCK g_ruleLock = SRWLOCK_INIT;   // g_rules: rewritten by OnLoad, read here from any thread at any time
 volatile LONG g_earlyKept = 0, g_earlyDone = 0;
 // The list's effect name can't be read on some loads (half of the eggs' requests: "?" in the census, LP2 still makes its
 // effect): a rule with its own class and idx= matches without the name.
@@ -522,6 +609,14 @@ bool Twin(const Rule& r, u8* owner, float* info, unsigned idx, bool main, const 
     Enqueue(p);
     return true;
 }
+// Break6: a unit's joint world position by LP1 joint id (+0x258 id -> index map, +0x254 joints 0x90 each, +0x80)
+bool FxJointPos(u8* u, int id, float out[3]) {
+    u8* remap = nullptr; u8* J = nullptr; u8 ix = 0xFF; uint32_t n = 0;
+    if (!Rd(u + 0x258, &remap) || !Rd(u + 0x254, &J) || !remap || !J || id < 0 || id > 255) return false;
+    if (!Rd(remap + id, &ix) || ix == 0xFF || !Rd(u + 0x250, &n) || ix >= n) return false;
+    return Rd(J + ix * 0x90 + 0x80, &out[0]) && Rd(J + ix * 0x90 + 0x84, &out[1]) && Rd(J + ix * 0x90 + 0x88, &out[2])
+        && std::isfinite(out[0]) && std::isfinite(out[1]) && std::isfinite(out[2]);
+}
 bool Do(const Rule& r, u8* owner, u8* parent, float pos[3], float dir[3], int joint, unsigned idx) {
     std::string base = kTwinDir + r.lp1;
     Rule rr = r;   // gi: LP2 picks the request index by size where LP1 picks the group (T-ENG: 4 sizes each)
@@ -544,7 +639,8 @@ bool Do(const Rule& r, u8* owner, u8* parent, float pos[3], float dir[3], int jo
     std::string e;
     if (r.mode == M_MUZZLE) e = WithGroup(base, HeldByYou(owner) ? rr.g : (rr.g2 >= 0 ? rr.g2 : rr.g)) + vsuf;
     else e = WithGroup(base, rr.g) + vsuf;
-    if (!EflThere(e)) { w.none++; return vsuf.size() > 0; }   // a variant without instances: LP1 makes nothing
+    const bool jointSets = parent && r.free && !r.joints.empty();
+    if (!jointSets && !EflThere(e)) { w.none++; return vsuf.size() > 0; }   // a variant without instances: LP1 makes nothing
     void* fx = nullptr;
     if (r.mode == M_MUZZLE) {
         u8 j = 1;
@@ -557,8 +653,21 @@ bool Do(const Rule& r, u8* owner, u8* parent, float pos[3], float dir[3], int jo
         fx = SpawnOn(e, on, joint < 0 ? 0 : joint);
         if (fx && r.replace && !g_children.empty() && g_children.back().fx.raw() == fx) g_children.back().rule = ri;
     } else if (parent && r.free) {   // Break5: at the parent, not on it (pos is local to it: the parent's position)
-        world[1] += r.up;
-        fx = SpawnAt(e, parent, world, dir);
+        float at[3] = {world[0], world[1] + r.up, world[2]};
+        if (EflThere(e)) fx = SpawnAt(e, parent, at, dir);
+        for (int jid : r.joints) {   // Break6: LP1's joint instances at the joint (a bad read: the carcass + up=, as before)
+            std::string ej = e + "_j" + std::to_string(jid);
+            if (!EflThere(ej)) continue;
+            float jp[3] = {};
+            bool ok = FxJointPos(parent, jid, jp);
+            float dx = jp[0] - world[0], dy = jp[1] - world[1], dz = jp[2] - world[2];
+            if (!ok || !(dx * dx + dy * dy + dz * dz < 800.f * 800.f) || (jp[0] == 0.f && jp[1] == 0.f && jp[2] == 0.f)) {
+                for (int k = 0; k < 3; k++) jp[k] = at[k];
+                w.jointMiss++;
+            } else w.jointHits++;
+            void* f2 = SpawnAt(ej, parent, jp, dir);
+            if (!fx) fx = f2;
+        }
     } else if (parent) {   // as LP2 places its own: on the parent's joint, the position / direction local to it
         fx = SpawnOn(e, parent, joint < 0 ? 0 : joint);
         if (fx) {
@@ -606,6 +715,7 @@ void __fastcall hkShellHitScene(u8* self, void* edx, float* pos, float* nrm, uns
 
 void __fastcall hkReq(void* mgr, void* edx, u8* owner, u8* prov, unsigned idx, int sub, float* info, int flag) {
     if (prov && (idx & 0xFFFF) != 0xFFFF && KeepEarly(owner, prov, idx, sub, info)) return;
+    if (KeptBeforeLoad(mgr, owner, prov, idx, sub, info, flag)) return;   // Break6: a kept rule's request before OnLoad
     if (g_stage.empty() || !prov || (idx & 0xFFFF) == 0xFFFF) { oReq(mgr, edx, owner, prov, idx, sub, info, flag); return; }
     InterlockedIncrement(&g_reqs);
     char efl[160];
@@ -623,6 +733,7 @@ void __fastcall hkReq(void* mgr, void* edx, u8* owner, u8* prov, unsigned idx, i
             if (!main) InterlockedIncrement(&g_offThread);
             done = Twin(r, owner, info, idx, main, r.hit == 1 && t_scene.hasN ? t_scene.n : nullptr) || done;
         }
+        if (done && KeptRule(cls, lp2, idx) && IsUnit(owner)) KeepRequest(mgr, owner, prov, idx, sub, info, flag);   // Break6
     }
     {
         char key[256];
@@ -1076,6 +1187,7 @@ void OnLoad(const char* stage) {
     g_stage = stage ? stage : "";
     g_mainThread = GetCurrentThreadId();
     AcquireSRWLockExclusive(&g_ruleLock); ReadRules(); ReleaseSRWLockExclusive(&g_ruleLock);
+    g_loadT = door::Now();   // Break6: kept requests are asked again 1 s after this
     g_files.clear();
     OffscreenSteps(g_offSteps > 0);
     bool fl = LoadFloor(g_stage);
@@ -1203,7 +1315,7 @@ void Drain() {
         Do(g_rules[p.rule], owner, parent, p.pos, p.dir, p.joint, p.idx);
     }
 }
-void OnFrame(const char*, double now, float dt) { g_mainThread = GetCurrentThreadId(); Sweep(); DoEarly(); Drain(); FootFrame(); BreathFrame(dt); FootRangeFrame(now); }
+void OnFrame(const char*, double now, float dt) { g_mainThread = GetCurrentThreadId(); Sweep(); DoEarly(); Drain(); FootFrame(); BreathFrame(dt); FootRangeFrame(now); KeptFrame(door::Now()); }
 void OnUnload(const char*) {
     if (!g_stage.empty()) {
         unsigned h = 0, f = 0;
@@ -1237,7 +1349,7 @@ bool Lp1FloorBelow(const float q[3], float down, float hit[3]) {
 
 void Lp1FxTwinInstall() {
     ReadIni();
-    if (g_on > 0) ReadRules();   // Hive10: the first stage's units ask before its OnLoad too
+    ReadRules();   // Hive10 / Break6: LP2 asks for the first stage's standing effects during its load, before OnLoad
     Lp1MissionAddHook(&kHook);
     bool ok = HookCode((void*)kReq, (void*)hkReq, (void**)&oReq, "LP2 effect request 0x00843C40 (LP1 unit / weapon effects, Fx3)");
     bool cd = HookCode((void*)kContact, (void*)hkContactDust, (void**)&oContact, "uAk15::vfunc_470 0x00A6F7D0 (Akrid contact dust: LP1 ak1502 for uAk40, Fx4)");
@@ -1367,10 +1479,13 @@ Json FxTwinCommand(const std::vector<std::string>& args, const std::string& agen
     j["scene_hits"] = (double)g_sceneHits; j["scene_no_normal"] = (double)g_sceneNoNormal;
     { Json ls = Json::Array(); for (float v : g_lastScene) ls.push(Json((double)v)); j["scene_last"] = ls; }
     j["queued"] = (double)g_queued; j["queue_lost"] = (double)g_queueLost; j["children"] = (double)g_children.size(); j["replaced"] = (double)g_replaced; j["orphans_ended"] = (double)g_orphans;
+    j["kept_asked"] = (double)g_keptAsked; j["kept_held"] = (double)g_keptHeld; j["kept_before_load"] = (double)g_keptSwallowed;   // Break6
+    { AcquireSRWLockShared(&g_keptLock); j["kept_waiting"] = (double)g_kept.size(); ReleaseSRWLockShared(&g_keptLock); }
     Json rs = Json::Array();
     for (Rule& r : g_rules) {
         char b[320];
-        _snprintf_s(b, _TRUNCATE, "%s %s -> %s (%u ok, %u failed, %u nothing for the variant)", r.lp2.c_str(), r.cls.c_str(), r.lp1.c_str(), r.hits, r.fails, r.none);
+        _snprintf_s(b, _TRUNCATE, "%s %s -> %s (%u ok, %u failed, %u nothing for the variant%s)", r.lp2.c_str(), r.cls.c_str(), r.lp1.c_str(), r.hits, r.fails, r.none,
+            r.joints.empty() ? "" : (", joints " + std::to_string(r.joints.size()) + ": " + std::to_string(r.jointHits) + " at the joint, " + std::to_string(r.jointMiss) + " not read").c_str());
         rs.push(Json(std::string(b)));
     }
     j["rules"] = rs;
