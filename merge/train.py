@@ -1855,12 +1855,13 @@ class Train:
         self.stats["smokes"] += 1
         self.stats["smoke_s"] += time.time() - t0
 
-    def _attempts(self, commit, kind, tree, data, stage, build, items, first, ukey, twins, early):
+    def _attempts(self, commit, kind, tree, data, stage, build, items, first, ukey, twins, early, once=False):
         """Runs items (one scenario, or the failed level stops) on freshly started copies until each has passed once or
         failed twice, and writes the verdicts to self.unit. An item: name, scens, stops, runs = [{copy, bad: {unit
         name: what}}] (finished runs), live = [copies running it], ok = units that passed. Order: the second run of a
         failed item (another copy than its first), items nobody ran yet (shortest first when early), then with twins a
-        second run next to a running first one. early: stop handing out work once one item has failed twice."""
+        second run next to a running first one. early: stop handing out work once one item has failed twice. once (confirm):
+        one run per item, and the first failure ends it."""
         import threading
         light = set(self.light_copies())
         vis = self.classify(stage, [f for i in items for f in i["scens"]]) if light else {}
@@ -1872,11 +1873,13 @@ class Train:
         broken = []
 
         def settled(i):
+            if once and i["runs"]:
+                return True
             return not left(i) or len(i["runs"]) >= 2 or i.get("dead")
 
         def take(copy, patient):
             """(item or None, nothing will come any more)"""
-            if early and any(left(i) and len(i["runs"]) >= 2 for i in queue):
+            if early and any(left(i) and len(i["runs"]) >= (1 if once else 2) for i in queue):
                 return None, True
             todo = [i for i in queue if not settled(i)]
             if not todo or broken:
@@ -2029,7 +2032,7 @@ class Train:
         for t in th:
             t.join()
         ml.check_stop("smoke")
-        if early and any(left(i) and len(i["runs"]) >= 2 for i in items):
+        if early and any(left(i) and len(i["runs"]) >= (1 if once else 2) for i in items):
             return              # the prefix is bad; what wasn't run stays unknown for this tree
         open_ = []
         for i in items:         # one failure and no second run possible: it counts (never a silent pass)
@@ -2339,7 +2342,7 @@ class Train:
         self.phase_mark("confirm %s: %d run(s)" % (tree[:7], len(items)))
         # own keys (…, "confirm"): these runs are evidence of their own, not a re-reading of the tip's results
         self._attempts(tip, kind, tree, data, stage, self.build_dirs(tree)[kind], items, {}, lambda u: (
-            kind, tree, data + "|confirm", u), twins=False, early=True)
+            kind, tree, data + "|confirm", u), twins=False, early=True, once=True)
         self.phase_mark(None)
         if any(r["bad"] for i in items for r in i["runs"]) or not all(i["ok"] for i in items):
             self.say("  confirm: it fails on the tip again: the drop stands")
