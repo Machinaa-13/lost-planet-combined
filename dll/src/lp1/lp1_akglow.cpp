@@ -58,11 +58,14 @@ bool Wr3(u8* p, const float* v) {
 using V24_t = void(__fastcall*)(u8* self, void* edx, u8* mat);
 V24_t oV24;
 
+// its own function: a std::string in hkV24 would clash with the __try there (C2712)
+bool NestStage() { return Lp1MissionStage() == "s111"; }
+
 void __fastcall hkV24(u8* self, void* edx, u8* mat) {
     DWORD flag2 = 0, type = 0;
     unsigned cls = 0;
     bool mine = g_on && mat && self && Rd(self + 0xD84, &flag2) && (flag2 & 0x10000000) && Rd(self + 0x1C, &type) &&
-                (type >> 24) == 3 && (cls = (type >> 16) & 0xFF) != 0x40 && (cls != 0x0D || (g_nest && Lp1MissionStage() == "s111")) && Lp1BossStageUp();
+                (type >> 24) == 3 && (cls = (type >> 16) & 0xFF) != 0x40 && (cls != 0x0D || (g_nest && NestStage())) && Lp1BossStageUp();
     if (!mine) { oV24(self, edx, mat); return; }
     float cur[3] = {};
     DWORD w0 = 0;
