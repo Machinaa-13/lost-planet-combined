@@ -6,11 +6,66 @@ r"""Lumen10 2026-12-02 (s223-VI06): LP1's s223 lights that only reach characters
   (lp1_shadowlights.cpp, door `lights shadows`).
 - The corridor's type-14 lamp quads (cone 98 degrees, unseen from the corridor in LP1) are not drawn: the stair view v07
   has no big white glow (centre pixels >= 240: 0.10 % before, 0.01 % after).
-Data: env_mod.py --stage s223 (manual), lp1_effects.py --stage s223."""
+Data: env_mod.py --stage s223 (manual), lp1_effects.py --stage s223.
+Guard1 2026-12-22: s223-VI15, the stairwell s7 is as bright as LP1's (the reflection cube lpc_lp1env_CM: 50 while its
+redirect row was missing, 64 with the cube really loaded at gain 0.3)."""
+import time
+
 NAME = "s223 LP1 character lights: hangar spot light, shadow lights dim, corridor lamp quads off"
 NEEDS = "lp1 223"
 TAGS = ("lp1", "s223", "look", "lp1lights")
 XFAIL = None
+
+S7 = (10100, 1430, -60025, 9500, 1030, -60625, 50)        # LP1 shot work\\scratch\\lumen20\\lp1_A\\s7_on.jpg
+S7_BOX = (330, 230, 900, 600)                            # of 1280x720, clear of LP1's HUD
+S7_LP1 = 47.5                                            # LP1's mean luma there (two captures: 47.7, 47.4)
+
+
+def full_look(s):
+    """LP1's whole look (FilterGamma / FilterSaturation 1) for the shot; the copy's own values come back at the end"""
+    st = s.ok("interior", "status")
+    g, f = st.get("filter_gamma", 0.75), st.get("filter_saturation", 0.5)
+    s.cleanups.append(lambda: s.call("interior", "reload"))
+    s.cleanups.append(lambda: s.call("write", "ini:LP1Look.FilterSaturation", "%g" % f))
+    s.cleanups.append(lambda: s.call("write", "ini:LP1Look.FilterGamma", "%g" % g))
+    s.call("write", "ini:LP1Look.FilterGamma", "1")
+    s.call("write", "ini:LP1Look.FilterSaturation", "1")
+    s.ok("interior", "force", "off")
+    s.ok("interior", "reload")
+    for _ in range(30):   # the DLL reads these keys every 10 s
+        s.sleep(0.5)
+        st = s.ok("interior", "status")
+        if st.get("filter_gamma") == 1 and st.get("filter_saturation") == 1:
+            return True
+    return False
+
+
+def stairwell(s):
+    if not s.check("full LP1 look on for the LP1 shot", full_look(s)):
+        return
+    s.write("shot.hideHud", 1)
+    s.teleport(9500, 1199, -60625, settle=2.0)      # the colour filter follows the player's area: stand as in LP1's shot
+    s.ok("freecam", "pose", *S7)
+    s.sleep(3.0)
+    path = s.shot()
+    from PIL import Image
+    im = None
+    for k in range(60):
+        try:
+            im = Image.open(path).convert("RGB")
+            break
+        except Exception:
+            if k == 59:
+                raise
+            time.sleep(0.1)
+    w, h = im.size
+    cw = min(w, int(round(h * 16 / 9.0)))
+    im = im.crop(((w - cw) // 2, 0, (w - cw) // 2 + cw, h)).resize((1280, 720)).crop(S7_BOX)
+    px = list(im.getdata())
+    y = sum(0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2] for p in px) / float(len(px))
+    s.number("s7_luma", y)
+    s.check("s223-VI15: the stairwell within 10 %% of LP1's brightness (%.1f)" % S7_LP1, abs(y - S7_LP1) <= 0.10 * S7_LP1,
+            luma=round(y, 1), lp1=S7_LP1, file=path)
 
 
 def _scale(s):
@@ -71,3 +126,4 @@ def run(s):
     s.number("v07_bright_share", bright)
     s.check("no white lamp box over the stairs (< 0.04 % of the centre at >= 240; was 0.10 %)", bright < 0.0004,
             share=round(bright, 4), p999=p999, file=path)
+    stairwell(s)

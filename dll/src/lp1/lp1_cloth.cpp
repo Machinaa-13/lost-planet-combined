@@ -15,13 +15,14 @@
 //   constraints: type 0 pins the particle to its animated joint; types 1 / 2 limit the segment below the particle:
 //     the orientation that turns the joint's bone axis onto the segment, relative to the one that turns it onto the
 //     reference direction (type 1: the segment below particle b2; type 2: joint b2's world up axis), as a quaternion
-//     whose x / y / z are clamped to sin(min / 2) .. sin(max / 2) (degrees, per axis).
+//     whose x / y / z are clamped to sin(min / 2) .. sin(max / 2) (degrees, per axis). The quaternion is the turn FROM
+//     the segment TO the reference (Hair1 2026-12-22; it was the other way round here).
 //   per frame: rebuilt (+ mResetIteration 30 steps) when the demo passes an mResetScene key (LP1's scheduler sets it
 //     at its keys, the cuts; uCloth::vfunc_06 clears it after the rebuild), then 2 steps; apply: each chain joint
 //     turns (with everything below it) so its bone axis lies along its segment. (Rebuilding every frame while the
 //     key value is 1 halved the frame rate in d70000: 120 -> 64 fps.)
 // Actors are found by model name among the demo scheduler's units (Lp1DemoJson); d22x00's hmc0 / hm84 are not in
-// that list (open). Door `cloth limits 0|1` switches constraint types 1 / 2 (tests).
+// that list (open). Door `cloth limits 0|1|2` / [LP1Test] DemoClothLimits: constraint types 1 / 2 off, LP1's, before Hair1.
 // Data: lpc\demo\<demo>\cloth.txt (work\lp1-port\lp1_cloth.py). [LP1Test] DemoCloth=1 (0 = bind pose as before).
 // Door: cloth [status] | cloth on|off.
 #include "../door/door_internal.h"
@@ -193,7 +194,7 @@ std::vector<Inst*> g_inst;            // the current demo's actors (under g_m; t
 std::string g_demo;
 float g_frame = -1.f;
 int g_on = 1;
-int g_limits = 1;                     // constraint types 1 / 2 (door: cloth limits 0|1, tests)
+int g_limits = 1;                     // constraint types 1 / 2: 1 = LP1's, 0 = off, 2 = before Hair1 (sides swapped)
 int g_lookTicks = 0;
 volatile LONG g_hooked = 0, g_calls = 0;
 
@@ -297,7 +298,11 @@ void Constrain(u8* u, u8* J, const Chain& c, ChainSim& s, V3 root) {
         const M3& Aj = s.A[k.p];
         V3 w = Norm(Mul(Aj, s.bone[k.p]));
         M3 Acur = Mul(Arc(w, d), Aj), Aref = Mul(Arc(w, r), Aj);
-        Q q = ToQ(Mul(T(Aref), Acur));
+        // Hair1 2026-12-22: LP1 limits the turn from the segment to the reference (Acur^-1 Aref: 0x004CAA30, the products
+        // checked with numbers). We had its inverse, so one-sided limits let the strand swing to the wrong side only
+        // (Gale's fringe hung straight down over his cheek instead of slanting). g_limits 2 = that old way.
+        const bool old = g_limits == 2;
+        Q q = ToQ(old ? Mul(T(Aref), Acur) : Mul(T(Acur), Aref));
         if (q.w < 0.f) { q.x = -q.x; q.y = -q.y; q.z = -q.z; q.w = -q.w; }
         float* comp[3] = {&q.x, &q.y, &q.z};
         bool changed = false;
@@ -310,8 +315,19 @@ void Constrain(u8* u, u8* J, const Chain& c, ChainSim& s, V3 root) {
         if (!changed) continue;
         float s2 = q.x * q.x + q.y * q.y + q.z * q.z;
         q.w = s2 < 1.f ? sqrtf(1.f - s2) : 0.f;
-        V3 nd = Norm(Mul(Mul(Aref, FromQ(q)), s.bone[k.p]));
+        M3 lim = FromQ(q);
+        V3 nd = Norm(Mul(Mul(Aref, old ? lim : T(lim)), s.bone[k.p]));
+        V3 was = s.P[k.p + 1];
         s.P[k.p + 1] = s.P[k.p] - nd * len;
+        if (old) continue;
+        // LP1: the speed into the limit goes, the rest is halved
+        V3 mv = s.P[k.p + 1] - was;
+        V3& vel = s.V[k.p + 1];
+        if (Dot(mv, mv) > 1e-4f && Dot(vel, vel) > 1e-4f) {
+            V3 un = Norm(mv);
+            float into = Dot(vel, un);
+            if (into < 0.f) vel = (vel - un * into) * 0.5f;
+        }
     }
 }
 
@@ -512,9 +528,10 @@ void Lp1DemoClothFrame() {
 
 void Lp1ClothInstall() {
     g_on = (int)GetPrivateProfileIntW(L"LP1Test", L"DemoCloth", 1, (g_gameDir + L"\\LPC.ini").c_str());
+    g_limits = (int)GetPrivateProfileIntW(L"LP1Test", L"DemoClothLimits", 1, (g_gameDir + L"\\LPC.ini").c_str());
     bool ok = HookCode((void*)kModelV15, (void*)hkV15, (void**)&oV15, "uModel::vfunc_15 0x004ECC30 (LP1 demo cloth)");
     g_hooked = ok;
-    Log("lp1 cloth: installed (DemoCloth=%d, hook %s)", g_on, ok ? "ok" : "FAILED");
+    Log("lp1 cloth: installed (DemoCloth=%d, DemoClothLimits=%d, hook %s)", g_on, g_limits, ok ? "ok" : "FAILED");
 }
 
 namespace door {
@@ -524,7 +541,7 @@ Json ClothCommand(const std::vector<std::string>& args, const std::string& agent
     std::lock_guard<std::mutex> l(g_m);
     if (sub == "on" || sub == "off") { g_on = sub == "on"; Log("lp1 cloth: %s (%s)", sub.c_str(), agent.c_str()); }
     else if (sub == "limits" && args.size() > 1) g_limits = atoi(args[1].c_str());
-    else if (!sub.empty() && sub != "status") { j["ok"] = false; j["error"] = "cloth [status] | on | off | limits 0|1"; return j; }
+    else if (!sub.empty() && sub != "status") { j["ok"] = false; j["error"] = "cloth [status] | on | off | limits 0|1|2"; return j; }
     j["ok"] = true;
     j["limits"] = g_limits;
     j["on"] = g_on; j["hooked"] = (int)g_hooked; j["calls"] = (double)g_calls;

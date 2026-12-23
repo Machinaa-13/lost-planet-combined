@@ -107,8 +107,10 @@ VOLATILE = {"time", "built", "date", "started", "done", "finished", "stamp", "ti
 
 # ------------------------------------------------------------------ the step process
 def run_step(argv):
-    cfg = json.loads(os.environ["LPC_SANDBOX"])
     sys.path.insert(0, HERE)
+    import safeargs
+    safeargs.check(__doc__, options="", argv=argv[:1])   # what follows is the step's own
+    cfg = json.loads(os.environ["LPC_SANDBOX"])
     import lpc_sandbox
     lpc_sandbox.install(cfg)
     mod, _, fn = argv[0].partition(":")

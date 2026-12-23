@@ -245,6 +245,8 @@ struct Member {
     unsigned fireSkips = 0;                  // fire calls held back by LP1's gun cycle (SquadFireCycle)
     bool bracing = false, braceFaced = false; // Squad12 2026-12-02: the brace from the Green Eye's stomp (StompBrace)
     double braceAt = 0;
+    double braceInAt = -1;                   // Squad7 2026-12-22: when the act (3, 0x13) began (< 0: not yet)
+    unsigned braceReqs = 0;
     float braceYaw = 0.f;
     // Squad7 2026-12-08 (parity s223-SQ24): time / ground / LP2 foot contacts per body act (GaitFrame; door "gait")
     struct Gait { double s = 0; double cm = 0; unsigned steps = 0; };
@@ -1632,9 +1634,28 @@ bool VsBrace(Member& m, const float sp[3], double now) {
     if (!SafeReq(m.unit, 3, 0x13)) return false;
     m.bracing = true;
     m.braceAt = now;   // a route leg under way is not driven meanwhile and goes on after it (VsFrame)
+    m.braceInAt = -1;
+    m.braceReqs = 1;
     g_vsBraces++;
     Event("VS #%d (LP1 %s) braces from the Green Eye's stomp %.0f m away (LP1 act (3, 0x0D) = LP2 (3, 0x13))", m.recordId,
           m.recordId == 5 ? "uVs08" : "uVs04", sqrtf(dx * dx + dy * dy + dz * dz) / 100.f);
+    return true;
+}
+// Squad7 2026-12-22 (end9_s223_vs_stomp_brace flaky in loaded trains: both VS braces requested, one VS never in
+// (3, 0x13)): LP2 starts a requested act at the unit's next update, but the brace was dropped when the act had not
+// begun 0.3 s (game clock) after the request; on a loaded PC (frames of 0.2-2 s) that is one or two frames, and then
+// the route / fight program asked for its own act and replaced the brace. Now the request is repeated each frame until
+// the act begins (at most 1.5 s), and the brace's time counts from when it began. true = still waiting
+bool BraceWaitStart(Member& m, bool in, double now, const char* who) {
+    if (m.braceInAt >= 0) return false;
+    if (in) {
+        m.braceInAt = now;
+        if (m.braceReqs > 1 || now - m.braceAt > 0.1)
+            Event("%s #%d in its brace %.2f s after the stomp (%u requests)", who, m.recordId, now - m.braceAt, m.braceReqs);
+        return false;
+    }
+    if (now - m.braceAt > 1.5) return false;   // never began: the brace is over
+    if (SafeReq(m.unit, 3, 0x13)) m.braceReqs++;
     return true;
 }
 // true while a squad VS's stomp brace runs: no route, no fight program
@@ -1644,10 +1665,11 @@ bool VsBraceFrame(Member& m, double now) {
     Rd(m.unit + 0xB78, &act);
     bool in = act == 0x1303;
     static float sec = IniF(L"SquadStompBraceVsSeconds", 3.0f);
-    if (in && now - m.braceAt >= sec) { SafeReq(m.unit, 0, 0); in = false; }
-    if ((!in && now - m.braceAt > 0.3) || now - m.braceAt > 8.0) {
+    if (BraceWaitStart(m, in, now, "VS")) return true;
+    if (in && now - m.braceInAt >= sec) { SafeReq(m.unit, 0, 0); in = false; }
+    if (!in || now - m.braceAt > 8.0) {
         m.bracing = false;
-        Event("VS #%d brace over after %.2f s", m.recordId, now - m.braceAt);
+        Event("VS #%d brace over after %.2f s (in the act %.2f s)", m.recordId, now - m.braceAt, m.braceInAt < 0 ? 0.0 : now - m.braceInAt);
         return false;
     }
     return true;
@@ -1670,6 +1692,8 @@ void StompBrace(double now) {
         m.bracing = true;
         m.braceFaced = false;
         m.braceAt = now;
+        m.braceInAt = -1;
+        m.braceReqs = 1;
         m.braceYaw = atan2f(dx, dz) * 180.f / kPi;   // along the push (LP1: the unit turns to its pos + the hit's direction)
         g_braces++;
         Event("member #%d braces from the Green Eye's stomp %.0f m away (LP1 act (3, 0x0D) = LP2 (3, 0x13))", m.recordId,
@@ -1687,8 +1711,9 @@ bool BraceFrame(Member& m, double now) {
     // LP2 ends its brace when the brain sees motion 0x31C end (a member with a running brain: 1.89 s); ours are paused,
     // so the act is ended here after that time (LP1: member 2's wave stops ~3.4 s = one 1.33 s cycle + ~2 s of brace)
     static float braceSec = IniF(L"SquadStompBraceSeconds", 1.9f);
-    if (in && now - m.braceAt >= braceSec) { SafeReq(m.unit, 0, 0); in = false; }
-    if ((!in && now - m.braceAt > 0.3) || now - m.braceAt > 6.0) {
+    if (BraceWaitStart(m, in, now, "member")) return true;
+    if (in && now - m.braceInAt >= braceSec) { SafeReq(m.unit, 0, 0); in = false; }
+    if (!in || now - m.braceAt > 6.0) {
         m.bracing = false;
         Event("member #%d brace over after %.2f s", m.recordId, now - m.braceAt);
         return false;

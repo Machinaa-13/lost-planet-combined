@@ -72,7 +72,7 @@ def train_phases(tid):
     total = float(tj.get("seconds") or 0)
     rounds = {}
     for p in glob.glob(os.path.join(d, "smoke-*.json")):
-        m = re.match(r"smoke-(\w+)-([0-9a-f]+)-(\w+)\.json$", os.path.basename(p))
+        m = re.match(r"smoke-(\w+)-([0-9a-f]+)-(\w+?)(?:-.+)?\.json$", os.path.basename(p))
         if not m:
             continue
         sj = _j(p, {}) or {}

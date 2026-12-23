@@ -45,6 +45,8 @@ def decode(d, game):
     return w, h, rgb
 
 if __name__ == "__main__":
+    import safeargs
+    safeargs.check(__doc__)
     arcp, name, out = sys.argv[1:4]
     game = sys.argv[4] if len(sys.argv) > 4 else "lp1"
     a = mtlib.Arc(arcp)

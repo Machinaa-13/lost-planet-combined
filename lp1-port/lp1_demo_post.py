@@ -1,9 +1,11 @@
 """LP1 cut-scene post filters LP2 has no match for -> nativePC\\lpc\\demo\\<demo>\\lp1_post.txt (Cine9, 2026-12-02).
 Python 3 stdlib only.
 
-  python lp1_demo_post.py [d22x00 ...] [--out LP2x]     (default: the six Mission 0/1 demos, game\\LP2)
+  python lp1_demo_post.py [d22x00 ...] --out LP2x        (default demos: the six of Mission 0/1)
   python lp1_demo_post.py [d22x00 ...] --out <folder>   (the merge train's data folder, lpc layout)
-  python lp1_demo_post.py --list [demo ...]             print the keys, write nothing
+  python lp1_demo_post.py [d22x00 ...] --install         game\\LP2 itself (build_all.py / the installer only)
+  python lp1_demo_post.py [d22x00 ...] --list            print the keys, write nothing
+Without one of the three, or with an unknown option, nothing is written (Room1 2026-12-22: a bare run wrote to game\\LP2).
 
 LP1 demos key these uFilter records (notes\\engine\\rendering.md "LP1 cut-scene post filters (Cine9)",
 notes\\lp1-rules\\look.md section 1). LP2 has no uColorSpaceFilter / uHSVFilter, its uTVNoiseFilter draws no
@@ -131,7 +133,13 @@ def main(argv):
         k = argv.index("--out")
         out_copy = argv[k + 1]
         del argv[k:k + 2]
-    listing = "--list" in argv
+    listing, install = "--list" in argv, "--install" in argv
+    bad = [a for a in argv if a.startswith("-") and a not in ("--list", "--install")]
+    if bad or not (listing or install or out_copy) or (install and out_copy):
+        print(__doc__)
+        print("nothing written: " + ("unknown option %s" % " ".join(bad) if bad else
+                                     "give --out <copy or folder>, --install or --list (one of them)"))
+        return 0 if bad and set(bad) <= {"-h", "--help"} else 2
     names = [a for a in argv if not a.startswith("--")] or lp1_demo.MISSION0
     base = os.path.join(mtlib.ROOT, "game", out_copy or "LP2", "nativePC", "lpc", "demo")
     train = False

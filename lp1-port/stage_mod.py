@@ -717,9 +717,14 @@ def mirror_floor_materials(mdl, rep, stage, root):
 #   pixels for it): mean |luma| over 14 views 7.5 -> 5.0, nests a / n / z +11.4 / +9.5 / +7.0 -> -3.1 / -4.0 / -3.6.
 # - s223 at gain 0.3 (lp1_look_fit s223 refitted for it): the stairwell s7 47.5 -> 55.0 (LP1 53.5), v04..v07 within
 #   0.3-1.5 of LP1 (v05 55 vs 63 stays); route |dY| 13.3 -> 11.9. Gain 1.0 was twice LP1's reflection share.
+# - Look7 2026-12-22: s223 0.3 -> 0.15. The 0.3 above was tuned in a test copy whose redirect_env_full_s223.txt had no row
+#   for the cube, so the cube never loaded; installed with its row, s223 came out too bright (Guard1). With the cube
+#   loading (1600x900, full look, through s104 first), s7 in Guard1's box: 0.3 64.0, 0.15 50.2, 0.1 45.0, LP1 47.5; whole
+#   picture 67.2 / 53.5 / 48.7, LP1 52.0; v01..v10 mean |err| to LP1 4.8 / 3.4 / 4.5. At 0.15 every view is back on the
+#   look fit's prediction, so lp1_look_fit s223 stays. Test a cube only with its table row, and visit another stage first.
 # Mirror-floor materials (their own captured cube) are left alone. LPC_ENV_CUBE_STAGES="" / LPC_FRESNEL_STAGES="" = off.
 LP1_ENV_CUBE_STAGES = {k: float(v) for k, v in (x.split(":") for x in
-                       os.environ.get("LPC_ENV_CUBE_STAGES", "s223:0.3").split(",") if x)}
+                       os.environ.get("LPC_ENV_CUBE_STAGES", "s223:0.15").split(",") if x)}
 LP1_ENV_CUBE_RGB = tuple(float(x) for x in os.environ.get("LPC_ENV_CUBE_RGB", "1,1,1").split(","))
 LP1_FRESNEL_STAGES = set(s for s in os.environ.get("LPC_FRESNEL_STAGES", "s111").split(",") if s)
 LP1_FRESNEL_POWER = os.environ.get("LPC_FRESNEL_POWER", "")
@@ -1013,6 +1018,39 @@ def lightmap_om_pairs(arc1):
     return _OM_PAIRS[key]
 
 
+# Look7 2026-12-22 (s104-VI04, purple / green blotches on snow and in the dark halls): BC1's 5:6:5 endpoints tint every
+# dim lightmap texel (praking1_LM: tint sd 0.016 in LP1's data, 0.177 baked; BC7 0.027) and darken it ~6 %. Every baked
+# lightmap gets a BC7 twin <name>_7.tex (LP2 format word fastbc.FMT_LM7) and lpc\lm7\<stage>.txt names them;
+# the DLL (lp1_lm7.cpp, [LP1Look] SmoothLightmaps=1) makes LP2 load the twins. An older DLL keeps using the BC1 files.
+def save_cache(path, cache):
+    write(path, json.dumps(cache, indent=0).encode())      # whole file at once: two stages may bake at the same time
+
+
+def lm7(dst):
+    return dst[:-4] + "_7.tex"
+
+
+def lm7_fresh(dst):
+    return fastbc is None or (os.path.exists(lm7(dst)) and os.path.exists(dst)
+                              and os.path.getmtime(lm7(dst)) >= os.path.getmtime(dst))
+
+
+def write_baked(dst, src, scale, om, blend, add=None):
+    write(dst, bake_lightmap(src, scale, om, blend, add=add))
+    if fastbc is not None:
+        write(lm7(dst), fastbc.bake_lightmap(src, scale, om, blend, add=add, bc7=True))
+
+
+def write_lm7_table(out, name, rels, root, find=None):
+    """lpc\\lm7\\<name>.txt: rTexture lines from each baked lightmap (nativePC-relative, no extension) to its twin.
+    find(rel + ".tex") -> the file (default: under root)."""
+    find = find or (lambda r: os.path.join(root, r))
+    rels = sorted({r for r in rels if os.path.exists(lm7(find(r + ".tex")))})
+    write(os.path.join(out, "lm7", name + ".txt"),
+          "".join("rTexture\t%s\t%s_7\r\n" % (r, r) for r in rels).encode())
+    return len(rels)
+
+
 BAKE_INFO = {}   # baked lightmap path -> how it was baked (Horizon: the point-light pass re-bakes with an add)
 
 
@@ -1100,9 +1138,9 @@ def bake_point_lights(a, root, model_paths, man):
         if not add:
             continue
         om = decode_grey(open(info["omp"], "rb").read()) if info["omp"] else None
-        write(info["dst"], bake_lightmap(src, info["scale"], om, info["blend"], add=add))
+        write_baked(info["dst"], src, info["scale"], om, info["blend"], add=add)
         cache[info["dst"]] = key
-        json.dump(cache, open(cache_p, "w"), indent=0)
+        save_cache(cache_p, cache)
         man["point_lights_baked"]["lightmaps"][lm] = len(add)
         print("point lights baked into", lm, len(add), "texels")
 
@@ -1131,14 +1169,13 @@ def bake_all(arc1, root, textures, a, man):
         scale = lp1_tex_scale(lp1_tex[t]) * a.lm_gain * (0.5 if a.lm_headroom else 1.0)
         key = "%s|%s|%s|%.4f|%s" % (dst, om, blend, scale, os.path.getmtime(src))
         cached = cache.get(dst) == key or (not a.no_point_lights and str(cache.get(dst, "")).startswith(key + "|pl:"))
-        if not (os.path.exists(dst) and cached):
+        if not (os.path.exists(dst) and cached and lm7_fresh(dst)):
             if os.path.exists(os.path.join(mtlib.WORK, "STOP")):
                 sys.exit("work\\STOP present: stopped before baking %s (re-run to resume)" % t)
             print("baking", t, "scale %.3f" % scale, "OM %s blend %s" % (om.split("\\")[-1], blend) if om else "")
-            write(dst, bake_lightmap(open(src, "rb").read(), scale,
-                                     decode_grey(open(omp, "rb").read()) if om else None, blend or 0.0))
+            write_baked(dst, open(src, "rb").read(), scale, decode_grey(open(omp, "rb").read()) if om else None, blend or 0.0)
             cache[dst] = key
-            json.dump(cache, open(cache_p, "w"), indent=0)
+            save_cache(cache_p, cache)
         if om:
             man.setdefault("om_baked", {})[t] = [om, blend]
         BAKE_INFO[dst_rel] = dict(src=src, dst=dst, scale=scale, omp=omp, blend=blend or 0.0, key=key, lp1=t)
@@ -1231,15 +1268,15 @@ def lp1_material_lightmaps(e, mdl, rep, root, a, man):
                                                      os.path.getmtime(omp) if omp else 0, LP1_MATERIAL_LM_HEADROOM_MAX)
             dst_rel = "%s_m%s" % (t, hashlib.md5(ck.encode()).hexdigest()[:6])
             dst = os.path.join(root, dst_rel + ".tex")
-            if cache.get(dst, {}).get("key") == ck and os.path.exists(dst):
+            if cache.get(dst, {}).get("key") == ck and os.path.exists(dst) and lm7_fresh(dst):
                 hr = cache[dst]["headroom"]
             else:
                 if os.path.exists(os.path.join(mtlib.WORK, "STOP")):
                     sys.exit("work\\STOP present: stopped before the per-material bake of %s (re-run to resume)" % t)
                 hr = min(LP1_MATERIAL_LM_HEADROOM_MAX, max(1.0, _lm_peak(src, scale, omg, blend)))
-                write(dst, bake_lightmap(src, scale / hr, omg, blend))
+                write_baked(dst, src, scale / hr, omg, blend)
                 cache[dst] = dict(key=ck, headroom=hr)
-                json.dump(cache, open(cache_p, "w"), indent=0)
+                save_cache(cache_p, cache)
                 print("per-material lightmap", dst_rel, "LP1 scale %.3f OM %s blend %.2f headroom %.2f" % (s, om, blend, hr))
             done[key] = (dst_rel, hr)
             man["files"].append(dst_rel + ".tex")
@@ -1641,6 +1678,11 @@ def main():
                     k = OCEAN_LP1_BRIGHT
                     write(os.path.join(root, ocean_bm + ".tex"), lp1_ocean_tex.ocean_lp1_tex(
                         wv, [c * k * 0.45 for c in oc["reflection"]], oc["reflection"], k))
+                    # Look7 2026-12-22: LP1's own water maths per pixel (lp1_sea.cpp) from these two files
+                    sea_dir = "lpc\\%s\\env\\" % a.stage
+                    for nm, data in zip(("sea.txt", "sea_waves.bin"), lp1_ocean_tex.sea_files(wv, oc)):
+                        write(os.path.join(root, sea_dir + nm), data)
+                        man["files"].append(sea_dir + nm)
                 else:
                     write(os.path.join(root, ocean_bm + ".tex"), lp1_ocean_tex.ocean_base_tex(
                         wv, [c * 0.4 * k for c in oc["reflection"]], oc["reflection"], k, 1.0))
@@ -1779,6 +1821,10 @@ def main():
     man["redirects"] = {"redirect_visible%s.txt" % sfx: len([l for l in full if not l.startswith("#")]),
                         "redirect_visible_min%s.txt" % sfx: len([l for l in mini if not l.startswith("#")])}
     man["scr_rules"] = write_scr_rules(os.path.join(a.out, a.stage, "scr_rules.txt"), a.stage, model_paths)
+    # Look7 2026-12-22: the BC7 twins (see write_baked)
+    lms = [f[:-4] for f in man["files"] if "_lpcbake" in f.lower() and f.lower().endswith(".tex")]
+    man["lm7"] = write_lm7_table(a.out, a.stage, lms, root)
+    man["files"] += [r + "_7.tex" for r in lms if os.path.exists(os.path.join(root, r + "_7.tex"))]
     write(os.path.join(a.out, a.stage, "manifest_mod.json"), json.dumps(man, indent=1).encode())
     print("textures converted", man["textures_converted"], "| missing", missing)
     print("scheduler", man["scheduler"]["check"])
