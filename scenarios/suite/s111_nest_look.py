@@ -62,7 +62,7 @@ def run(s):
     most = s.read("@0x%08X:f32" % (a + 0x18D4)) or 1.0
     m = s.read("@0x%08X:u32" % s.read("@0x%08X:u32" % (a + 0x124)))
     r0 = s.read("@0x%08X:f32" % (m + 0x60))
-    s.call("damage", us[0]["ref"], str(round(us[0]["life"] - most / 3.0, 1)))
+    s.call("write", "unit:%s.mLife" % us[0]["ref"], str(round(most / 3.0, 1)), unsafe=True)
     s.sleep(1.5)
     now = [u for u in s.call("units", "--class", "uAk0D", *q).get("units") or [] if int(u["addr"], 16) == a]
     life = (now[0].get("life") or 0) if now else 0
