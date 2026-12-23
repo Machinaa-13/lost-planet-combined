@@ -108,6 +108,10 @@ struct PartyMember { char name[32]; float pos[3]; bool you; };
 void PartyInstall();              // party.cpp: [Coop] PartnerCatchUp
 void PartyFrame(void* ctrlCamera);  // called from the camera update hook (rebuild.cpp)
 int PartyRead(PartyMember* out, int max);  // you and the AI partners (sPlanetUnit line PL_CHAR)
+// Roar4 2026-12-22: partners (offline, not frozen) in the corridor behind o (up to `back` cm against n, within
+// `halfWidth` cm of the axis through o along n; x / z only) go `ahead` cm in front of you along n (0.6 m apart);
+// returns how many moved. lp1_final.cpp: s111's dome hull shuts the hive entrance.
+int PartyGatherAcross(const float o[3], const float n[3], float back, float halfWidth, float ahead, const char* why);
 float PartyEngageGet();           // [Coop] PartnerEngageRange multiplier (party.cpp, Squad 2026-11-02)
 bool PartyEngageSet(float m);     // 0.25..5, applied to the partners on the next frame
 void SwapMoveFrame(void* ctrlCamera);  // feel\swapmove.cpp: keep momentum through weapon swaps (camera update)
