@@ -10,6 +10,9 @@ import time
 W = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(W, "merge"))
 sys.path.insert(0, os.path.join(W, "scenarios"))
+import trainreplay as L  # noqa: E402
+LAB = tempfile.mkdtemp(prefix="turbo2-lab-")      # Turbo3: its own repo, never the real scratch\\merge or flakes.json
+os.environ["LPC_MERGE_WORK"] = L.make_repo(LAB, {"main_scenarios": [], "members": []})
 import train as T  # noqa: E402
 import run as R  # noqa: E402
 
@@ -128,6 +131,8 @@ def main():
     assert "scen:k.py" in t.main_fails and seen["k.py"] == 1, (t.main_fails, seen)
     assert starts["C1"] >= 2, starts   # its wedge restart (+ any retries it pulled)
     assert not left
+    L.wipe(LAB)
+    L.wipe(out)
     print("OK")
 
 

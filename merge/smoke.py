@@ -316,6 +316,34 @@ def pick_stops(files, default=DEFAULT_STOPS):
     return ",".join(out), ("from %s" % ", ".join(sorted(set(why))[:6]) if why else "no game code changed: lp1 223 only")
 
 
+MIN_RATE = 10.0       # a level stop's bar: game updates/s and render fps
+RATE_STEADY = 3       # after a reading below it: this many fresh door windows in a row at or above the bar ...
+RATE_WAIT = 15.0      # ... within this many seconds
+RATE_STEP = 1.1       # the door closes a window every second
+RATE_WAIT_BUSY = 60.0  # ... longer while the whole PC's CPU is this busy (another program's load, not the level) ...
+CPU_BUSY = 0.95        # ... (one game can't fill 32 threads)
+
+
+def cpu_times():
+    """(idle, total) of the whole PC since boot (GetSystemTimes; kernel includes idle)"""
+    import ctypes
+    from ctypes import wintypes as wt
+    a = [wt.FILETIME() for _ in range(3)]
+    if not ctypes.windll.kernel32.GetSystemTimes(*[ctypes.byref(x) for x in a]):
+        return 0, 0
+    idle, kern, user = [(x.dwHighDateTime << 32) | x.dwLowDateTime for x in a]
+    return idle, kern + user
+
+
+def warp_over(w):
+    """Turbo3 2026-12-22: is the warp just sent over (done / failed)? The door answers `warp` before the game thread
+    takes it, and until then `warp status` still has the PREVIOUS warp's state with the text "queued: <level>": 113 of
+    1,124 recorded stops took that old "done" as theirs (load 0.0 s), so a warp that then failed would have passed
+    unseen. A queued / held request is never over."""
+    return w.get("state") in ("done", "failed") and not w.get("queued") and not w.get("held") and \
+        not str(w.get("text", "")).startswith("queued:")
+
+
 class Smoke:
     def __init__(self, copy, build=None, install=True, stops=DEFAULT_STOPS, keep=False, settle=4.0):
         self.copy, self.build, self.install, self.keep, self.settle = copy, build, install, keep, settle
@@ -581,7 +609,7 @@ class Smoke:
         while time.time() - t0 < 90:
             w = self.call("warp", "status")
             state, text = w.get("state", ""), w.get("text", "")
-            if state in ("done", "failed"):
+            if warp_over(w):
                 break
             if not alive(self.pid):
                 break
@@ -609,10 +637,13 @@ class Smoke:
             r["reasons"].append("door: %d error(s) in the last 60 s" % nerr)
         ups = s.get("game_updates_per_s") or 0
         fps = s.get("render_fps") or 0
-        if ups < 10:
-            r["reasons"].append("game updates/s %.1f (< 10)" % ups)
-        if fps < 10:
-            r["reasons"].append("render fps %.1f (< 10)" % fps)
+        if ups < MIN_RATE or fps < MIN_RATE:
+            ups, fps = self.steady_rate(r, ups, fps)
+        starved = " with the whole PC's CPU %.0f %% busy" % (100 * r["cpu_busy"]) if r.get("cpu_busy", 0) >= CPU_BUSY else ""
+        if ups < MIN_RATE:
+            r["reasons"].append("game updates/s %.1f (< 10)%s" % (ups, starved))
+        if fps < MIN_RATE:
+            r["reasons"].append("render fps %.1f (< 10)%s" % (fps, starved))
         sh = self.call("shot")
         path = sh.get("path") or sh.get("file") or sh.get("png") or ""
         if sh.get("ok") and path:
@@ -634,9 +665,51 @@ class Smoke:
         if not self.fg_check(stop):
             r["reasons"].append("the copy had the foreground (pushed back)")
         r["verdict"] = "PASS" if not r["reasons"] else "FAIL"
-        self.say("%s: %s, load %.1f s, %s fps, %s updates/s%s" % (
-            stop, r["verdict"], r["load_s"], _f(fps), _f(ups), ("; " + "; ".join(r["reasons"])) if r["reasons"] else ""))
+        self.say("%s: %s, load %.1f s, %s fps, %s updates/s%s%s" % (
+            stop, r["verdict"], r["load_s"], _f(fps), _f(ups), ("; " + "; ".join(r["reasons"])) if r["reasons"] else "",
+            ("; NOTE " + r["hitch"]["note"]) if r.get("hitch") else ""))
         return r
+
+    def steady_rate(self, r, ups, fps):
+        """Turbo3 2026-12-22: the door's rates are ONE window (>= 1 s between two game updates; a hitch stretches it), so
+        a reading below MIN_RATE can be a hitch or a starved PC and not the level: train 20261222-135010 read 2.9 fps on
+        lp1 223 once, 117 in its next smoke. Seen again 15:02 the same day on main's code: 0.9-9.4 fps for 15 s, LPC.log
+        "PC CPU 100% busy [STARVED ... the PC was busy, not LP2]", median frame 9.9 ms.
+        Same bar, more windows: the stop passes only when RATE_STEADY fresh windows in a row are all >= MIN_RATE, within
+        RATE_WAIT s (while the whole PC is CPU_BUSY: until RATE_WAIT s after that, RATE_WAIT_BUSY at most); else the last
+        low reading counts. The low reading stays in the result (r["hitch"] / r["low_rates"], r["cpu_busy"])."""
+        low = [round(min(ups, fps), 1)]
+        t0, good, last = time.time(), 0, (ups, fps)
+        end, cpu, r["cpu_busy"] = t0 + RATE_WAIT, cpu_times(), 0.0
+        while time.time() < end and alive(self.pid):
+            time.sleep(RATE_STEP)
+            c = cpu_times()
+            busy = 1.0 - (c[0] - cpu[0]) / float(c[1] - cpu[1]) if c[1] > cpu[1] else 0.0
+            cpu = c
+            r["cpu_busy"] = max(r["cpu_busy"], round(busy, 2))
+            if busy >= CPU_BUSY:
+                end = min(t0 + RATE_WAIT_BUSY, time.time() + RATE_WAIT)
+            s = self.call("status")
+            u, f = s.get("game_updates_per_s") or 0, s.get("render_fps") or 0
+            if (u, f) == (ups, fps):
+                continue        # the same window as before: the game thread hasn't finished a new one
+            ups, fps = u, f
+            if min(u, f) < MIN_RATE:
+                good = 0
+                low.append(round(min(u, f), 1))
+                last = (u, f)
+            else:
+                good += 1
+                if good >= RATE_STEADY:
+                    r["hitch"] = {"low": low, "after_s": round(time.time() - t0, 1),
+                                  "note": "%s fps / updates/s at first, steady %.1f after %.0f s more (%s, not the level)" % (
+                                      " / ".join(str(x) for x in low[:4]), min(u, f), time.time() - t0,
+                                      "the PC's CPU was %.0f %% busy" % (100 * r["cpu_busy"]) if r["cpu_busy"] >= CPU_BUSY
+                                      else "a hitch")}
+                    r["status"].update(render_fps=f, game_updates_per_s=u)
+                    return u, f
+        r["low_rates"] = low
+        return last
 
     def do_sync_ini(self):
         """Pipeline 2026-11-29: the copy takes Chris's gameplay keys (gamecopy\\ini_sync.py; train 20261128-125115 lost
