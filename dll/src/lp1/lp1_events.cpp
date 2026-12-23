@@ -656,6 +656,9 @@ bool LeaderAct(Npc& n, unsigned b, const char* nm) {
                 NpcPos(n, p);
                 float dx = to[0] - p[0], dz = to[2] - p[2];
                 if (dx * dx + dz * dz > 300.f * 300.f) { n.footPending = true; memcpy(n.footAt, to, 12); n.footYaw = atan2f(dx, dz) * 180.f / 3.14159265f; }
+                // Squad7 2026-12-10: LP1 stands there at yaw -33.5 / -36.1 (LP1p 60 Hz sample / Leader's trace); ours faced his run
+                // (-51), so his start turn (ACT 0x1100 toward the wire) began 17 deg further round
+                if (n.footPending && g_npcStage == "s223") n.footYaw = -34.8f;
             }
             NpcEndGesture(n, nm);   // Leader 2026-11-26
             if (!n.virt && n.handle >= 0 && Lp1SquadMoveTo(n.handle, to, true, nm)) {   // LP1 goes at 3.78 m/s: our run

@@ -377,6 +377,32 @@ void NameField(ImDrawList* dl, const ConstructView& v, float W, float H, float d
     }
 }
 
+// ---------------------------------------------------------------- a question (Forge8: load / save would replace something)
+float g_askAppear;
+void AskPanel(ImDrawList* dl, const ConstructView& v, float W, float H, float dt) {
+    if (v.ask.empty()) { g_askAppear = 0.f; return; }
+    g_askAppear = ReduceMotion() ? 1.f : Approach(g_askAppear, 1.f, 16.f, dt);
+    float a = g_askAppear;
+    std::vector<std::string> lines;
+    for (size_t s = 0, e; s <= v.ask.size(); s = e + 1) { e = v.ask.find('\n', s); if (e == std::string::npos) e = v.ask.size(); lines.push_back(v.ask.substr(s, e - s)); }
+    float fs = FontSize(Font::Body), sm = FontSize(Font::Small), pad = H * 0.022f;
+    float pw = H * 0.62f;
+    for (auto& l : lines) pw = (std::max)(pw, TextWidth(Font::Body, l.c_str()) + pad * 2.f);
+    float ph = sm * 2.2f + fs * 1.35f * lines.size() + sm * 2.6f + pad * 2.f;
+    float x0 = (W - pw) * 0.5f, y0 = H * 0.34f, x1 = x0 + pw, y1 = y0 + ph;
+    PanelFocus(dl, ImVec2(x0, y0), ImVec2(x1, y1), a, true);
+    float y = y0 + pad;
+    Text(dl, Font::Small, ImVec2(x0 + pad, y), Alpha(col::Heading, a), "SAVED LAYOUT", sm * 0.12f);
+    Text(dl, Font::Small, ImVec2(x1 - pad - TextWidth(Font::Small, v.map.c_str()), y), Alpha(col::OrangeText, a), v.map.c_str());
+    y += sm * 1.4f;
+    AccentLine(dl, ImVec2(x0 + pad, y), pw - pad * 2.f, a);
+    y += sm * 0.8f;
+    for (auto& l : lines) { Text(dl, Font::Body, ImVec2(x0 + pad, y), Alpha(col::Ice, a), l.c_str()); y += fs * 1.35f; }
+    float hy = y1 - pad - sm * 1.1f, hx = x0 + pad;
+    hx += Hint(dl, hx, hy, H, v.pad ? "A" : "ENTER", v.askYes.c_str());
+    Hint(dl, hx, hy, H, v.pad ? "B" : "ESC", v.askNo.c_str());
+}
+
 // ---------------------------------------------------------------- item settings (Forge3; left band, E on an item)
 // One row per setting of the item's kind; Up / Down pick a row, Left / Right (or the wheel, or a click on the value's
 // left / right half) change it. Each change is one undoable edit on the game thread (ConstructSetProp).
@@ -441,6 +467,12 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
         rows.push_back({kPropMapFog, "FOG", v.mapFog ? "on" : "off", v.mapFog ? 0.f : 1.f, v.mapFog ? 0.f : 1.f, true});
         rows.push_back({kPropMapPreview, "PLAY-TEST AS", ConstructModeLabel(v.mapPreview), (float)(v.mapPreview <= -1 ? kModeCount - 1 : v.mapPreview - 1),
                         (float)(v.mapPreview >= kModeCount - 1 ? -1 : v.mapPreview + 1), true});
+        // Forge8: the saved layout (Ctrl+O on the keyboard; this row for the pad) and the auto-save interval
+        rows.push_back({kPropMapLoad, "SAVED LAYOUT", "press to load", 0.f, 0.f, true});
+        static const int kAuto[] = {0, 1, 2, 3, 5, 10, 15, 30};
+        const int na = (int)(sizeof(kAuto) / sizeof(int));
+        if (v.autoSaveMin <= 0) _snprintf_s(b, _TRUNCATE, "off"); else _snprintf_s(b, _TRUNCATE, "every %d min", v.autoSaveMin);
+        rows.push_back({kPropMapAutoSave, "AUTO-SAVE", b, (float)stepOf(kAuto, na, v.autoSaveMin, -1), (float)stepOf(kAuto, na, v.autoSaveMin, 1), true});
     }
     switch (it->type) {
     case kConSpawn:
@@ -550,7 +582,7 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
             float val = strtof(g_propEdit.c_str(), &end);
             if (end && end != g_propEdit.c_str()) ConstructSetProp(it->id, selField, (selField == kPropX || selField == kPropY || selField == kPropZ) ? val * 100.f : val);
             g_propEdit.clear();
-        } else if (selField == kPropResetRot || selField == kPropSnapNow || selField == kPropFloor) ConstructSetProp(it->id, selField, 0.f);
+        } else if (selField == kPropResetRot || selField == kPropSnapNow || selField == kPropFloor || selField == kPropMapLoad) ConstructSetProp(it->id, selField, 0.f);
     }
     // geometry: the left side band at 32:9, else over the view (as the library)
     float fs = FontSize(Font::Body), sm = FontSize(Font::Small), pad = H * 0.02f;
@@ -594,7 +626,7 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
             dl->AddTriangleFilled(ImVec2(vx + cs * 0.4f, cy), ImVec2(vx + cs * 1.4f, cy - cs), ImVec2(vx + cs * 1.4f, cy + cs), Alpha(col::Orange, a));
             dl->AddTriangleFilled(ImVec2(p1.x - cs * 0.4f, cy), ImVec2(p1.x - cs * 1.4f, cy - cs), ImVec2(p1.x - cs * 1.4f, cy + cs), Alpha(col::Orange, a));
         }
-        if (dir && row.can && (row.field == kPropResetRot || row.field == kPropSnapNow || row.field == kPropFloor)) { ConstructSetProp(it->id, row.field, 0.f); dir = 0; }
+        if (dir && row.can && (row.field == kPropResetRot || row.field == kPropSnapNow || row.field == kPropFloor || row.field == kPropMapLoad)) { ConstructSetProp(it->id, row.field, 0.f); dir = 0; }
         if (dir && row.can) {
             float nv = dir < 0 ? row.dec : row.inc;
             g_propEdit.clear();
@@ -870,4 +902,5 @@ void ConstructUiDraw() {
     Props(dl, v, W, H, cx0, dt);
     Library(dl, v, W, H, cx0, dt);
     NameField(dl, v, W, H, dt);
+    AskPanel(dl, v, W, H, dt);   // Forge8
 }

@@ -6,6 +6,7 @@
 #include "ui_keys.h"
 #include "ui_volume.h"  // Volume 2026-11-07: the AUDIO page's volume rows
 #include "../feel/feel.h"
+#include "../dev/construct.h"   // Forge8: Construct's auto-save row
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -200,6 +201,16 @@ const PRow kGameplay[] = {
     {"START COUNTDOWN", "Seconds of the Halo-style countdown before a campaign start (tap Esc / B to cancel).", 0,
      V { int c = IniInt(L"UI", L"Countdown", 5); if (c <= 0) Put(o, n, "Off"); else sprintf_s(o, n, "%d s", c); },
      S { int c = IniInt(L"UI", L"Countdown", 5) + d; if (c < 0) c = 0; if (c > 10) c = 10; WriteI(L"UI", L"Countdown", c); }, nullptr},
+    // Forge8 2026-12-22 (ForgeCheck 9): Construct's auto-save ([Construct] AutoSaveMinutes; live). Its copy is
+    // lpc\construct\<map>.autosave.json, offered when you open Construct on that map and it is newer than the save
+    HEADER("CONSTRUCT"),
+    {"AUTO-SAVE", "Construct (the map editor): a copy of unsaved work every few minutes, kept apart from your saved layout. "
+                  "Opening Construct on that map offers it when it is newer than the save.", 0,
+     V { int m = ConstructAutoSaveMinutes(); if (m <= 0) Put(o, n, "Off"); else sprintf_s(o, n, "every %d min", m); },
+     S { static const int k[] = {0, 1, 2, 3, 5, 10, 15, 30}; int m = ConstructAutoSaveMinutes(), at = 0;
+         for (int i = 0; i < 8; i++) if (abs(k[i] - m) < abs(k[at] - m)) at = i;
+         at = at + (d < 0 ? -1 : 1); at = at < 0 ? 0 : at > 7 ? 7 : at; ConstructSetAutoSave(k[at]); },
+     [] { return !ConstructEnabled(); }},
 };
 
 // ---------------------------------------------------------------- HUD ([UI] Hud*, read live by ui_hud.cpp)

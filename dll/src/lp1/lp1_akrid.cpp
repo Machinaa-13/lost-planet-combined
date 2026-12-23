@@ -34,6 +34,7 @@
 //                    are within userData[0] (s102: LP1 releases its uAk89 under notarget, LP2's think doesn't).
 //    With a target LP2's think runs them as before. [LP1Test] Lp1Nests=1 (0 = LP2's way), Lp1NestInterval=2.8.
 #include "../lpc.h"
+#include "../unitclass.h"   // Cine9: UnitHas
 #include "mission.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <cstdio>
@@ -400,7 +401,13 @@ bool IsFrozenIce(u8* u) {
     return Rd(u + 0x1D88, &work) && work && Rd(work + 4, &kind) && kind == 0;   // ice (1 = carbon)
 }
 
+// Cine9 2026-12-22 (m01-CS18, the 0x80808080 crashes): line 23 starts with the stage's uPlanetCamera (0xF0 bytes), and
+// IsFrozenIce read its "freeze" fields up to +0x1D94 from the blocks behind it. When those bytes happened to look
+// frozen, the alpha write below put 128 x 32 bytes at camera +0xD0C: a demo actor's joints (d70000), a squad member's
+// joints (s223), a T-ENG supplier's cEfcMotSync (s111). Only units whose class really has these fields.
+constexpr DWORD kIceEnd = 0x1D98;
 void IceFrame(u8* u, double now) {
+    if (!UnitHas(u, kIceEnd)) return;
     if (!IsFrozenIce(u)) return;
     uint32_t grp = 0;
     if (g_iceLight > 0 && Rd(u + 0x14C, &grp) && (grp & 0x2000)) {

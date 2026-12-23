@@ -1289,3 +1289,4 @@ address,kind,namespace,name,confidence,evidence
 0x007BA520,function,uAkrid,playHitSe,high,"slot 436 (kind, pos): AK_COMMON_00 2/0/4/5/7/8/10/11/13/14/16/17/19/20 for kinds 1..14; LP2's twin is an empty stub 0x008CD240 (Sound14 2026-12-22)"
 0x007BA660,function,uAkrid,playHitSeAt,high,"slot 435 (kind, unit, joint, volume): the same table, attached to a joint (Sound14 2026-12-22)"
 0x0076D360,function,uAk0D,actDie,high,"death act (4, 0) step 0: AK_0D00 6 + AK_COMMON_00 5 + 11; LP2 twin 0x00A44370 (Sound14 2026-12-22)"
+0x008DCEA0,function,uOm862e,getUserWord,medium,"Break4 2026-12-22: returns the rock's user word (kind in the low byte); vtable +0x14C (2) in uOm862e vfunc_29 0x008DD790, vfunc_59 0x008DD570, break tree 0x008DF0A0"

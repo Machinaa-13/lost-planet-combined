@@ -398,7 +398,9 @@ void Enqueue(Pending& p) {
     ReleaseSRWLockExclusive(&g_pendLock);
 }
 bool Twin(const Rule& r, u8* owner, float* info, unsigned idx, bool main, const float* normal = nullptr) {
-    if (r.mode == M_DROP) { InterlockedIncrement(&g_dropped); return true; }
+    if (r.mode == M_DROP) {   // Dead3 2026-12-10: per rule too (fxtwin status "rules": the drop rules' counts)
+        InterlockedIncrement(&g_dropped); const_cast<Rule&>(r).hits++; return true;
+    }
     if (!r.ok) return false;   // its LP1 file is not installed: LP2's effect
     float pos[3] = {}, dir[3] = {0, 0, 1};
     u8* parent = nullptr;
@@ -1283,4 +1285,15 @@ extern "C" void Lp1FxTwinRockSetup(void* unit) {
     for (int i = 0; i < 3; i++) q.pos[i] = p[i];
     q.owner.set(u);
     Enqueue(q);
+}
+
+// Break4 2026-12-10: a whole twin set (lp1_fxtwin.py WHOLE) at a world point, for other DLL code on the game thread
+// (lp1_audit.cpp: the s104 roof uAk00's landing, LP1 uAk00::state10 step 7 vfunc_467 = 0x4000042 ak0018). Upright, no
+// parent; `around` is only the spawn's owner for LP2's bookkeeping. nullptr when off, missing or refused.
+extern "C" void* Lp1FxTwinSpawnAt(const char* set, void* around, const float* pos) {
+    if (g_on <= 0 || g_stage.empty() || !set || !pos) return nullptr;
+    std::string e = kTwinDir + set;
+    if (!EflThere(e)) { Log("lp1 fxtwin: %s.efl missing (rerun lp1_fxtwin.py)", e.c_str()); return nullptr; }
+    float up[3] = {0, 1, 0};
+    return SpawnAt(e, (u8*)around, pos, up);
 }

@@ -37,6 +37,9 @@
 bool Lp1BossStageUp();   // lp1_boss.cpp: an LP1 stage is up (aArea_1_08 + an LP1 table set)
 void Lp1FxDepthOffsetUnit(void* unit);   // lp1_fx.cpp (Crumble7 2026-12-02): LP1's sprite depth offset for our event units
 
+extern "C" void* Lp1FxTwinSpawnAt(const char* set, void* around, const float* pos);   // lp1_fxtwin.cpp (Break4)
+void Lp1FxWindUnit(void* unit);   // lp1_fx.cpp (Break4)
+
 namespace {
 
 using u8 = uint8_t;
@@ -377,6 +380,8 @@ void LoadFx(const char* stage) {
     for (auto& x : g_fx) if (x.res) sets++;
     Lp1MissionLog("audit: %s: %d / %zu LP1 event effect sets, %d / %d textures + anims loaded", stage, sets, g_fx.size(), ok, res);
 }
+int g_landFx = 1;                    // Break4 2026-12-10: [LP1Test] RoofLandFx (ak0018 at the roof Akrid's landing)
+volatile LONG g_landFxMade = 0;
 void PlayFx(const char* name, double now) {
     {   // Crumble7 2026-12-02: A/B test key, read at every event (edit LPC.ini while the game runs): sets not spawned
         wchar_t skip[256] = L"";
@@ -547,7 +552,16 @@ void OnFrame(const char* stage, double now, float) {
         case 4: Se(4); PlayFx("s10425", now); break;                  // step 3
         case 5: PlayFx("s10415", now); PlayFx("s10422", now); Se(6); break;   // step 4: the glass bursts
         case 7: Se(8); break;                                         // step 6: the fall
-        case 8: Lp1MusicLayer(5, s.unit); break;                              // Sound 2026-11-24: step 7 lands: playBgm(2, 5) (WP-H)
+        case 8:                                                       // step 7: the Akrid lands
+            Lp1MusicLayer(5, s.unit);                                 // Sound 2026-11-24: playBgm(2, 5) (WP-H)
+            // Break4 2026-12-10: LP1 0x00734C90 step 7 spawns vfunc_467 = 0x4000042 ak0018 (the landing burst: snow /
+            // dust puffs + dark grit) at the unit with the ground material (every ak0018 instance is material -1)
+            if (g_fxOn > 0 && g_landFx) {
+                void* fx = Lp1FxTwinSpawnAt("ak0018", s.unit, s.pos);
+                Lp1MissionLog("audit: roof Akrid landing ak0018 %s at %.0f %.0f %.0f", fx ? "spawned" : "NOT spawned", s.pos[0], s.pos[1], s.pos[2]);
+                if (fx) InterlockedIncrement(&g_landFxMade);
+            }
+            break;
         case 109: Se(10); break;                                      // step 9's timer
         default: break;
         }
@@ -557,7 +571,10 @@ void OnFrame(const char* stage, double now, float) {
     KeepFrame(now);
     for (size_t i = 0; i < g_live.size();) {
         if (now >= g_live[i].until) { if (g_live[i].exits == AreaExitCount()) Kill(g_live[i].unit); g_live.erase(g_live.begin() + i); }
-        else i++;
+        else {   // Break4 2026-12-22: LP1's zone wind, not the borrowed area's (lp1_fx.cpp Lp1FxWindUnit)
+            if (g_live[i].exits == AreaExitCount() && UnitAlive(g_live[i].unit)) Lp1FxWindUnit(g_live[i].unit);
+            i++;
+        }
     }
 }
 
@@ -590,6 +607,7 @@ void Lp1AuditInstall() {
     g_roofNet = GetPrivateProfileIntW(L"LP1Test", L"RoofAkridNet", 1, ini.c_str());     // Roof104 2026-12-04
     g_uak01 = GetPrivateProfileIntW(L"LP1Test", L"LP1Uak01Spawns", 1, ini.c_str());
     g_keep = GetPrivateProfileIntW(L"LP1Test", L"EntranceFxKeep", 1, ini.c_str());   // Lumen9 2026-11-29
+    g_landFx = GetPrivateProfileIntW(L"LP1Test", L"RoofLandFx", 1, ini.c_str());     // Break4 2026-12-10
     if (g_on > 0) HookCode((void*)kEntrance, (void*)hkEntrance, (void**)&oEntrance, "uAk00 roof entrance 0x00A03B00 (LP1 s104, Audit)");
     if (g_on > 0 || g_uak01 || g_roofNet) Lp1MissionAddHook(&kHook);
     Log("lp1 audit: [LP1Test] Entrances=%d, EntranceFx=%d, EntranceFxKeep=%d, LP1Uak01Spawns=%d, RoofAkridStay=%d, RoofAkridNet=%d",
