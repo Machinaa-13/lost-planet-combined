@@ -36,7 +36,7 @@ type 0x39 in LP1 and 0x80 in LP2; class ids are LP1 (MT19937) vs LP2 (CRC32) has
 import collections, json, math, os, struct, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import mtlib, lp1_lmt
+import mtlib, lp1_lmt, lp1_shade
 
 B = "\\"
 LP1REF = os.path.join(mtlib.ROOT, "game", "LP1ref", "nativePC")
@@ -658,7 +658,8 @@ def convert_model(src, path, out_dir, rel_dir):
         chunks.append(cur)
     mods, texs_used, verts = [], set(), 0
     for tris in chunks:
-        mod, rep = lp1_char.build_model(skin, ref, tris, vert, rel_dir + B, tangents=True, all_bones=True)
+        mod, rep = lp1_char.build_model(skin, ref, tris, vert, rel_dir + B, tangents=True, all_bones=True,
+                                         shade="cutscene")
         mod = bytearray(mod)
         struct.pack_into("<II", mod, 0x70, LOD_NEAR, LOD_FAR)   # cut-scene shots are wide: ak10 at 40-60 m vanished
         # Cine2 2026-11-07 (the troopers' wp01 rifles were invisible, only their shadows showed): every vertex here

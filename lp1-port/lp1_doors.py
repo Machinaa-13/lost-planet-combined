@@ -30,7 +30,7 @@ of the door's box while it is closed (own push-out; LP2's object collision isn't
 import argparse, collections, hashlib, json, math, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import mtlib, lp1_geo, lp1_mod, lp1_tex, lp1_osf, qa_inventory
+import mtlib, lp1_geo, lp1_mod, lp1_tex, lp1_osf, qa_inventory, lp1_shade
 
 SRC1 = os.path.join(mtlib.ROOT, "source-files", "LP1")
 GAME_LPC = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc")
@@ -517,7 +517,7 @@ class Lp1ObjSkin:
         q = struct.unpack_from("<3h", d, o)
         p = tuple(self.bmin[a] + q[a] / 32767.0 * (self.bmax[a] - self.bmin[a]) for a in range(3))
         u, v = struct.unpack_from("<ee", d, o + 24)
-        return dict(p=p, n=d[o + 16:o + 20], t=d[o + 20:o + 24], uv=(u, v))
+        return dict(p=p, n=d[o + 16:o + 20], t=d[o + 20:o + 24], uv=(u, v), shade=d[o + 23])
 
     def is_shadow(self, mi):
         f = self.mats[mi][0]
@@ -745,7 +745,7 @@ def convert_model(lp1_data, tex_prefix, lm_path, cm_path, flat_nm, black_mm, pos
             n = len(allp)
             remap[k] = n
             t = lp1_mod._fix_tangent(v["n"], v["t"])
-            rec = struct.pack("<3f", *v["p"]) + bytes(v["n"][:3]) + b"\xff" + bytes(t[:3]) + b"\xff"
+            rec = struct.pack("<3f", *v["p"]) + bytes(v["n"][:3]) + b"\xff" + bytes(t[:3]) + bytes([lp1_shade.of(v, "prop")])
             rec += struct.pack("<ee", *v["uv"]) + struct.pack("<ee", 0.5, 0.5)
             vb += rec
             allp.append(v["p"])
