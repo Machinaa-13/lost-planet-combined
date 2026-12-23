@@ -40,6 +40,7 @@
 #include "dev/debugkit.h"  // DebugKit 2026-11-29: getResource timing for the spike watch
 #include "shell/fileuse.h"  // Hearth (job 08 B): file-use log for the shell
 #include "lp1/mission.h"    // Forge 2026-11-02: Lp1MissionPrefix (LP1 mission mode)
+#include <algorithm>  // Forge8: stable_partition
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
@@ -278,7 +279,14 @@ bool Lp1SetTable(const std::string& tables) {
     // Forge 2026-11-02: LP1 mission mode ([LP1Test] Mission=1) loads lpc\redirect_mission_<stage>.txt FIRST (its lines
     // win), i.e. an inert AreaSet so src\lp1\mission.cpp wakes the groups. g_tableNames keeps the plain set.
     std::string pre = Lp1MissionPrefix(tables);
-    for (auto& t : SplitList(pre.empty() ? tables : pre + ";" + tables, ';')) {
+    // Forge8 (ForgeCheck 14): Construct's play-test nav table goes first of all: the first line for a path wins, and a
+    // mission prefix (s223's grapple nav) named the same nav file, so the rebuilt nav was never used there
+    std::vector<std::string> list = SplitList(pre.empty() ? tables : pre + ";" + tables, ';');
+    std::stable_partition(list.begin(), list.end(), [](const std::string& t) {
+        size_t sl = t.find_last_of("\\/");
+        return Lower(sl == std::string::npos ? t : t.substr(sl + 1)).rfind("construct_bake_", 0) == 0;
+    });
+    for (auto& t : list) {
         std::wstring wt(t.begin(), t.end());
         std::wstring file = g_gameDir + L"\\nativePC\\" + wt;
         if (!LoadTable(file, fresh)) { Log("lp1: Lp1SetTable: table not found: %ls (tables unchanged)", file.c_str()); return false; }

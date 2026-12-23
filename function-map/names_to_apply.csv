@@ -102966,6 +102966,11 @@ address,kind,namespace,name,confidence,evidence
 0x0082d270,function,sPlanet2Sound,applyWallToVoice,medium,Sound13 2026-12-09: SegUnit_Wall factor 0x00F506E0 x 0.01 onto the SE voice (0x00578340 / 0x00578400); side byte -> 0x005775C0
 0x0082d360,function,sPlanet2Sound,seVoiceWallCallback,medium,Sound13 2026-12-09: SE voice update callback (voice +0x188; global 0x01852898 while walls are on): request kind +0x64 % 10 in 0/1 -> 0x0082D270
 0x00833bf0,function,sPlanet2Sound,setSeVoiceWallCallbacks,medium,Sound13 2026-12-09: stamps 0x0082D360 (or 0) into every live SE voice +0x188 and the global 0x01852898; from vfunc_06 0x00834660
+0x00deed20,function,uShell00,makeShell,medium,"Bandero 2026-12-10: thiscall (pos, dir, owner, weapon+0x24, rowType, 0) RET 0x18 on the shell group; calls uShell00::vfunc_99 (row 0x018946E8 + type*0x58) and stores the weapon at shell +0x13D4; uWp0C::vfunc_356 calls it with type 0x27..0x29"
+0x00834940,function,uUnit,requestSe,medium,"Bandero 2026-12-10: cdecl (bank = FUN_00f8f8a0(0), request, unit, pos, 0); uWp0C shot SEs 1 / 0x15 / 0x16, reload 0x1f/0xb, 0x21/0xd"
+0x00c91d40,function,uWp0C,resourcesReady,medium,Bandero 2026-12-10: uWp0C's model / motion / hit / SE readiness check (same shape as uWp05 0x00C8E870)
+0x00c86160,function,uWeapon,vfunc_403_selectParamRow,medium,"Bandero 2026-12-10: thiscall(char) RET 4: +0x2184 = +0x2180 + row*0x54, mBulletMax (+0x20FE) from row +0x30, mBulletNum (+0x20FC) from row +0x32"
+0x00dee220,function,uShell00,vfunc_99_setHitRow,medium,"Bandero 2026-12-10: shell +0xD54 = 0x018946E8 + type*0x58 (hit rows: +0x00 damage float), then 0x00F9ED70(row)"
 0x0111c6b0,function,hkpKeyFrameUtility,applyHardKeyFrame,medium,"Break3 2026-12-10: cdecl (pos m [4], quat, invDt, body): (target - body +0x140 centre) x invDt -> motion +0xE0 slot +0x40, rotation -> slot +0x44 after activate 0x01066AD0; = LP1 0x00A81510; no callers in LP2 (Havok library; lp1_ak10_body.cpp calls it)"
 0x0111c1b0,function,hkpKeyFrameUtility,applySoftKeyFrame,medium,"Break3 2026-12-10: (keyframe info, accel info, invDt, ?, body): gains x errors, clamped (Havok library; soft twin of 0x0111C6B0)"
 0x00806090,function,HavokInfo,HavokInfo,high,"Break3 2026-12-10: fastcall ctor of the 0x50-byte body descriptor (vftable HavokInfo, pos +0x10, 1 x3 +0x20, mass +0x38, 0.1 / 0.05 / 0.5 / 0.4 +0x3C..+0x48, filter 0x100 +0x4C); = LP1 0x0065FAB0 (twins 0.92)"
@@ -102978,8 +102983,23 @@ address,kind,namespace,name,confidence,evidence
 0x00462450,function,nDraw,Texture_blockSize,medium,"decompiled: bytes per row / rows by format word, 16 or 8 byte blocks (Look7)"
 0x00462b60,function,nDraw,Texture_isGammaFormat,medium,decompiled: true for the format words read as gamma (Look7)
 0x00462bb0,function,nDraw,Texture_upload,medium,decompiled: creates the D3D11 texture and its view from the mip data (Look7)
+0x00c39bd0,function,,isPistolHoldWeapon,medium,"Bandero 2026-12-22: fastcall(weapon): true when the FULL type id at +0x1C is 0x040C0000 (handgun), 0x04310002/05 or 0x04330002/05; uHuman's hold / walk / run / reload motion code uses it, so a variant byte on a handgun unit (0x040C000B) gives the two-hand rifle hold"
+0x00c7ce40,function,uWeapon,spendShot,medium,"Bandero 2026-12-10: fastcall(weapon), plain RET, callers keep ECX: after each shot addBullets(-row +0x4E, or -1 with row byte +5 bit 1)"
+0x00c7b470,function,uWeapon,vfunc_406_getMuzzlePos,medium,"Bandero 2026-12-22: thiscall(float out[4]): world position of joint mMuzzleJntNo (+0x2102; joint table +0x258, matrices +0x254 x 0x90, translation +0x80), else the unit position +0x30; uWp0C sets joint 2"
 0x008081a0,function,sHavok,setWorldGravity,high,"Forge7 2026-12-10: thiscall (char own, float g[4]) RET 8: own 0 = sGameManager mHavokGravity (+0x511D0), else g; writes the hkpWorld gravity via 0x01067E10 (notes/engine/physics-havok.md)"
 0x007e1750,function,sGameManager,evSetGravity,high,"Forge7 2026-12-10: reflected event Set Gravity (createProperty seq 11): calls 0x008081A0(0, zero)"
 0x01067e10,function,hkpWorld,setGravity,medium,"Forge7 2026-12-10: writes 4 floats at this+0x10, RET 4; only caller sHavok 0x008081A0"
 0x00a002a0,function,uAk00,actDeath,high,"uAk00::vfunc_96 case 0: fall motion 0x75 / 0x72, step 1 -> ice act; LP1 0x007343E0 case 0 (Dead3 2026-12-22)"
 0x009baf20,function,uCharacterBase,actIceCarcassB,medium,"uAk00::vfunc_96 case 0x16 ice carcass act (30, 1500, 450, 30); stops the motion layers (Dead3 2026-12-22)"
+0x008424a0,function,sPlanetEffectVFR,createEffect,high,"Forge8: thiscall on *0x018DE7F0 (rEffectList*, pos[4], euler[4], 0, loopFrame), RET 0x14; returns the effect unit (Construct places effects)"
+0x005776e0,function,sSound,stopSeAt,medium,"Forge8: (rSoundRequest*, request, owner, 1), RET 0x10: stops what requestSeAt 0x00577060 started (Construct sound emitters)"
+0x00843120,function,sPlanetEffectVFR,lightLineA,medium,"Forge8: vtable slot 15, returns the effect light line 0x3A (point lights from effects; Construct's lights go there)"
+0x009ca7a0,function,uCharacterBase,vfunc_322_actIceCarcassShot,high,"Dead4 2026-12-22: vfunc_322, act (4, 0x17) = LP1 (4, 0xF) 0x007035B0: 1 T-ENG pickup of param +0x184 via 0x00CE3C70, then the shatter; measured s104"
+0x00a44740,function,uAkrid,vfunc_315_dropTEngKill,high,"Dead4 2026-12-22: vfunc_315 (thiscall this, float* pos, float amount; RET 8): 16 pickups of amount>>4 via 0x00CE3C70; = LP1 uAkrid vfunc_319 0x0076ECA0"
+0x009c2b10,function,uCharacterBase,vfunc_315_dropTEngKill,high,"Dead4 2026-12-22: vfunc_315 (RET 8), base of uAkrid::dropTEngKill"
+0x00ce3fe0,function,,spawnTEngPickups,high,"Dead4 2026-12-22: cdecl (pos, amount, dir, count, life): count uOm7000 pickups sharing amount; = LP1 0x00863900; carcass shatter 4 x param"
+0x00ce3c70,function,,spawnTEngPickup,high,"Dead4 2026-12-22: cdecl (pos, amount, dir, life, flag): one uOm7000; = LP1 0x008637B0"
+0x00ce1ec0,function,,spawnItemBoxes,high,"Dead4 2026-12-22: cdecl 7 args (pos, kind, dir, count, item, life, owner): uOm7004 item crates; vfunc_321 step 0 (3 x 0x12 / 8 x 0x11); LP1 has none"
+0x009c29f0,function,uCharacterBase,dropItemBoxes,medium,"Dead4 2026-12-22: thiscall (pos, dir, count, item; RET 0x10) from vfunc_317 -> spawnItemBoxes; one crate at a shot kill"
+0x00b175e0,function,,akridHitTEngRelease,high,"Dead4 2026-12-22: thiscall (unit, hit; RET 4) from cThink::vfunc_16: (acc damage / max life) x energy max, capped, 4 pickups; = LP1 0x007BBC40"
+0x005984f0,function,,objectLightSetup,high,"Doors1 2026-12-22: per object: SH sum of the mAttr-2 lights (vfunc_14 each), ambient, probes, SH packing; stack args (ctx, group mask, flags, bounding sphere), eax = scene lights; RET 0x10; twin of LP1 0x0044BA10"
