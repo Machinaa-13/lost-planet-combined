@@ -9,7 +9,7 @@ import time
 
 NAME = "s223 squad grapple: LP1's full motion (aim, fire + pull, hang, climb over the rail) for the leader"
 NEEDS = None
-TAGS = ("lp1", "s223", "squad", "board")
+TAGS = ("lp1", "s223", "squad", "board", "squad7f")
 XFAIL = None
 
 
