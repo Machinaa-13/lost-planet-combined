@@ -24,7 +24,7 @@ def _grey(s):
             im = Image.open(a["file"])
             im.load()
             break
-        except (OSError, KeyError):
+        except (OSError, KeyError, SyntaxError):     # SyntaxError: PIL on a half-written PNG
             continue
     else:
         return None
