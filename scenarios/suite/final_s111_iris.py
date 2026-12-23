@@ -8,7 +8,7 @@ import math
 import time
 
 NAME = "s111: iris open at arrival, walk in, it shuts at the boss wake and stays shut (LP1)"
-TAGS = ("lp1", "mission", "s111")
+TAGS = ("lp1", "mission", "s111", "lp1_doors")   # Roar4 2026-12-22: lp1_doors: runs whenever lp1_doors.py changes (depmap)
 XFAIL = None
 
 OUTSIDE = (763, 1220, -30923)      # Chris's spot in front of the iris (2026-11-02), LP1's walk start in game\LP1j

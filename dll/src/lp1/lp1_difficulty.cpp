@@ -156,13 +156,27 @@ float Lp1DifficultyPartLifeScale() { return Level() == 0 ? 0.8f : 1.f; }
 
 // 4. Enemy damage (Diff2 2026-12-10): LP1 damageCore 0x00716950 passes a hit whose attacker is a unit with control
 //    status 3 (an enemy itself: a body hit, not a shell or a weapon) through 0x009A33C0 (thiscall on cInfoGame+0x1F0):
-//    x0.8 Easy, x1 Normal, x1.2 Hard, x1.5 Extreme. LP2 has no such scale. Real LP1 (s104 mound uAk00 on you): Normal
-//    500, Extreme 450 / 450 / 1050 (= LP1's 300 / 300 / 700 x 1.5). lp1_tough.cpp's damage rules ask this.
+//    x0.8 Easy, x1 Normal, x1.2 Hard, x1.5 Extreme. Real LP1 (s104 mound uAk00 on you): Normal
+//    500, Extreme 450 / 450 / 1050 (= LP1's 300 / 300 / 700 x 1.5).
+//    Vs9 2026-12-22: LP2 kept the rule: 0x00F73F90 (thiscall on cInfoGame+0x3E0, RET 8; one caller, the damage core
+//    0x009D4CA6), for Akrid x1 Easy / 1 Normal / 1.5 Hard / 2 Extreme. Diff2's own scale came on top of it (Hard x1.8, Extreme
+//    x3 in life really lost). Now LP2's function gives LP1's factor on LP1 stages, on any target, and nothing is added.
 //    [LP1Test] DifficultyDamage=1 (0 = Normal's damage on every level).
 int g_damage = 1;
 float Lp1DifficultyEnemyDamageScale() {
     if (g_damage <= 0) return 1.f;
     switch (Level()) { case 0: return 0.8f; case 2: return 1.2f; case 3: return 1.5f; default: return 1.f; }
+}
+long g_damageHits;
+long Lp1DifficultyDamageHits() { return g_damageHits; }
+using DmgScale_t = int(__fastcall*)(void* self, void* edx, int dmg, u8* attacker);
+DmgScale_t oDmgScale;
+int __fastcall hkDmgScale(void* self, void* edx, int dmg, u8* attacker) {   // Vs9: LP2's own level scale = LP1's
+    if (g_damage <= 0 || !attacker || Level() < 0 || !Lp1BossStageUp()) return oDmgScale(self, edx, dmg, attacker);
+    if (Lp1ToughWeaponHit()) return dmg;   // LP1 scales a unit's own hit only (LP2 also a held weapon's, by its holder)
+    float f = Lp1DifficultyEnemyDamageScale();
+    if (f != 1.f) g_damageHits++;
+    return (int)(dmg * f + 0.001f);   // whole points, as both games
 }
 
 // door: lp1.diff* (fields.cpp)
@@ -206,6 +220,7 @@ void Lp1DifficultyInstall() {
         HookCode((void*)0x00E3CFD0, (void*)&hkAim<1>, (void**)&oAim[1], "uShellBB/B6 aim scatter 0x00E3CFD0 (count, Diff1)");
     }
     if (g_senses > 0 || g_aim > 0) Lp1MissionAddHook(&kHook);
+    if (g_damage > 0) HookCode((void*)0x00F73F90, (void*)hkDmgScale, (void**)&oDmgScale, "cInfoGame enemy damage scale 0x00F73F90 (LP1 difficulty, Vs9)");
     if (g_senses > 0) {
         HookCode((void*)0x00F74360, (void*)hkRange, (void**)&oRange, "cInfoGame sense range scale 0x00F74360 (LP1 difficulty, Diff1)");
         HookCode((void*)0x00F73F80, (void*)hkAngle, (void**)&oAngle, "cInfoGame sense angle scale 0x00F73F80 (LP1 difficulty, Diff1)");

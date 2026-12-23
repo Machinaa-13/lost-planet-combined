@@ -33,6 +33,7 @@
 #include "spawn.h"
 #include "imgui.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
+#include "../lp1/lp1_bandero.h"   // Bandero 2026-12-10: "bandero" = uWp0C variant 0x0B
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -133,6 +134,7 @@ DWORD ClassId(const char* s, std::string* why) {
         {"grenade", "uwp15"}, {"gatling", "uwp41"}};
     auto k = nick.find(n);
     if (k != nick.end()) n = k->second;
+    if (n == "bandero" || n == "0x040c000b") return kBanderoId;   // Bandero's pistol: LP2's handgun class + variant 0x0B
     if (n.size() > 2 && n[0] == '0' && n[1] == 'x') {
         DWORD id = strtoul(n.c_str(), nullptr, 16);
         std::lock_guard<std::mutex> l(g_classLock);
@@ -147,6 +149,7 @@ DWORD ClassId(const char* s, std::string* why) {
     return it->second;
 }
 std::string NameOf(DWORD id) {
+    if (Lp1BanderoIsId(id)) return "bandero";
     std::lock_guard<std::mutex> l(g_classLock);
     auto it = g_names.find(id);
     if (it != g_names.end()) return it->second;
@@ -256,6 +259,7 @@ u8* Me() {
 }
 
 bool Loaded(DWORD id, std::string* how) {
+    if (Lp1BanderoIsId(id)) id &= 0xFFFFFF00;   // its class uWp0C (resident)
     if (Resident(id)) { *how = "resident"; return true; }
     bool placed = false;
     EachRecord([&](int, u8* rec, u8*) { if (!placed && RecClass(rec) == id) placed = true; });
@@ -447,6 +451,7 @@ bool SpawnUnitNow(const char* cls, float x, float y, float z, float yawDeg, int 
     char b[160];
     _snprintf_s(b, _TRUNCATE, "%s (%s, %s%s) at %.0f %.0f %.0f", NameOf(id).c_str(), kind == 1 ? (manned ? "manned VS" : "empty VS") : kind == 4 ? "pickup" : "unit",
                 how.c_str(), t.rec ? "" : ", default record", x, y, z);
+    if (Lp1BanderoIsId(id)) Lp1BanderoAdopt(unit);   // the pickup record has no variant byte: make it Bandero's now
     if (what) *what = b;
     if (unitOut) *unitOut = unit;
     if (ctrlOut) *ctrlOut = ctrl;
@@ -486,6 +491,7 @@ bool SpawnGiveNow(const char* clsOrId, bool toHand, std::string* why, void** uni
         *why = "the game didn't attach it (online rules?)";
         return false;
     }
+    if (Lp1BanderoIsId(id)) Lp1BanderoAdopt(w);
     char b[128];
     _snprintf_s(b, _TRUNCATE, "%s into slot %d (%s)", NameOf(id).c_str(), slot, how.c_str());
     if (what) *what = b;
@@ -565,8 +571,12 @@ bool SpawnAvailable() { return g_on; }
 void SpawnAllowConstruct() { g_construct = true; }  // Forge1 2026-12-08
 
 std::vector<SpawnChoice> SpawnChoices() {
-    std::lock_guard<std::mutex> l(g_choiceLock);
-    return g_choices;
+    std::vector<SpawnChoice> v;
+    { std::lock_guard<std::mutex> l(g_choiceLock); v = g_choices; }
+    // Bandero 2026-12-10: Bandero's pistol (uWp0C variant 0x0B) when its class is resident and the host's ARSENAL
+    // lets LP1 weapons in (checked on every call: the cached list above is rebuilt only per area)
+    if (Lp1BanderoAllowed() && Resident(kBanderoId & 0xFFFFFF00)) v.push_back({"bandero", 'W', 0, true});
+    return v;
 }
 
 void SpawnInstall() {

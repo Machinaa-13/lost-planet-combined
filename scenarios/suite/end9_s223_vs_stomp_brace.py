@@ -10,7 +10,7 @@ import time
 
 NAME = "s223: the Green Eye's landing stomp braces the squad VSs (LP1 (3, 0x0D) = LP2 (3, 0x13), 3 s)"
 NEEDS = None
-TAGS = ("lp1", "s223", "end9", "squad")
+TAGS = ("lp1", "s223", "end9", "squad", "squad7f")
 XFAIL = None
 
 

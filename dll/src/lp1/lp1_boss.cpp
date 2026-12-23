@@ -688,6 +688,7 @@ long Lp1BossRocksFixed() { return g_rocksFixed; }
 
 void Lp1Ak40Install();     // lp1_ak40.cpp (Foes)
 void Lp1AkDeathInstall();  // lp1_akdeath.cpp (Foes)
+void Lp1AkTengInstall();   // lp1_akteng.cpp (Dead4)
 void Lp1AkReactInstall();  // lp1_akreact.cpp (Foes)
 void Lp1Ak0BInstall();     // lp1_ak0b.cpp (Foes)
 void Lp1BossInstall() {
@@ -732,6 +733,7 @@ void Lp1BossInstall() {
             (unsigned)kCeilNearestSite);
     Lp1Ak40Install();                // Foes 2026-12-02: uAk40 whole-class pilot (lp1_ak40.cpp)
     Lp1AkDeathInstall();             // Foes 2026-12-02: LP1's Akrid ice-death arguments (lp1_akdeath.cpp)
+    Lp1AkTengInstall();              // Dead4 2026-12-22: LP1's Akrid T-ENG timing (lp1_akteng.cpp)
     Lp1AkReactInstall();             // Foes 2026-12-02: no Akrid reactions to Green Eye knocks (lp1_akreact.cpp)
     Lp1Ak0BInstall();                // Foes 2026-12-02: LP1's Sepia AI script (lp1_ak0b.cpp)
     Lp1MissionAddHook(&kBossHook);   // Hive2 2026-11-24: always (the pre-wake hide runs from it too)

@@ -13,6 +13,7 @@
 #include "ui_internal.h"
 #include "ui_custom.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
+#include "../lp1/lp1_bandero.h"   // Bandero 2026-12-10: Bandero's pistol in the loadout lists
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -393,6 +394,7 @@ std::string NickName(uint32_t nick) {
 
 std::string WeaponName(uint32_t id) {
     int m = (id >> 16) & 0xFF, v = (int)(id & 0xFF);
+    if (Lp1BanderoIsId(id)) return std::string(kBanderoName) + " (LP1)";   // Bandero 2026-12-10
     if (m >= 0x30 && m <= 0x34 && v < 7) return g_names.weapon[(m - 0x30) * 7 + v];
     if (m >= 0x15 && m <= 0x19 && v < 5) return g_names.weapon[35 + (m - 0x15) * 7 + v];
     if (m == 0x08) return "Hand Grenade (LP1)";
@@ -525,6 +527,7 @@ void BuildEntries(const Row& row, std::vector<Entry>* out, int* cur) {
             for (int k = 0; k < 5; k++)
                 for (int v = 0; v < (gr ? 5 : 7); v++) ids.push_back(0x04000000u | (uint32_t)((gr ? 0x15 : 0x30) + k) << 16 | (uint32_t)v);
             if (gr) ids.push_back(0x04080000u);  // LP1's hand grenade
+            else ids.push_back(kBanderoId);     // Bandero 2026-12-10: Bandero's pistol (LP1), "Other weapons"
             for (uint32_t f : LoadoutFoundList())  // found weapons outside the list (shown, not givable yet)
                 if (LoadoutIsGrenade(f) == gr && std::find(ids.begin(), ids.end(), f) == ids.end()) ids.push_back(f);
             int group = -1;
@@ -537,11 +540,13 @@ void BuildEntries(const Row& row, std::vector<Entry>* out, int* cur) {
                     out->push_back(h);
                 }
                 int st = LoadoutFound(id);
-                bool ok = LoadoutGivable(id) && (rule == 2 || st != 0);
+                bool ok = LoadoutGivable(id) && (rule == 2 || st != 0) && (!Lp1BanderoIsId(id) || Lp1BanderoAllowed());
                 std::string t = (st == 1 ? "* " : "") + WeaponName(id);
                 int i = (m >= 0x30 && m <= 0x34) ? (m - 0x30) * 7 + (int)(id & 0xFF) : (m >= 0x15 && m <= 0x19) ? 35 + (m - 0x15) * 7 + (int)(id & 0xFF) : -1;
                 std::string d = i >= 0 && i < 70 ? n.weaponDesc[i] : std::string();
                 if (!LoadoutGivable(id)) d = "Found, but this weapon can't be given at spawn yet.";
+                if (Lp1BanderoIsId(id)) d = Lp1BanderoAllowed() ? "Bandero's suppressed long-slide pistol from Lost Planet 1. Hits harder than the handgun, fires slower, 12-round magazine. Find it in Construct's library, or pick it with LOADOUTS = All."
+                                                                 : "An LP1 weapon: the host's ARSENAL rule is LP2 only.";
                 add(t, (int)id, ok, cur == id, d);
             }
             break;
@@ -1130,6 +1135,15 @@ bool CustomDoorGet(const char* w, double* v) {
     else if (is("storageBusy")) *v = RawStorageBusy();
     else if (is("names")) *v = g_names.ok ? 1 : 0;
     else if (is("dirty")) *v = g_dirty ? 1 : 0;
+    else if (is("bandero")) {   // Bandero 2026-12-10: the Primary list as the screen builds it (screen open or not):
+        // -2 names still loading (read again), -1 not in it, 0 listed but locked, 1 selectable
+        if (!g_names.ok) { g_needNames = true; *v = -2; return true; }
+        std::vector<Entry> list;
+        int cur = 0;
+        BuildEntries(Row{kLoadPrim, 0, "Primary"}, &list, &cur);
+        *v = -1;
+        for (const Entry& e : list) if (!e.header && (uint32_t)e.value == kBanderoId) *v = e.owned ? 1 : 0;
+    }
     else if (is("entries")) *v = (double)g_entries.size();
     else if (is("emote")) *v = -1;
     else if (is("wheel")) *v = ui::EmoteWheelVisible() ? 1 : 0;

@@ -10,7 +10,7 @@ import time
 
 NAME = "s111: uAk40's ceiling crawl climbs the dome and comes down to the floor (LP1's path)"
 NEEDS = None
-TAGS = ("lp1", "s111", "boss", "roar2")
+TAGS = ("lp1", "s111", "boss", "roar2", "lp1_doors")   # Roar4: lp1_doors writes the dome hull
 XFAIL = None
 ME = (874.0, 1579.0, -32286.0)
 
