@@ -119,7 +119,7 @@ KEEP_ZERO_MOTION_SPEED = False   # Cine2 2026-11-07: True = the old behaviour (V
 POINT_LIGHT = os.environ.get("LP1DEMO_POINT_LIGHT", "1") == "1"
 if POINT_LIGHT:
     CLASS_MAP["uPointLight"] = "uPointLight"
-POINT_LIGHT_K = float(os.environ.get("LP1DEMO_POINT_K", "0.5"))   # x the colour
+POINT_LIGHT_K = float(os.environ.get("LP1DEMO_POINT_K", "1.0"))   # x the colour
 # LP1 move lines -> LP2 (LP2's events: camera, actors, filters on 8; attached models on 9 so parents update first)
 LINE_MAP = {9: 8, 15: 8, 16: 9, 17: 9, 18: 9, 29: 8, 30: 8, 31: 8}
 
@@ -131,6 +131,13 @@ CLASS_MAP.update({"uDOFFilter": "uDOFFilter", "uToneMapFilter": "uBloomFilter",
 DROP_FIELDS.update({"uDOFFilter": {"mPass", "mPriority", "mTransMode"},
                     "uEffectEdit": {"mGroupNo", "mDirectionVec", "mDirectionFlag", "Sleep"},
                     "uEffectGenerator": {"mGroupNo", "mDirectionVec", "mDirectionFlag", "Sleep"}})
+# Room1 2026-12-22 (Chris: "the other cutscene has no glow"; LP1's soft lamps and screens in Gale's cockpit, d11x00 f218's
+# door): LP1 runs its depth-of-field blur mBlurCount times (1..5, keyed per cut); LP2's uDOFFilter blurs once whatever the
+# count (door, d22x00 f5851: count 2 / 4 = no change). So mBlurSize = LP1's size x count, keyed as the count. Sharpness of
+# the panel / face, LP1 39 / 10: ours 43 / 22 at size 0.4, 36 / 11 at 0.8..1.2. LP1DEMO_DOF_COUNT=0 = LP1's size alone.
+DOF_COUNT = os.environ.get("LP1DEMO_DOF_COUNT", "1") == "1"
+if DOF_COUNT:
+    DROP_FIELDS["uDOFFilter"].add("mBlurCount")
 # Cine2 2026-11-24 (audit #8): LP1's radial blur (d70000's wake-up, d22x00's charge, d22x01's Green Eye) as LP2's own
 # uRadialBlurFilter (same field names). Not converted: LP1's uMotionBlurFilter (Chris has motion blur off by default,
 # cut-scenes included: feel\blur.cpp) and uFeedbackBlurFilter (d22x01: mapped to LP2's class with LP2's view /
@@ -212,7 +219,10 @@ JOINT_DIR_RECORDS = set(filter(None, os.environ.get("LP1DEMO_JOINT_DIR", "d22x01
 BLOOM_GAIN_DEMO = {k: float(v) for k, v in (e.split(":") for e in
                    os.environ.get("LP1DEMO_BLOOM_GAIN", "d22x01:0.08,d22x06:0.08").split(",") if e)}
 BLOOM_ENABLE_KEYS = os.environ.get("LP1DEMO_BLOOM_KEYS", "1") == "1"   # Cine9 2026-12-22: "0" = EnableBloom only at the colour's own keys
-BLOOM_OFFSET_GAIN, BLOOM_OFFSET_T = [float(x) for x in os.environ.get("LP1DEMO_BLOOM", "0,0.5").split(",")]
+BLOOM_OFFSET_GAIN, BLOOM_OFFSET_T = [float(x) for x in os.environ.get("LP1DEMO_BLOOM", "0.85,0").split(",")]
+# Room1 2026-12-22: this is the rule now ("0,0.5" = the old one), with LP1's own threshold, colour, scale and offset per key.
+# Swept live on LP2's filter (door, paused): d11x00 f1736 / f1221 match LP1 at colour 0.20 = 0.85 x 1.5 x 1.2 / 8 (wall 80 / 84,
+# coat 66 / 68, Luka 137 / 140), the cave f1040 at 0.10-0.13. Demos in BLOOM_GAIN_DEMO keep their own gain and threshold.
 DEMO_FX = True                   # False = no effect records (the old behaviour)
 DEMO_LIGHT_DIR_SIGN = 1          # Cine2 2026-11-08: LP1 uInfiniteLight mDir as is (-1 = the old negation)
 # Cine11 2026-12-04 (Green Eye glossy silver in d22x01 / d22x02, LP1 matte olive): LP1 lights by mAttr (Lumen12, LP1
@@ -1417,14 +1427,15 @@ def build(name, models_done):
         if oc == "uToneMapFilter" and nm in ("mBloomColor", "mBloomThreshold"):   # Cine2 2026-11-08
             obj = s.recs[j][1]
             fr = [x & 0xFFFFFF for x in s.keys(j)] or [0]
+            bloom_rule = BLOOM_OFFSET_GAIN > 0 and name not in BLOOM_GAIN_DEMO   # Room1 2026-12-22
             if nm == "mBloomColor":
                 sc, scf = s.field(obj, "BloomScale")
                 en, enf = s.field(obj, "EnableBloom")
                 of, off = s.field(obj, "mBloomOffset")   # Fog 2026-11-24
                 def gain(f):
-                    return BLOOM_OFFSET_GAIN / max(1.0, at(of, off, f, 20.0)) if BLOOM_OFFSET_GAIN > 0 else BLOOM_GAIN_DEMO.get(name, BLOOM_GAIN)
+                    return BLOOM_OFFSET_GAIN / max(1.0, at(of, off, f, 20.0)) if bloom_rule else BLOOM_GAIN_DEMO.get(name, BLOOM_GAIN)
                 cv = list(s.values(j))
-                extra = sorted({f for t_, f_ in ((en, enf), (sc, scf)) if t_ for f in f_} - set(fr)) if BLOOM_ENABLE_KEYS and keys else []
+                extra = sorted({f for t_, f_ in ((en, enf), (sc, scf)) + (((of, off),) if bloom_rule else ()) if t_ for f in f_} - set(fr)) if BLOOM_ENABLE_KEYS and keys else []
                 if extra:   # Cine9 2026-12-22 (m01-CS28): d22x01 keys the colour once (f0) and EnableBloom 1 / 0 / 1 at
                     # f0 / 397 / 515: without keys of its own our bloom stayed on and turned the ice spikes and the
                     # floor into one white block. Step keys at every EnableBloom / BloomScale change
@@ -1436,7 +1447,7 @@ def build(name, models_done):
                 vals = b"".join(struct.pack("<4f", *([c * at(sc, scf, f, 1.0) * gain(f) * (1 if at(en, enf, f, 1) else 0)
                                                       for c in v[:3]] + [0.0])) for v, f in zip(cv, fr))
             else:
-                vals = struct.pack("<%df" % len(fr), *[v * BLOOM_T_SCALE + (BLOOM_OFFSET_T if BLOOM_OFFSET_GAIN > 0 else BLOOM_T_ADD)
+                vals = struct.pack("<%df" % len(fr), *[v * BLOOM_T_SCALE + (BLOOM_OFFSET_T if bloom_rule else BLOOM_T_ADD)
                                                        for v in s.values(j)])
         if oc == "uImagePlaneFilter" and nm in ("mpTexture", "mPos", "mScale") and placed:   # Cine2 2026-11-08
             obj = s.recs[j][1]
@@ -1467,6 +1478,13 @@ def build(name, models_done):
                 kind = (kind & 0xFFFF) | (len(pk) << 16)
                 keys = struct.pack("<%dI" % len(pk), *pk)
                 vals = b"".join(struct.pack("<4f", *v) for v in pv)
+        if oc == "uDOFFilter" and DOF_COUNT and nm == "mBlurSize":   # Room1 2026-12-22 (see DOF_COUNT): the count's keys
+            cj = next((q for q in s.children(s.recs[j][1]) if s.name(q) == "mBlurCount"), None)
+            if cj is not None and s.keys(cj):
+                size, fr = s.values(j)[0], list(s.keys(cj))
+                kind = (kind & 0xFFFF) | len(fr) << 16
+                keys = struct.pack("<%dI" % len(fr), *[x & 0xFFFFFF for x in fr])
+                vals = struct.pack("<%df" % len(fr), *[size * max(1, v) for v in s.values(cj)])
         nm = RENAME.get((ctx or oc, nm), nm)   # Cine2 2026-11-08
         return w.add(kind, owner, nm, s.recs[j][3], keys, vals)
 
