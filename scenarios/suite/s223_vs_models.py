@@ -105,8 +105,8 @@ def run(s):
     s.check("every uVs00's live model is the LP1 model it was set up with", live and all(v[1] for v in live.values()),
             live=live)
     groups = {u["ref"]: s.read("unit:%s.mLightGroup" % u["ref"], default=None) for u in vs}
-    s.check("LP1-model VSs lit with our humans' light group 0x12000 (LP1: VS and humans 0x2002; LP2's VS rig 0x202000)",
-            groups and all(g == 0x12000 for g in groups.values()), groups={k: hex(v or 0) for k, v in groups.items()})
+    s.check("LP1-model VSs lit by LP1's object lights only, 0x2000 (Paint1 2026-12-22: 0x10000 = LP2's human rim rig made them pale)",
+            groups and all(g == 0x2000 for g in groups.values()), groups={k: hex(v or 0) for k, v in groups.items()})
     s.call("write", "shot.hideHud", 1)
     s.call("freecam", "on")
     V = bay["pos"] if bay else BAY   # the bay VS (it may have walked off in an earlier run on this load)
