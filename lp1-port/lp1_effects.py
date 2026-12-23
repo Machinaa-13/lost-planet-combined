@@ -129,6 +129,13 @@ QUAD_ASPECT = os.environ.get("LP1FX_QUAD_ASPECT", "demo")
 QUAD_MAX_CM = float(os.environ.get("LP1FX_QUAD_MAX_CM", "20"))
 
 
+# Hive10 2026-12-22: stage sets whose LP1 type 2 / 14 quads keep LP1's own plane and angles (quad_exact) instead of a
+# camera-facing sprite. s104 s10405 = the webs and dark stains on the floor under the Akrid nests (12 quads, 2.4-4 m, at
+# the nests' own points): as sprites they stood up around the nest and were cut off in hard horizontal lines by the floor.
+# LP1FX_STAGE_QUADS="" = before.
+STAGE_QUADS = set(x for x in os.environ.get("LP1FX_STAGE_QUADS", "s104/s10405,s111/s11104,s111/s11106,s111/s11107").split(",") if x)
+
+
 def quad_ok(el):
     """End9 2026-12-10: an LP1 type 2 / 14 quad that QUAD_ASPECT / quad_lp2's stand apply to (size cap)."""
     return el.type in (2, 14) and max(el.f(0x120, "f"), el.f(0x128, "f")) <= QUAD_MAX_CM
@@ -1560,6 +1567,13 @@ def convert_stage(stage, out, only=None, log=print):
                     made, why = cv.flare(inst, el), "type 7 flare: the sprites at the light only"
                 else:
                     el2, why = cv.element(inst, el)
+                    if el2 is not None and el.type in (2, 14) and stage + "/" + short in STAGE_QUADS:   # Hive10 2026-12-22
+                        q2 = quad_exact(el2, el)
+                        if q2 is not el2:
+                            dd = bytearray(q2.blocks[1])
+                            L.setf(dd, 0x038, "I", 0)   # no soft-particle fade: lying on the floor it would fade to nothing
+                            q2.blocks[1] = bytes(dd)
+                            el2 = q2
                     if el2 is not None and el.type == 0 and (stage, short) in MIST_GAIN:   # Map111 2026-12-02
                         dd = bytearray(el2.blocks[1])
                         for q in (0x048, 0x04C):

@@ -23,7 +23,8 @@ WORK = os.path.dirname(os.path.dirname(HERE))
 ROOT = os.path.dirname(WORK)
 
 
-def bm_luma(path, fmt=23):
+def bm_luma(path, fmt=23, gain=1.0):
+    """-> (mean luma x gain, share of texels at or above white)."""
     sys.path.insert(0, os.path.join(WORK, "lp1-port"))
     import lp1_texdec
     d = open(path, "rb").read()
@@ -31,7 +32,8 @@ def bm_luma(path, fmt=23):
     w, h = (b >> 17) & 0x1FFF, c & 0x1FFF
     px = lp1_texdec.decode(fmt, w, h, d[struct.unpack_from("<I", d, 0x14)[0]:])
     n = len(px) // 28
-    return sum(px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11 for i in range(0, n * 28, 28)) / n
+    q = [(px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11) * gain for i in range(0, n * 28, 28)]
+    return sum(q) / n, sum(1 for x in q if x > 254.9) / n
 
 
 def run(s):
@@ -52,9 +54,16 @@ def run(s):
     doors = open(os.path.join(lpc, "s111", "doors.txt"), encoding="utf-8", errors="replace").read()
     s.check("both s111 irises are doors (Om[0] closed membrane, Om[1] the entrance flipbook)",
             doors.count("cls=uOm8300") == 2 and "anim=" in doors)
-    lum = bm_luma(os.path.join(lpc, "model", "om", "om8300", "om8300_BM.tex"))
-    s.number("om8300_BM mean luma", round(lum, 1), "(LP1's raw base map 73; lit bake ~165)")
-    s.check("the iris base map carries LP1's lit look (GLOW_MODELS bake)", lum > 130, luma=round(lum, 1), want="> 130")
+    # Hive10 2026-12-22: the light level sits in the material now (the bake alone stopped at white = pale windows)
+    sys.path.insert(0, os.path.join(WORK, "lp1-port"))
+    import lp1_mod
+    gain = [struct.unpack("<f", struct.pack("<I", w[20]))[0] for n in ("door1_om8300", "door2_om8300", "door2_om8300_a000")
+            for w in lp1_mod.Lp2Model(open(os.path.join(lpc, "s111", "doors", n + ".mod"), "rb").read()).materials]
+    lum, white = bm_luma(os.path.join(lpc, "model", "om", "om8300", "om8300_BM.tex"), gain=min(gain))
+    s.number("iris mean luma x light scale", round(lum), "(LP1's raw base map 73; before 165)")
+    s.number("iris share above white", round(white, 3), "(LP1's windows in 4 views 0.17-0.40; before 0.014)")
+    s.check("the irises carry LP1's lit look: petals burn white, spokes stay orange", lum > 165 and white > 0.17,
+            luma=round(lum), white=round(white, 3), light=[round(x, 2) for x in gain], want="> 165, > 0.17")
     red = open(os.path.join(lpc, "boss", "redirect_s111.txt"), encoding="utf-8", errors="replace").read()
     s.check("s111's stage table sends the eggs' _BM / _MM and model to LP1's",
             "om860f_BM-00\tlpc\\boss\\om860f_BM-00" in red and "om860f_MM-00" in red and

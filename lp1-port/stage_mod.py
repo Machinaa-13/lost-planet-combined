@@ -1834,6 +1834,10 @@ def main():
         import lp1_lodcull
         r = lp1_lodcull.cull_stage(a.stage, a.out)
         print("lodcull", {k: v for k, v in r.items() if k != "models"})
+    import lp1_scnshine   # Hive10 2026-12-22 (s111-VI24): LP1's _SM reflection mask per vertex
+    if a.stage.lower() in lp1_scnshine.SHINE_STAGES:
+        r = lp1_scnshine.run(a.stage.lower(), a.out, a.out, log=lambda *x: None)
+        print("rock shine", {k.split("\\")[-1]: len(v) for k, v in r.items()})
     if a.stage.lower() in DEEPSNOW_STAGES and not a.no_deepsnow:
         import lp1_deepsnow
         r = lp1_deepsnow.convert_stage(a.stage, a.out, force=True)

@@ -39,8 +39,10 @@ def run(s):
 
     def off_by():
         worst, seen = 0.0, 0
+        life = {u["addr"]: u.get("life") for u in s.call("units", "--class", "uAk0D", *q).get("units") or []}
         for u in us:
             a = int(u["addr"], 16)
+            u["life"] = life.get(u["addr"]) or u["life"]   # now, not at the start: your squad may be shooting it (Hive10)
             want = lp1_glow(u["life"], s.read("@0x%08X:f32" % (a + 0x18D4)) or 1.0)
             mats, n = s.read("@0x%08X:u32" % (a + 0x124)), s.read("@0x%08X:u32" % (a + 0x128))
             for i in range(min(n or 0, 8)):
