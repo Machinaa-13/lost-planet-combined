@@ -260,14 +260,14 @@ def lp1_env(stage, frame=None):
     if spec:
         top = max(spec, key=lum)
         out["sun"]["spec"] = dict(color=[sum(val(s["mColor"])[i] for s in spec) for i in range(3)] + [0.0],
-                                  dir=list(val(top["mDir"])), n=len(spec))
+                                  dir=list(val(top["mDir"])), n=len(spec), group=int(val(top["mGroup"])[0]))
         # Doors1 2026-12-22: the diffuse share the attr-8 suns keep per pixel (colour x mDiffuseFactor)
         out["sun"]["spec"]["diffuse"] = sum(lum(s) * dif(s) for s in spec) / max(1e-6, sum(lum(s) for s in spec))
     soft = [s for s in lit if attr(s) & 2 and val(s["mGroup"])[0] & unit]
     if soft:   # Doors1: the attr-2 suns alone, full colour: they light units through the SH (no N.L, wraps round)
         top = max(soft, key=lum)
         out["sun"]["soft"] = dict(color=[sum(val(s["mColor"])[i] for s in soft) for i in range(3)] + [0.0],
-                                  dir=list(val(top["mDir"])), n=len(soft))
+                                  dir=list(val(top["mDir"])), n=len(soft), group=int(val(top["mGroup"])[0]))
     sh = O.get("Shadow")
     if sh:
         out["shadow"] = dict(dir=list(val(sh["mInfiniteLightDir"])), view_distance=val(sh["mShadowViewDistance"])[0])
@@ -415,7 +415,27 @@ def spot_light_items(spots, pos_base, scale=1.0):
     return items
 
 
-def shadow_lights_txt(shadows, scale=1.0):
+def own_group_lines(env, points):
+    """Doors1 2026-12-23: LP1's own group of every light that we give LP2's unit bit 0x2000 (LP1's units have 0x2002, so
+    its group-2 lights reach them). A 0x2000 shadow light must not dim those: LP1 matches it with the light's own bits.
+    s223's NEVEC door at (6512, 2371, -60479) went black that way. Real LP1, each light off in turn: 56 -> 27 without the
+    group-2 sun, 56 -> 40 without the hemisphere (group 2 too), 56 -> 54 without the 0x2000 sun.
+    hemi <group> 0 0 0 | sun <group> dir x y z | lamp <group> x y z"""
+    out = []
+    if not env["hemi"]["group"] & 0x2000:
+        out.append("hemi %d 0 0 0" % env["hemi"]["group"])
+    for k in ("spec", "soft"):
+        s = env["sun"].get(k)
+        if s and not s["group"] & 0x2000:
+            out.append("sun %d %.6g %.6g %.6g" % ((s["group"],) + tuple(unit(s["dir"])[:3])))
+    for p in points:
+        g = int(p.get("mGroup", (0x2000,))[0]) & 0xFFFFFFFF
+        if g & 2 and not g & 0x2000:
+            out.append("lamp %d %.6f %.6f %.6f" % ((g,) + tuple(p["mPos"][:3])))
+    return out
+
+
+def shadow_lights_txt(shadows, scale=1.0, own=()):
     """Lumen10 2026-12-02: lpc/<stage>/env/shadowlights.txt for lp1_shadowlights.cpp, one light a line:
     point <group> <intensity> x y z start end | capsule <group> <intensity> ax ay az bx by bz start end |
     cuboid <group> <intensity> cx cy cz yaw top bottom front back left right dx dy dz (mDecayStart)"""
@@ -434,7 +454,7 @@ def shadow_lights_txt(shadows, scale=1.0):
                 (g, k) + tuple(p["mCenter"][:3]) + (p.get("mAngle", (0, 0, 0, 0))[1],) +
                 tuple(p[f][0] for f in ("mTopFace", "mBottomFace", "mFrontFace", "mBackFace", "mLeftFace", "mRightFace")) +
                 tuple(ds[:3])))
-    return "\n".join(out) + "\n"
+    return "\n".join(out + list(own)) + "\n"
 
 
 def point_light_template():
@@ -540,6 +560,8 @@ def patch_light(d, env, scale, points=(), point_scale=1.0, unit_bit=False, spots
     if sp and not soft and not OBJ_LIGHT_OLD:   # only attr-8 suns: OBJ_Light is that light itself
         sun_diffuse = spec_f
         setval[find(s, "OBJ_Light", "uInfiniteLight", "mColor")] = f4(*[x * scale * spec_k for x in sp["color"][:3]], 0.0)
+        if not sp["group"] & 0x2000:   # Doors1 2026-12-23: as below
+            setval[find(s, "OBJ_Light", "uInfiniteLight", "ShadowGroup0")] = struct.pack("<f", 0.0)
         log.append("sun OBJ_Light: LP1's attr-8 sun itself, diffuse share %.3f" % sp["diffuse"])
         sp = None
     if sp and OBJ_LIGHT_OLD:
@@ -557,6 +579,10 @@ def patch_light(d, env, scale, points=(), point_scale=1.0, unit_bit=False, spots
         for f in sun_fields:
             nm = s.name(s.recs[f])
             v = {"mColor": f4(*cs, 0.0), "mDir": f4(*unit(sp["dir"]))}.get(nm)
+            # Doors1 2026-12-23: ShadowGroup0 = the share LP2's cast shadow takes (OBJ_Light 0.82). LP1's scenery sun (group
+            # 2) gets none: s223's NEVEC door under its roof 34 with 0.82, 56.4 with 0, LP1 56.6
+            if nm == "ShadowGroup0" and not OBJ_LIGHT_OLD and not sp["group"] & 0x2000:
+                v = struct.pack("<f", 0.0)
             keep.append(dict(foreign=(s, f), owner_pos=pos, **({"val": v} if v else {})))
         keep.append(dict(foreign=(s, src), owner_pos=pos, val=struct.pack("<f", spec_f)))
         log.append("specular sun OBJ_LightSpec (LP1's attr-8 0x2000 sun%s, diffuse factor %.3f): colour %s dir %s" % (
@@ -1084,7 +1110,7 @@ def main():
                             sl["spots"] if a.stage in SPOT_LIGHT_STAGES and SPOT_LIGHTS else ())   # Lumen10 2026-12-02
     rep["lp1_stage_lights"].update(spots=len(sl["spots"]), shadows=len(sl["shadows"]))
     if sl["shadows"]:   # Lumen10 2026-12-02: lp1_shadowlights.cpp reads it
-        stage_mod.write(os.path.join(a.out, a.stage, "env", "shadowlights.txt"), shadow_lights_txt(sl["shadows"]).encode("ascii"))
+        stage_mod.write(os.path.join(a.out, a.stage, "env", "shadowlights.txt"), shadow_lights_txt(sl["shadows"], own=[] if OBJ_LIGHT_OLD else own_group_lines(env, sl["points"])).encode("ascii"))
         rep["files"].append("lpc\\%s\\env\\shadowlights.txt" % a.stage)
     outs.append((lt.name, "lpc\\%s\\env\\Light_%s" % (a.stage, a.area), data)); rep["log"] += log
     ft = tpl("Filter", "Filter_windows")

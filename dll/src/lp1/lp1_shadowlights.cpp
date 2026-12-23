@@ -37,7 +37,15 @@ struct Shadow {
     float start, end;
     float yaw, top, bottom, front, back, left, right, decay[3];
 };
+// Doors1 2026-12-23: LP1's own group of a light that env_mod.py gave LP2's unit bit 0x2000 (LP1's units are 0x2002). LP1
+// matches a shadow light with the light's OWN bits, so a 0x2000 shadow light leaves its group-2 suns and lamps alone.
+struct OwnGroup {
+    int kind;            // 0 sun: v = the direction (+0x1A0), 1 the hemisphere (there is one), 2 lamp: v = the place (+0x1B0)
+    uint32_t group;
+    float v[3];
+};
 std::vector<Shadow> g_sh;
+std::vector<OwnGroup> g_ownGroup;
 std::string g_stage;
 int g_on = -1;
 float g_last[32];        // the factor per group bit last computed (door)
@@ -82,6 +90,7 @@ float Box(const Shadow& s, const float* p) {
 
 void Load(const std::string& stage) {
     g_sh.clear();
+    g_ownGroup.clear();
     g_stage = stage;
     if (stage.empty()) return;
     std::wstring path = g_gameDir + L"\\nativePC\\lpc\\" + std::wstring(stage.begin(), stage.end()) + L"\\env\\shadowlights.txt";
@@ -92,6 +101,14 @@ void Load(const std::string& stage) {
         Shadow s = {};
         char kind[16] = {};
         unsigned g = 0;
+        OwnGroup og = {};
+        if (sscanf(ln, "%15s %u %f %f %f", kind, &g, &og.v[0], &og.v[1], &og.v[2]) == 5 &&
+            (!strcmp(kind, "sun") || !strcmp(kind, "hemi") || !strcmp(kind, "lamp"))) {
+            og.kind = kind[0] == 's' ? 0 : kind[0] == 'h' ? 1 : 2;
+            og.group = g;
+            g_ownGroup.push_back(og);
+            continue;
+        }
         if (sscanf(ln, "%15s %u %f", kind, &g, &s.k) != 3) continue;
         const char* r = ln;
         for (int sp = 0; sp < 3 && *r; r++) if (*r == ' ') sp++;
@@ -106,11 +123,13 @@ void Load(const std::string& stage) {
         g_sh.push_back(s);
     }
     fclose(f);
-    Log("lp1 shadow lights: %s: %zu (lpc\\%s\\env\\shadowlights.txt)", stage.c_str(), g_sh.size(), stage.c_str());
+    Log("lp1 shadow lights: %s: %zu, %zu lights with LP1's own group (lpc\\%s\\env\\shadowlights.txt)", stage.c_str(),
+        g_sh.size(), g_ownGroup.size(), stage.c_str());
 }
 
 // ---- per unit (Doors1): an immutable copy of the table for the draw threads; an old one is never freed
-struct Tab { int n; Shadow s[1]; };
+// (the OwnGroup list goes with it)
+struct Tab { int n; const Shadow* s; int no; const OwnGroup* o; };
 Tab* volatile g_tab;
 int g_perUnit = -1;
 volatile LONG g_dimmed;
@@ -118,24 +137,50 @@ volatile LONG g_dimmed;
 void Publish() {
     Tab* t = nullptr;
     if (g_on != 0 && g_perUnit > 0 && !g_sh.empty()) {
-        t = (Tab*)malloc(sizeof(Tab) + sizeof(Shadow) * g_sh.size());
-        if (t) { t->n = (int)g_sh.size(); memcpy(t->s, g_sh.data(), sizeof(Shadow) * g_sh.size()); }
+        const size_t ns = sizeof(Shadow) * g_sh.size(), no = sizeof(OwnGroup) * g_ownGroup.size();
+        t = (Tab*)malloc(sizeof(Tab) + ns + no);
+        if (t) {
+            uint8_t* m = (uint8_t*)(t + 1);
+            memcpy(m, g_sh.data(), ns);
+            if (no) memcpy(m + ns, g_ownGroup.data(), no);
+            *t = {(int)g_sh.size(), (const Shadow*)m, (int)g_ownGroup.size(), (const OwnGroup*)(m + ns)};
+        }
     }
     InterlockedExchangePointer((void* volatile*)&g_tab, t);
 }
 
-// ball: the object's bounding sphere (x y z r); sh: the answer, 36 floats (0x90 bytes)
-void Dim(uint8_t* light, const float* ball, float* sh) {
-    const Tab* t = g_tab;
-    if (!t || (*(uint32_t*)(light + 0x24) & 0xA) != 2) return;
-    const uint32_t g = *(uint32_t*)(light + 0x28);
+// the light's group as LP1 has it. kind: 0 infinite, 1 hemisphere, 2 point
+uint32_t OwnGroupOf(const uint8_t* light, int kind, uint32_t g, const OwnGroup* o, int n) {
+    if (!(g & 0x2000)) return g;
+    if (kind == 1) {
+        for (int i = 0; i < n; i++) if (o[i].kind == 1) return o[i].group;
+        return g;
+    }
+    const float* v = (const float*)(light + (kind == 0 ? 0x1A0 : 0x1B0));
+    const float tol = kind == 0 ? 0.002f : 1.f;
+    for (int i = 0; i < n; i++)
+        if (o[i].kind == kind && fabsf(v[0] - o[i].v[0]) < tol && fabsf(v[1] - o[i].v[1]) < tol &&
+            fabsf(v[2] - o[i].v[2]) < tol) return o[i].group;
+    return g;
+}
+
+// LP1's rule: the strongest shadow light at p that shares a bit with the light's own group g
+float Shade(const Tab* t, uint32_t g, const float* p) {
     float m = 0.f;
     for (int i = 0; i < t->n; i++) {
         const Shadow& s = t->s[i];
         if (!(s.group & g) || s.k <= m) continue;
-        float v = s.kind == 2 ? Box(s, ball) : Seg(s, ball);
+        float v = s.kind == 2 ? Box(s, p) : Seg(s, p);
         if (v > m) m = v;
     }
+    return m;
+}
+
+// ball: the object's bounding sphere (x y z r); sh: the answer, 36 floats (0x90 bytes)
+void Dim(uint8_t* light, int kind, const float* ball, float* sh) {
+    const Tab* t = g_tab;
+    if (!t || (*(uint32_t*)(light + 0x24) & 0xA) != 2) return;
+    const float m = Shade(t, OwnGroupOf(light, kind, *(uint32_t*)(light + 0x28), t->o, t->no), ball);
     if (m <= 0.f) return;
     const float k = m >= 1.f ? 0.f : 1.f - m;
     for (int i = 0; i < 36; i++) sh[i] *= k;   // the caller sums all 36 floats
@@ -152,7 +197,7 @@ template <int N> char __fastcall hkSh(uint8_t* self, void* edx, void* ctx, const
     const float* b = ball;
     if (N == 2 && g_lp1Stage) { centre[0] = ball[0]; centre[1] = ball[1]; centre[2] = ball[2]; centre[3] = 0.f; b = centre; }
     char ok = g_orig[N](self, edx, ctx, b, sh);
-    if (ok) Dim(self, ball, sh);
+    if (ok) Dim(self, N, ball, sh);
     return ok;
 }
 
@@ -205,6 +250,13 @@ void Lp1ShadowLightsUpdate() {
     }
 }
 
+// Doors1 2026-12-23: LP1's own group of a light (lp1_interior.cpp's LooksExtra). kind: 0 infinite, 1 hemisphere, 2 point
+uint32_t Lp1ShadowLightsGroup(const uint8_t* light, int kind, uint32_t g) {
+    if (kind > 2) return g;
+    __try { return OwnGroupOf(light, kind, g, g_ownGroup.data(), (int)g_ownGroup.size()); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return g; }
+}
+
 // light multiplier for a light of group g: 1 - max over its bits
 float Lp1ShadowLightsScale(uint32_t g) {
     if (!Lp1ShadowLightsActive()) return 1.f;
@@ -220,4 +272,16 @@ std::string Lp1ShadowLightsStatus() {
              g_stage.c_str(), g_sh.size(), Lp1ShadowLightsActive() ? "on" : "off", g_perUnit > 0 ? "on" : "off", g_dimmed,
              g_pos[0], g_pos[1], g_pos[2], Lp1ShadowLightsScale(0x2000));
     return b;
+}
+
+// door "lights shadows <x> <y> <z>": what an object with its centre there keeps of this light (1 = all), and LP1's own group
+float Lp1ShadowLightsAt(const uint8_t* light, int kind, const float* p, uint32_t* own) {
+    const Tab* t = g_tab;
+    __try {
+        const uint32_t g = *(const uint32_t*)(light + 0x28);
+        *own = t ? OwnGroupOf(light, kind, g, t->o, t->no) : g;
+        if (!t) return 1.f;
+        const float m = Shade(t, *own, p);
+        return m >= 1.f ? 0.f : 1.f - m;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { *own = 0; return -1.f; }
 }
