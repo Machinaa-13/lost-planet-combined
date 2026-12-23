@@ -116,6 +116,13 @@ const RuleDef kRules[] = {
      "10 hand grenades; Mission 0: no grenades), a Retry starts you with that set again, and the next stage of a mission "
      "keeps what you carry, as in LP1. Custom: LP2's spawn weapons and your LOADOUTS picks instead. Lost Planet 2 "
      "chapters are not changed."},
+    // Roar6 2026-12-22 (Chris: "Modifier", to keeping your guns into the next mission): lp1\lp1_loadout.cpp reads it at
+    // every LP1 mission start / Retry through HostRule (a guest gets the host's; each player keeps their own guns)
+    {L"KeepWeapons", "KEEP WEAPONS", {"Off", "On"}, 2, true,
+     "Lost Planet missions: weapons you pick up stay with you into the next mission, with their rounds and your "
+     "grenades. A Retry or a restart of that mission gives you what you came in with again. Off (as in LP1): every "
+     "mission starts with LP1's set. MISSION LOADOUT Custom wins over this. Lost Planet 2 chapters keep their own rule.",
+     {"Off", "On"}},
     // Hybrid1 2026-12-08: live now (lp1_knock.cpp knock-downs, lp1_move.cpp slopes / wire, lp1_vsmove.cpp VS)
     {L"Movement", "MOVEMENT", {"Hybrid", "LP2", "LP1"}, 3, true,
      "Hybrid: LP2 mobility with LP1-style fewer knockdowns. LP2 or LP1: that game's feel."},
