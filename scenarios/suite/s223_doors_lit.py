@@ -65,11 +65,10 @@ def run(s):
     rule(s, *VIEWS[3][:3])
     suns = []
     for u in s.call("lights", "units", "uInfiniteLight").get("units", []):
-        a = u.split()[0]
-        g = s.call("read", "@%s:uInfiniteLight.mGroup" % a).get("value")
-        at = s.call("read", "@%s:uInfiniteLight.mAttr" % a).get("value")
-        if g is not None and at is not None and int(g) & 0x2000 and int(at) & 8:
-            suns.append(s.call("read", "@%s+0x30:f32" % a).get("value"))
+        a = int(u.split()[0], 16)
+        at, g = (s.call("read", "@0x%X:u32" % (a + o)).get("value") for o in (0x24, 0x28))
+        if at is not None and g is not None and int(g) & 0x2000 and int(at) & 8:
+            suns.append(s.call("read", "@0x%X:f32" % (a + 0x30)).get("value"))
     s.check("2. the scenery sun loses nothing in LP2's cast shadow (ShadowGroup0 0)", len(suns) == 1 and suns[0] == 0, suns=suns)
 
     for name, (x, y, z), yaw, side, lp1 in VIEWS:
