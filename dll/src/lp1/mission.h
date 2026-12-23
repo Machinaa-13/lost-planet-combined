@@ -74,6 +74,7 @@ void Lp1MissionRequestClear(const char* who);                // mission [7] bit 
 int Lp1MissionPages(int kind, int no, float* firstSeconds);   // Sound 2026-11-24: pages of a converted message (0 = none), page 0's time (LP1 scale)
 float Lp1RadioPageScale();                                   // Sound 2026-11-24: LP1 page wait = n / 60 s (0.5), [LP1Test] RadioPageHalf
 bool Lp1PostAsleep(const void* unit);                         // Doors 2026-11-25 (lp1_postgate.cpp): an object of an unwoken group (LP1 hasn't made it)
+std::string Lp1TableStage();                                 // the same from the loaded redirect tables: already right while a stage's units are made
 std::string Lp1MissionStage();                               // "s223" while a stage's mission data is loaded, else ""
 int Lp1MissionNumber();                                      // LP1 mission number of the loaded stage (-1 = none)
 void* Lp1MissionPlayer();                                    // the unit the camera follows (your character), or nullptr

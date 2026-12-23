@@ -1798,6 +1798,7 @@ void Lp1MissionRequestClear(const char* who) {
     g_flags.mission[7] |= 1u;
     Event("%s: mission [7] bit 0x1 (requestMissionClear)", who && *who ? who : "hook");
 }
+std::string Lp1TableStage() { return StageFromTables(Lp1CurrentTable()); }
 std::string Lp1MissionStage() { std::lock_guard<std::recursive_mutex> l(g_lock); return g_loaded ? g_st.name : std::string(); }
 int Lp1MissionNumber() { std::lock_guard<std::recursive_mutex> l(g_lock); return g_loaded ? g_st.mission : -1; }
 void* Lp1MissionPlayer() { return Me(); }

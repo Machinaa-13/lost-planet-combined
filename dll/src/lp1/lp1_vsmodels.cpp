@@ -74,7 +74,7 @@ const wchar_t* const kEnvDefault = L"s223:0.15,s104:0.3,s111:0.15,*:0.2";
 bool Rd(const void* p, unsigned* out) { __try { *out = *(const unsigned*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 
 bool LP1Stage() {   // an LP1 stage (also while its units are created, before the mission data loads)
-    return Lp1TablesLoaded() && (Lp1MissionStage().size() || Lp1CurrentTable().find("redirect_env_full_s") != std::string::npos);
+    return Lp1TablesLoaded() && (Lp1TableStage().size() || Lp1MissionStage().size());
 }
 void* SafeRes(void* dti, const char* path) {
     Lp2LockSnap snap;
@@ -160,9 +160,7 @@ unsigned CopyJoints(unsigned arr, unsigned n, float (*buf)[22], unsigned* ids, u
 std::wstring g_envTable = kEnvDefault;
 volatile LONG g_envMats;
 float EnvScale() {
-    std::string tb = Lp1CurrentTable();                               // units are made before the mission data loads, so
-    size_t f = tb.find("redirect_env_full_s");                        // the mission still names the stage before
-    std::string st = f != std::string::npos ? tb.substr(f + 18, 4) : Lp1MissionStage();
+    std::string st = Lp1TableStage();   // units are made before the mission data loads: Lp1MissionStage names the one before
     float all = 1.f;
     std::wstring t = g_envTable + L",";
     for (size_t at = 0; at < t.size();) {
