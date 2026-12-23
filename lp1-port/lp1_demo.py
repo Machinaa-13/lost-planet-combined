@@ -273,6 +273,12 @@ AK_CUBE = tuple(int(v) for v in _akc.split(",")[:3]) + (float(_akc.split(",")[3]
 # multiplied), each shown in the cuts of its scale. Scales within LM_SCALE_TOL are one copy. LP1DEMO_LM_SCALE=0 = before.
 LM_SCALE = os.environ.get("LP1DEMO_LM_SCALE", "1") == "1"
 LM_SCALE_TOL = 0.03
+# Cine9 2026-12-22 (m01-CS08, d22x06's town flat and grey): the stage converter bakes s221 / s222 without LP1's occlusion maps
+# (_OM: x0.5 on the town's walls, x1 on the roofs) and at a601's x1.2 instead of LP1's scale (1.0; the gate 1.5). These
+# demos get their own copies of the sets, baked by LP1's formula (demo_lightmaps); the stages keep theirs.
+# LP1DEMO_SCENERY_LM= (empty) = off.
+SCENERY_LM = set(filter(None, os.environ.get("LP1DEMO_SCENERY_LM", "d22x06").split(",")))
+SCENERY_LM_UNIT = float(os.environ.get("LP1DEMO_SCENERY_LM_UNIT", "1.0"))
 # d70000's sky dome (0.84 / 0.37 / 0.41): LP1's bloom lifts it back to a bright blue; ours has no such bloom yet, so scaled
 # it was dark grey (f3394, f3578). Left at 1 until the bloom is LP1's.
 LM_SCALE_SKIP = set(filter(None, os.environ.get("LP1DEMO_LM_SCALE_SKIP", "s131_8").split(",")))
@@ -822,6 +828,55 @@ def scaled_lightmaps(mod, scale):
     return m.encode()
 
 
+def demo_lightmaps(src, path, mod, rel, out_dir, files):
+    """Cine9 2026-12-22 (SCENERY_LM): the LP2 scenery MOD with a lightmap per material baked by LP1's own formula,
+    LM.rgb * LM.a * range * gXfLightMapScale (+0x50) * lerp(1, _OM, +0x6C), as files of this demo. Highlights above 1 go
+    into the material's scale (headroom)."""
+    import hashlib, lp1_mod, lp1_tex, stage_mod
+    ttex, tmod = mtlib.lp1_type_id("rTexture"), mtlib.lp1_type_id("rModel")
+    ents = src.arc.entries
+    e = next((x for x in ents if x.type == tmod and x.name.lower() == path.lower()), None)
+    m = lp1_mod.Lp2Model(mod)
+    if e is None:
+        return mod
+    m1 = lp1_mod.lp1_geo.Lp1Model(e.data)
+    mats1 = lp1_mod.lp1_materials(m1)
+    if len(mats1) != len(m.materials):
+        raise ValueError("%s: %d LP1 materials, %d of ours" % (path, len(mats1), len(m.materials)))
+    tex1 = {x.name.lower(): x.data for x in ents if x.type == ttex}
+    f32 = lambda u: struct.unpack("<f", struct.pack("<I", u))[0]
+    done, n = {}, 0
+    for w, mt in zip(m.materials, mats1):
+        if not w[3 + lp1_mod.SLOT_LM]:
+            continue
+        names = lp1_mod.fix_slots([m1.textures[k - 1] if k else None for k in mt["slots"]])
+        lm = names[lp1_mod.SLOT_LM]
+        if not lm or lm.lower() not in tex1:
+            continue
+        om = names[8] if len(names) > 8 and names[8] and names[8].lower() in tex1 else None
+        sc = [f32(mt["raw"][20 + c]) for c in range(3)]
+        bl = f32(mt["raw"][0x6C // 4]) if om else 0.0
+        key = (lm, om, round(sc[0], 3), round(bl, 3))
+        if key not in done:
+            conv = lambda t: lp1_tex.convert(tex1[t.lower()], t)[0]
+            occ = stage_mod.decode_grey(conv(om)) if om else None
+            raw, k = conv(lm), stage_mod.lp1_tex_scale(tex1[lm.lower()]) * sc[0]
+            hr = min(4.0, max(1.0, stage_mod._lm_peak(raw, k, occ, bl)))
+            t = "%sscr\\%s_%s" % (rel, lm.split("\\")[-1][:24], hashlib.md5(repr(key).encode()).hexdigest()[:4])
+            files[os.path.join(out_dir, "scr", t.split("\\")[-1] + ".tex")] = stage_mod.bake_lightmap(raw, k / hr, occ, bl)
+            done[key] = (t, hr)
+        t, hr = done[key]
+        if t not in m.textures:
+            m.textures.append(t)
+        w[3 + lp1_mod.SLOT_LM] = m.textures.index(t) + 1
+        for c in range(3):
+            w[20 + c] = struct.unpack("<I", struct.pack("<f", hr * SCENERY_LM_UNIT * sc[c] / (sc[0] or 1.0)))[0]
+        n += 1
+    m.tex_raw = None
+    print("    %s: %d materials, %d lightmaps by LP1's formula (occlusion, own scale)" % (path.split("\\")[-1], n, len(done)))
+    return m.encode()
+
+
 def step_at(vals, frames, f, default):
     """a keyed value at frame f (step)"""
     v = default
@@ -943,8 +998,16 @@ def build(name, models_done):
             mp = os.path.join(GAME, mrel + ".mod")
             if not os.path.exists(mp):
                 return None
-            for t in lp2_mod_textures(open(mp, "rb").read()):
-                if os.path.exists(os.path.join(GAME, t + ".tex")) and ("rTexture", t) not in preload_tex:
+            moddata = open(mp, "rb").read()
+            if name in SCENERY_LM and "sky" not in path.lower():   # Cine9 2026-12-22
+                mrel = rel + "scr" + B + path.split(B)[-1]
+                vp = os.path.join(out_dir, "scr", path.split(B)[-1] + ".mod")
+                if vp not in files:
+                    files[vp] = demo_lightmaps(src, path, moddata, rel, out_dir, files)
+                moddata = files[vp]
+            own = {os.path.basename(f)[:-4] for f in files if f.endswith(".tex")}
+            for t in lp2_mod_textures(moddata):
+                if (os.path.exists(os.path.join(GAME, t + ".tex")) or t.split(B)[-1] in own) and ("rTexture", t) not in preload_tex:
                     preload_tex.append(("rTexture", t))
             preload.append(("rModel", mrel))
             report["scenery"].append(mrel)
@@ -955,7 +1018,7 @@ def build(name, models_done):
                     vn = "%s_lm%02X%02X%02X" % ((path.split(B)[-1],) + tuple(min(255, int(round(c * 100))) for c in sc))
                     vp = os.path.join(out_dir, vn + ".mod")
                     if vp not in files:
-                        files[vp] = scaled_lightmaps(open(mp, "rb").read(), sc)
+                        files[vp] = scaled_lightmaps(moddata, sc)
                     preload.append(("rModel", rel + vn))
                     return cls, rel + vn
             return cls, mrel
