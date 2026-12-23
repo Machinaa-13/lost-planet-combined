@@ -102873,6 +102873,7 @@ address,kind,namespace,name,confidence,evidence
 0x0188704c,label,,g_wp03LockDist,high,"Wp03 2026-12-02: uWp03 lock-on distance scores (weapon +0x2188), zero in LP2"
 0x01881738,label,,g_wp03LockAngle,high,"Wp03 2026-12-02: uWp03 lock-on angle scores (weapon +0x218C), zero in LP2"
 0x01896d28,label,,g_shell04WP03Rows,high,"Wp03 2026-12-02: Shell04HitParamTbl[WP03_BULLET_LV1] (6 rows x 0x68 for uWp03, then WP14 KIND4 rows)"
+0x018de844,label,,g_sOccluder,high,sOccluder instance: mUseOccluder +0x20 / mpOccluder +0x8480 (Cine9 2026-12-22; read and toggled live)
 0x00c77c10,function,uWeapon,reloadBegin,high,"Sound12 2026-12-02: vfunc_344 (twin of LP1 0x008430A0): mReloadTimer from data +0x36, slot 0x624/0x640/0x5A0/0x5BC; MG uWp30::vfunc_468 asks WP_10 11 inside it; thiscall, plain RET"
 0x00cd0d80,function,uWp30,seReload,medium,"Sound12 2026-12-02: vfunc_468: WP_10 request 11 at the gun (sPlanet2Sound::playSeAt), called from uWeapon::vfunc_344"
 0x00577190,function,sSound,seParamScale,high,"Sound12 2026-12-02: thiscall (res, req, owner, float v, byte, dB flag) RET 0x18 -> queueSe type 5 sub 2: voice +0x78 volume x v (0x0057D910)"
