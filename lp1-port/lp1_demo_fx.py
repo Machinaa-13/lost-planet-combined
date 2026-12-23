@@ -88,11 +88,11 @@ FLOOR_QUADS = [x for x in os.environ.get("LP1FX_FLOOR_QUADS", "d22x00_28_a,d22x0
 # pixels LP1 22118, before 490, as sprites 48445 (standing spray), flat 9178. "exact" (quad_exact without the soft fade)
 # drew nothing at all (not followed up).
 FLOOR_MODE = os.environ.get("LP1FX_FLOOR_MODE", "lp2")
-# End13 2026-12-22 (SET_BRIGHT, kept here, away from the SET_BRIGHT line other branches edit): d22x00_07_h (NEVEC goggle
-# lenses, 4 additive layers on the head joint) summed to white discs where LP1's lenses read red with a red glow
-# (f4465 / f4682): 0.3 gives red lenses with a soft glow, 0.15 loses the glow. LP1FX_SET_BRIGHT set = only its list.
-if "LP1FX_SET_BRIGHT" not in os.environ:
-    SET_BRIGHT.setdefault("d22x00_07_h", 0.3)
+# End13 2026-12-22 (train 9: demo_visor_glow failed): d22x00_07_h at 0.3 left the troopers' line-up (f899) with ~10 red
+# pixels (LP1 1161, before ~500, test limit 150), so the lens layers stay at 1.0. The white glow beside the lenses in
+# close-ups (f4682) was the type-13 glare halo: NO_HALO_SETS leave it out for these sets (f899 red 209 with or without
+# it; f4682 white halo gone). LP1FX_DEMO_NO_HALO="" = halo everywhere.
+NO_HALO_SETS = [x for x in os.environ.get("LP1FX_DEMO_NO_HALO", "d22x00_07_h").lower().split(",") if x]
 EXACT_QUADS = [x for x in os.environ.get("LP1FX_EXACT_QUADS", "d22x06_3,d22x06_5,d22x01_03_s").lower().split(",") if x]
 
 
@@ -267,7 +267,7 @@ def convert_demo(demo, game, log=print, lpc_out=None):
                     env3[0xE] &= 0xFE
                     el2.blocks[2] = bytes(env3)
                     rep["held_static"] = rep.get("held_static", 0) + 1
-                if GLARE_HALO and lp1e.type == 13 and lp1e.b[lp1e.o + 0x158]:
+                if GLARE_HALO and lp1e.type == 13 and lp1e.b[lp1e.o + 0x158] and esl.split(B)[-1].lower() not in NO_HALO_SETS:
                     v = struct.unpack_from("<I", el2.blocks[1], 0x48)[0]
                     col = bytes(((v >> 16) & 255, (v >> 8) & 255, v & 255, min(255, int(((v >> 24) & 255) * GLARE_ALPHA))))
                     hw = lp1e.f(0x130, "f")

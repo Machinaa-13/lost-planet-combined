@@ -3,7 +3,8 @@ air behind them, d22x00 f1334 / f4312 / f4374 / f4682 / f6610). d22x00_07_h (the
 has two type-13 elements (LP1 trail + glare block). Converted as LP2 trails they kept a 20-point world history, so
 head turns and camera cuts drew ribbons from where the lens had been (G23 = those two left out: all ribbons gone;
 G8 = the joint-0 type-1 trail left out: no change). lp1_demo_fx TYPE13_TRAILS=0 keeps only their glare halo in demos.
-The four additive layers summed to white discs where LP1's lenses read red: SET_BRIGHT d22x00_07_h 0.3.
+The glare halo beside the lenses read as a white disc in close-ups: NO_HALO_SETS d22x00_07_h. (A first fix, lens
+layers at 0.3, took the troopers' f899 glow to ~10 red pixels: demo_visor_glow failed in train 9; back to 1.0.)
 Measured at f6610 (orange pixels R > 110, R - B > 45, G - B > 10, 1280 x 720): LP1 1300, before 6236, after 1252.
 Checks: the two switches, then d22x00 paused at f6610: orange pixels < 3000.
 Data: lp1_demo.py build d22x00, lp1_demo_fx.py d22x00, lp1_demo.py build d22x00."""
@@ -46,8 +47,8 @@ def _to(s, frame):
 def run(s):
     import lp1_demo_fx as F
     s.check("lp1_demo_fx: demo type-13 elements give only their glare halo (TYPE13_TRAILS off)", not F.TYPE13_TRAILS)
-    s.check("lp1_demo_fx: d22x00_07_h lens layers at 0.3", abs(F.SET_BRIGHT.get("d22x00_07_h", 1.0) - 0.3) < 1e-6,
-            k=F.SET_BRIGHT.get("d22x00_07_h"))
+    s.check("lp1_demo_fx: d22x00_07_h without the type-13 glare halo, lens layers at 1.0 (f899 glow, demo_visor_glow)",
+            "d22x00_07_h" in F.NO_HALO_SETS and F.SET_BRIGHT.get("d22x00_07_h", 1.0) == 1.0, k=F.SET_BRIGHT.get("d22x00_07_h"))
     s.warp("lp1 223")
     for i in range(80):
         st = s.call("mission", "demo", "status").get("state")
