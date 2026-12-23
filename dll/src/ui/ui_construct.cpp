@@ -883,7 +883,16 @@ void ConstructUiDraw() {
     y += sm * 0.8f;
     auto row = [&](const char* k, const std::string& val, ImU32 vc) {
         Text(dl, Font::Small, ImVec2(x, y), col::IceDim, k);
-        Text(dl, Font::Small, ImVec2(x + pw * 0.40f, y), vc, val.c_str());
+        std::string s = val;   // Forge9 12-23: long map / layout names end in ".." inside the panel
+        float room = pw * 0.60f - pad;
+        if (TextWidth(Font::Small, s.c_str()) > room) {
+            while (!s.empty() && TextWidth(Font::Small, (s + "..").c_str()) > room) {
+                while (!s.empty() && ((unsigned char)s.back() & 0xC0) == 0x80) s.pop_back();   // one whole UTF-8 character
+                if (!s.empty()) s.pop_back();
+            }
+            s += "..";
+        }
+        Text(dl, Font::Small, ImVec2(x + pw * 0.40f, y), vc, s.c_str());
         y += lineH;
     };
     auto count = [&](int n, int max) { char b[32]; if (max > 0) _snprintf_s(b, _TRUNCATE, "%d / %d", n, max); else _snprintf_s(b, _TRUNCATE, "%d", n); return std::string(b); };
