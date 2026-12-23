@@ -58,6 +58,7 @@ enum ConstructProp { kPropTeam = 1, kPropOrder, kPropRespawn, kPropAmmo, kPropCo
                      kPropMapLoad, kPropMapAutoSave,   // Forge8: load the saved layout (pad), auto-save minutes
                      kPropMapLeave,                    // Forge8 (ForgeCheck 27): leave Construct (back to normal play)
                      kPropColour, kPropBright, kPropRange, kPropRequest,   // Forge8: lights, sound emitters
+                     kPropMapMission, kPropMapLevelItems,                 // Forge9: MISSION off / on, LEVEL PICKUPS
                      kPropLast };
 struct ConstructPalView { int type; std::string cls, label; float size[3] = {}; };   // size: building blocks (cm)
 struct ConstructView {
@@ -93,6 +94,7 @@ struct ConstructView {
     // the gametype the play-test previews (-1 = everything)
     int mapSpeed = 100, mapGravity = 100, mapPreview = -1;
     bool mapWeather = true, mapFog = true;
+    int mapMission = 0; bool mapLevelItems = false, inMode = false;   // Forge9: MISSION, LEVEL PICKUPS; a mode session
     // Forge8: a question before a load / save replaces something ("" = none; lines split by \n), its two answers
     std::string ask, askYes, askNo, askTitle;
     int autoSaveMin = 3;                  // Forge8: auto-save every n minutes (0 = off)
@@ -134,5 +136,59 @@ unsigned ConstructPropsItem();                      // the item it shows (0 = cl
 void ConstructPropsTake(ConstructLibInput* in);     // this frame's input (consumed)
 void ConstructPropsClose();
 void ConstructSetProp(unsigned id, int field, float value);   // queued to the game thread (one undoable edit)
+
+// ---- Forge9 (2026-12-22): Construct is its own mode. Main menu CONSTRUCT -> the map screen (ui_menu.cpp) -> the
+// editor on that map, with no mission (EMPTY profile, construct_profile.h) unless the layout's MISSION is on, which
+// plays the level's own mission under the layout in play-tests. The Construct key works only inside the mode; the
+// campaign never sees it. The whole session blocks campaign progress / stats / unlocks / saves (ConstructProgressBlock).
+struct ConstructMapChoice {
+    std::string key;        // the layout's file stem: "dev", "s104", "aArea_2_01"
+    std::string label;      // readable name
+    int game = 0;           // 0 dev room, 1 LP1 stage, 2 LP2 chapter
+    std::string lp1Table;   // LP1: the stage's redirect table (as the campaign list has it)
+    int episode = 1, chapter = 8;   // LP2: the area to load
+};
+struct ConstructLayoutInfo { int items = -1; std::string when; unsigned long long time = 0; int mission = 0; bool levelItems = false; };   // items: -1 none, -2 damaged
+void ConstructLayoutInfoOf(const std::string& key, bool autosave, ConstructLayoutInfo* out);   // one file (stem = key [.autosave])
+// Chris 2026-12-22: "several, each with its own name". A map's layouts: files lpc\construct\<map>.json (the first
+// one, as every older build saved it: "Layout 1" unless it has a name) and <map>@<n>.json; each with its own
+// <stem>.autosave.json. The name lives in the file ("name"); file names never come from a typed name.
+struct ConstructLayout {
+    std::string stem;            // file stem: "dev", "dev@2"
+    std::string name;            // "Layout 1", "Arena test"
+    int items = -1;              // the saved file's items (-1 never saved: only an auto-save; -2 damaged)
+    std::string when;            // the newest of saved / auto-save, readable
+    unsigned long long time = 0; // the newest of saved / auto-save (FILETIME)
+    int autoItems = -1;          // its auto-save (-1 none)
+    bool autoNewer = false;      // the auto-save is newer than the saved file (CONTINUE / open loads it)
+    int mission = 0;             // MISSION of the newest file
+    bool levelItems = false;
+};
+std::vector<ConstructLayout> ConstructLayoutsOf(const std::string& key);   // newest first
+std::string ConstructLayoutSuggest(const std::string& key);                // the next free "Layout N"
+std::string ConstructLayoutCleanName(const std::string& typed);            // trimmed, control characters out, max 40
+std::string ConstructLayoutUniqueName(const std::string& key, const std::string& name, const std::string& exceptStem);   // "X" taken -> "X 2"
+std::string ConstructLayoutNewStem(const std::string& key);                // the next free <map>@<n>
+bool ConstructLayoutRename(const std::string& key, const std::string& stem, const std::string& name, std::string* why);
+bool ConstructLayoutCopy(const std::string& key, const std::string& stem, const std::string& name, std::string* newStem, std::string* why);
+bool ConstructLayoutDelete(const std::string& key, const std::string& stem, std::string* why);   // to lpc\construct\backup
+// start a session (UI thread, at the title) on layout stem (name: its name): cont = load the newest of its saved file /
+// auto-save; else start empty with this MISSION setting (-1: the layout's own). false + why when it can't start now.
+bool ConstructModeStart(const ConstructMapChoice& m, const std::string& stem, const std::string& name, bool cont, int mission, std::string* why);
+std::string ConstructModeLayoutName();   // the session layout's name
+std::string ConstructModeLayoutStem();
+// the pause menu's SAVE AS NEW (kind 1) and RENAME (kind 2), queued to the game thread
+void ConstructModeNameOp(int kind, const std::string& name);
+bool ConstructModeActive();          // a session runs (menu start .. back at the title)
+bool ConstructModeLoading();         // its map is loading / the editor isn't up yet
+std::string ConstructModeMapLabel(); // the session map's readable name
+bool ConstructModeUnsaved();         // the layout has changes not in its saved file
+// the pause menu's rows (queued to the game thread): 1 save, 2 load, 3 map settings
+void ConstructModeRequest(int what);
+// leave to the main menu (save = save first); toMapScreen = open CONSTRUCT's map screen there (CHANGE MAP)
+void ConstructModeLeave(bool save, bool toMapScreen);
+// ui_menu.cpp, every title frame: finishes a leave (profile off, progress block lifted); true = open the map screen
+bool ConstructModeAtTitle();
+bool ConstructModePauseWanted();     // Esc / Start in edit asked for the pause menu (taken once)
 
 namespace door { struct Json; Json ConstructCommand(const std::vector<std::string>& args, const std::string& agent); }

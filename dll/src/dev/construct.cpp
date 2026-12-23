@@ -32,6 +32,8 @@
 #include "spawn.h"
 #include "shotcam.h"
 #include "cheats.h"   // Forge8 (ForgeCheck 31): your character is safe while you edit
+#include "construct_profile.h"   // Forge9: the mode's EMPTY / MISSION profiles (Forge9m)
+#include "devroom.h"             // Forge9: the dev room's tables
 #include "../door/door_internal.h"
 #include "../liveunit.h"
 #include "../lp2_locks.h"
@@ -48,6 +50,8 @@
 #include <sstream>
 
 bool UiCapturing();   // ui\ui_input.cpp (Forge8: the game clock and the keys wait while our menus have the input)
+void IngameRequestAction(int a);   // Forge9: ui_ingame.cpp (4 = quit to the title)
+namespace ui { bool NameBoxInject(const char* text, int action); std::string NameBoxText(); bool NameBoxIsOpen(); }   // Forge9: ui_namebox.cpp
 namespace {
 
 typedef unsigned char u8;
@@ -125,7 +129,9 @@ struct MapSet {
     bool weather = true;        // the weather effect drawn
     bool fog = true;            // the fog post pass drawn
     int preview = -1;           // the gametype the play-test runs as (ConstructMode; -1 = everything)
-    bool operator==(const MapSet& o) const { return speed == o.speed && gravity == o.gravity && weather == o.weather && fog == o.fog && preview == o.preview; }
+    int mission = 0;            // Forge9: MISSION: 0 off (the map empty), 1 on (the level's own play under the layout in play-tests)
+    bool levelItems = false;    // Forge9: LEVEL PICKUPS: the level's own weapon pickups and parked Vital Suits (mission off)
+    bool operator==(const MapSet& o) const { return speed == o.speed && gravity == o.gravity && weather == o.weather && fog == o.fog && preview == o.preview && mission == o.mission && levelItems == o.levelItems; }
 };
 MapSet g_mapSet;
 const char* kModeKey[kModeCount] = {"elimination", "team", "postgrab", "eggbattle", "fugitive"};
@@ -367,6 +373,8 @@ door::Json MapJson() {   // Forge7: the map settings as saved / shown
     j["weather"] = g_mapSet.weather;
     j["fog"] = g_mapSet.fog;
     j["preview"] = std::string(g_mapSet.preview < 0 ? "everything" : kModeKey[g_mapSet.preview]);
+    j["mission"] = std::string(g_mapSet.mission ? "on" : "off");   // Forge9
+    j["level_items"] = g_mapSet.levelItems;
     return j;
 }
 MapSet MapFromJson(const door::Json* j) {
@@ -377,6 +385,8 @@ MapSet MapFromJson(const door::Json* j) {
     m.weather = j->flag("weather", true);
     m.fog = j->flag("fog", true);
     for (int k = 0; k < kModeCount; k++) if (j->str("preview") == kModeKey[k]) m.preview = k;
+    m.mission = j->str("mission") == "on" ? 1 : 0;   // Forge9 (older files: off)
+    m.levelItems = j->flag("level_items", false);
     return m;
 }
 
@@ -463,10 +473,16 @@ std::string FileClock(const std::wstring& path) {   // "14:05" today, else "21 D
     return b;
 }
 
+std::string LayoutNameFor(const std::string& base);   // Forge9 (below): the layout's name for its file
+std::string BaseStem(const std::string& name) {   // "dev@2.autosave" -> "dev@2"
+    size_t p = name.find(".autosave");
+    return p == std::string::npos ? name : name.substr(0, p);
+}
 bool SaveFile(const std::string& name, std::string* why) {
     CreateDirectoryW(Dir().c_str(), nullptr);
     std::ostringstream o;
     o << "{\n  \"format\": \"lpc-construct\",\n  \"version\": 1,\n  \"map\": \"" << g_map << "\",\n";
+    o << "  \"name\": " << door::Json(LayoutNameFor(BaseStem(name))).dump() << ",\n";   // Forge9: several named layouts per map
     o << "  \"tables\": " << door::Json(Lp1CurrentTable()).dump() << ",\n";
     o << "  \"units\": \"centimetres, y up; yaw in degrees\",\n";
     o << "  \"settings\": " << MapJson().dump() << ",\n";   // Forge7
@@ -1410,7 +1426,7 @@ bool ChooseStart(unsigned spawnId, Start* s, std::string* why) {
 // Entering play-test with changed building blocks rebuilds the map's nav (and the pieces' Havok body) in the
 // background (dev\construct_bake.cpp runs work\lp1-port\construct_bake.py --job), then reloads the area with the new
 // nav in front of the map's tables and starts Play where you asked. Unchanged blocks and a loaded bake: Play at once.
-enum class Bake { Idle, Building, Reloading };
+enum class Bake { Idle, Building, Reloading, EditReload };   // Forge9: EditReload = the map again without its mission, then edit
 Bake g_bake = Bake::Idle;
 std::atomic<int> g_bakeAtomic{0};
 Start g_bakeStart;
@@ -1420,6 +1436,89 @@ bool g_bakedHk;
 int g_jobPieces;
 unsigned g_bakeExits;
 double g_bakeT0, g_reloadSeen, g_bakeSecs, g_reloadT0;
+bool g_reloadBake;   // Forge9: the reload under way carries a new nav (else: the mission's start / back to edit)
+// ================================================================ Forge9: Construct as its own mode (session)
+// Started from the main menu's map screen (ConstructModeStart, UI thread). Every load of the session's map runs with a
+// Construct profile (construct_profile.h): EMPTY while you edit (and in play-tests with MISSION off), MISSION for a
+// play-test with MISSION on (a reload: the mission starts from its beginning; back to edit reloads it EMPTY again:
+// pausing a running LP1 / LP2 mission under the editor isn't safe, its scripts and timers keep their own clocks).
+struct Session {
+    bool active = false;
+    ConstructMapChoice map;
+    bool cont = false;          // load the newest of the saved layout / auto-save on arrival
+    int mission = 0;            // the MISSION setting asked for in the map screen
+    bool arrived = false;       // the first arrival on the map is done
+    bool leaving = false;       // gone back to the title; ConstructModeAtTitle finishes it
+    bool toMapScreen = false;
+    double enterAt = 0;         // enter edit then (Now()); 0 = nothing pending
+    double startAt = 0;
+    std::string stem, name;     // the layout: file stem ("dev@2") and name ("Arena test")
+};
+Session g_sess;
+std::mutex g_sessLock;          // g_sess between the UI thread (start / leave) and the game thread
+std::atomic<bool> g_sessAtomic{false}, g_sessLoading{false}, g_sessUnsaved{false}, g_pauseWanted{false};
+std::atomic<bool> g_keyAnywhere{false};   // dev / tests: door "construct enable" lets the key open the editor outside the mode
+std::atomic<int> g_sessReq{0};  // pause menu: 1 save, 2 load, 3 map settings, 4 leave, 5 leave + save
+std::atomic<const char*> g_sessEnd{nullptr};   // a MISSION profile's level ended (the profile's callback)
+std::string g_sessLabel;
+std::atomic<int> g_sessNameKind{0};   // pause menu: 1 save as new, 2 rename (g_sessNameText under g_sessLock)
+std::string g_sessNameText;
+
+// Forge9 (Chris: "several, each with its own name"): the file stem the editor saves to. In the mode: the session's
+// layout; else the map's first layout (<map>.json, as before)
+std::string Stem() { return g_sess.active && !g_sess.stem.empty() && g_map == g_sess.map.key ? g_sess.stem : g_map; }
+std::string DefaultLayoutName(const std::string& stem) {   // older files have no name: "Layout 1", "<map>@3" -> "Layout 3"
+    size_t at = stem.rfind('@');
+    if (at != std::string::npos && at + 1 < stem.size() && stem.find_first_not_of("0123456789", at + 1) == std::string::npos) return "Layout " + stem.substr(at + 1);
+    return "Layout 1";
+}
+bool ReadLayoutJson(const std::wstring& path, door::Json* j) {
+    std::ifstream f(path, std::ios::binary);
+    if (!f) return false;
+    std::string s((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    return door::Json::parse(s, *j) && j->str("format") == "lpc-construct";
+}
+std::string NameInFile(const std::string& stem) {
+    for (const std::string& n : {stem, stem + ".autosave"}) {
+        door::Json j;
+        if (ReadLayoutJson(FileOf(n), &j) && !j.str("name").empty()) return j.str("name");
+    }
+    return "";
+}
+std::string LayoutNameFor(const std::string& base) {
+    if (g_sess.active && base == g_sess.stem) { std::lock_guard<std::mutex> l(g_sessLock); if (!g_sess.name.empty()) return g_sess.name; }
+    std::string n = NameInFile(base);
+    return n.empty() ? DefaultLayoutName(base) : n;
+}
+std::string LayoutLabel() {   // toasts: "Arena test" in the mode, else the file stem as before
+    if (g_sess.active && Stem() == g_sess.stem) { std::lock_guard<std::mutex> l(g_sessLock); return "\"" + g_sess.name + "\""; }
+    return Stem();
+}
+
+ConstructProfile EditProfile() { ConstructProfile p; p.kind = CProfile::Empty; p.pickups = p.vs = g_mapSet.levelItems; return p; }
+ConstructProfile PlayProfile() {
+    ConstructProfile p = EditProfile();
+    if (g_mapSet.mission) { p.kind = CProfile::Mission; p.pickups = p.vs = true; }
+    return p;
+}
+bool SessMission() { return g_sess.active && g_mapSet.mission != 0; }
+// load the session's map again (LP1 / dev room: the tables loaded now, so a bake's nav table stays while g_bake says so)
+bool SessReload(std::string* why) {
+    if (g_sess.map.game == 2) return WarpToLp2(g_sess.map.episode, g_sess.map.chapter, why);
+    std::string t = Lp1CurrentTable();
+    if (t.empty()) t = g_sess.map.game == 0 ? DevRoomTables("") : g_sess.map.lp1Table;
+    return WarpToLp1Table(t, why);
+}
+void StartReload(Bake kind) {   // the reload's bookkeeping (BakeTick follows it to the end)
+    g_bake = kind;
+    g_reloadT0 = Now();
+    g_bakeExits = AreaExitCount();
+    g_reloadSeen = 0;
+    g_bakedMap = g_map;
+    g_bakeT0 = Now();
+}
+void OnMissionEnd(const char* why) { g_sessEnd = why; }   // game thread, from the profile's gates: FrameWork acts
+
 
 unsigned long long PiecesHash() {
     unsigned long long h = 1469598103934665603ull;
@@ -1794,6 +1893,16 @@ bool RequestPlay(unsigned spawnId, bool allowBake, bool force, std::string* why,
         cant = "nav not rebuilt: " + w;
         g_bakeErr = w;
     }
+    if (SessMission()) {   // Forge9: MISSION on: the map loads again with its mission (it starts from its beginning)
+        ConstructProfileSet(PlayProfile());
+        std::string w;
+        if (!SessReload(&w)) { ConstructProfileSet(EditProfile()); *why = "the mission can't start: " + w; return false; }
+        g_bakeStart = s;
+        StartReload(Bake::Reloading);
+        g_reloadBake = false;
+        *where = "the mission's start";
+        return true;
+    }
     if (!EnterPlayAt(s, where)) { *why = *where; return false; }
     if (!cant.empty()) *where += "; " + cant;
     return true;
@@ -1809,8 +1918,10 @@ void BakeTick() {
             std::string tl = r.table;
             for (auto& x : MapTables(nullptr)) tl += ";" + x;
             std::string w;
+            if (g_sess.active) ConstructProfileSet(PlayProfile());   // Forge9: MISSION on: the reload starts the mission
             if (WarpToLp1Table(tl, &w)) {
                 g_bake = Bake::Reloading;
+                g_reloadBake = true;
                 g_reloadT0 = Now();   // Forge8 (ForgeCheck 13): the reload's own clock (a bake may take minutes)
                 g_bakeExits = AreaExitCount();
                 g_reloadSeen = 0;
@@ -1830,10 +1941,11 @@ void BakeTick() {
         else Toast("Nav not rebuilt: %s", r.error.c_str());
         return;
     }
-    if (g_bake != Bake::Reloading) return;
+    if (g_bake != Bake::Reloading && g_bake != Bake::EditReload) return;
     std::string ws;
     WarpState w = WarpStatus(&ws);
     if (w == WarpState::Failed) {   // Forge8 (ForgeCheck 13): the reload was refused or failed: back to editing
+        if (g_bake == Bake::EditReload) { g_bake = Bake::Idle; Toast("The reload failed (%s): press the Construct key to edit", ws.c_str()); return; }   // Forge9
         g_bake = Bake::Idle;
         g_bakeErr = "the reload failed: " + ws;
         Toast("Play-test: the reload failed (%s); still editing", ws.c_str());
@@ -1851,11 +1963,20 @@ void BakeTick() {
     }
     if (g_reloadSeen == 0) { g_reloadSeen = Now(); return; }
     if (Now() - g_reloadSeen < 1.0) return;   // let the new area settle (units, partners) before we place ours
+    if (g_bake == Bake::EditReload) {   // Forge9: back to editing on the map without its mission
+        g_bake = Bake::Idle;
+        std::string why;
+        if (EnterEdit(&why)) Toast("Edit: %s (%u items)%s", g_map.c_str(), (unsigned)g_items.size(), g_mapSet.mission ? "; the mission starts again at the next play-test" : "");
+        else Toast("Edit: %s", why.c_str());
+        return;
+    }
     g_bake = Bake::Idle;
     std::string where;
     EnterPlayAt(g_bakeStart, &where);
+    bool missionNow = ConstructProfileNow().kind == CProfile::Mission;
+    if (!g_reloadBake) { Toast("Play: the mission starts from its beginning (%.1f s); you start at %s", Now() - g_bakeT0, where.c_str()); return; }   // Forge9
     DeleteOlderBakes(g_map, g_bakedStem);
-    Toast("Play: nav rebuilt for %d blocks (%.1f s); you start at %s", g_jobPieces, Now() - g_bakeT0, where.c_str());
+    Toast("Play: nav rebuilt for %d blocks (%.1f s)%s; you start at %s", g_jobPieces, Now() - g_bakeT0, missionNow ? ", the mission starts" : "", where.c_str());
 }
 
 void TurnOff() {
@@ -1898,11 +2019,11 @@ std::string KeptNote() { return g_kept.empty() ? std::string() : ", " + std::to_
 void Resync(bool killSpawners);
 bool SaveNow(bool sure, std::string* why) {
     if (g_mode == Mode::Off || g_map.empty()) { *why = "open Construct on a map first (the Construct key)"; return false; }   // ForgeCheck 10
-    int had = FileItemCount(FileOf(g_map));
+    int had = FileItemCount(FileOf(Stem()));
     char b[256];
-    if (!sure && had != -1 && !g_known.count(g_map)) {
+    if (!sure && had != -1 && !g_known.count(Stem())) {
         if (had == -2) _snprintf_s(b, _TRUNCATE, "This map has a saved layout that can't be read (damaged).\nReplace it? The old file goes to lpc\\construct\\backup.");
-        else _snprintf_s(b, _TRUNCATE, "This map has a saved layout (%d items, %s)\nthat you haven't loaded. Replace it?\nThe old one goes to lpc\\construct\\backup.", had, FileClock(FileOf(g_map)).c_str());
+        else _snprintf_s(b, _TRUNCATE, "This map has a saved layout (%d items, %s)\nthat you haven't loaded. Replace it?\nThe old one goes to lpc\\construct\\backup.", had, FileClock(FileOf(Stem())).c_str());
         AskFor(Ask::SaveOver, b, "replace it", "keep it");
         return true;
     }
@@ -1911,31 +2032,31 @@ bool SaveNow(bool sure, std::string* why) {
         AskFor(Ask::SaveEmpty, b, "save empty", "keep it");
         return true;
     }
-    if (!SaveFile(g_map, why)) return false;
+    if (!SaveFile(Stem(), why)) return false;
     g_dirty = false;
-    Toast("Saved %s (%u items%s)", g_map.c_str(), (unsigned)g_items.size(), KeptNote().c_str());
+    Toast("Saved %s (%u items%s)", LayoutLabel().c_str(), (unsigned)g_items.size(), KeptNote().c_str());
     return true;
 }
 bool LoadNow(bool sure, std::string* why, const std::string& from = std::string()) {
     if (g_mode == Mode::Off || g_map.empty()) { *why = "open Construct on a map first (the Construct key)"; return false; }
-    std::string name = from.empty() ? g_map : from;
+    std::string name = from.empty() ? Stem() : from;
     if (FileItemCount(FileOf(name)) == -1) { *why = "this map has no saved layout yet (Ctrl+S saves one)"; return false; }
     if (!sure && g_dirty && !g_items.empty()) {
         AskFor(Ask::LoadOver, "Load the saved layout?\nYour unsaved changes here go (an auto-save of them is kept).", "load", "keep editing");
         return true;
     }
-    if (g_dirty && !g_items.empty()) { std::string w; if (SaveFile(g_map + ".autosave", &w)) Log("construct: unsaved work kept in %s.autosave.json before a load", g_map.c_str()); }
+    if (g_dirty && !g_items.empty()) { std::string w; if (SaveFile(Stem() + ".autosave", &w)) Log("construct: unsaved work kept in %s.autosave.json before a load", g_map.c_str()); }
     std::string note;
     if (!LoadFile(name, why, &note)) return false;
-    if (name != g_map) { g_dirty = true; g_known.insert(g_map); }   // a recovered auto-save: not yet the map's save
+    if (name != Stem()) { g_dirty = true; g_known.insert(Stem()); }   // a recovered auto-save: not yet the map's save
     if (g_mode == Mode::Edit) Resync(true);
-    Toast("%s %s (%u items%s)", name != g_map ? "Recovered the auto-save of" : "Loaded", g_map.c_str(), (unsigned)g_items.size(), note.c_str());
+    Toast("%s %s (%u items%s)", name != Stem() ? "Recovered the auto-save of" : "Loaded", LayoutLabel().c_str(), (unsigned)g_items.size(), note.c_str());
     return true;
 }
 // entering edit on a map with nothing placed: offer its auto-save when that is newer, else its saved layout
 void OfferSaved(bool afterRecover = false) {
-    if (!g_items.empty() || g_known.count(g_map)) return;
-    std::wstring sf = FileOf(g_map), af = FileOf(g_map + ".autosave");
+    if (!g_items.empty() || g_known.count(Stem())) return;
+    std::wstring sf = FileOf(Stem()), af = FileOf(Stem() + ".autosave");
     int n = FileItemCount(sf), na = FileItemCount(af);
     char b[256];
     if (!afterRecover && na > 0 && (n == -1 || FileTime(af) > FileTime(sf))) {
@@ -1950,17 +2071,128 @@ void OfferSaved(bool afterRecover = false) {
 }
 
 // Forge8 (ForgeCheck 27): back to normal play from the map settings; unsaved work asks first and goes to the auto-save
+void SessLeave(bool save, bool toMapScreen);   // Forge9 (below)
 bool LeaveNow(bool sure, std::string* why) {
     if (g_mode == Mode::Off) { *why = "Construct is already off"; return false; }
+    if (g_sess.active) {   // Forge9: in the mode, leaving goes back to the main menu
+        if (!sure && g_dirty && !g_items.empty()) {
+            AskFor(Ask::Leave, "Leave to the main menu with unsaved changes?\nThey are kept in this layout's auto-save (CONTINUE opens it).", "leave", "stay");
+            return true;
+        }
+        SessLeave(false, false);
+        return true;
+    }
     bool unsaved = g_dirty && !g_items.empty();
     if (!sure && unsaved) {
         AskFor(Ask::Leave, "Leave Construct with unsaved changes?\nThey are kept in this map's auto-save (offered next time).", "leave", "stay");
         return true;
     }
-    if (unsaved) { std::string w; if (!SaveFile(g_map + ".autosave", &w)) Log("construct: leave: auto-save: %s", w.c_str()); }
+    if (unsaved) { std::string w; if (!SaveFile(Stem() + ".autosave", &w)) Log("construct: leave: auto-save: %s", w.c_str()); }
     TurnOff();
     Toast("Construct is off: normal play (the Construct key opens it again)");
     return true;
+}
+// Forge9: the session ends: save (asked by the pause menu) or keep unsaved work in the auto-save, editor off, then
+// LP2 goes to the title (our pause menu's quit). The profile and the progress block stay until the title is up
+// (ConstructModeAtTitle), so nothing on the way out writes campaign progress.
+void SessLeave(bool save, bool toMapScreen) {
+    std::string w;
+    if (save && g_mode != Mode::Off && !g_map.empty()) { if (SaveFile(Stem(), &w)) g_dirty = false; else Toast("Not saved: %s (kept in the auto-save)", w.c_str()); }
+    if (g_dirty && !g_items.empty() && !g_map.empty() && SaveFile(Stem() + ".autosave", &w))
+        Log("construct: leave: unsaved work kept in %s.autosave.json", g_map.c_str());
+    if (g_bake == Bake::Building) BakeCancel();
+    g_bake = Bake::Idle;
+    TurnOff();
+    AskClear();
+    {
+        std::lock_guard<std::mutex> l(g_sessLock);
+        g_sess.leaving = true;
+        g_sess.toMapScreen = toMapScreen;
+        g_sess.enterAt = 0;
+    }
+    IngameRequestAction(4);   // quit to the title (ui_ingame.cpp: LP2's scene change to aTitle)
+    Log("construct: mode: leaving %s to the main menu%s", g_map.c_str(), toMapScreen ? " (map screen)" : "");
+}
+std::atomic<bool> g_openMapSettings{false};   // Forge9: the pause menu's MAP SETTINGS (the Present thread opens the panel)
+bool SetMap(int field, float val, std::string* why);
+// Forge9: the session's game-thread side, every frame in gameplay: the editor comes up on arrival (and after a reload
+// we didn't ask for), the pause menu's requests, a mission's end (back to editing)
+void SessTick() {
+    if (!g_sess.active || g_sess.leaving) return;
+    g_sessUnsaved = g_dirty && !g_items.empty();
+    std::string why;
+    if (int r = g_sessReq.exchange(0)) {
+        if (r == 1) { if (!SaveNow(false, &why)) Toast("Not saved: %s", why.c_str()); }
+        else if (r == 2) { if (!LoadNow(false, &why)) Toast("%s", why.c_str()); }
+        else if (r == 3) g_openMapSettings = true;
+        else if (r == 4 || r == 5) { SessLeave(r == 5, false); return; }
+        else if (r == 6 || r == 7) { SessLeave(r == 7, true); return; }
+    }
+    if (int k = g_sessNameKind.exchange(0)) {   // Forge9: SAVE AS NEW / RENAME from the pause menu
+        std::string typed, oldStem, oldName;
+        { std::lock_guard<std::mutex> l(g_sessLock); typed = g_sessNameText; oldStem = g_sess.stem; oldName = g_sess.name; }
+        std::string n = ConstructLayoutCleanName(typed);
+        if (n.empty()) n = k == 1 ? ConstructLayoutSuggest(g_map) : oldName;
+        if (k == 1) {
+            std::string st = ConstructLayoutNewStem(g_map);
+            n = ConstructLayoutUniqueName(g_map, n, "");
+            { std::lock_guard<std::mutex> l(g_sessLock); g_sess.stem = st; g_sess.name = n; }
+            if (SaveFile(st, &why)) {
+                g_dirty = false;
+                Toast("Saved as a new layout \"%s\" (%u items); \"%s\" stays as it was", n.c_str(), (unsigned)g_items.size(), oldName.c_str());
+                Log("construct: mode: save as new %s \"%s\" (from %s)", st.c_str(), n.c_str(), oldStem.c_str());
+            } else {
+                { std::lock_guard<std::mutex> l(g_sessLock); g_sess.stem = oldStem; g_sess.name = oldName; }
+                Toast("Not saved: %s", why.c_str());
+            }
+        } else {
+            n = ConstructLayoutUniqueName(g_map, n, oldStem);
+            { std::lock_guard<std::mutex> l(g_sessLock); g_sess.name = n; }
+            bool files = FileItemCount(FileOf(oldStem)) >= 0 || FileItemCount(FileOf(oldStem + ".autosave")) >= 0;
+            if (files && !ConstructLayoutRename(g_map, oldStem, n, &why)) {
+                { std::lock_guard<std::mutex> l(g_sessLock); g_sess.name = oldName; }
+                Toast("Not renamed: %s", why.c_str());
+            } else Toast("Renamed to \"%s\"%s", n.c_str(), files ? "" : " (saved with that name)");
+        }
+    }
+    if (const char* end = g_sessEnd.exchange(nullptr)) {
+        Log("construct: mode: the mission ended (%s) in %s", end, g_mode == Mode::Play ? "a play-test" : "edit");
+        if (g_mode == Mode::Play && g_bake == Bake::Idle) {
+            ConstructProfileSet(EditProfile());
+            DespawnAll();
+            if (SessReload(&why)) {
+                StartReload(Bake::EditReload);
+                g_mode = Mode::Off;
+                Toast(!strcmp(end, "clear") ? "Mission complete: back to editing (the map reloads)"
+                    : !strcmp(end, "crossing") ? "The mission went on to its next stage: back to editing here (the map reloads)"
+                    : !strcmp(end, "game over") ? "Game over: back to editing (the map reloads)"
+                    : "The mission ended: back to editing (the map reloads)");
+            } else Toast("The mission ended; the map can't reload (%s): the Construct key edits", why.c_str());
+        }
+    }
+    if (g_sess.enterAt > 0 && Now() >= g_sess.enterAt && g_bake == Bake::Idle) {
+        WarpState w = WarpStatus(nullptr);
+        if (w == WarpState::Loading || w == WarpState::Menus) return;
+        g_sess.enterAt = 0;
+        if (g_mode == Mode::Play) DespawnAll();
+        if (!EnterEdit(&why)) { Toast("Construct: %s", why.c_str()); return; }
+        if (!g_sess.arrived) {
+            g_sess.arrived = true;
+            g_sessLoading = false;
+            g_known.insert(Stem());   // the map screen chose CONTINUE or NEW: saving needs no "replace?" question
+            if (g_sess.cont) {   // the newest of the saved layout and its auto-save
+                std::wstring sf = FileOf(Stem()), af = FileOf(Stem() + ".autosave");
+                int n = FileItemCount(sf), na = FileItemCount(af);
+                bool fromAuto = na > 0 && (n < 0 || FileTime(af) > FileTime(sf));
+                if (!LoadNow(true, &why, fromAuto ? Stem() + ".autosave" : std::string())) Toast("Can't load the layout: %s", why.c_str());
+            } else if (FileItemCount(FileOf(Stem())) != -1) g_known.erase(Stem());   // NEW over a saved layout: saving asks first
+            if (g_mapSet.mission != g_sess.mission) SetMap(kPropMapMission, (float)g_sess.mission, &why);
+            Toast("%s: \"%s\"%s%s. Esc: menu   %s play-test   H: all keys", g_sessLabel.c_str(), ConstructModeLayoutName().c_str(), g_items.empty() ? " (new)" : "",
+                  g_mapSet.mission ? ", mission ON in play-tests" : "", "Construct key:");
+            Log("construct: mode: editing %s (%s, %u items, mission %s)", g_map.c_str(), g_sess.cont ? "continue" : "new",
+                (unsigned)g_items.size(), g_mapSet.mission ? "on" : "off");
+        } else Toast("Edit: %s (%u items)", g_map.c_str(), (unsigned)g_items.size());
+    }
 }
 
 bool SetMap(int field, float val, std::string* why) {   // Forge7: one undoable change of the map settings
@@ -1980,10 +2212,23 @@ bool SetMap(int field, float val, std::string* why) {   // Forge7: one undoable 
     case kPropMapWeather: e.map.weather = val != 0.f; break;
     case kPropMapFog: e.map.fog = val != 0.f; break;
     case kPropMapPreview: e.map.preview = (std::max)(-1, (std::min)(kModeCount - 1, (int)lroundf(val))); break;
-    default: *why = "not a map setting (speed, gravity, weather, fog, preview)"; return false;
+    case kPropMapMission: e.map.mission = val != 0.f ? 1 : 0; break;   // Forge9: used by the next play-test (edit is always EMPTY)
+    case kPropMapLevelItems: e.map.levelItems = val != 0.f; break;     // Forge9: the map reloads (below)
+    default: *why = "not a map setting (speed, gravity, weather, fog, preview, mission, levelitems)"; return false;
     }
     if (e.map == g_mapSet) return true;
-    return Do({e}, why);
+    bool reload = e.map.levelItems != g_mapSet.levelItems && g_sess.active && g_mode == Mode::Edit;
+    if (!Do({e}, why)) return false;
+    if (field == kPropMapMission)
+        Toast(g_mapSet.mission ? "Mission ON: play-tests run the level's own mission from its start, with your layout in it"
+                               : "Mission OFF: play-tests run on the empty map");
+    if (reload) {   // Forge9: the level's pickups / Vital Suits come or go with a reload (your layout stays in memory)
+        ConstructProfileSet(EditProfile());
+        std::string w;
+        if (SessReload(&w)) { StartReload(Bake::EditReload); Toast("Level pickups %s: the map reloads, your layout stays", g_mapSet.levelItems ? "on" : "off"); }
+        else Toast("Level pickups: applies at the next load (%s)", w.c_str());
+    }
+    return true;
 }
 bool SetProp(unsigned id, int field, float val, std::string* why) {
     if (id == kConstructMapId) return SetMap(field, val, why);   // Forge7
@@ -2641,12 +2886,22 @@ const int kGridN = (int)(sizeof(kGrid) / sizeof(kGrid[0]));
 void RunAction(const Action& a) {
     std::string why;
     bool ok = true;
-    if (g_bake != Bake::Idle && a.a != Act::Toggle) { Toast(g_bake == Bake::Reloading ? "Loading the play-test: a moment" : "Building the nav: a moment (the play key cancels)"); return; }   // Forge8 (ForgeCheck 13)
+    if (g_bake != Bake::Idle && a.a != Act::Toggle) { Toast(g_bake == Bake::Reloading ? "Loading the play-test: a moment" : g_bake == Bake::EditReload ? "Loading the map: a moment" : "Building the nav: a moment (the play key cancels)"); return; }   // Forge8 (ForgeCheck 13)
     if (g_ask != Ask::None && a.a != Act::Answer) return;   // Forge8: answer the question first
     switch (a.a) {
     case Act::Toggle:
         if (g_bake == Bake::Building) { BakeCancel(); g_bake = Bake::Idle; Toast("Nav build cancelled: still editing"); return; }
         if (g_bake == Bake::Reloading) { Toast("Loading the play-test: a moment"); return; }   // Forge8 (ForgeCheck 13)
+        if (g_bake == Bake::EditReload) { Toast("Loading the map: a moment"); return; }      // Forge9
+        if (g_mode == Mode::Play && g_sess.active && ConstructProfileNow().kind == CProfile::Mission) {
+            // Forge9: out of a mission play-test: the map again without the mission (pausing it under the editor isn't
+            // safe: its scripts, spawns and timers run on their own); the next play-test starts it from its beginning
+            ConstructProfileSet(EditProfile());
+            DespawnAll();
+            if (SessReload(&why)) { StartReload(Bake::EditReload); g_mode = Mode::Off; Toast("Back to editing: the map reloads without the mission"); return; }
+            ok = false;
+            break;
+        }
         if (g_mode == Mode::Edit) {
             std::string where;
             ok = RequestPlay(0, true, false, &why, &where);
@@ -2655,7 +2910,7 @@ void RunAction(const Action& a) {
             bool fromOff = g_mode == Mode::Off;
             ok = EnterEdit(&why);
             if (ok) Toast("Edit: %s (%u items)", g_map.c_str(), (unsigned)g_items.size());
-            if (ok && fromOff) OfferSaved();   // Forge8 (ForgeCheck 2, 9): a saved layout / newer auto-save is offered
+            if (ok && fromOff && !g_sess.active) OfferSaved();   // Forge8 (ForgeCheck 2, 9): a saved layout / newer auto-save is offered (Forge9: the map screen chose already in the mode)
         }
         break;
     case Act::Prop: if (g_mode == Mode::Off) return; ok = SetProp(a.id, a.arg, a.val, &why); break;   // Forge8 (ForgeCheck 10)
@@ -2738,7 +2993,7 @@ void RunAction(const Action& a) {
         }
         if (k == Ask::Leave) ok = LeaveNow(true, &why);
         else if (k == Ask::LoadSaved || k == Ask::LoadOver) ok = LoadNow(true, &why);
-        else if (k == Ask::Recover) ok = LoadNow(true, &why, g_map + ".autosave");
+        else if (k == Ask::Recover) ok = LoadNow(true, &why, Stem() + ".autosave");
         else ok = SaveNow(true, &why);
         break;
     }
@@ -2830,6 +3085,7 @@ void BuildView() {
     v.selCount = (int)g_sel.size();
     v.mapSpeed = g_mapSet.speed; v.mapGravity = g_mapSet.gravity; v.mapPreview = g_mapSet.preview;   // Forge7
     v.mapWeather = g_mapSet.weather; v.mapFog = g_mapSet.fog;
+    v.mapMission = g_mapSet.mission; v.mapLevelItems = g_mapSet.levelItems; v.inMode = g_sess.active;   // Forge9
     v.boxing = g_boxing;
     if (g_ask != Ask::None) { v.ask = g_askText; v.askYes = g_askYes; v.askNo = g_askNo; v.askTitle = g_askTitle; }   // Forge8
     v.autoSaveMin = (int)lround(g_autoSaveEvery / 60.0);
@@ -2882,6 +3138,7 @@ BYTE g_kb[256], g_kbPrev[256];
 struct PadIn { WORD btn = 0; short lx = 0, ly = 0, rx = 0, ry = 0; BYTE lt = 0, rt = 0; };
 PadIn g_pad, g_padFake;
 double g_padFakeUntil, g_padReadAt;   // fake pad end; the game's last pad read
+int g_padFakeFrames, g_padFakeReads;  // Forge9 (Turbo3): a fake pad press lasts at least 3 Present frames and 3 game reads
 // Forge8: a fake keyboard / mouse for tests and the new-user pass (door "construct keys" / "construct mouse"): merged
 // into the device state where real input arrives (ConstructPresent), so every key goes the way a real press does
 BYTE g_kbFake[256];
@@ -2914,7 +3171,7 @@ std::atomic<double> g_toastSeen{0};
 const char* kPropNames[] = {"", "team", "order", "respawn", "ammo", "count", "type", "lock", "yaw", "width", "depth", "height", "soft", "channel",
                             "x", "y", "z", "pitch", "roll", "resetrot", "snapnow", "rate", "floor",
                             "modes", "speed", "gravity", "weather", "fog", "preview",
-                            "load", "autosave", "leave", "colour", "bright", "range", "request"};   // door names of ConstructProp (Forge7: + labels, map; Forge8: + load, autosave, leave, lights, sounds)
+                            "load", "autosave", "leave", "colour", "bright", "range", "request", "mission", "levelitems"};   // Forge9: + mission, levelitems   // door names of ConstructProp (Forge7: + labels, map; Forge8: + load, autosave, leave, lights, sounds)
 int PropField(const std::string& name) { for (int k = 1; k < kPropLast; k++) if (name == kPropNames[k]) return k; return 0; }
 
 char DikChar(int dik) {   // letters / digits / space for the library search
@@ -2953,7 +3210,7 @@ std::string ConstructModesText(int mask) {
 
 void ConstructInstall() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
-    g_enabled = GetPrivateProfileIntW(L"Construct", L"Enabled", 0, ini.c_str()) != 0;
+    g_enabled = GetPrivateProfileIntW(L"Construct", L"Enabled", 1, ini.c_str()) != 0;   // Forge9: on by default (its own mode; 0 hides it)
     g_keyVk = GetPrivateProfileIntW(L"Controls", L"ConstructKey", VK_OEM_3, ini.c_str());
     g_keyDik = (int)MapVirtualKeyW((UINT)g_keyVk, MAPVK_VK_TO_VSC);
     g_maxItems = GetPrivateProfileIntW(L"Construct", L"MaxItems", 200, ini.c_str());
@@ -2974,6 +3231,7 @@ void ConstructInstall() {
     g_gather = GetPrivateProfileIntW(L"Construct", L"GatherPartners", 1, ini.c_str()) != 0;
     QueryPerformanceFrequency(&g_qf);
     if (!g_enabled) return;   // the settings are read anyway: door "construct enable" (dev builds) turns it on later
+    ConstructProfileOnEnd(OnMissionEnd);   // Forge9: a MISSION play-test's level end comes back to the editor
     ConstructKitInit();
     SpawnAllowConstruct();
     Log("construct: ready (key %#x / DIK %#x, max %d items, %d VS, %d spawners, reach %.0f m, autoload %d; layouts in nativePC\\lpc\\construct)",
@@ -2985,21 +3243,37 @@ __declspec(noinline) void FrameWork() {
             GameClockTick();   // Forge8 (ForgeCheck 25)
             if (!g_later.empty()) KillLater();
             unsigned ex = AreaExitCount();
-            if (ex != g_mapExits) {       // a new area instance: its own map key; the old one's units are gone
+            // Forge9: a session started from the title: the first area leaves no exit behind (the title isn't an area)
+            bool sessFirst = g_sess.active && !g_sess.arrived && !g_sess.leaving && g_sess.enterAt == 0 && g_bake == Bake::Idle && Me() &&
+                             MapKey() == g_sess.map.key;
+            if (ex != g_mapExits || sessFirst) {       // a new area instance: its own map key; the old one's units are gone
                 g_mapExits = ex;
                 g_later.clear();
                 std::string key = MapKey();
                 { std::lock_guard<std::mutex> al(g_actLock); g_acts.clear(); }   // Forge8 (ForgeCheck 10): keys pressed on the old map
                 AskClear();
                 bool newMap = key != g_map;
-                if (key != g_map || g_mode != Mode::Off) {
+                if (key != g_map || g_mode != Mode::Off || sessFirst) {
                     if (g_dirty && !g_items.empty() && !g_map.empty()) {
                         std::string why;
-                        if (SaveFile(g_map + ".autosave", &why)) Log("construct: %s had unsaved changes: kept in %s.autosave.json", g_map.c_str(), g_map.c_str());
+                        if (SaveFile(Stem() + ".autosave", &why)) Log("construct: %s had unsaved changes: kept in %s.autosave.json", g_map.c_str(), g_map.c_str());
                     }
                     if (g_mode == Mode::Edit) LeaveEditCamera();
-                    if (g_mode != Mode::Off && g_bake == Bake::Idle && !newMap)   // Forge8 (ForgeCheck 31): a death / restart reload
+                    bool sess = g_sess.active && !g_sess.leaving;   // Forge9: the mode's own map
+                    if (g_mode != Mode::Off && g_bake == Bake::Idle && !newMap && !sess)   // Forge8 (ForgeCheck 31): a death / restart reload
                         Toast("The area reloaded: Construct is off (the layout is kept; the Construct key edits again)");
+                    if (sess && key == g_sess.map.key && g_bake == Bake::Idle && (!g_sess.arrived || !newMap)) {
+                        // the first arrival, or a reload we didn't ask for (a death's continue, LP2's restart): edit again
+                        g_sess.enterAt = Now() + 1.5;
+                        if (g_sess.arrived) Toast("The map reloaded: your layout is kept; back to editing");
+                    } else if (sess && g_sess.arrived && key != g_sess.map.key && strncmp(key.c_str(), "aTitle", 6)) {
+                        // the level moved on to another map (shouldn't: the profile holds it): back to the session's map
+                        ConstructProfileSet(EditProfile());
+                        std::string w;
+                        bool back = g_sess.map.game == 2 ? WarpToLp2(g_sess.map.episode, g_sess.map.chapter, &w)
+                                                         : WarpToLp1Table(g_sess.map.game == 0 ? DevRoomTables("") : g_sess.map.lp1Table, &w);
+                        Log("construct: mode: the level went to %s; back to %s: %s", key.c_str(), g_sess.map.key.c_str(), back ? "requested" : w.c_str());
+                    }
                     MapSpeedBack();   // Forge8 (ForgeCheck 19)
                     g_mode = Mode::Off;
                     if (key != g_map) { g_items.clear(); g_undo.clear(); g_redo.clear(); g_nextId = 1; g_dirty = false; g_mapSet = MapSet(); g_kept.clear(); }
@@ -3011,12 +3285,13 @@ __declspec(noinline) void FrameWork() {
                     g_map = key;
                     Log("construct: map '%s'", g_map.c_str());
                     // Forge8 (ForgeCheck 5): only on arriving at another map, never after a play-test's reload of this one
-                    if (newMap && g_autoLoad && FileItemCount(FileOf(g_map)) >= 0) g_autoLoadAt = Now() + 2.0;
+                    if (newMap && g_autoLoad && FileItemCount(FileOf(Stem())) >= 0) g_autoLoadAt = Now() + 2.0;
                 }
             }
             BakeTick();
             g_bakeAtomic = (int)g_bake;
             if (!Me()) { MapSpeedBack(); return; }   // Forge8 (ForgeCheck 19)
+            SessTick();   // Forge9
             if (g_mode != Mode::Off && NetOnline()) {   // Forge8 (ForgeCheck 23): the game went online under us
                 TurnOff();
                 Toast("Construct is off: it works in offline games only (no co-op editing yet)");
@@ -3029,7 +3304,7 @@ __declspec(noinline) void FrameWork() {
             if (g_autoSaveEvery > 0 && g_dirty && g_editSerial != g_autoSerial && !g_map.empty() && !g_items.empty() && Now() >= g_autoSaveAt) {
                 g_autoSaveAt = Now() + g_autoSaveEvery;
                 std::string why;
-                if (SaveFile(g_map + ".autosave", &why)) {
+                if (SaveFile(Stem() + ".autosave", &why)) {
                     g_autoSerial = g_editSerial;
                     SYSTEMTIME t; GetLocalTime(&t);
                     char b[16]; _snprintf_s(b, _TRUNCATE, "%02d:%02d:%02d", t.wHour, t.wMinute, t.wSecond);
@@ -3169,7 +3444,7 @@ bool ConstructPadState(void* gamepad) {   // game thread, every XInputGetState(0
     in.lt = g->bLeftTrigger; in.rt = g->bRightTrigger;
     {
         std::lock_guard<std::mutex> l(g_inLock);
-        if (Now() < g_padFakeUntil) in = g_padFake;
+        if (Now() < g_padFakeUntil || g_padFakeReads > 0) { in = g_padFake; if (g_padFakeReads > 0) g_padFakeReads--; }   // Forge9: and 3 game reads
         g_pad = in;
         g_padReadAt = Now();
     }
@@ -3180,6 +3455,8 @@ void ConstructPadFake(unsigned btn, int lx, int ly, int rx, int ry, int lt, int 
     g_padFake.btn = (WORD)btn; g_padFake.lx = (short)lx; g_padFake.ly = (short)ly; g_padFake.rx = (short)rx; g_padFake.ry = (short)ry;
     g_padFake.lt = (BYTE)lt; g_padFake.rt = (BYTE)rt;
     g_padFakeUntil = Now() + seconds;
+    g_padFakeFrames = 3;
+    g_padFakeReads = 3;
 }
 float Stick(short v, float dead) {   // -1..1 past the dead zone, squared for fine aim near the centre
     float f = v / 32767.f, d = dead / 32767.f;
@@ -3209,6 +3486,248 @@ std::atomic<bool> g_helpOpen{false};   // Forge8: the help panel (H / pad Back),
 bool ConstructHelpOpen() { return g_helpOpen && g_modeAtomic == (int)Mode::Edit; }
 // Forge8 (ForgeCheck 20): warp.cpp keeps a construct_bake_ table only in the reload Construct asks for (game thread)
 bool ConstructBakeTables() { return g_bake != Bake::Idle; }
+
+// ---------------------------------------------------------------- Forge9: the mode (public side)
+void ConstructLayoutInfoOf(const std::string& key, bool autosave, ConstructLayoutInfo* out) {
+    *out = ConstructLayoutInfo();
+    std::wstring f = FileOf(autosave ? key + ".autosave" : key);
+    out->items = FileItemCount(f);
+    if (out->items == -1) return;
+    out->when = FileClock(f);
+    out->time = FileTime(f);
+    std::ifstream in(f, std::ios::binary);
+    std::string s((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    door::Json j;
+    if (door::Json::parse(s, j)) { MapSet m = MapFromJson(j.get("settings")); out->mission = m.mission; out->levelItems = m.levelItems; }
+}
+// ---- Forge9: several named layouts per map (construct.h ConstructLayout)
+namespace {
+bool StemOfMap(const std::string& key, const std::string& stem) {   // "dev" / "dev@<n>"
+    if (stem == key) return true;
+    return stem.size() > key.size() + 1 && stem.compare(0, key.size(), key) == 0 && stem[key.size()] == '@' &&
+           stem.find_first_not_of("0123456789", key.size() + 1) == std::string::npos;
+}
+std::string Lower(std::string s) { for (auto& c : s) c = (char)tolower((u8)c); return s; }
+// a layout file's name line set to name (the text as it is, else the JSON written again); written safely (WriteVerified)
+bool SetNameInFile(const std::wstring& src, const std::wstring& dst, const std::string& dstStem, const std::string& name, std::string* why) {
+    std::ifstream f(src, std::ios::binary);
+    if (!f) { *why = "no such layout file"; return false; }
+    std::string s((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    f.close();
+    door::Json j;
+    if (!door::Json::parse(s, j) || j.str("format") != "lpc-construct") { *why = "the layout file is damaged"; return false; }
+    std::string line = "  \"name\": " + door::Json(name).dump() + ",";
+    size_t p = s.find("\n  \"name\": ");
+    if (p != std::string::npos) {
+        size_t e = s.find('\n', p + 1);
+        if (e == std::string::npos) p = std::string::npos;
+        else { std::string rest = s.substr(p + 1, e - p - 1); if (!rest.empty() && rest.back() == '\r') rest.pop_back(); s.replace(p + 1, rest.size(), line); }
+    }
+    if (p == std::string::npos) {
+        size_t fm = s.find("\"format\": \"lpc-construct\",\n");
+        if (fm != std::string::npos) s.insert(fm + strlen("\"format\": \"lpc-construct\",\n"), line + "\n");
+        else { j["name"] = name; s = j.dump(); }
+    }
+    return WriteVerified(dst, Widen(dstStem), s, why);
+}
+}  // namespace
+std::vector<ConstructLayout> ConstructLayoutsOf(const std::string& key) {
+    std::vector<ConstructLayout> out;
+    if (key.empty()) return out;
+    std::set<std::string> stems;
+    WIN32_FIND_DATAW fd;
+    HANDLE h = FindFirstFileW((Dir() + L"\\" + Widen(key) + L"*.json").c_str(), &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+            std::string f = Narrow(fd.cFileName);
+            f.resize(f.size() - 5);   // ".json"
+            std::string base = BaseStem(f);
+            if (base != f && f != base + ".autosave") continue;
+            if (StemOfMap(key, base)) stems.insert(base);
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+    for (auto& st : stems) {
+        ConstructLayout l;
+        l.stem = st;
+        std::wstring sf = FileOf(st), af = FileOf(st + ".autosave");
+        l.items = FileItemCount(sf);
+        l.autoItems = FileItemCount(af);
+        if (l.autoItems == -2) l.autoItems = -1;
+        ULONGLONG ts = l.items == -1 ? 0 : FileTime(sf), ta = l.autoItems < 0 ? 0 : FileTime(af);
+        if (l.items == -1 && l.autoItems < 0) continue;   // a damaged auto-save alone: nothing to open
+        l.autoNewer = l.autoItems > 0 && (l.items == -1 || ta > ts);
+        std::wstring newest = l.autoNewer ? af : sf;
+        l.time = l.autoNewer ? ta : ts;
+        l.when = FileClock(newest);
+        door::Json j;
+        if (ReadLayoutJson(newest, &j)) { MapSet m = MapFromJson(j.get("settings")); l.mission = m.mission; l.levelItems = m.levelItems; }
+        l.name = NameInFile(st);
+        if (l.name.empty()) l.name = DefaultLayoutName(st);
+        out.push_back(l);
+    }
+    std::sort(out.begin(), out.end(), [](const ConstructLayout& a, const ConstructLayout& b) { return a.time > b.time; });
+    return out;
+}
+std::string ConstructLayoutCleanName(const std::string& typed) {
+    std::string o;
+    int cps = 0;
+    for (size_t i = 0; i < typed.size();) {
+        u8 c = (u8)typed[i];
+        size_t n = c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 1;
+        if (i + n > typed.size()) break;
+        if (n == 1 && (c < 0x20 || c == 0x7F)) c = ' ';
+        if (n == 1 && c >= 0x80) { i++; continue; }   // a stray byte
+        if (c == ' ' && (o.empty() || o.back() == ' ')) { i += n; continue; }
+        if (cps >= 40) break;
+        if (n == 1) o += (char)c; else o.append(typed, i, n);
+        cps++;
+        i += n;
+    }
+    while (!o.empty() && o.back() == ' ') o.pop_back();
+    return o;
+}
+std::string ConstructLayoutUniqueName(const std::string& key, const std::string& name, const std::string& exceptStem) {
+    std::set<std::string> taken;
+    for (auto& l : ConstructLayoutsOf(key)) if (l.stem != exceptStem) taken.insert(Lower(l.name));
+    if (!taken.count(Lower(name))) return name;
+    for (int k = 2; k < 1000; k++) { std::string t = name + " " + std::to_string(k); if (!taken.count(Lower(t))) return t; }
+    return name;
+}
+std::string ConstructLayoutSuggest(const std::string& key) {
+    auto ls = ConstructLayoutsOf(key);
+    std::set<std::string> taken;
+    for (auto& l : ls) taken.insert(Lower(l.name));
+    for (int k = (int)ls.size() + 1;; k++) { std::string t = "Layout " + std::to_string(k); if (!taken.count(Lower(t))) return t; }
+}
+std::string ConstructLayoutNewStem(const std::string& key) {
+    auto none = [](const std::string& st) { return FileItemCount(FileOf(st)) == -1 && FileItemCount(FileOf(st + ".autosave")) == -1; };
+    if (none(key)) return key;
+    for (int n = 2;; n++) { std::string st = key + "@" + std::to_string(n); if (none(st)) return st; }
+}
+bool ConstructLayoutRename(const std::string& key, const std::string& stem, const std::string& name, std::string* why) {
+    if (!StemOfMap(key, stem)) { *why = "not a layout of this map"; return false; }
+    std::string n = ConstructLayoutCleanName(name);
+    if (n.empty()) { *why = "the name is empty"; return false; }
+    n = ConstructLayoutUniqueName(key, n, stem);
+    bool any = false;
+    for (const std::string& st : {stem, stem + ".autosave"}) {
+        if (FileItemCount(FileOf(st)) < 0) continue;
+        if (!SetNameInFile(FileOf(st), FileOf(st), st, n, why)) return false;
+        any = true;
+    }
+    if (!any) { *why = "that layout has no file yet"; return false; }
+    Log("construct: layout %s renamed to \"%s\"", stem.c_str(), n.c_str());
+    return true;
+}
+bool ConstructLayoutCopy(const std::string& key, const std::string& stem, const std::string& name, std::string* newStem, std::string* why) {
+    if (!StemOfMap(key, stem)) { *why = "not a layout of this map"; return false; }
+    std::string n = ConstructLayoutUniqueName(key, ConstructLayoutCleanName(name).empty() ? "Layout copy" : ConstructLayoutCleanName(name), "");
+    int ns = FileItemCount(FileOf(stem)), na = FileItemCount(FileOf(stem + ".autosave"));
+    bool fromAuto = na > 0 && (ns < 0 || FileTime(FileOf(stem + ".autosave")) > FileTime(FileOf(stem)));
+    if (!fromAuto && ns < 0) { *why = ns == -2 ? "the layout file is damaged" : "that layout has no file yet"; return false; }
+    std::string to = ConstructLayoutNewStem(key);
+    if (!SetNameInFile(FileOf(fromAuto ? stem + ".autosave" : stem), FileOf(to), to, n, why)) return false;
+    if (newStem) *newStem = to;
+    Log("construct: layout %s copied to %s \"%s\"", stem.c_str(), to.c_str(), n.c_str());
+    return true;
+}
+bool ConstructLayoutDelete(const std::string& key, const std::string& stem, std::string* why) {
+    if (!StemOfMap(key, stem)) { *why = "not a layout of this map"; return false; }
+    if (g_sessAtomic) { std::lock_guard<std::mutex> l(g_sessLock); if (g_sess.stem == stem) { *why = "that layout is open"; return false; } }
+    for (const std::string& st : {stem, stem + ".autosave"})
+        if (!BackupMove(FileOf(st), Widen(st))) { *why = "can't move it to the backups (" + ErrText(GetLastError()) + ")"; return false; }
+    Log("construct: layout %s deleted (moved to lpc\\construct\\backup)", stem.c_str());
+    return true;
+}
+bool ConstructModeStart(const ConstructMapChoice& m, const std::string& stemIn, const std::string& nameIn, bool cont, int mission, std::string* why) {
+    if (!g_enabled) { *why = "Construct is switched off ([Construct] Enabled=0)"; return false; }
+    if (g_sessAtomic) { *why = "a Construct session is already running"; return false; }
+    if (m.key.empty()) { *why = "no map chosen"; return false; }
+    std::string stem = stemIn.empty() ? (cont ? m.key : ConstructLayoutNewStem(m.key)) : stemIn;
+    if (!StemOfMap(m.key, stem)) { *why = "that layout isn't on this map"; return false; }
+    ConstructLayoutInfo li;
+    ConstructLayoutInfoOf(stem, false, &li);
+    if (cont) {   // the newest file's settings decide the first load's profile
+        ConstructLayoutInfo la;
+        ConstructLayoutInfoOf(stem, true, &la);
+        if (la.items > 0 && (li.items < 0 || la.time > li.time)) li = la;
+        if (li.items < 0) { *why = "that layout has no saved file (NEW LAYOUT starts one)"; return false; }
+        if (mission < 0) mission = li.mission;
+    }
+    if (mission < 0) mission = 0;
+    std::string name = ConstructLayoutCleanName(nameIn);
+    if (name.empty()) name = cont ? LayoutNameFor(stem) : ConstructLayoutSuggest(m.key);
+    if (!cont) name = ConstructLayoutUniqueName(m.key, name, stem);
+    ConstructProfile p;
+    p.kind = CProfile::Empty;
+    p.pickups = p.vs = cont && li.levelItems;
+    ConstructProfileOnEnd(OnMissionEnd);   // ours again (a test's "cprofile endtest" may have replaced it)
+    ConstructProgressBlock(true);   // before the warp: the whole session writes no campaign progress, stats, unlocks
+    ConstructProfileSet(p);
+    WarpStartOptions o;
+    o.direct = true;
+    WarpSetStartOptions(o);
+    bool ok = m.game == 2 ? WarpToLp2(m.episode, m.chapter, why) : WarpToLp1Table(m.game == 0 ? DevRoomTables("") : m.lp1Table, why);
+    if (!ok) {
+        ConstructProfileSet(ConstructProfile());
+        ConstructProgressBlock(false);
+        WarpSetStartOptions(WarpStartOptions());
+        if (why->empty()) *why = "can't load that map now";
+        return false;
+    }
+    {
+        std::lock_guard<std::mutex> l(g_sessLock);
+        g_sess = Session();
+        g_sess.active = true;
+        g_sess.map = m;
+        g_sess.cont = cont;
+        g_sess.mission = mission ? 1 : 0;
+        g_sess.startAt = Now();
+        g_sess.stem = stem;
+        g_sess.name = name;
+        g_sessLabel = m.label;
+    }
+    g_sessAtomic = true;
+    g_sessLoading = true;
+    Log("construct: mode: start %s (%s), layout %s \"%s\" (%s, mission %s)", m.key.c_str(), m.label.c_str(), stem.c_str(), name.c_str(),
+        cont ? "continue" : "new", mission ? "on" : "off");
+    return true;
+}
+bool ConstructModeActive() { return g_sessAtomic; }
+bool ConstructModeLoading() { return g_sessAtomic && g_sessLoading; }
+std::string ConstructModeMapLabel() { std::lock_guard<std::mutex> l(g_sessLock); return g_sessLabel; }
+bool ConstructModeUnsaved() { return g_sessUnsaved; }
+void ConstructModeRequest(int what) { if (g_sessAtomic && what >= 1 && what <= 3) g_sessReq = what; }
+void ConstructModeLeave(bool save, bool toMapScreen) { if (g_sessAtomic) g_sessReq = toMapScreen ? (save ? 7 : 6) : (save ? 5 : 4); }
+bool ConstructModeAtTitle() {
+    if (!g_sessAtomic) return false;
+    bool toMap = false;
+    {
+        std::lock_guard<std::mutex> l(g_sessLock);
+        // a start still loading (the title is where it starts from) is not a leave
+        if (!g_sess.leaving && !(g_sess.arrived && Now() - g_sess.startAt > 5.0)) return false;
+        if (!g_sess.leaving) Log("construct: mode: back at the title without a leave (the game left the map)");
+        toMap = g_sess.toMapScreen;
+        g_sess = Session();
+    }
+    g_sessAtomic = false;
+    g_sessLoading = false;
+    g_sessUnsaved = false;
+    ConstructProfileSet(ConstructProfile());
+    ConstructProgressBlock(false);
+    Log("construct: mode: ended (at the title)%s", toMap ? "; the map screen opens" : "");
+    return toMap;
+}
+bool ConstructModePauseWanted() { return g_pauseWanted.exchange(false); }
+std::string ConstructModeLayoutName() { std::lock_guard<std::mutex> l(g_sessLock); return g_sess.name; }
+std::string ConstructModeLayoutStem() { std::lock_guard<std::mutex> l(g_sessLock); return g_sess.stem; }
+void ConstructModeNameOp(int kind, const std::string& name) {
+    if (!g_sessAtomic || (kind != 1 && kind != 2)) return;
+    { std::lock_guard<std::mutex> l(g_sessLock); g_sessNameText = name; }
+    g_sessNameKind = kind;
+}
 void ConstructPresent() {
     if (!g_enabled) return;
     LARGE_INTEGER now;
@@ -3244,7 +3763,10 @@ void ConstructPresent() {
     // Forge8 (ForgeCheck 22): the Construct key, L3+R3 and every edit key wait while a menu or text box of ours is up
     bool overlay = OverlayOpen() || UiCapturing();
     // Forge8 (ForgeCheck minor): not while the prefab name field is open (it would drop the typed name)
-    if (!overlay && !g_nameOpen && g_keyDik > 0 && press(g_keyDik)) { g_libOpen = false; g_helpOpen = false; Push(Act::Toggle); }
+    // Forge9: only inside the Construct mode (main menu), or an editor a dev / test opened by the door; the campaign
+    // never sees the key
+    bool keyLive = g_sessAtomic || g_modeAtomic != (int)Mode::Off || g_keyAnywhere;
+    if (!overlay && !g_nameOpen && keyLive && g_keyDik > 0 && press(g_keyDik)) { g_libOpen = false; g_helpOpen = false; Push(Act::Toggle); }
     {   // a pose asked for by the game thread / door
         std::lock_guard<std::mutex> l(g_camLock);
         if (g_camReq.set) {
@@ -3260,7 +3782,8 @@ void ConstructPresent() {
     {   // the fake pad wins while it lasts; a pad the game stopped reading (no focus) counts as let go
         std::lock_guard<std::mutex> l(g_inLock);
         double t = Now();
-        pad = t < g_padFakeUntil ? g_padFake : t - g_padReadAt < 0.5 ? g_pad : PadIn();
+        pad = t < g_padFakeUntil || g_padFakeFrames > 0 ? g_padFake : t - g_padReadAt < 0.5 ? g_pad : PadIn();
+        if (g_padFakeFrames > 0) g_padFakeFrames--;   // Forge9 (Turbo3): at least 3 frames see a fake press (frames stall under load)
     }
     static WORD padPrev;
     WORD pb = pad.btn, pp = padPrev;
@@ -3269,7 +3792,7 @@ void ConstructPresent() {
     auto ppress = [&](WORD b) { return (pb & b) && !(pp & b); };
     const WORD kChord = XINPUT_GAMEPAD_LEFT_THUMB | XINPUT_GAMEPAD_RIGHT_THUMB;
     bool chord = g_padToggle && (pb & kChord) == kChord && (pp & kChord) != kChord;
-    if (!overlay && !g_nameOpen && chord) { g_libOpen = false; g_propsId = 0; Push(Act::Toggle); }
+    if (!overlay && !g_nameOpen && keyLive && chord) { g_libOpen = false; g_propsId = 0; Push(Act::Toggle); }
     double tnow = Now();
     static Repeat rUD, rLR, rRot, rHold;
     bool padAny = pb || pad.lt > 30 || pad.rt > 30 || Stick(pad.lx, 7849) || Stick(pad.ly, 7849) || Stick(pad.rx, 8689) || Stick(pad.ry, 8689);
@@ -3311,6 +3834,9 @@ void ConstructPresent() {
     }
     // Forge8: the help panel (H, pad Back): every key; H / Esc / Back / B / right click close it; the camera holds still
     if (!overlay && !g_libOpen && !g_propsId && (press(DIK_H) || press(DIK_F1) || ppress(XINPUT_GAMEPAD_BACK))) { g_helpOpen = !g_helpOpen; return; }
+    // Forge9: the mode's pause menu (Esc / Start with no panel open) and its MAP SETTINGS row
+    if (g_openMapSettings.exchange(false) && !g_libOpen) { g_helpOpen = false; g_propsId = kConstructMapId; g_mouseCur[0] = -1; g_lib = ConstructLibInput(); return; }
+    if (g_sessAtomic && !overlay && !g_libOpen && !g_propsId && !g_helpOpen && (press(DIK_ESCAPE) || ppress(XINPUT_GAMEPAD_START))) { g_pauseWanted = true; return; }
     if (g_helpOpen) {
         if (!overlay && (press(DIK_ESCAPE) || ((btn & 2) && !(bprev & 2)) || ppress(XINPUT_GAMEPAD_B))) g_helpOpen = false;
         float f[3] = {sinf(g_yaw) * cosf(g_pitch), sinf(g_pitch), cosf(g_yaw) * cosf(g_pitch)}, t[3];
@@ -3517,6 +4043,8 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
             out.oldv = "off";
             SpawnAllowConstruct();
             ConstructKitInit();
+            ConstructProfileOnEnd(OnMissionEnd);   // Forge9
+            g_keyAnywhere = true;
             g_enabled = true;
             Log("construct: enabled for this session (door)");
             out.newv = "on";
@@ -3526,7 +4054,7 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
         return Submit(j);
     }
     if (!g_enabled) return CErr("Construct is off ([Construct] Enabled=1 in LPC.ini, or door 'construct enable')");
-    if (sub == "enable") { Json j = COk(); j["already"] = true; return j; }
+    if (sub == "enable") { g_keyAnywhere = true; Json j = COk(); j["already"] = true; j["key_anywhere"] = true; return j; }   // Forge9: tests drive the key outside the mode
     if (sub == "library") {   // the library panel (UI only, no layout change): library on [search text] | off
         bool on = Lower(arg(1)) != "off";
         if (on && g_modeAtomic != (int)Mode::Edit) return CErr("not in edit mode (construct edit)");
@@ -3559,6 +4087,70 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
         { std::lock_guard<std::mutex> l(g_mx); g_nudgeWorld = m == "world"; }
         Json j = COk();
         j["nudge"] = m;
+        return j;
+    }
+    if (sub == "namebox") {   // Forge9: the menus' name box (layout names): namebox type <text> | enter | esc | clear | status
+        std::string w = args.size() > 1 ? args[1] : "status";
+        Json j = COk();
+        if (w == "type" || w == "enter" || w == "esc" || w == "clear") {
+            std::string t;
+            if (w == "type") for (size_t k = 2; k < args.size(); k++) t += (k > 2 ? " " : "") + args[k];
+            if (!ui::NameBoxInject(t.c_str(), w == "enter" ? 1 : w == "esc" ? 2 : w == "clear" ? 3 : 0)) return CErr("the name box is closed");
+        } else if (w != "status") return CErr("namebox type <text> | enter | esc | clear | status");
+        j["open"] = ui::NameBoxIsOpen();
+        j["text"] = ui::NameBoxText();
+        return j;
+    }
+    if (sub == "mode") {   // Forge9: the mode by the door (tests): mode start <map> <stem|new> <mission -1|0|1> [name] | leave [save] [map] | saveas <name> | rename <name>
+        std::string w = args.size() > 1 ? args[1] : "";
+        auto rest = [&](size_t from) { std::string t; for (size_t k = from; k < args.size(); k++) t += (k > from ? " " : "") + args[k]; return t; };
+        std::string why;
+        if (w == "start") {
+            if (args.size() < 5) return CErr("mode start <dev|sNNN|aArea_E_CC> <stem|new> <mission -1|0|1> [name]");
+            ConstructMapChoice m;
+            m.key = args[2];
+            if (m.key == "dev") { m.game = 0; m.label = "Dev room"; }
+            else if (m.key.size() == 4 && m.key[0] == 's') {
+                int n = atoi(m.key.c_str() + 1);
+                for (auto& l : WarpLevels(false)) if (l.lp1Stage == n) { m.lp1Table = l.table; m.label = l.label; }
+                if (m.lp1Table.empty()) return CErr("no LP1 stage " + m.key);
+                m.game = 1;
+            } else if (m.key.rfind("aArea_", 0) == 0 && m.key.size() >= 10) {
+                m.game = 2; m.episode = atoi(m.key.c_str() + 6); m.chapter = atoi(m.key.c_str() + 8); m.label = m.key;
+            } else return CErr("map: dev, sNNN or aArea_E_CC");
+            bool cont = args[3] != "new";
+            if (!ConstructModeStart(m, cont ? args[3] : std::string(), rest(5), cont, atoi(args[4].c_str()), &why)) return CErr(why);
+            Json j = COk();
+            { std::lock_guard<std::mutex> l(g_sessLock); j["stem"] = g_sess.stem; j["name"] = g_sess.name; }
+            return j;
+        }
+        if (!g_sessAtomic) return CErr("no Construct session");
+        if (w == "leave") { bool save = false, map = false; for (size_t k = 2; k < args.size(); k++) { save |= args[k] == "save"; map |= args[k] == "map"; } ConstructModeLeave(save, map); return COk(); }
+        if (w == "saveas" || w == "rename") { ConstructModeNameOp(w == "saveas" ? 1 : 2, rest(2)); return COk(); }
+        return CErr("mode start ... | leave [save] [map] | saveas <name> | rename <name>");
+    }
+    if (sub == "layout") {   // Forge9: layout rename|copy|delete <map> <stem> [name] (the map screen's actions)
+        if (args.size() < 4) return CErr("layout rename|copy|delete <map> <stem> [name]");
+        std::string w = args[1], name, why, st;
+        for (size_t k = 4; k < args.size(); k++) name += (k > 4 ? " " : "") + args[k];
+        bool ok = w == "rename" ? ConstructLayoutRename(args[2], args[3], name, &why)
+                : w == "copy" ? ConstructLayoutCopy(args[2], args[3], name, &st, &why)
+                : w == "delete" ? ConstructLayoutDelete(args[2], args[3], &why) : (why = "rename|copy|delete", false);
+        if (!ok) return CErr(why);
+        Json j = COk();
+        if (!st.empty()) j["stem"] = st;
+        return j;
+    }
+    if (sub == "layouts") {   // Forge9: layouts <map>: the map's named layouts (newest first)
+        if (args.size() < 2) return CErr("layouts <map key>");
+        Json j = COk(), l = Json::Array();
+        for (auto& x : ConstructLayoutsOf(args[1])) {
+            Json e = Json::Object();
+            e["stem"] = x.stem; e["name"] = x.name; e["items"] = x.items; e["auto_items"] = x.autoItems; e["auto_newer"] = x.autoNewer;
+            e["mission"] = x.mission; e["when"] = x.when;
+            l.push(e);
+        }
+        j["layouts"] = l;
         return j;
     }
     if (sub == "autosave") {   // Forge4: autosave <minutes> (this session; 0 = off; ini AutoSaveMinutes)
@@ -3792,7 +4384,18 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
         j["left_behind_removed"] = g_releasedKilled;
         { Json c = Json::Array(); for (int k = 0; k < 3; k++) c.push(Json((double)g_camPos[k])); j["cam"] = c; }   // Forge8: the edit camera
         j["help_open"] = ConstructHelpOpen();                             // Forge8: the keys panel (H)
-        j["known"] = g_known.count(g_map) != 0;                         // Forge8: this map's layout loaded / saved this session
+        {   // Forge9: the mode's session and the profile the map runs with
+            door::Json s = door::Json::Object();
+            s["active"] = g_sess.active; s["map"] = g_sess.map.key; s["arrived"] = g_sess.arrived; s["leaving"] = g_sess.leaving;
+            s["cont"] = g_sess.cont; s["mission"] = g_mapSet.mission; s["level_items"] = g_mapSet.levelItems;
+            s["stem"] = g_sess.stem; s["name"] = ConstructModeLayoutName(); s["file"] = Stem();   // Forge9: the layout
+            ConstructProfile p = ConstructProfileNow();
+            s["profile"] = std::string(p.kind == CProfile::Empty ? "empty" : p.kind == CProfile::Mission ? "mission" : "off");
+            s["blocked"] = ConstructProgressBlocked();
+            s["reload"] = std::string(g_bake == Bake::EditReload ? "edit" : g_bake == Bake::Reloading ? "play" : g_bake == Bake::Building ? "bake" : "");
+            j["session"] = s;
+        }
+        j["known"] = g_known.count(Stem()) != 0;                         // Forge8: this map's layout loaded / saved this session
         j["budget"] = b;
         j["toast"] = s.toast;
         if (sub == "help")
@@ -4074,9 +4677,9 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
             for (int i = 0; i < 4; i++) if (kRot[i] == num(1)) k = i;
             if (k < 0) { *why = "rotstep 5|15|45|90"; ok = false; } else { g_rotIdx = k; res = arg(1) + " deg"; }
         } else if (sub == "carry" || sub == "free") { g_free = Lower(arg(1)) == "on"; if (a.size() > 2) g_hold = num(2) * 100.f; res = g_free ? "carry" : "surface"; }
-        else if (sub == "save") { std::string n = a.size() > 1 ? Sanitize(arg(1)) : g_map; ok = SaveFile(n, why); if (ok) { if (n == g_map) g_dirty = false; res = Narrow(FileOf(n)); } }
+        else if (sub == "save") { std::string n = a.size() > 1 ? Sanitize(arg(1)) : Stem(); ok = SaveFile(n, why); if (ok) { if (n == Stem()) g_dirty = false; res = Narrow(FileOf(n)); } }
         else if (sub == "load") {
-            std::string n = a.size() > 1 ? Sanitize(arg(1)) : g_map, note;
+            std::string n = a.size() > 1 ? Sanitize(arg(1)) : Stem(), note;
             ok = LoadFile(n, why, &note);
             if (ok && g_mode == Mode::Edit) Resync(true);
             res = std::to_string(g_items.size()) + " items from " + n + note;

@@ -13,6 +13,8 @@
 #include "ui_setpages.h"  // Keys 2026-11-02: settings pages + keybinds
 #include "ui_map.h"  // Atlas3 2026-11-06: mission map (Campaign MAP view, ranks in the list)
 #include "../dev/warp.h"  // Kit 2026-12-04: Lp1StagesBuilding (CONVERTING... tag)
+#include "../dev/devroom.h"
+#include <map>  // Forge9: the dev room in CONSTRUCT's map list
 #include "../feel/feel.h"
 #include "../lp1/lp1_teng.h"  // Menus 2026-11-28: HostRule (the pause menu's MODIFIERS page, guests read the host's)
 #include <cmath>
@@ -22,7 +24,7 @@ namespace ui {
 
 namespace {
 
-enum class Screen { Main, Campaign, Settings };
+enum class Screen { Main, Campaign, Settings, Construct };   // Forge9: + CONSTRUCT's map screen
 Screen g_screen = Screen::Main;
 float g_screenT;        // 0 -> 1 after a screen switch (slide + fade)
 float g_appear;         // whole UI fade-in
@@ -926,6 +928,465 @@ void CampaignScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a,
     if (back) Open(Screen::Main);
 }
 
+
+// ---------------------------------------------------------------- CONSTRUCT (Forge9 2026-12-22)
+// Construct is its own mode: pick a map (the dev room, every converted LP1 stage, every LP2 chapter), then CONTINUE
+// (the layout edited last), LAYOUTS (each map keeps several, each with its own name: open, rename, copy, delete) or
+// NEW LAYOUT (asks for a name, "Layout N" already in it), and land in the editor (dev\construct.cpp ConstructModeStart).
+// MISSION OFF = the map empty (no mission, enemies, radio, cut-scenes); ON = every play-test restarts the level's own
+// mission from its beginning with your layout in it. Same rows / value boxes / picture panel as CAMPAIGN
+// (notes\menu-direction.md); names through the name box (ui_namebox.cpp); delete asks with the shared confirm box.
+struct ConMap { ConstructMapChoice c; StageEntry st; };
+std::vector<ConMap> g_conMaps[3];   // 0 dev room, 1 LP1, 2 LP2
+bool g_conBuilt, g_conDevNames;
+int g_conGroup = 1, g_conIdx[3], g_conSel = 5, g_conEdit = -1, g_conMission = -1;
+bool g_conListOpen;                 // the map list
+int g_conListSel;
+float g_conListTop;
+bool g_conLay;                      // the layouts list
+int g_conLaySel, g_conAct = -1;     // its row; the action panel's row (-1 closed)
+float g_conLayTop;
+bool g_conDelAsk;                   // "Delete the layout?"
+int g_conDelSel;
+float g_conDelT;
+int g_conNameOp;                    // the name box is for: 1 a new layout, 2 rename, 3 copy
+std::string g_conNameStem;
+std::string g_conMsg;
+std::map<std::string, std::vector<ConstructLayout>> g_conLays;   // per map key, read when shown (files change only here)
+const char* kConGroup[3] = {"DEV ROOM", "LOST PLANET", "LOST PLANET 2"};
+const char* kConAct[4] = {"OPEN", "RENAME", "COPY", "DELETE"};
+
+std::string Lp1Key(const std::string& table) {   // "..._s104..." -> "s104" (construct.cpp MapKey's rule)
+    for (size_t p = table.find("_s"); p != std::string::npos; p = table.find("_s", p + 1))
+        if (p + 5 <= table.size() && isdigit((unsigned char)table[p + 2]) && isdigit((unsigned char)table[p + 3]) &&
+            isdigit((unsigned char)table[p + 4]) && (p + 5 == table.size() || !isdigit((unsigned char)table[p + 5])))
+            return "s" + table.substr(p + 2, 3);
+    return "";
+}
+std::string ConShow(const std::string& label) {   // a player's menu shows no stage code: "... (s223)" unless [Dev]
+    if (g_conDevNames) return label;
+    size_t p = label.rfind(" (s");
+    if (p != std::string::npos && label.size() == p + 7 && label.back() == ')') return label.substr(0, p);
+    return label;
+}
+void ConReset() { g_conBuilt = false; g_conMsg.clear(); g_conMission = -1; g_conLays.clear(); g_conLay = false; g_conAct = -1; g_conListOpen = false; }
+void ConBuild() {
+    if (g_conBuilt) return;
+    BuildLists();
+    g_conBuilt = true;
+    g_conDevNames = IniInt(L"Dev", L"Enabled", 0) != 0;
+    g_conLays.clear();
+    for (auto& l : g_conMaps) l.clear();
+    if (DevRoomExists()) {
+        ConMap m;
+        m.c.key = "dev"; m.c.label = "Dev room"; m.c.game = 0;
+        m.st.game = 1; m.st.label = "Dev room"; m.st.lp1Table = "redirect_dev.txt";
+        m.st.detail = "Our own test level: a big flat floor with walls, ramps and range marks. Nothing else on it.";
+        g_conMaps[0].push_back(m);
+    }
+    for (auto& e : g_lp1) {
+        if (!Lp1EntryReady(e)) continue;   // only maps that load
+        ConMap m;
+        m.c.key = Lp1Key(e.lp1Table);
+        if (m.c.key.empty()) continue;
+        m.c.label = e.label; m.c.game = 1; m.c.lp1Table = e.lp1Table;
+        m.st = e;
+        m.st.locked = false;
+        g_conMaps[1].push_back(m);
+    }
+    for (auto& e : g_lp2) {
+        ConMap m;
+        char k[32];
+        sprintf_s(k, "aArea_%d_%02d", e.episode, e.area);
+        m.c.key = k; m.c.label = e.label; m.c.game = 2; m.c.episode = e.episode; m.c.chapter = e.area;
+        m.st = e;
+        m.st.locked = false;   // Construct loads any chapter (progress isn't touched)
+        g_conMaps[2].push_back(m);
+    }
+    if (g_conMaps[g_conGroup].empty()) g_conGroup = g_conMaps[1].empty() ? 2 : 1;
+    for (int g = 0; g < 3; g++) if (g_conIdx[g] >= (int)g_conMaps[g].size()) g_conIdx[g] = 0;
+    Log("ui: construct maps: %zu dev, %zu LP1, %zu LP2", g_conMaps[0].size(), g_conMaps[1].size(), g_conMaps[2].size());
+}
+ConMap* ConCur() {
+    auto& l = g_conMaps[g_conGroup];
+    if (l.empty()) return nullptr;
+    int& i = g_conIdx[g_conGroup];
+    if (i < 0 || i >= (int)l.size()) i = 0;
+    return &l[i];
+}
+const std::vector<ConstructLayout>& Lays(const std::string& key) {
+    auto it = g_conLays.find(key);
+    if (it == g_conLays.end()) it = g_conLays.emplace(key, ConstructLayoutsOf(key)).first;
+    return it->second;
+}
+int ConNextGroup(int g, int d) {   // the next group with maps in it
+    for (int k = 0; k < 3; k++) { g = (g + d + 3) % 3; if (!g_conMaps[g].empty()) return g; }
+    return g;
+}
+std::string ItemsText(const ConstructLayout& l) {
+    char b[64];
+    int n = l.autoNewer ? l.autoItems : l.items;
+    if (n == -2) return "can't be read";
+    sprintf_s(b, "%d item%s", n, n == 1 ? "" : "s");
+    return b;
+}
+void ConShade(ImDrawList* dl, float a) {   // our text over the title video: a dark side and a bottom strip (as the pause menu)
+    float sw = L.lx + L.panelW + L.H * 0.12f;
+    dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(sw, L.H), WithA(col::Shade, (int)(170 * a)), WithA(col::Shade, 0),
+                                WithA(col::Shade, 0), WithA(col::Shade, (int)(170 * a)));
+    dl->AddRectFilledMultiColor(ImVec2(0, L.H * 0.86f), ImVec2(L.W, L.H), WithA(col::Shade, 0), WithA(col::Shade, 0),
+                                WithA(col::Shade, (int)(190 * a)), WithA(col::Shade, (int)(190 * a)));
+}
+// the right panel: picture, map, and the layout in focus (or the map's layouts)
+void ConDetail(ImDrawList* dl, float a, ConMap* m, const ConstructLayout* lay, const char* what) {
+    float x = L.rx, y = L.H * 0.145f, w = L.rw, bottom = L.H * 0.885f;   // no party panel above it (Construct is offline)
+    float ih = fminf(w * 9.f / 16.f, L.H * 0.30f), iw = ih * 16.f / 9.f;
+    Panel(dl, ImVec2(x - L.H * 0.02f, y), ImVec2(x + w, bottom), a);
+    ImVec2 i0(x - L.H * 0.02f + (w + L.H * 0.02f - iw) * 0.5f, y), i1(i0.x + iw, y + ih);
+    ID3D11ShaderResourceView* pic = m ? ChapterPicture(m->st) : nullptr;
+    if (pic) {
+        float pa = PictureAspect(pic), ba = (i1.x - i0.x) / (i1.y - i0.y);
+        if (fabsf(pa - ba) < 0.05f) dl->AddImage((ImTextureID)pic, i0, i1, ImVec2(0, 0), ImVec2(1, 1), Alpha(IM_COL32_WHITE, a));
+        else {
+            float v = 0.5f * (1.f - pa / ba);
+            dl->AddImage((ImTextureID)pic, i0, i1, ImVec2(0.f, v), ImVec2(1.f, 1.f - v), Alpha(IM_COL32(70, 80, 90, 255), a));
+            float fw = (i1.y - i0.y) * pa, cx = (i0.x + i1.x) * 0.5f;
+            dl->AddImage((ImTextureID)pic, ImVec2(cx - fw * 0.5f, i0.y), ImVec2(cx + fw * 0.5f, i1.y), ImVec2(0, 0), ImVec2(1, 1), Alpha(IM_COL32_WHITE, a));
+        }
+    } else {
+        dl->AddRectFilled(i0, i1, Alpha(col::SteelEdge, a * 0.5f));
+        const char* t = "NO PICTURE YET";
+        Text(dl, Font::Small, ImVec2((i0.x + i1.x - TextWidth(Font::Small, t)) * 0.5f, (i0.y + i1.y) * 0.5f - FontSize(Font::Small) * 0.5f),
+             Alpha(col::Muted, a), t, FontSize(Font::Small) * 0.1f);
+    }
+    dl->AddRectFilled(ImVec2(i0.x, i1.y - L.H * 0.003f), ImVec2(i1.x, i1.y), Alpha(col::Orange, a));
+    float ty = y + ih + L.H * 0.016f, wrap = w - L.H * 0.03f, fs = FontSize(Font::Small);
+    Text(dl, Font::Small, ImVec2(x, ty), Alpha(col::IceDim, a), kConGroup[m ? m->c.game : g_conGroup], fs * 0.1f);
+    ty += L.H * 0.034f;
+    if (!m) { Text(dl, Font::Body, ImVec2(x, ty), Alpha(col::Muted, a), "No maps found."); return; }
+    ty += Wrapped(dl, Font::Body, ImVec2(x, ty), Alpha(col::Ice, a), ConShow(m->c.label).c_str(), wrap) + L.H * 0.014f;
+    auto row = [&](const char* k, const std::string& v, bool lit) {
+        Text(dl, Font::Small, ImVec2(x, ty), Alpha(col::Muted, a), k, fs * 0.06f);
+        Text(dl, Font::Small, ImVec2(x + w * 0.30f, ty), Alpha(lit ? col::Ice : col::Muted, a), Fit(Font::Small, v, w * 0.68f).c_str());
+        ty += L.H * 0.031f;
+    };
+    const auto& ls = Lays(m->c.key);
+    if (lay) {
+        row("LAYOUT", lay->name, true);
+        row("ITEMS", ItemsText(*lay) + (lay->autoNewer ? (lay->items >= 0 ? "   (auto-save, newer than the saved one)" : "   (auto-save, never saved)") : ""), true);
+        row("CHANGED", lay->when, true);
+        row("MISSION", lay->mission ? "on: the level's mission in play-tests" : "off: the empty map", true);
+    } else {
+        char n[32];
+        sprintf_s(n, "%d", (int)ls.size());
+        row("LAYOUTS", ls.empty() ? "none yet" : n, !ls.empty());
+        if (!ls.empty()) row("LAST EDITED", ls[0].name + "   " + ls[0].when, true);
+    }
+    ty += L.H * 0.008f;
+    if (what && *what) ty += Wrapped(dl, Font::Small, ImVec2(x, ty), Alpha(col::IceDim, a), what, wrap) + L.H * 0.01f;
+    if (ty < bottom - L.H * 0.06f)
+        Wrapped(dl, Font::Small, ImVec2(x, bottom - L.H * 0.055f), Alpha(col::Muted, a), "Construct never touches your campaign: progress, unlocks, stats and the Continue line stay as they are.", wrap);
+}
+void ConMapList(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, float px) {
+    auto& l = g_conMaps[g_conGroup];
+    float x = px, y0 = L.H * 0.30f, w = L.panelW;
+    std::string head = std::string("SELECT MAP  -  ") + kConGroup[g_conGroup];
+    Text(dl, Font::Body, ImVec2(x, L.H * 0.235f), Alpha(col::IceDim, a), head.c_str(), FontSize(Font::Body) * 0.05f);
+    if (l.empty()) { g_conListOpen = false; return; }
+    float rowH = L.H * 0.048f;
+    int visible = (int)((L.H * 0.86f - y0) / rowH), n = (int)l.size();
+    if (nav & NavUp) g_conListSel = (g_conListSel + n - 1) % n;
+    if (nav & NavDown) g_conListSel = (g_conListSel + 1) % n;
+    if (in.wheel != 0.f) g_conListSel = (std::max)(0, (std::min)(n - 1, g_conListSel - (int)in.wheel * 3));
+    int top = (int)g_conListTop;
+    if (g_conListSel < top) top = g_conListSel;
+    if (g_conListSel >= top + visible) top = g_conListSel - visible + 1;
+    g_conListTop = (float)top;
+    bool choose = (nav & NavAccept) != 0;
+    for (int i = top; i < n && i < top + visible; i++) {
+        float y = y0 + (i - top) * rowH;
+        ImVec2 p0(x - L.H * 0.014f, y - L.H * 0.006f), p1(x + w, y + rowH - L.H * 0.008f);
+        bool hov = Inside(in, p0, p1);
+        if (hov && in.mouseMoved) g_conListSel = i;
+        if (hov && in.click) { g_conListSel = i; choose = true; }
+        bool sel = i == g_conListSel;
+        if (sel) SkinRowSel(dl, p0, p1, p0.x - L.H * 0.006f, p0.x, WithA(col::Orange, 60), a);
+        size_t nl = Lays(l[i].c.key).size();
+        char tag[24] = "";
+        if (nl) sprintf_s(tag, "%zu LAYOUT%s", nl, nl == 1 ? "" : "S");
+        float tagW = *tag ? TextWidth(Font::Small, tag) + L.H * 0.02f : 0.f;
+        Text(dl, Font::Body, ImVec2(x, y), Alpha(sel ? col::SelText : col::Ice, a), Fit(Font::Body, ConShow(l[i].c.label), w - tagW - L.H * 0.02f).c_str());
+        if (*tag) Text(dl, Font::Small, ImVec2(x + w - tagW, y + L.H * 0.004f), Alpha(col::Orange, a), tag);
+    }
+    if (n > visible) {
+        float bx = x + w + L.H * 0.012f, hh = visible * rowH;
+        dl->AddRectFilled(ImVec2(bx, y0), ImVec2(bx + L.H * 0.003f, y0 + hh), Alpha(col::SteelEdge, a));
+        float t0 = y0 + hh * top / n, t1 = y0 + hh * (top + visible) / n;
+        dl->AddRectFilled(ImVec2(bx - L.H * 0.001f, t0), ImVec2(bx + L.H * 0.004f, t1), Alpha(col::Orange, a));
+    }
+    if (choose) { g_conIdx[g_conGroup] = g_conListSel; g_conListOpen = false; g_conMsg.clear(); g_conMission = -1; InputReset(); }
+    if (nav & NavBack) { g_conListOpen = false; InputReset(); }
+}
+std::vector<std::string> TakenNames(const std::string& key, const std::string& exceptStem) {
+    std::vector<std::string> t;
+    for (auto& l : Lays(key)) if (l.stem != exceptStem) t.push_back(l.name);
+    return t;
+}
+void ConStart(ConMap* m, const std::string& stem, const std::string& name, bool cont, int mission, bool pad) {
+    std::string cannot, why;
+    if (!CanStart(&cannot)) { g_conMsg = cannot; return; }
+    if (StartConstruct(m->c, stem, name, cont, mission, pad, &why)) {
+        g_runLine = "Construct  -  " + ConShow(m->c.label) + "  -  " + (name.empty() ? std::string("new layout") : name);
+        g_conMsg.clear();
+        InputReset();
+    } else g_conMsg = why;
+}
+// the layouts list: name, items, when, MISSION; ENTER / A on one: OPEN, RENAME, COPY, DELETE
+void ConLayList(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, float px, ConMap* m) {
+    const auto& ls = Lays(m->c.key);
+    float x = px, y0 = L.H * 0.30f, w = L.panelW;
+    std::string head = "LAYOUTS  -  " + ConShow(m->c.label);
+    Text(dl, Font::Body, ImVec2(x, L.H * 0.235f), Alpha(col::IceDim, a), Fit(Font::Body, head, w).c_str(), FontSize(Font::Body) * 0.05f);
+    if (ls.empty()) { g_conLay = false; g_conAct = -1; return; }
+    int n = (int)ls.size();
+    if (g_conLaySel >= n) g_conLaySel = n - 1;
+    float rowH = L.H * 0.062f;
+    int visible = (int)((L.H * 0.80f - y0) / rowH);
+    bool actOpen = g_conAct >= 0;
+    if (!actOpen) {
+        if (nav & NavUp) g_conLaySel = (g_conLaySel + n - 1) % n;
+        if (nav & NavDown) g_conLaySel = (g_conLaySel + 1) % n;
+        if (in.wheel != 0.f) g_conLaySel = (std::max)(0, (std::min)(n - 1, g_conLaySel - (int)in.wheel));
+    }
+    int top = (int)g_conLayTop;
+    if (g_conLaySel < top) top = g_conLaySel;
+    if (g_conLaySel >= top + visible) top = g_conLaySel - visible + 1;
+    g_conLayTop = (float)top;
+    bool choose = !actOpen && (nav & NavAccept);
+    float selY = y0;
+    for (int i = top; i < n && i < top + visible; i++) {
+        float y = y0 + (i - top) * rowH;
+        ImVec2 p0(x - L.H * 0.014f, y - L.H * 0.006f), p1(x + w, y + rowH - L.H * 0.008f);
+        bool hov = !actOpen && Inside(in, p0, p1);
+        if (hov && in.mouseMoved) g_conLaySel = i;
+        if (hov && in.click) { g_conLaySel = i; choose = true; }
+        bool sel = i == g_conLaySel;
+        if (sel) { SkinRowSel(dl, p0, p1, p0.x - L.H * 0.006f, p0.x, WithA(col::Orange, actOpen ? 30 : 60), a, !actOpen); selY = y; }
+        const auto& l = ls[i];
+        Text(dl, Font::Body, ImVec2(x, y), Alpha(sel ? col::SelText : col::Ice, a), Fit(Font::Body, l.name, w * 0.98f).c_str());
+        std::string sub = ItemsText(l) + "     " + l.when + "     MISSION " + (l.mission ? "ON" : "OFF") + (l.autoNewer ? "     auto-save" : "");
+        Text(dl, Font::Small, ImVec2(x, y + FontSize(Font::Body) * 1.1f), Alpha(sel ? col::IceDim : col::Muted, a), Fit(Font::Small, sub, w).c_str());
+    }
+    if (n > visible) {
+        float bx = x + w + L.H * 0.012f, hh = visible * rowH;
+        dl->AddRectFilled(ImVec2(bx, y0), ImVec2(bx + L.H * 0.003f, y0 + hh), Alpha(col::SteelEdge, a));
+        float t0 = y0 + hh * top / n, t1 = y0 + hh * (top + visible) / n;
+        dl->AddRectFilled(ImVec2(bx - L.H * 0.001f, t0), ImVec2(bx + L.H * 0.004f, t1), Alpha(col::Orange, a));
+    }
+    if (choose) { g_conAct = 0; InputReset(); return; }
+    if (!actOpen) {
+        if (nav & NavBack) { g_conLay = false; InputReset(); }
+        return;
+    }
+    // the action panel beside the layout
+    const auto& l = ls[g_conLaySel];
+    float ax = x + w + L.H * 0.035f, aw = L.H * 0.24f, ah = L.H * 0.05f, ay = selY - L.H * 0.01f;
+    if (ay + 4 * ah + L.H * 0.03f > L.H * 0.86f) ay = L.H * 0.86f - 4 * ah - L.H * 0.03f;
+    PanelFocus(dl, ImVec2(ax - L.H * 0.012f, ay - L.H * 0.012f), ImVec2(ax + aw + L.H * 0.012f, ay + 4 * ah + L.H * 0.012f), a, true);
+    if (nav & NavUp) g_conAct = (g_conAct + 3) % 4;
+    if (nav & NavDown) g_conAct = (g_conAct + 1) % 4;
+    bool go = (nav & NavAccept) != 0;
+    for (int k = 0; k < 4; k++) {
+        ImVec2 b0(ax, ay + k * ah), b1(ax + aw, ay + (k + 1) * ah - L.H * 0.006f);
+        bool hov = Inside(in, b0, b1);
+        if (hov && in.mouseMoved) g_conAct = k;
+        if (hov && in.click) { g_conAct = k; go = true; }
+        bool on = g_conAct == k;
+        SkinButton(dl, b0, b1, on ? WithA(col::Orange, 70) : WithA(col::RowFillDark, 210), on ? col::Orange : col::SteelEdge, a, on, L.H * 0.005f);
+        Text(dl, Font::Body, ImVec2(b0.x + L.H * 0.02f, b0.y + (b1.y - b0.y - FontSize(Font::Body)) * 0.5f), Alpha(on ? col::SelText : col::Ice, a), kConAct[k],
+             FontSize(Font::Body) * 0.06f);
+    }
+    if (nav & NavBack) { g_conAct = -1; InputReset(); return; }
+    if (!go) return;
+    int act = g_conAct;
+    g_conAct = -1;
+    g_conMsg.clear();
+    InputReset();
+    if (act == 0) ConStart(m, l.stem, l.name, true, -1, in.pad);
+    else if (act == 1) { g_conNameOp = 2; g_conNameStem = l.stem; NameBoxOpen("RENAME LAYOUT", l.name, {}, TakenNames(m->c.key, l.stem)); }
+    else if (act == 2) { g_conNameOp = 3; g_conNameStem = l.stem; NameBoxOpen("COPY LAYOUT  -  THE COPY'S NAME", l.name + " copy", {}, TakenNames(m->c.key, "")); }
+    else { g_conDelAsk = true; g_conDelSel = 1; g_conDelT = 0.f; g_conNameStem = l.stem; }
+}
+void ConstructScreen(ImDrawList* dl, const InputFrame& inReal, unsigned navReal, float a, float dt) {
+    ConBuild();
+    ConShade(dl, a);
+    bool modal = NameBoxIsOpen() || g_conDelAsk;
+    InputFrame in = inReal;
+    unsigned nav = navReal;
+    if (modal) { in.click = in.rclick = in.mouseMoved = false; in.wheel = 0.f; nav = 0; }
+    float px = L.lx - (1.f - g_screenT) * L.H * 0.04f;
+    Text(dl, Font::Title, ImVec2(px, L.H * 0.145f), Alpha(col::Ice, a), "CONSTRUCT", FontSize(Font::Title) * 0.08f);
+    ConMap* m = ConCur();
+    if (g_conListOpen) {
+        ConMapList(dl, in, nav, a, px);
+        auto& l = g_conMaps[g_conGroup];
+        ConDetail(dl, a, g_conListSel >= 0 && g_conListSel < (int)l.size() ? &l[g_conListSel] : m, nullptr, nullptr);
+    } else if (g_conLay && m) {
+        ConLayList(dl, in, nav, a, px, m);
+        const auto& ls = Lays(m->c.key);
+        ConDetail(dl, a, m, g_conLaySel >= 0 && g_conLaySel < (int)ls.size() ? &ls[g_conLaySel] : nullptr,
+                  g_conAct == 0 ? "OPEN: the editor on this layout (its newest file: the saved one or its auto-save)."
+                  : g_conAct == 1 ? "RENAME: a new name; the file stays the same."
+                  : g_conAct == 2 ? "COPY: a new layout with the same items, under a new name."
+                  : g_conAct == 3 ? "DELETE: asks first. The files move to lpc\\construct\\backup."
+                  : "ENTER / A: open, rename, copy or delete.");
+    } else {
+        const auto& ls = m ? Lays(m->c.key) : std::vector<ConstructLayout>();
+        bool any = !ls.empty();
+        if (g_conMission < 0) g_conMission = any ? ls[0].mission : 0;   // a map just chosen: its last layout's MISSION (else off)
+        const int rows = 6, kMission = 2, kCont = 3, kLays = 4, kNew = 5;
+        auto isValue = [&](int i) { return i <= kMission; };
+        auto enabled = [&](int i) { return (i != kCont && i != kLays) || any; };
+        auto move = [&](int d) { do g_conSel = (g_conSel + rows + d) % rows; while (!enabled(g_conSel)); };
+        if (!enabled(g_conSel)) g_conSel = kNew;
+        if (nav & NavUp) move(-1);
+        if (nav & NavDown) move(1);
+        int delta = (nav & NavLeft) ? -1 : (nav & NavRight) ? 1 : 0;
+        if (!isValue(g_conSel)) delta = 0;
+        bool accept = (nav & NavAccept) != 0, back = (nav & NavBack) != 0;
+        if (g_conEdit >= 0 && g_conEdit != g_conSel) g_conEdit = -1;
+        if (g_conEdit >= 0 && (accept || back)) { g_conEdit = -1; accept = back = false; }
+        float y0 = L.H * 0.30f, w = L.panelW;
+        float rowY[rows];
+        for (int i = 0; i < rows; i++) rowY[i] = y0 + i * L.rowH + (i >= kCont ? L.rowH * 0.4f : 0.f);
+        {
+            int ws = WheelSteps(in.wheel);
+            if (ws && g_conEdit >= 0) delta = ws > 0 ? 1 : -1;
+            else if (ws && Inside(in, ImVec2(px - L.H * 0.014f, y0 - L.H * 0.01f), ImVec2(px + w, rowY[rows - 1] + L.rowH)))
+                for (int k = 0; k < abs(ws); k++) move(ws > 0 ? -1 : 1);
+        }
+        char nl[32];
+        sprintf_s(nl, "%d", (int)ls.size());
+        std::string val[5] = {kConGroup[g_conGroup], m ? ConShow(m->c.label) : "(none)", g_conMission ? "ON" : "OFF", any ? ls[0].name : "", any ? nl : ""};
+        const char* labels[rows] = {"MAPS", "MAP", "MISSION", "CONTINUE", "LAYOUTS", "NEW LAYOUT"};
+        SelectionBar(dl, px, rowY[g_conSel], w, a, dt);
+        bool clickUsed = false;
+        for (int i = 0; i < rows; i++) {
+            bool hov = false, sel = i == g_conSel;
+            if (!sel && enabled(i) && Inside(in, ImVec2(px - L.H * 0.014f, rowY[i] - L.H * 0.008f), ImVec2(px + w, rowY[i] + L.H * 0.05f)))
+                SkinRowHover(dl, ImVec2(px - L.H * 0.014f, rowY[i] - L.H * 0.008f), ImVec2(px + w, rowY[i] + L.H * 0.05f), a);
+            bool click = ListItem(dl, in, px, rowY[i], w, labels[i], sel, a, &hov, enabled(i) && m);
+            if (!enabled(i)) click = false;
+            if (hov && in.mouseMoved && g_conEdit < 0 && enabled(i)) g_conSel = i;
+            float lx1 = px + TextWidth(Font::Item, labels[i], FontSize(Font::Item) * 0.04f);
+            float aw = TextWidth(Font::Body, ">"), right = px + w - L.H * 0.03f;
+            float vy = rowY[i] + (FontSize(Font::Item) - FontSize(Font::Body)) * 0.6f;
+            if (isValue(i)) {
+                float maxW = right - aw * 2.f - (lx1 + L.H * 0.035f);
+                std::string s = val[i];
+                if (i == 1 && TextWidth(Font::Body, s.c_str()) > maxW && s.rfind("Mission ", 0) == 0) s = "M" + s.substr(8);
+                s = Fit(Font::Body, s, maxW);
+                float vw = TextWidth(Font::Body, s.c_str()), vx = right - vw - aw * 2.f;
+                bool editing = g_conEdit == i;
+                ImVec2 l0(vx - aw * 2.f, vy), r0(right - aw, vy);
+                ImU32 ac = Alpha(col::Orange, a);
+                if (sel) ac = ValueBox(dl, ImVec2(l0.x - aw * 0.6f, rowY[i] - L.H * 0.004f), ImVec2(right + aw * 1.6f, rowY[i] + L.H * 0.046f), a, editing, L.H);
+                Text(dl, Font::Body, ImVec2(vx, vy), Alpha(sel ? col::Ice : col::IceDim, a), s.c_str());
+                if (sel) {
+                    Text(dl, Font::Body, l0, ac, "<");
+                    Text(dl, Font::Body, r0, ac, ">");
+                    float fh = FontSize(Font::Body);
+                    if (in.click && Inside(in, ImVec2(l0.x - aw, l0.y), ImVec2(l0.x + aw * 2.f, l0.y + fh))) { delta = -1; click = false; clickUsed = true; }
+                    if (in.click && Inside(in, ImVec2(r0.x - aw, r0.y), ImVec2(r0.x + aw * 2.f, r0.y + fh))) { delta = 1; click = false; clickUsed = true; }
+                }
+                if (click) {
+                    clickUsed = true;
+                    g_conSel = i;
+                    if (i == 1) { accept = true; g_conEdit = -1; }
+                    else g_conEdit = editing ? -1 : i;
+                    click = false;
+                }
+            } else if ((i == kCont || i == kLays) && enabled(i)) {   // the last layout's name / how many
+                std::string s = Fit(Font::Body, val[i], right - (lx1 + L.H * 0.035f));
+                float vw = TextWidth(Font::Body, s.c_str());
+                Text(dl, Font::Body, ImVec2(right + aw * 1.6f - vw, vy), Alpha(sel ? col::Ice : col::IceDim, a), s.c_str());
+            }
+            if (click) { g_conSel = i; accept = true; clickUsed = true; }
+        }
+        if (in.click && !clickUsed && g_conEdit >= 0) g_conEdit = -1;
+        if (g_conEdit >= 0) ValueEditMark();
+        if (delta || (accept && isValue(g_conSel))) {
+            g_conMsg.clear();
+            if (g_conSel == 0) { g_conGroup = ConNextGroup(g_conGroup, delta ? delta : 1); g_conMission = -1; ValueChanged(); }
+            else if (g_conSel == 1) {
+                auto& l = g_conMaps[g_conGroup];
+                if (accept && !delta) { g_conListOpen = true; g_conListSel = g_conIdx[g_conGroup]; g_conListTop = 0; InputReset(); }
+                else if (!l.empty()) { g_conIdx[g_conGroup] = (g_conIdx[g_conGroup] + delta + (int)l.size()) % (int)l.size(); g_conMission = -1; ValueChanged(); }
+            } else if (g_conSel == kMission) { g_conMission = g_conMission ? 0 : 1; ValueChanged(); }
+        } else if (accept && m) {
+            g_conMsg.clear();
+            if (g_conSel == kCont && any) ConStart(m, ls[0].stem, ls[0].name, true, g_conMission, in.pad);
+            else if (g_conSel == kLays && any) { g_conLay = true; g_conLaySel = 0; g_conLayTop = 0; g_conAct = -1; InputReset(); }
+            else if (g_conSel == kNew) {
+                std::string sug = ConstructLayoutSuggest(m->c.key);
+                std::vector<std::string> more = {sug, "Arena", "Obstacle course", "Test"};
+                g_conNameOp = 1;
+                NameBoxOpen("NEW LAYOUT ON " + ConShow(m->c.label), sug, more, TakenNames(m->c.key, ""));
+            }
+        }
+        float fy = rowY[rows - 1] + L.rowH * 0.85f;
+        const char* foot = g_conSel == 0 ? "Where the maps come from: the dev room, Lost Planet's stages or Lost Planet 2's chapters."
+                         : g_conSel == 1 ? "ENTER / A shows every map of this game."
+                         : g_conSel == kMission ? (g_conMission ? "ON: every play-test restarts this level's mission from its beginning, with your layout in it."
+                                                               : "OFF: the empty map. Changeable later in the editor's map settings (M).")
+                         : g_conSel == kCont ? "Opens the layout you edited last on this map."
+                         : g_conSel == kLays ? "This map's layouts: open, rename, copy or delete."
+                         : "Starts an empty layout under a new name.";
+        fy += Wrapped(dl, Font::Small, ImVec2(px, fy), Alpha(col::IceDim, a), foot, w) + L.H * 0.01f;
+        if (!g_conMsg.empty()) Wrapped(dl, Font::Small, ImVec2(px, fy), Alpha(col::OrangeText, a), g_conMsg.c_str(), w);
+        ConDetail(dl, a, m, g_conSel == kCont && any ? &ls[0] : nullptr,
+                  g_conSel == kMission ? (g_conMission ? "MISSION ON: you edit on the empty map; each play-test restarts the level's own mission from its start with your layout in it (enemies, triggers, radio, cut-scenes, boss). Its end brings you back to the editor."
+                                                       : "MISSION OFF: the map is empty: no mission, enemies, radio or cut-scenes. Scenery, doors and collision stay.")
+                  : nullptr);
+        if (back && !modal) Open(Screen::Main);
+    }
+    if (g_conMsg.size() && (g_conListOpen || g_conLay))
+        Wrapped(dl, Font::Small, ImVec2(px, L.H * 0.83f), Alpha(col::OrangeText, a), g_conMsg.c_str(), L.panelW);
+    // the name box (NEW LAYOUT, RENAME, COPY) and the delete question
+    if (NameBoxIsOpen()) {
+        std::string name;
+        int r = NameBoxFrame(dl, L.W, L.H, dt, inReal, &name);
+        if (r == 1 && m) {
+            std::string why, st;
+            name = ConstructLayoutCleanName(name);
+            if (g_conNameOp == 1) ConStart(m, "", name, false, g_conMission, inReal.pad);
+            else if (g_conNameOp == 2) { if (ConstructLayoutRename(m->c.key, g_conNameStem, name.empty() ? std::string("Layout") : name, &why)) g_conMsg = "Renamed."; else g_conMsg = "Not renamed: " + why; }
+            else if (g_conNameOp == 3) {
+                if (ConstructLayoutCopy(m->c.key, g_conNameStem, name, &st, &why)) g_conMsg = "Copied."; else g_conMsg = "Not copied: " + why;
+                g_conLaySel = 0;
+            }
+            g_conLays.erase(m->c.key);
+        }
+        if (r) g_conNameOp = 0;
+    } else if (g_conDelAsk && m) {
+        g_conDelT += dt;
+        std::string nm, it;
+        for (auto& l : Lays(m->c.key)) if (l.stem == g_conNameStem) { nm = l.name; it = ItemsText(l); }
+        std::string q = "Delete the layout \"" + nm + "\" (" + it + ")?\nIts files move to lpc\\construct\\backup.";
+        int ans = ConfirmBox(dl, L.W, L.H, fminf(1.f, g_conDelT * 5.f), g_conDelT, q, 1, &g_conDelSel, inReal, navReal);
+        if (ans) {
+            g_conDelAsk = false;
+            InputReset();
+            if (ans == 1) {
+                std::string why;
+                if (ConstructLayoutDelete(m->c.key, g_conNameStem, &why)) g_conMsg = "Deleted \"" + nm + "\"."; else g_conMsg = "Not deleted: " + why;
+                g_conLays.erase(m->c.key);
+                if (Lays(m->c.key).empty()) g_conLay = false;
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------- settings screen
 bool g_blurHooked;  // the motion-blur hook only exists if the game started with blur off
 
@@ -1013,8 +1474,13 @@ void QuitGame() {
     TerminateProcess(GetCurrentProcess(), 0);
 }
 void MainScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, float dt) {
-    const char* items[] = {"CAMPAIGN", "LOADOUT", "VERSUS", "SETTINGS", "QUIT"};  // Tailor 2026-11-02: + LOADOUT
-    const int n = 5;
+    // Forge9 2026-12-22: + CONSTRUCT after VERSUS ([Construct] Enabled=0 hides it)
+    const char* all[] = {"CAMPAIGN", "LOADOUT", "VERSUS", "CONSTRUCT", "SETTINGS", "QUIT"};  // Tailor 2026-11-02: + LOADOUT
+    const int idAll[] = {0, 1, 2, 5, 3, 4};
+    const char* items[6];
+    int ids[6], n = 0;
+    for (int i = 0; i < 6; i++) if (idAll[i] != 5 || ConstructEnabled()) { items[n] = all[i]; ids[n] = idAll[i]; n++; }
+    if (g_mainSel >= n) g_mainSel = n - 1;
     float px = L.lx - (1.f - g_screenT) * L.H * 0.04f;
     float y0 = L.H * 0.30f, w = L.panelW * 0.8f;
     bool accept = false;
@@ -1038,7 +1504,8 @@ void MainScreen(ImDrawList* dl, const InputFrame& in, unsigned nav, float a, flo
     std::string cont = ContinueLine();
     if (!cont.empty()) Text(dl, Font::Body, ImVec2(px, cy), Alpha(col::IceDim, a), Fit(Font::Body, cont, L.panelW).c_str());
     if (accept && !g_quitAsk) {
-        switch (g_mainSel) {
+        switch (ids[g_mainSel]) {
+            case 5: Open(Screen::Construct); ConReset(); return;   // Forge9
             case 0: Open(Screen::Campaign); return;
             case 1:  // Tailor 2026-11-02: loadout & customization (ui_custom.cpp); lead: behind [UI] NewCustom until approved
                 if (IniInt(L"UI", L"NewCustom", 1)) { CustomOpen(); return; }
@@ -1227,6 +1694,9 @@ void MenuFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in)
 
     bool starting = StartStatus(nullptr) == StartState::Running;
     bool title = InTitle();
+    // Forge9: a Construct session that left its map ends here (profile off, progress block lifted); CHANGE MAP opens
+    // the map screen
+    if (title && !starting && ConstructModeAtTitle()) { Open(Screen::Construct); ConReset(); }
     static bool profileAsked;  // Relay 2026-11-02: load the profile (save) quietly while the title menu shows
     if (!profileAsked && InTitleScene() && IniInt(L"UI", L"LoadProfileAtTitle", 1)) { profileAsked = true; StartLoadProfile(); }
     static int debugScreen = -1;  // dev: [UI] DebugScreen=Campaign|CampaignList opens it once at the title (screenshots)
@@ -1270,8 +1740,10 @@ void MenuFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in)
                 case Screen::Main: Roster(dl, in, sa); MainScreen(dl, in, nav, sa, dt); break;
                 case Screen::Campaign: Roster(dl, in, sa); CampaignScreen(dl, in, nav, sa, dt); break;
                 case Screen::Settings: SettingsScreen(dl, in, nav, sa, dt); break;
+                case Screen::Construct: ConstructScreen(dl, in, nav, sa, dt); break;   // Forge9 (offline only: no party panel)
             }
-            g_hintNav = StandardHints(dl, in, a, g_screen != Screen::Main);  // a clicked key hint acts next frame
+            if (!(g_screen == Screen::Construct && (NameBoxIsOpen() || g_conDelAsk)))   // Forge9: the name box / question has its own
+                g_hintNav = StandardHints(dl, in, a, g_screen != Screen::Main);  // a clicked key hint acts next frame
             }
             Text(dl, Font::Small, ImVec2(W - L.H * 0.07f - TextWidth(Font::Small, "Lost Planet Combined " LPC_VERSION),
                                          H * 0.93f), Alpha(col::Muted, a * 0.8f), "Lost Planet Combined " LPC_VERSION);
@@ -1325,13 +1797,21 @@ int MenuScreenNow() {
     if (CustomActive()) return 5;
     if (g_screen == Screen::Settings) return 2;
     if (g_screen == Screen::Campaign) return g_modOpen ? 3 : g_listOpen ? 4 : 1;
+    if (g_screen == Screen::Construct) return g_conListOpen ? 7 : g_conLay ? 8 : 6;   // Forge9
     return 0;
 }
 bool MenuDoorGet(const char* w, double* v) {
     if (InputDoorGet(w, v)) return true;
     int s = MenuScreenNow();
     if (!strcmp(w, "screen")) { *v = s; return true; }
-    if (!strcmp(w, "sel")) { *v = s == 3 ? g_modSel : s == 1 ? g_campSel : s == 2 ? SettingsPagesSel() : s == 4 ? g_listSel : g_mainSel; return true; }
+    if (!strcmp(w, "sel")) { *v = s == 3 ? g_modSel : s == 1 ? g_campSel : s == 2 ? SettingsPagesSel() : s == 4 ? g_listSel : s == 6 ? g_conSel : s == 7 ? g_conListSel : s == 8 ? g_conLaySel : g_mainSel; return true; }
+    if (!strcmp(w, "con_act")) { *v = g_conAct; return true; }   // Forge9: the layouts list's action panel row (-1 closed)
+    if (!strcmp(w, "con_layouts")) { ConMap* m = ConCur(); *v = m ? (double)Lays(m->c.key).size() : 0; return true; }
+    if (!strcmp(w, "con_ask")) { *v = NameBoxIsOpen() ? 1 : g_conDelAsk ? 2 : 0; return true; }   // 1 name box, 2 delete question
+    if (!strcmp(w, "con_group")) { *v = g_conGroup; return true; }   // Forge9: CONSTRUCT's map screen
+    if (!strcmp(w, "con_map")) { *v = g_conIdx[g_conGroup]; return true; }
+    if (!strcmp(w, "con_mission")) { *v = g_conMission; return true; }
+    if (!strcmp(w, "con_maps")) { *v = (double)g_conMaps[g_conGroup].size(); return true; }
     if (!strcmp(w, "edit")) { *v = s == 3 ? g_modEdit : s == 1 ? g_campEdit : s == 2 ? SettingsPagesEditRow() : -1; return true; }
     if (!strcmp(w, "top")) { *v = s == 3 ? g_modTop : s == 4 ? g_listTop : -1; return true; }
     if (!strcmp(w, "value")) {
@@ -1351,6 +1831,7 @@ bool MenuDoorSet(const char* w, double v) {
         if (s == 1) { Open(Screen::Campaign); g_modOpen = false; return true; }
         if (s == 2) { Open(Screen::Settings); return true; }
         if (s == 3) { Open(Screen::Campaign); ReadRules(); g_modOpen = true; g_modSel = 0; g_modEdit = -1; g_modTop = 0; return true; }
+        if (s == 6) { Open(Screen::Construct); ConReset(); return true; }   // Forge9
         return false;
     }
     return false;

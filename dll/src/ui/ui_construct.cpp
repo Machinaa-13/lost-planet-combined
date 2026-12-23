@@ -527,13 +527,16 @@ void Props(ImDrawList* dl, const ConstructView& v, float W, float H, float cx0, 
         rows.push_back({kPropMapFog, "FOG", v.mapFog ? "on" : "off", v.mapFog ? 0.f : 1.f, v.mapFog ? 0.f : 1.f, true});
         rows.push_back({kPropMapPreview, "PLAY-TEST AS", ConstructModeLabel(v.mapPreview), (float)(v.mapPreview <= -1 ? kModeCount - 1 : v.mapPreview - 1),
                         (float)(v.mapPreview >= kModeCount - 1 ? -1 : v.mapPreview + 1), true});
+        // Forge9: the level's own mission under the layout in play-tests; the level's pickups / Vital Suits (reloads)
+        rows.push_back({kPropMapMission, "MISSION", v.mapMission ? "on (in play-tests)" : "off (empty map)", v.mapMission ? 0.f : 1.f, v.mapMission ? 0.f : 1.f, true});
+        if (v.inMode) rows.push_back({kPropMapLevelItems, "LEVEL PICKUPS", v.mapLevelItems ? "on" : "off", v.mapLevelItems ? 0.f : 1.f, v.mapLevelItems ? 0.f : 1.f, true});
         // Forge8: the saved layout (Ctrl+O on the keyboard; this row for the pad) and the auto-save interval
         rows.push_back({kPropMapLoad, "SAVED LAYOUT", "press to load", 0.f, 0.f, true});
         static const int kAuto[] = {0, 1, 2, 3, 5, 10, 15, 30};
         const int na = (int)(sizeof(kAuto) / sizeof(int));
         if (v.autoSaveMin <= 0) _snprintf_s(b, _TRUNCATE, "off"); else _snprintf_s(b, _TRUNCATE, "every %d min", v.autoSaveMin);
         rows.push_back({kPropMapAutoSave, "AUTO-SAVE", b, (float)stepOf(kAuto, na, v.autoSaveMin, -1), (float)stepOf(kAuto, na, v.autoSaveMin, 1), true});
-        rows.push_back({kPropMapLeave, "LEAVE CONSTRUCT", "back to normal play", 0.f, 0.f, true});   // Forge8 (ForgeCheck 27)
+        rows.push_back({kPropMapLeave, "LEAVE CONSTRUCT", v.inMode ? "to the main menu" : "back to normal play", 0.f, 0.f, true});   // Forge8 (ForgeCheck 27)
     }
     switch (it->type) {
     case kConSpawn:
