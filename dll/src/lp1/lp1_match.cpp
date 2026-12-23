@@ -27,6 +27,7 @@
 //    CoopPlayers=0 (test override of the player count; 0 = live).
 #include "../lpc.h"
 #include "mission.h"
+#include "../dev/construct_profile.h"   // Forge9m 2026-12-22: CProfileSpawnRefuse
 #include <cstdio>
 #include <cstring>
 
@@ -95,6 +96,7 @@ bool Refused(int kind, u8* rec) {
 }
 
 template <int K> int __cdecl hkSpawn(u8* rec, void* a, void* b, int c, int d) {
+    if (CProfileSpawnRefuse(K, rec)) return 0;   // Forge9m 2026-12-22: Construct EMPTY: the level's own enemies / pickups / VS
     if (Refused(K, rec)) { InterlockedIncrement(&g_refused[K]); return 0; }
     if (Lp1ObjWakeDefer(K, rec)) return 0;   // made later, at its group's wake (lp1_objwake.cpp)
     InterlockedIncrement(&g_allowed[K]);
@@ -130,7 +132,7 @@ void Lp1MatchInstall() {
     g_tiersPerPlayer = GetPrivateProfileIntW(L"LP1Test", L"CoopTiersPerPlayer", 1, ini.c_str());
     g_tiersMax = GetPrivateProfileIntW(L"LP1Test", L"CoopTiersMax", 2, ini.c_str());
     g_playersOverride = GetPrivateProfileIntW(L"LP1Test", L"CoopPlayers", 0, ini.c_str());
-    if (g_gate > 0 || Lp1ObjWakeOn()) {   // lp1_objwake.cpp uses the same hooks
+    {   // lp1_objwake.cpp uses the same hooks; Forge9m 2026-12-22: and Construct's EMPTY profile, so always hooked (pass-through when all are off)
         static const uintptr_t kAddr[5] = {0x00F825C0, 0x00F83DB0, 0x00F82730, 0x00F82970, 0x00F82BD0};
         void* hk[5] = {(void*)hkSpawn<0>, (void*)hkSpawn<1>, (void*)hkSpawn<2>, (void*)hkSpawn<3>, (void*)hkSpawn<4>};
         for (int k = 0; k < 5; k++) {

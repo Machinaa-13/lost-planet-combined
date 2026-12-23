@@ -4,6 +4,7 @@
 #include "../lpc.h"
 #include "imgui.h"
 #include "ui_theme.h"  // MenuTheme2 2026-12-03: theme tokens, numbers, skin
+#include "../dev/construct.h"  // Forge9 2026-12-22: ConstructMapChoice (CONSTRUCT's map screen)
 #include <string>
 #include <vector>
 struct ID3D11Device;
@@ -246,6 +247,8 @@ enum class StartState { Idle, Running, Done, Failed };
 StartState StartStatus(std::string* text);
 void StartCancel();
 bool CanStart(std::string* why);           // Warp would take a start now (title screen or gameplay); else why not
+// Forge9 2026-12-22: CONSTRUCT's map screen starts the editor's session (ui_game.cpp; the loading panel follows it)
+bool StartConstruct(const ConstructMapChoice& m, const std::string& stem, const std::string& name, bool cont, int mission, bool pad, std::string* why);
 
 // ---------------------------------------------------------------- settings (ui_settings.cpp)
 std::wstring Ini();
@@ -291,6 +294,14 @@ namespace ui {
 ::ID3D11ShaderResourceView* UiPicture(const std::string& rel);  // Atrium 2026-11-02: lpc\ui\<rel>.png, cached (ui_pictures.cpp)
 int ConfirmBox(ImDrawList* dl, float W, float H, float a, float t, const std::string& text, int type, int* sel,
                const InputFrame& in, unsigned nav);  // Atrium 2026-11-02: the shared quit / alert box (ui_ingame.cpp)
+// Forge9 2026-12-22: the name box (ui_namebox.cpp): typing, our on-screen keys (controller / mouse), suggested names.
+// Open it, then call NameBoxFrame every frame while NameBoxIsOpen(): 1 done (*out = the text), 2 cancelled, 0 not yet.
+void NameBoxOpen(const std::string& title, const std::string& initial, const std::vector<std::string>& suggestions,
+                 const std::vector<std::string>& taken, size_t maxLen = 40);
+bool NameBoxIsOpen();
+int NameBoxFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in, std::string* out);
+std::string NameBoxText();
+bool NameBoxInject(const char* text, int action);   // door: typed text; action 1 Enter, 2 Esc, 3 clear
 bool PadBackHeld();                        // Atrium 2026-11-02: controller Back held now (ui_input.cpp; the Tab overlay)
 
 // ---------------------------------------------------------------- in-game HUD (ui_hud.cpp, Vista 2026-11-02)

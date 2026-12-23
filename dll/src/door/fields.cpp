@@ -289,6 +289,7 @@ KEYSF(sel) KEYSF(step)   // Expo 2026-11-07
 MENUF(mx) MENUF(my) MENUF(click) MENUF(rclick) MENUF(wheel) MENUF(nav) MENUF(padNav) MENUF(changes) MENUF(editing) MENUF(hitList) MENUF(hitRow) MENUF(hitShown) MENUF(hitY) MENUF(hitX) MENUF(hitVX) MENUF(hitLX) MENUF(hitRX) MENUF(screen) MENUF(sel) MENUF(edit) MENUF(top) MENUF(value)
 MENUF(modCat) MENUF(modCatSel) MENUF(modSel) MENUF(modValue) MENUF(modChanged) MENUF(modResetAsk) MENUF(ruleCount) MENUF(catCount) MENUF(catErrors) MENUF(modReread)
 MENUF(modCatChanged0) MENUF(modCatChanged1) MENUF(modCatChanged2) MENUF(modCatChanged3) MENUF(modCatChanged4) MENUF(modCatChanged5) MENUF(modCatChanged6) MENUF(modCatChanged7)
+MENUF(con_group) MENUF(con_map) MENUF(con_mission) MENUF(con_maps) MENUF(con_act) MENUF(con_layouts) MENUF(con_ask)   // Forge9: CONSTRUCT's map screen
 #undef MENUF
 // menu themes (ui\ui_theme.cpp, MenuTheme2 2026-12-03)
 #define THEMEF(n) bool GetTh_##n(double* v) { return ui::ThemeDoorGet(#n, v); } bool SetTh_##n(double v) { return ui::ThemeDoorSet(#n, v); }
@@ -553,7 +554,14 @@ const Field kFields[] = {
     {"menu.hitVX", nullptr, 0, T::Fn, 0, 0, false, "ui", "that row's value centre x (-1 none)", GetMn_hitVX, NoSet},
     {"menu.hitLX", nullptr, 0, T::Fn, 0, 0, false, "ui", "that row's < arrow x (-1 none)", GetMn_hitLX, NoSet},
     {"menu.hitRX", nullptr, 0, T::Fn, 0, 0, false, "ui", "that row's > arrow x (-1 none)", GetMn_hitRX, NoSet},
-    {"menu.screen", nullptr, 0, T::Fn, 0, 3, true, "ui", "our menu screen: 0 main 1 campaign 2 settings 3 modifiers 4 stage list 5 loadout (write 0..3 at the title)", GetMn_screen, SetMn_screen},
+    {"menu.screen", nullptr, 0, T::Fn, 0, 6, true, "ui", "our menu screen: 0 main 1 campaign 2 settings 3 modifiers 4 stage list 5 loadout 6 construct 7 construct map list 8 construct layouts (write 0..3, 6 at the title)", GetMn_screen, SetMn_screen},
+    {"menu.con_group", nullptr, 0, T::Fn, 0, 0, false, "ui", "Forge9: CONSTRUCT map screen: MAPS (0 dev room 1 LP1 2 LP2)", GetMn_con_group, NoSet},
+    {"menu.con_map", nullptr, 0, T::Fn, 0, 0, false, "ui", "Forge9: CONSTRUCT map screen: the chosen map's index in its group", GetMn_con_map, NoSet},
+    {"menu.con_mission", nullptr, 0, T::Fn, 0, 0, false, "ui", "Forge9: CONSTRUCT map screen: MISSION (0 off 1 on, -1 not read yet)", GetMn_con_mission, NoSet},
+    {"menu.con_maps", nullptr, 0, T::Fn, 0, 0, false, "ui", "Forge9: CONSTRUCT map screen: maps in the chosen group", GetMn_con_maps, NoSet},
+    {"menu.con_act", nullptr, 0, T::Fn, 0, 0, false, "ui", "Forge9: CONSTRUCT layouts list: the action panel row (0 open 1 rename 2 copy 3 delete; -1 closed)", GetMn_con_act, NoSet},
+    {"menu.con_layouts", nullptr, 0, T::Fn, 0, 0, false, "ui", "Forge9: CONSTRUCT map screen: layouts of the chosen map", GetMn_con_layouts, NoSet},
+    {"menu.con_ask", nullptr, 0, T::Fn, 0, 0, false, "ui", "Forge9: CONSTRUCT: 1 the name box is up, 2 the delete question", GetMn_con_ask, NoSet},
     {"menu.sel", nullptr, 0, T::Fn, 0, 0, false, "ui", "selected row of the screen showing", GetMn_sel, NoSet},
     {"menu.edit", nullptr, 0, T::Fn, 0, 0, false, "ui", "row being edited (click-to-edit), -1 none", GetMn_edit, NoSet},
     {"menu.top", nullptr, 0, T::Fn, 0, 0, false, "ui", "first row shown (modifiers, stage list)", GetMn_top, NoSet},

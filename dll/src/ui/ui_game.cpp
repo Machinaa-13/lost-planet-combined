@@ -16,6 +16,7 @@
 #include "../dev/shotcam.h"  // Lens 2026-11-02: door shot.hideHud
 #include "ui_cutscene.h"   // Cine2 2026-11-08
 #include "../lp1/lp1_objectives.h"  // Menus 2026-11-28: Lp1MissionTitle (LP1's own mission names)
+#include "../dev/construct_profile.h"   // Forge9m 2026-12-22: Construct keeps the Continue line
 #include <map>
 #include <cctype>
 #include <cstdlib>
@@ -227,12 +228,37 @@ bool StartCampaign(const StageEntry& st, int difficulty, bool pad, std::string* 
     g_state = (int)StartState::Running;
     char d[8];
     sprintf_s(d, "%d", difficulty);
-    IniWrite(L"UI", L"LastGame", st.game == 1 ? "1" : "2");
-    IniWrite(L"UI", L"LastStage", st.label.c_str());  // (Menus 2026-11-28: matched by label, or by its "(sNNN)" id)
-    IniWrite(L"UI", L"LastDifficulty", d);
+    if (CProfileNoProgress()) CProfileRefused("ini [UI] Last*");   // Forge9m 2026-12-22: the Continue line stays the campaign's
+    else {
+        IniWrite(L"UI", L"LastGame", st.game == 1 ? "1" : "2");
+        IniWrite(L"UI", L"LastStage", st.label.c_str());  // (Menus 2026-11-28: matched by label, or by its "(sNNN)" id)
+        IniWrite(L"UI", L"LastDifficulty", d);
+    }
     Log("ui: start %s (game %d, episode %d, area %d, table %s, difficulty %d = LP2 %d, %s, %s) through Warp",
         st.label.c_str(), st.game, st.episode, st.area, st.lp1Table.empty() ? "-" : st.lp1Table.c_str(), difficulty,
         o.difficulty, pad ? "controller" : "keyboard + mouse", o.direct ? "direct" : "menu macro");
+    return true;
+}
+
+// Forge9 2026-12-22: CONSTRUCT's start: the editor's own session on a map (dev\construct.cpp ConstructModeStart), with
+// the same loading panel as a campaign start. No [UI] Last* (the Continue line stays the campaign's), no difficulty.
+bool StartConstruct(const ConstructMapChoice& m, const std::string& stem, const std::string& name, bool cont, int mission, bool pad, std::string* why) {
+    if (m.game == 1) {
+        StageEntry st;
+        st.game = 1; st.stageId = m.key; st.lp1Table = m.lp1Table;
+        if (!Lp1EntryReady(st)) { *why = "Still converting: this stage isn't built yet."; return false; }
+    }
+    if (!ConstructModeStart(m, stem, name, cont, mission, why)) {
+        if (!why->empty()) (*why)[0] = (char)toupper((unsigned char)(*why)[0]);
+        Log("ui: construct start %s refused: %s", m.key.c_str(), why->c_str());
+        return false;
+    }
+    (void)pad;
+    g_seen = false;
+    g_startTick = GetTickCount64();
+    g_state = (int)StartState::Running;
+    Log("ui: construct start %s (%s), layout %s \"%s\" (%s, mission %d) through Warp", m.key.c_str(), m.label.c_str(), stem.c_str(), name.c_str(),
+        cont ? "continue" : "new", mission);
     return true;
 }
 
