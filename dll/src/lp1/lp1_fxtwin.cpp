@@ -336,6 +336,16 @@ bool KeptSetOn(u8* owner) {
     return false;
 }
 void __fastcall hkReq(void* mgr, void* edx, u8* owner, u8* prov, unsigned idx, int sub, float* info, int flag);
+bool KeptBeforeLoad(void* mgr, u8* owner, u8* prov, unsigned idx, int sub, float* info, int flag) {
+    // a kept rule's request while an LP1 stage loads (before OnLoad): not to LP2, asked again once the stage runs
+    if (!g_stage.empty() || !prov || (idx & 0xFFFF) == 0xFFFF || g_on <= 0 || !g_rulesRead || !IsUnit(owner)) return false;
+    char e0[160]; int g0 = 0;
+    ReqEfl(prov, idx, sub, e0, sizeof e0, &g0);
+    if (!e0[0] || !KeptRule(ClassOf(owner), LastPart(e0), idx) || !KeptStageLp1()) return false;
+    KeepRequest(mgr, owner, prov, idx, sub, info, flag);
+    InterlockedIncrement(&g_keptSwallowed);
+    return true;
+}
 bool AskKept(KeptReq* k, u8* o) {   // no C++ objects here (__try)
     __try { hkReq(k->mgr, nullptr, o, k->prov, k->idx, k->sub, k->hasInfo ? k->info : nullptr, k->flag); return true; }
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
@@ -632,16 +642,7 @@ void __fastcall hkShellHitScene(u8* self, void* edx, float* pos, float* nrm, uns
 }
 
 void __fastcall hkReq(void* mgr, void* edx, u8* owner, u8* prov, unsigned idx, int sub, float* info, int flag) {
-    if (g_stage.empty() && prov && (idx & 0xFFFF) != 0xFFFF && g_on > 0 && g_rulesRead && IsUnit(owner)) {
-        // Break6: a kept rule's request while an LP1 stage loads (before OnLoad): asked again once the stage runs
-        char e0[160]; int g0 = 0;
-        ReqEfl(prov, idx, sub, e0, sizeof e0, &g0);
-        if (e0[0] && KeptRule(ClassOf(owner), LastPart(e0), idx) && KeptStageLp1()) {
-            KeepRequest(mgr, owner, prov, idx, sub, info, flag);
-            InterlockedIncrement(&g_keptSwallowed);
-            return;
-        }
-    }
+    if (KeptBeforeLoad(mgr, owner, prov, idx, sub, info, flag)) return;   // Break6: a kept rule's request before OnLoad
     if (g_stage.empty() || !prov || (idx & 0xFFFF) == 0xFFFF) { oReq(mgr, edx, owner, prov, idx, sub, info, flag); return; }
     InterlockedIncrement(&g_reqs);
     char efl[160];
