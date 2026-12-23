@@ -9,7 +9,7 @@ makes at the start of acts that don't travel.
   (SquadIkFeet=0): its standing edges would double them (ik.would / ik.dup)."""
 NAME = "s223 squad: LP1's turn motions on every turn act, LP1's act-start plants"
 NEEDS = None
-TAGS = ("s223", "squad", "squad7d")
+TAGS = ("s223", "squad", "squad7d", "squad7e")
 XFAIL = None
 
 import os
@@ -32,7 +32,14 @@ def run(s):
     for _ in range(30):   # some patrol (stops after (2, 5) / (2, 6))
         s.sleep(0.5)
     t141 = fl.when(14, 1)
-    late = [fl.when(14, n) - t141 for n in range(10, 17) if fl.when(14, n) is not None and t141 is not None]
+    # Squad7 2026-12-10: in game time (the events' gt) when every flag has one: one run in 7 had 14/13 + 14/16 at 20.4 s
+    # wall time while the PC was starved (frames of 0.5-2 s, LPC.log 'spike ... PC CPU 100% busy')
+    g141 = fl.gwhen(14, 1)
+    gl = [fl.gwhen(14, n) for n in range(10, 17)]
+    if g141 is not None and all(v is not None for v in gl):
+        late = [v - g141 for v in gl]
+    else:
+        late = [fl.when(14, n) - t141 for n in range(10, 17) if fl.when(14, n) is not None and t141 is not None]
     s.check("14/1 and the split-up flags 14/10..14/16", len(late) == 7, n=len(late))
     if late:
         s.number("split_up_mean_after_14_1", round(sum(late) / len(late), 2), " s")
