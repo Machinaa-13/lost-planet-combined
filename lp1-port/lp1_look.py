@@ -112,11 +112,20 @@ ADAPT_STRENGTH_DEFAULT = 0.5   # Mission 2 (not reviewed with the adaptation on)
 # M, floor, 1) with LP2's centre weight at 0. Clear weather, 10 s104 spots: right within 6 % (sunlit snow 183 / 226 / 251
 # in LP1, ours 177 / 229 / 254, fitted look 255 / 255 / 255). Snowfall, 32 outside route views: 11-23 levels too dark,
 # mean distance 25-31 against the fitted look's 16. Not understood yet (brighter haze puffs x1.21 did not help): off.
-LP1_EXPOSURE = {"s104": dict(unit=2.32, mc=1.0, floor=0.44)}
+# Look9 2026-12-23: understood: the scenery was 1.2 too bright (own_light below). unit = Lumen2's exposure ratio of the two
+# games (2.48, scenery at 1.2) x 1.2; mc = LP1's La x our M at the same cameras, median of 15 (1.13..1.28 on 13 of them).
+LP1_EXPOSURE = {"s104": dict(unit=2.976, mc=1.198, floor=0.44)}
 LP1_EXPOSURE_XS = [0.0, 0.04, 0.1, 0.2, 0.35, 0.55, 0.8334, 1.0]   # 0.8334 = LP1's clip (inWhite 150 / outWhite 180)
 # LP1's uShadow mShadowColor (rgb, a): ground in cast shadow = lit x (1 - a) + rgb x a. LP2 used min(light map, ambient)
 # instead: near-black shadows (s104 22 / 48 / 60, LP1 67 / 109 / 146). s111 has its shadows off (stage flag).
 LP1_SHADOW_STAGES = ("s104",)
+
+
+# Look9 2026-12-23: scenery with LP1's own light-map scale (stage_mod.LP1_OWN_LM_STAGES) is 1.2 darker than the one the
+# fits were made on: the same picture needs 1.2 x the exposure, and M (the inverse of the picture's average) reads 1.2 x.
+def own_light(stage):
+    sm = env_mod.stage_mod
+    return sm.TEMPLATE_LM_SCALE if stage in sm.LP1_OWN_LM_STAGES else 1.0
 
 
 def adapt_line(stage, lum):
@@ -137,10 +146,16 @@ def adapt_line(stage, lum):
     if not mref:   # no M measured in ours: no adaptation (a guessed Mref would shift the whole stage)
         return None
     k_line = k * ADAPT_STRENGTH.get(stage, ADAPT_STRENGTH_DEFAULT)   # the clamp points stay LP1's (where La meets its limits)
-    return "adapt %g %g %g %g %g" % (round(k_line, 3), round(mref, 3), round(lo, 3), round(hi, 3), ADAPT_TAU)
+    o = own_light(stage)
+    return "adapt %g %g %g %g %g" % (round(k_line, 3), round(mref * o, 3), round(lo * o, 3), round(hi * o, 3), ADAPT_TAU)
 
 
 def stage_lum(stage, fit):
+    lum = _fit_lum(stage, fit)
+    return lum and round(lum * own_light(stage), 4)
+
+
+def _fit_lum(stage, fit):
     if stage in LOOK_LUM:   # Lumen3 2026-11-08: the look's own exposure wins over the Filter data's (s104)
         return LOOK_LUM[stage]
     if stage in env_mod.EXPOSURE_FIX:
@@ -236,6 +251,10 @@ def text(stage, fit, identity=False, test_exp=False):
     if exp:   # Look8 2026-12-22
         x = LP1_EXPOSURE[stage]
         lines.append("lp1exp %g %.4g %.4g %.4g %g" % (x["unit"], tm["mMiddleGray"], max(x["floor"], tm["mMinLimit"]), tm["mMaxLimit"], x["mc"]))
+        # Look9 2026-12-23: LP1's average (lp1_meter.cpp) instead of LP2's: every pixel limited first, picture / 1.2 (LP1's
+        # level correct 180 / 150). lp1exp's floor and mc only count without a compute shader.
+        lc = fit["lp1grade"]["lc"]
+        lines.append("lp1meter %.4g %.4g %.4g" % (tm["mMinLimit"], tm["mMaxLimit"], lc["outW"][0] / lc["inW"][0]))
     if stage in LP1_SHADOW_STAGES and not identity:
         sc = (env_mod.lp1_env(stage).get("shadow") or {}).get("color")
         if sc:

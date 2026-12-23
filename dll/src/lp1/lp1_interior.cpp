@@ -88,6 +88,7 @@ struct Look {                            // Lumen3 2026-11-07: lp1_look.txt
     // attens = a (uAmbientLight mColor +0x40, mLightMapAtten +0x1A0, mEnvMapAtten +0x1A4) is LP1's rule exactly.
     bool haveExp = false, haveShadow = false;
     float ex[5] = {}, shadow[4] = {};
+    float meter[3] = {};     // Look9 2026-12-23: "lp1meter <lo> <hi> <white>" (white 0 = no line)
     // Lumen8 2026-11-29: "ocean <u> <v>" = LP1's OceanWater mBumpSpeed_X / _Z (repeats per second): the converted sea
     // (stage_mod's unlit plane, base map ...lpc_ocean_BM) scrolls its texture like LP1's first wave octave
     bool ocean = false;
@@ -127,6 +128,7 @@ float g_inShare = 0.f;                   // this frame's eased inside share (0 =
 int g_adapt = 1;                         // Lumen8 2026-11-29: [LP1Look] Adapt (0 = the look's fixed lum)
 int g_adaptDoor = -1;                    // door "interior adapt on|off" (-1 = the ini's; the ini re-read every 10 s keeps it)
 bool g_expDoorOff = false;               // Look8 2026-12-22: door "interior adapt <k> .." pins the exposure (test) until reload
+float g_meterLa = -1.f;                   // Look9 2026-12-23: LP1's average (lp1_meter.cpp), smoothed
 float g_adM = -1.f, g_adLum = 0.f;       // smoothed mAvgLuminance[0], the exposure last written
 // Lumen8 2026-11-29: the scrolling sea (Look::ocean)
 int g_oceanOn = 1;                       // [LP1Test] OceanWaves (0 = static, as before)
@@ -322,6 +324,11 @@ void LoadLook(const std::wstring& dir, const std::string& stage) {   // Lumen3 2
             if (v[0] > 0.f && v[1] > 0.f && v[2] > 0.f && v[3] >= v[2] && v[4] > 0.f) {
                 memcpy(g_look.ex, v, sizeof(g_look.ex)); g_look.haveExp = true;
             }
+            continue;
+        }
+        // Look9 2026-12-23: LP1's average itself (lp1_meter.cpp): every pixel of picture / white limited to lo..hi first
+        if (sscanf_s(line, "lp1meter %f %f %f", &v[0], &v[1], &v[2]) == 3) {
+            if (v[0] > 0.f && v[1] > v[0] && v[2] > 0.f) memcpy(g_look.meter, v, sizeof(g_look.meter));
             continue;
         }
         if (sscanf_s(line, "shadow %f %f %f %f", &v[0], &v[1], &v[2], &v[3]) == 4) {   // Look8 2026-12-22
@@ -606,6 +613,23 @@ void Exposure(bool on) {   // Lumen3 2026-11-07
     ExposureWrite(on);
 }
 
+}  // namespace
+float Lp1Meter(float scale, float lo, float hi);   // Look9 2026-12-23: lp1_meter.cpp
+namespace {
+
+// LP1's average of the picture (smoothed as g_adM), < 0 = no meter: the picture LP1 would have = ours x mMidGray x unit (the
+// tone map takes picture x mMidGray x exposure, mCompressRange cancels): both games then use the same level correct
+float MeterLa() {
+    const float* w = g_look.meter;
+    float mid = *(float*)(g_tm + 0xBC);
+    bool on = g_look.haveExp && w[2] > 0.f && mid > 0.f;
+    float a = Lp1Meter(on ? mid * g_look.ex[0] / w[2] : 0.f, w[0], w[1]);
+    if (a <= 0.f) { g_meterLa = -1.f; return -1.f; }
+    if (g_meterLa <= 0.f) g_meterLa = a;
+    else g_meterLa += (a - g_meterLa) * (g_look.adTau > 1e-3f ? 1.f - expf(-DeltaSeconds() / g_look.adTau) : 1.f);
+    return g_meterLa;
+}
+
 // Lumen8 2026-11-29: the exposure for this frame: the look's lum, or LP1's per-view adaptation around it ("adapt")
 float ExposureLum() {
     float lum = g_look.lum;
@@ -621,9 +645,11 @@ float ExposureLum() {
     float c = (std::min)(g_look.adHi, (std::max)(g_look.adLo, g_adM));
     float fit = lum * powf(c / g_look.adRef, g_look.adK);
     // Look8 2026-12-22: outside LP1's own law; the door's "interior adapt" test values win (g_expDoorOff)
+    float la = MeterLa();   // Look9 2026-12-23
     if (!g_look.haveExp || g_inShare >= 1.f || g_expDoorOff) return fit;
     const float* x = g_look.ex;
-    float e = x[0] * x[1] / (std::min)(x[3], (std::max)(x[2], x[4] / (std::max)(g_adM, 1e-3f)));
+    if (la <= 0.f) la = (std::min)(x[3], (std::max)(x[2], x[4] / (std::max)(g_adM, 1e-3f)));
+    float e = x[0] * x[1] / la;
     return g_inShare <= 0.f ? e : expf(logf(e) + (logf(fit) - logf(e)) * g_inShare);
 }
 
@@ -1119,6 +1145,7 @@ Json InteriorCommand(const std::vector<std::string>& args, const std::string& ag
     j["adapt_k"] = g_look.adK;
     j["adapt_ref"] = g_look.adRef;
     j["adapt_M"] = g_adM;
+    j["lp1_meter"] = g_meterLa;                   // Look9 2026-12-23
     j["lp1_exposure"] = g_look.haveExp && !g_expDoorOff;     // Look8 2026-12-22
     j["lp1_shadow"] = g_look.haveShadow && g_lp1Shadow;
     j["inside_share"] = g_inShare;
