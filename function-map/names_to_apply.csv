@@ -102994,3 +102994,4 @@ address,kind,namespace,name,confidence,evidence
 0x00ce1ec0,function,,spawnItemBoxes,high,"Dead4 2026-12-22: cdecl 7 args (pos, kind, dir, count, item, life, owner): uOm7004 item crates; vfunc_321 step 0 (3 x 0x12 / 8 x 0x11); LP1 has none"
 0x009c29f0,function,uCharacterBase,dropItemBoxes,medium,"Dead4 2026-12-22: thiscall (pos, dir, count, item; RET 0x10) from vfunc_317 -> spawnItemBoxes; one crate at a shot kill"
 0x00b175e0,function,,akridHitTEngRelease,high,"Dead4 2026-12-22: thiscall (unit, hit; RET 4) from cThink::vfunc_16: (acc damage / max life) x energy max, capped, 4 pickups; = LP1 0x007BBC40"
+0x005984f0,function,,objectLightSetup,high,"Doors1 2026-12-22: per object: SH sum of the mAttr-2 lights (vfunc_14 each), ambient, probes, SH packing; stack args (ctx, group mask, flags, bounding sphere), eax = scene lights; RET 0x10; twin of LP1 0x0044BA10"
