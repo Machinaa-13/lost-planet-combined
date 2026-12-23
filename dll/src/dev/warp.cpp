@@ -19,6 +19,7 @@
 #include "spawn.h"  // Armory 2026-11-02
 #include "devroom.h"  // Lab 2026-11-03
 #include "../lp1/mission.h"  // Forge 2026-11-02: LP1 mission runtime
+#include "../lp1/lp1_bandero.h"  // Bandero 2026-12-22: Lp1BanderoFrame
 #include "debugkit.h"  // DebugKit 2026-11-29: DK_SCOPE per-frame cost scopes (spike watch)
 #include "../ui/ui_ingame.h"  // Atrium 2026-11-02: in-game pause menu
 #include "../ui/ui_custom.h"  // Tailor 2026-11-02: loadout screen (CustomGameThread)
@@ -986,6 +987,7 @@ void __fastcall hkAreaMove(BYTE* self, void* edx) {
     DkGameThread();   // DebugKit 2026-11-29: the spike watch samples this thread in late frames
     { DK_SCOPE("ours: debugkit test spike (door)"); SpikeSafePoint(); }  // DebugKit 2026-11-29: door spikes test <ms>
     { DK_SCOPE("ours: SpawnFrame"); SpawnFrame(); }     // Armory 2026-11-02: queued spawn / give-weapon requests (dev\spawn.cpp)
+    { DK_SCOPE("ours: Lp1BanderoFrame"); Lp1BanderoFrame(); }   // Bandero 2026-12-22: Bandero's pistol in the cPlayer record (lp1\lp1_bandero.cpp)
     { DK_SCOPE("ours: DevRoomFrame"); DevRoomFrame(); }   // Lab 2026-11-03: dev room party off / light switch (dev\devroom.cpp)
     { DK_SCOPE("ours: door safe point (all)"); DoorSafePoint(); }  // dev door: queued changes are applied here, one per frame, before the area update
     { DK_SCOPE("ours: Lp1MissionFrame"); Lp1MissionFrame(); }  // Forge 2026-11-02: LP1 mission runtime (src\lp1\mission.cpp), [LP1Test] Mission=1
