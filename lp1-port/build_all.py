@@ -171,13 +171,13 @@ STEPS = [
      "s223 mirror cubes (OPTIONAL: needs --inputs mirror_faces)"),
     # --- cut-scenes (install.py ranks 70..75)
     ("demo_scenery_d22x00", "once", "lp1-port/lp1_demo_scenery.py", ["d22x00", "--force"], ["s223"], "d22x00 set"),
-    ("demo_scenery_d11x00", "once", "lp1-port/lp1_demo_scenery.py", ["d11x00"], M0M1, "d11x00 set (s700)"),
-    ("demo_scenery_d70000", "once", "lp1-port/lp1_demo_scenery.py", ["d70000"], M0M1, "d70000 set (s700)"),
+    ("demo_scenery_d11x00", "once", "lp1-port/lp1_demo_scenery.py", ["d11x00", "--force", "--only", "s700"], M0M1, "d11x00 set (s700)"),
+    ("demo_scenery_d70000", "once", "lp1-port/lp1_demo_scenery.py", ["d70000", "--force", "--only", "s700"], M0M1, "d70000 set (s700)"),
     ("demo", "once", "lp1-port/lp1_demo.py", ["build"], M0M1, "Missions 0/1 cut-scenes (writes fx_sets.txt)"),
     ("demo_fx", "once", "lp1-port/lp1_demo_fx.py", [], M0M1, "cut-scene effect lists"),
     ("demo2", "once", "lp1-port/lp1_demo.py", ["build"], M0M1, "again: writes the effect records"),
     ("demo_fog", "once", "lp1-port/lp1_demo_fog.py", [], M0M1, "cut-scene fog keys"),
-    ("demo_post", "once", "lp1-port/lp1_demo_post.py", [], M0M1, "cut-scene post filters"),
+    ("demo_post", "once", "lp1-port/lp1_demo_post.py", ["--install"], M0M1, "cut-scene post filters"),
     ("cloth", "once", "lp1-port/lp1_cloth.py", [], M0M1, "cut-scene cloth"),
     # --- effects last (install.py ranks 80..82; lp1_doorlamps is rank 50 there)
     ("doorlamps", "once", "lp1-port/lp1_doorlamps.py", [], ["s223"], "s223 door warning lamps"),

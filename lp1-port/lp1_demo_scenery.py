@@ -2,7 +2,8 @@
 gives us (d11x00 / d70000: scr\\stage7\\s700\\s700, the base where Mission 1's end and Mission 0's d70000 play), so
 lp1_demo.py can place them instead of the black void. Python 3 stdlib only.
 
-    python lp1_demo_scenery.py <demo> [--out LP2r] [--raw-lightmaps]
+    python lp1_demo_scenery.py <demo> [--out LP2r] [--raw-lightmaps] [--force [--only s700]]
+(--force redoes sets that exist, also the stages' own s111_s / s131_*: name yours with --only)
 
 Reads the demo's archive (game\\LP1ref\\nativePC\\ZZPack2\\<demo>.arc, read-only) and writes new files only under
 game\\<copy>\\nativePC\\lpc\\ (default game\\LP2):
@@ -47,7 +48,10 @@ def main(argv):
         print(demo, ": no scenery models in the timeline")
         return 0
     lp1tex = {e.name: e.data for e in src.arc.entries if e.type == ttex}
+    only = argv[argv.index("--only") + 1].lower() if "--only" in argv else None   # Room1 2026-12-22: one set by name
     for path in wanted:
+        if only and path.split(B)[-1].lower() != only:
+            continue
         e = next((x for x in src.arc.entries if x.type == tmod and x.name.lower() == path.lower()), None)
         if e is None:
             print(path, ": not in", src.path)
@@ -96,6 +100,28 @@ def main(argv):
                 baked += 1
             mdl.tex_raw = None
             data = mdl.encode()
+        # Room1 2026-12-22 (d70000 / d11x00: door frames, doors and stools glowing white, a bright blue line on the frames):
+        # s700_BM_HQ-01 is an LP1 "_HQ" base map (rgb near white, the picture in alpha, like its lightmaps); read as a
+        # plain colour map only the white was left. Baked as rgb * alpha * scale, as stage_mod does for the stages (Tex
+        # 2026-11-08). LPC_LIT_HQ=0 = before.
+        if stage_mod.LIT_HQ_BASEMAPS:
+            lit_hq = {}
+            for w, mr in zip(mdl.materials, rep["materials"]):
+                t = mdl.textures[w[3] - 1] if w[3] and mr["kind"] != "unlit" else None
+                if not t or "_HQ" not in t.upper() or "_LM" in t.upper() or t in lit_hq:
+                    continue
+                raw = open(os.path.join(root, t + ".tex"), "rb").read()
+                if struct.unpack_from("<I", raw, 0x10)[0] not in (23, 32):
+                    continue
+                sc = stage_mod.lp1_tex_scale(lp1tex[t[4:]]) if t[4:] in lp1tex else 1.0
+                stage_mod.write(os.path.join(root, t + "_lpcalb.tex"),
+                                stage_mod.bake_lightmap(raw[:0x10] + struct.pack("<I", 32) + raw[0x14:], sc))
+                lit_hq[t] = t + "_lpcalb"
+            if lit_hq:
+                mdl.textures = [lit_hq.get(t, t) for t in mdl.textures]
+                mdl.tex_raw = None
+                data = mdl.encode()
+                print("   HQ base maps baked:", ", ".join(sorted(lit_hq)))
         # Cine9 2026-12-02 (m01-CS12): a demo set's mirror materials (LP1 _AM = a uMirror target, d22x00's s222 corridor:
         # mirror512 / b / c / d) get the cube lp1_mirror.py captured at that mirror (lpc\scr\stage2\<set>\lpc_<rt>_CM),
         # LP1's fresnel words and fEnvMapPower, as stage_mod does for s223's floors; skipped while no cube exists.
