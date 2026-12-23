@@ -604,6 +604,8 @@ def _args():
                     "notes / docs / merge\\ only changes, and never reuse a build of another tree with the same sources")
     t3.add_argument("--no-suspect-first", action="store_true", help="--train: bisect from the middle, not from the "
                     "member that brings or owns the failed scenario")
+    t3.add_argument("--no-confirm", action="store_true", help="--train: drop the last branch of a bisect without running "
+                    "the failure on the tip again")
     t3.add_argument("--no-twins", action="store_true", help="--train: a re-check's second run waits for its first")
     t2.add_argument("--unit-cache", action="store_true", help="--train: reuse passes from "
                     "scratch\\merge\\train\\unit-cache.json (a speculation's / an earlier run's of the same tree + data)")

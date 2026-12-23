@@ -71,6 +71,7 @@ BUILD_INPUTS = ("dll", "xlive", "function-map", "structure", "ghidra-sync", "reb
                 ".gitignore")
 # files no build, data step, scenario or game run of a train reads. Anything not matched here = the full test
 NO_GAME_RX = re.compile(r"^(notes/.*|ghidra-scripts/.*|merge/.*|(?:[^/]+/)*[^/]+\.md)$", re.I)
+CONSTRUCT_USER = re.compile(r"^construct[\\/](?!kit[\\/])", re.I)      # what Construct itself writes into a copy
 # who may not use merge\ for that to hold: the folders builds, data steps, scenarios and copy starts run from
 GAME_DIRS = ("dll", "xlive", "door", "gamecopy", "lp1-port", "scenarios", "structure", "motion", "xfs", "osf",
              "function-map", "rebuild", "ghidra-sync", "ui-assets", "menu-music")
@@ -663,6 +664,7 @@ class Train:
         self.lane = None         # {"name", "why"}: which checks this tip needed (train.json, the report)
         self.build_from = {}     # (tree, kind) -> the tree whose cached build it uses (same BUILD_INPUTS)
         self.must_run = set()    # scenario files that failed twice in this train: run again on every later tip
+        self.unconfirmed = []    # failures that didn't come back when the last member was about to be dropped
         self.stop_notes = []     # crashes / hangs at a level stop whose retry passed (never silent)
         self.known_main = {}     # Turbo2 2026-12-03: scenarios failing ON MAIN now (flaketrack.known_failing)
         self.main_checked = set()   # failure keys this train already ran on main (the pre-bisect check)
@@ -1109,6 +1111,9 @@ class Train:
             _write_json(placed_path(prim), man)
             self.say("  game\\%s: %d earlier train file(s) back to game\\LP2's (%s)" % (
                 prim, len(undone), ", ".join(sorted(set(undone)))[:200]))
+        # Turbo3 2026-12-22: Construct layouts, auto-saves and bakes someone left on --copy aren't data: LP2p's old
+        # dev.autosave.json went to LP2q and LP2c here and failed construct_pad there (20261222-161257)
+        loc = {rel: v for rel, v in loc.items() if rel.replace("\\", "/") in man or not CONSTRUCT_USER.match(rel)}
         for c in self.copies[1:]:
             n, new = relink(c)
             for rel in loc:
@@ -1391,8 +1396,7 @@ class Train:
         import smoke
         tree = tree_of(commit)
         tags = self.scenario_tags()
-        data = "|".join(["%s:%s" % (m.branch, c) for m in self.members_in(commit) for c in m.data] +
-                        ["%s:manual:%s" % (m.branch, c) for m in self.members_in(commit) for c in m.manual])
+        data = self.data_key(commit)
         stops_s = self.stops_for(commit)
         stops = [s.strip() for s in stops_s.split(",") if s.strip()]
         key = ("smoke-%s|%s|%s|%s|%s" % (kind, self.a.copy, stops_s, tags, data), tree)
@@ -2298,6 +2302,63 @@ class Train:
                 return None, det
         return hi, bad_detail
 
+    def data_key(self, commit):
+        """The members' data steps in this commit (part of what a result belongs to)"""
+        return "|".join(["%s:%s" % (m.branch, c) for m in self.members_in(commit) for c in m.data] +
+                        ["%s:manual:%s" % (m.branch, c) for m in self.members_in(commit) for c in m.manual])
+
+    def confirm(self, tip, kind, keys):
+        """Turbo3 2026-12-22: before the LAST member is dropped. Its prefix is the tip itself, which the bisect never runs
+        again: it only saw the prefixes before it pass, later and maybe on other copies. Train 20261222-161257 dropped
+        team/turbo3 (merge tools only) that way: a leftover file on two copies failed the scenario once each and was used
+        up. So each failure runs on the tip twice more, at the same time on fresh copies: any failure = the drop
+        stands; both pass = it isn't this member's doing: a flake, in the report. True = the drop stands."""
+        import smoke
+        if getattr(self.a, "no_retry", False) or getattr(self.a, "no_confirm", False) or not keys or \
+                any(not k.startswith(("scen:", "stop:")) or k == "stop:scenarios" for k in keys):
+            return True
+        ok, _ = self.check_build(tip, (kind,))
+        if not ok:
+            return True
+        tree = tree_of(tip)
+        self.acquire_copies()
+        self.checkout(tip)
+        stage = smoke.stage_scenarios(self.a.wt)
+        fails = self.run_data(tip, stage)
+        if fails:
+            return True
+        data = self.data_key(tip)
+        if self.durations is None:
+            self.durations = scenario_durations()
+        items = []
+        for _ in (1, 2):
+            items += [{"name": k[5:], "scens": [k[5:]] if k.startswith("scen:") else [], "stops": [k[5:]] if k.startswith(
+                "stop:") else [], "ok": set(), "live": [], "runs": []} for k in sorted(keys)]
+        self.say("  confirm: every prefix before the last branch passes; %s twice more on the tip before it is dropped" %
+                 ", ".join(sorted(k[5:] for k in keys)))
+        self.phase_mark("confirm %s: %d run(s)" % (tree[:7], len(items)))
+        # own keys (…, "confirm"): these runs are evidence of their own, not a re-reading of the tip's results
+        self._attempts(tip, kind, tree, data, stage, self.build_dirs(tree)[kind], items, {}, lambda u: (
+            kind, tree, data + "|confirm", u), twins=False, early=True)
+        self.phase_mark(None)
+        if any(r["bad"] for i in items for r in i["runs"]) or not all(i["ok"] for i in items):
+            self.say("  confirm: it fails on the tip again: the drop stands")
+            return True
+        for mk in [x for x in self.memo if isinstance(x[0], str) and x[0].startswith("smoke-") and x[1] == tree]:
+            del self.memo[mk]       # the round's own verdict of this tree
+        for k in keys:
+            self.unit[(kind, tree, data, k)] = (True, "")
+            self.unconfirmed.append(k)
+            n = k if k.startswith("stop:") else k[5:]
+            record_flake(self.id, tree, n, {"verdict": "FAIL", "copy": "twice"}, {"verdict": "PASS", "copy": "twice"})
+        t = "%s failed twice on the tip, then passed twice on the same commit: NOT blamed on %s, nobody dropped; " \
+            "look at the test or at what is left on the copies" % (", ".join(sorted(k[5:] for k in keys)),
+                                                                  self.active()[-1].branch)
+        self.warns.append(t)
+        self.stop_notes.append(t)
+        self.say("  confirm: " + t)
+        return False
+
     # -- lanes (Turbo3 2026-12-22): which checks a member set needs
     def set_lane(self, name, why):
         self.lane = {"name": name, "why": why}
@@ -2468,6 +2529,8 @@ class Train:
                     return False
             if k is None:
                 raise Abort("main itself (%s) fails the %s check: %s. Nothing dropped." % (self.main[:7], name, why[:300]))
+            if name.startswith("smoke") and k == len(self.active()) and not self.confirm(tip, kind, keys):
+                return False
             m = self.active()[k - 1]
             good = [x.branch for x in self.active()[:k - 1]]
             before = self.prefix(k - 1)

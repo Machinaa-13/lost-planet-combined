@@ -149,6 +149,28 @@ def scen_wrong_suspect():
 
 
 @case
+def last_member_leftover():
+    """Train 20261222-161257: fails twice on the tip because of something left on the copies, then never again: the bisect
+    ends on the last branch (merge tools only): it must not be dropped, and the report must say so"""
+    return spec(THREE(), [{"unit": "scen:b.py", "needs": ["Cid1"], "runs": ["FAIL", "FAIL"]}]), lambda r: [
+        dropped(r) and "dropped %s" % dropped(r), r["rc"] and "rc %s" % r["rc"],
+        "NOT blamed on" not in r["merge_ps1"] and "not in merge.ps1", "b.py" not in r["flakes_json"] and "not in flakes.json"]
+
+
+@case
+def last_member_real_but_flaky():
+    """The last branch really breaks b.py, not every time: one more failure in the confirm keeps the drop"""
+    return spec(THREE(), [{"unit": "scen:b.py", "needs": ["Cid1"], "runs": ["FAIL", "FAIL", "PASS", "FAIL"]}]), lambda r: [
+        dropped(r) != ["Cid1"] and "dropped %s" % dropped(r)]
+
+
+@case
+def single_leftover_stop():
+    return spec([mem("Ann1")], [{"unit": "stop:lp1 223", "needs": ["Ann1"], "runs": ["FAIL", "FAIL"]}]), lambda r: [
+        dropped(r) and "dropped %s" % dropped(r), "NOT blamed on" not in r["merge_ps1"] and "not in merge.ps1"]
+
+
+@case
 def scen_two_culprits():
     """Two members break two things: both found, the third stays"""
     return spec(THREE(), [{"unit": "scen:a.py", "needs": ["Ann1"]}, {"unit": "scen:d.py", "needs": ["Cid1"]}]), lambda r: [
