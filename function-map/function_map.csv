@@ -4379,13 +4379,13 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x005bc310,386,FUN_005bc310,,DEFAULT,0,2,1,0,,,game,default (no library evidence),Rendering,all 2 callers are Rendering
 0x005bc4a0,1313,FUN_005bc4a0,,DEFAULT,0,1,5,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005bc9d0,513,FUN_005bc9d0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
-0x005bcbe0,1267,FUN_005bcbe0,,DEFAULT,0,1,5,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
+0x005bcbe0,1267,initMotionKind2,uEffect,USER_DEFINED,0,1,5,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005bd0e0,467,FUN_005bd0e0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005bd2c0,1594,FUN_005bd2c0,,DEFAULT,0,1,6,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005bd900,1226,FUN_005bd900,,DEFAULT,0,1,5,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005bddd0,1211,FUN_005bddd0,,DEFAULT,0,1,4,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005be290,1560,FUN_005be290,,DEFAULT,0,1,6,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
-0x005be8b0,1537,FUN_005be8b0,,DEFAULT,0,6,2,0,,,game,default (no library evidence),,
+0x005be8b0,1537,emitDirection,uEffect,USER_DEFINED,0,6,2,0,,,game,default (no library evidence),,
 0x005beec0,1879,FUN_005beec0,,DEFAULT,0,2,7,0,,,game,default (no library evidence),,
 0x005bf620,5207,FUN_005bf620,,DEFAULT,0,2,6,0,,,game,default (no library evidence),,
 0x005c0a80,470,FUN_005c0a80,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
