@@ -217,6 +217,7 @@ int NameBoxFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
     float keyH = H * 0.052f, gap = H * 0.008f;
     float ph = pad + sm * 1.6f + fs * 1.9f + sm * 2.2f + (g_sugg.empty() ? 0.f : keyH + gap * 3.f) + 5 * (keyH + gap) + sm * 2.2f + pad;
     float x0 = (W - pw) * 0.5f, y0 = (H - ph) * 0.5f, x1 = x0 + pw;
+    dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y0 + ph), WithA(col::Veil, (int)(235 * a)));   // the menu behind must not show through (Halo theme's panels are see-through)
     PanelFocus(dl, ImVec2(x0, y0), ImVec2(x1, y0 + ph), a, true);
     float y = y0 + pad, ix = x0 + pad, iw = pw - pad * 2.f;
     Text(dl, Font::Small, ImVec2(ix, y), Alpha(col::OrangeText, a), g_title.c_str(), sm * 0.12f);

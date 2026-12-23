@@ -69,6 +69,9 @@ def run(s):
                     pass
     s.cleanups.append(cleanup)
     s.cleanups.append(lambda: s.call("construct", "mode", "leave"))
+    if sess(s).get("active"):   # an earlier session (a test left it, or it is still leaving): end it first
+        s.call("construct", "mode", "leave")
+        wait(s, lambda: not sess(s).get("active"), 60, "an earlier Construct session ends")
     p0 = progress(s)
     before = layouts(s)
 

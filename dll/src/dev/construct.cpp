@@ -2193,7 +2193,16 @@ void SessTick() {
                 int n = FileItemCount(sf), na = FileItemCount(af);
                 bool fromAuto = na > 0 && (n < 0 || FileTime(af) > FileTime(sf));
                 if (!LoadNow(true, &why, fromAuto ? Stem() + ".autosave" : std::string())) Toast("Can't load the layout: %s", why.c_str());
-            } else if (FileItemCount(FileOf(Stem())) != -1) g_known.erase(Stem());   // NEW over a saved layout: saving asks first
+            } else {   // NEW: an empty layout, even when the last session on this map left its items in memory (the
+                       // title isn't an area we see change, so dev -> title -> dev kept them; found 2026-12-22)
+                DespawnAll();
+                ClearGrab();
+                g_sel.clear();
+                g_items.clear(); g_undo.clear(); g_redo.clear(); g_kept.clear();
+                g_nextId = 1; g_hover = 0; g_dirty = false;
+                g_mapSet = MapSet();
+                if (FileItemCount(FileOf(Stem())) != -1) g_known.erase(Stem());   // NEW over a saved layout: saving asks first
+            }
             if (g_mapSet.mission != g_sess.mission) SetMap(kPropMapMission, (float)g_sess.mission, &why);
             Toast("\"%s\"%s%s.   Esc: menu   %s play-test   H: all keys", ConstructModeLayoutName().c_str(), g_items.empty() ? " (new)" : "",
                   g_mapSet.mission ? ", mission ON in play-tests" : "", "Construct key:");
