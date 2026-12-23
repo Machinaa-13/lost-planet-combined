@@ -1214,6 +1214,11 @@ LP1_MATERIAL_LM_HEADROOM_MAX = 1.0
 # LPC_LP1_OWN_LM="" = off (the shared bake at 1.2 and the per-material bakes above).
 LP1_OWN_LM_STAGES = set(x for x in os.environ.get("LPC_LP1_OWN_LM", "s104").split(",") if x)
 TEMPLATE_LM_SCALE = 1.2   # a601's, lp1_mod.TEMPLATES word 20..22
+# The one place for this scale (agreed with Hive10 2026-12-23). Today s111's rock gets its level from lp1_scnshine.py (absolute
+# words 20..22). When s111 joins the list above, lp1_scnshine must read these words (its word 19 depends on them) and no longer
+# write them. Joining changes the light only: the exposure has its own list, lp1_look.LP1_OWN_LIGHT_LOOK.
+# Stages whose own bake leaves LP1's _OM out of the light: s111 is 9.2 % off LP1 with it, 5.6 % without (Hive10, 20 views).
+LP1_OWN_LM_NO_OM = {"s111"}
 
 
 def _py_lm_peak(src, scale, om, blend, q=0.999):
@@ -1259,7 +1264,8 @@ def lp1_material_lightmaps(e, mdl, rep, root, a, man):
         raw1 = mats1[mr["lp1"]]["raw"]
         names = [m1.textures[k - 1] if k else None for k in mats1[mr["lp1"]]["slots"]]
         s = f32(raw1[0x50 // 4])
-        om = names[8] if len(names) > 8 and names[8] and "_OM" in names[8].upper() and a.om else None
+        om = names[8] if len(names) > 8 and names[8] and "_OM" in names[8].upper() and a.om \
+            and not (own and a.stage.lower() in LP1_OWN_LM_NO_OM) else None
         omp = os.path.join(root, "lpc", om + ".tex") if om else None
         if omp and not os.path.exists(omp):
             om = omp = None

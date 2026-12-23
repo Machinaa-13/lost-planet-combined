@@ -1,10 +1,10 @@
 // Look9 2026-12-23: LP1's own picture average for the exposure (parity s104-VI28, notes\lp1-rules\look.md section 4).
 //
-// Why: LP1's uToneMapFilter limits every PIXEL to mMinLimit..mMaxLimit (0.35..1) and takes the plain average (0x45e2c,
-// 0x473f4). LP2's uToneMapControl averages the logarithm without limits, and limiting that average afterwards is not the
-// same: a dark rock or a dark Akrid in view pulled our exposure up and burned the snow out, while an all-dark view stopped
-// too early. Checked on real LP1's pictures at 15 cameras: La = mean(clamp(picture / 1.2, 0.35, 1)) within 2.4 %
-// (1.2 = LP1's level correct 180 / 150); the logarithmic average misses by 5 % and drifts with the share of dark pixels.
+// Why: LP1's uToneMapFilter limits every PIXEL to mMinLimit..mMaxLimit (0.35..1) and then averages the logarithm (shaders
+// 0x45e2c, 0x46a50, 0x473f4; s104's flags 0x1D pick that path). LP2's uToneMapControl averages the logarithm without
+// limits, and limiting that average afterwards is not the same: a dark rock or a dark Akrid in view pulled our exposure up
+// and burned the snow out, while an all-dark view stopped too early. Checked on real LP1 at 13 cameras with one factor for
+// all of them (lp1_look.py LP1_EXPOSURE "meter"): within 2.2 %.
 //
 // How: ID3D11DeviceContext::Draw is hooked. LP2's own measuring pass (4 vertices, a quarter-size half-float picture in t0,
 // a half as large R32_FLOAT target) says when the linear picture is ready; there a compute shader reads 128 x 72 points of
@@ -31,14 +31,14 @@ groupshared float part[64];
         uint n = i * 144 + j;
         float2 uv = (float2(n % 128, n / 128) + 0.5) / float2(128, 72);
         float l = dot(pic.Load(int3(uv * float2(w, h), 0)).rgb, float3(0.2125, 0.7154, 0.0721));
-        s += clamp(l > 0 ? l * k : 0, lo, hi);
+        s += log(clamp(l > 0 ? l * k : 0, lo, hi) + 1e-5);
     }
     part[i] = s;
     GroupMemoryBarrierWithGroupSync();
     if (i == 0) {
         float t = 0;
         for (uint q = 0; q < 64; q++) t += part[q];
-        res[0] = t / 9216;
+        res[0] = exp(t / 9216);
     }
 }
 )";

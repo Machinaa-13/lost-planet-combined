@@ -82,8 +82,8 @@ struct Look {                            // Lumen3 2026-11-07: lp1_look.txt
     // Look8 2026-12-22: "lp1exp <unit> <gray> <lo> <hi> <mc>" = LP1's own exposure outside (its uToneMapFilter with
     // EnableMaxLuminance; W = 1 / max^2 = 1 makes it linear: picture x mMiddleGray / La, La = the whole picture's average
     // luminance clamped to mMinLimit..mMaxLimit): exposure = unit x gray / clamp(mc / M, lo, hi). LP2 weights the middle
-    // of the picture (mCenterRegion / mCenterWeight +0x114 / +0x118); weight 0 = the whole picture, as LP1. Inside zones
-    // keep "adapt" and LP2's weight, blended by the inside share. "shadow <r> <g> <b> <a>" = LP1's uShadow mShadowColor:
+    // of the picture (mCenterRegion / mCenterWeight +0x114 / +0x118); weight 0 = the whole picture, as LP1. The same
+    // inside (Look9 2026-12-23: LP1 has one rule for the stage; "lp1meter" = LP1's own average). "shadow <r> <g> <b> <a>" = LP1's uShadow mShadowColor:
     // LP2's scenery shader does LM = lerp(LM, min(LM, ambient), mask x atten) in cast shadow, so ambient = rgb and both
     // attens = a (uAmbientLight mColor +0x40, mLightMapAtten +0x1A0, mEnvMapAtten +0x1A4) is LP1's rule exactly.
     bool haveExp = false, haveShadow = false;
@@ -123,7 +123,7 @@ float g_tmOrig[2];                       // its own mMinLuminance / mMaxLuminanc
 bool g_tmOurs;
 float g_tmCenter = 0.f;                  // Look8 2026-12-22: its own mCenterWeight, while g_tmCenterOurs
 bool g_tmCenterOurs = false;
-int g_lp1Exp = 0, g_lp1Shadow = 1;       // [LP1Look] LP1Exposure (test, off) / LP1Shadow
+int g_lp1Exp = 1, g_lp1Shadow = 1;       // [LP1Look] LP1Exposure / LP1Shadow (both on)
 float g_inShare = 0.f;                   // this frame's eased inside share (0 = outside)
 int g_adapt = 1;                         // Lumen8 2026-11-29: [LP1Look] Adapt (0 = the look's fixed lum)
 int g_adaptDoor = -1;                    // door "interior adapt on|off" (-1 = the ini's; the ini re-read every 10 s keeps it)
@@ -202,9 +202,9 @@ void ReadIni() {
     g_fGamma = (fg >= 0.f && fg <= 1.5f) ? fg : 0.5f;
     g_fSat = (fs >= 0.f && fs <= 1.5f) ? fs : 0.5f;
     g_adapt = IniF(L"Adapt", 1.f) != 0.f;   // Lumen8 2026-11-29
-    {   // Look8 2026-12-22: LP1Exposure=1 = lp1_look_exp.txt (LP1's exposure formula outside: right in clear weather, too
-        // dark in s104's snowfall, so off) / LP1Shadow=0 = LP2's own shaded ground
-        int e = IniF(L"LP1Exposure", 0.f) != 0.f;
+    {   // Look8 2026-12-22: LP1Exposure=1 = lp1_look_exp.txt where a stage has one (LP1's own exposure and curve; on since
+        // Look9 2026-12-23) / 0 = the fitted lp1_look.txt / LP1Shadow=0 = LP2's own shaded ground
+        int e = IniF(L"LP1Exposure", 1.f) != 0.f;
         if (e != g_lp1Exp) { g_lp1Exp = e; g_reload = true; }
         g_lp1Shadow = IniF(L"LP1Shadow", 1.f) != 0.f;
     }
@@ -618,7 +618,7 @@ float Lp1Meter(float scale, float lo, float hi);   // Look9 2026-12-23: lp1_mete
 namespace {
 
 // LP1's average of the picture (smoothed as g_adM), < 0 = no meter: the picture LP1 would have = ours x mMidGray x unit (the
-// tone map takes picture x mMidGray x exposure, mCompressRange cancels): both games then use the same level correct
+// tone map takes picture x mMidGray x exposure, mCompressRange cancels); meter[2] holds LP1's own factor (lp1_look.py)
 float MeterLa() {
     const float* w = g_look.meter;
     float mid = *(float*)(g_tm + 0xBC);
@@ -646,11 +646,10 @@ float ExposureLum() {
     float fit = lum * powf(c / g_look.adRef, g_look.adK);
     // Look8 2026-12-22: outside LP1's own law; the door's "interior adapt" test values win (g_expDoorOff)
     float la = MeterLa();   // Look9 2026-12-23
-    if (!g_look.haveExp || g_inShare >= 1.f || g_expDoorOff) return fit;
+    if (!g_look.haveExp || g_expDoorOff) return fit;
     const float* x = g_look.ex;
     if (la <= 0.f) la = (std::min)(x[3], (std::max)(x[2], x[4] / (std::max)(g_adM, 1e-3f)));
-    float e = x[0] * x[1] / la;
-    return g_inShare <= 0.f ? e : expf(logf(e) + (logf(fit) - logf(e)) * g_inShare);
+    return x[0] * x[1] / la;   // indoors too: LP1 has one rule for the whole stage
 }
 
 void ExposureWrite(bool on) {
@@ -665,8 +664,7 @@ void ExposureWrite(bool on) {
             float* cw = (float*)(g_tm + 0x118);   // Look8 2026-12-22: mCenterWeight (0 = the whole picture, LP1's average)
             if (g_look.haveExp) {
                 if (!g_tmCenterOurs) { g_tmCenter = *cw; g_tmCenterOurs = true; }
-                float want = g_tmCenter * g_inShare;
-                if (*cw != want) *cw = want;
+                if (*cw != 0.f) *cw = 0.f;
             } else if (g_tmCenterOurs) { *cw = g_tmCenter; g_tmCenterOurs = false; }
         } else {
             if (g_tmCenterOurs) { *(float*)(g_tm + 0x118) = g_tmCenter; g_tmCenterOurs = false; }
