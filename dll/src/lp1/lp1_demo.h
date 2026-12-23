@@ -43,7 +43,7 @@ const char* Lp1DemoLookName();               // Cine2 2026-11-07: the demo on sc
 
 // ---- overlay (mission.cpp Lp1MissionOverlayWanted / Lp1MissionDraw, Present thread)
 bool Lp1DemoOverlayWanted();
-void Lp1DemoDraw();
+void Lp1DemoDraw(bool covered = false);   // Roar7 2026-12-23: covered = one of our full-screen menus is open (mission.cpp Lp1RadioCovered): nothing drawn
 void Lp1DemoScreenUp();                      // Cine5 2026-11-25: the flow's next screen (InterMission) drew: a
                                              // mission end's held black can go (mission.cpp Lp1MissionDraw)
 bool Lp1DemoHolding();                       // Cine5 2026-11-25: black held after a mission's closing demos
