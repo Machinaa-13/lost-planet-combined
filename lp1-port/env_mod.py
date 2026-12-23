@@ -27,7 +27,7 @@ Where the settings live
 Output (new files): lpc\\<stage>\\env\\Light_<area>.sdl, Filter_<area>.sdl, Efc_<area>.sdl, lpc\\<stage>\\Scr_<area>_nosky.sdl,
 lpc\\redirect_env.txt, lpc\\redirect_env_nosky.txt, lpc\\<stage>\\env\\env_report.json
 """
-import argparse, json, os, struct, sys
+import argparse, json, math, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import mtlib, stage_mod
@@ -432,6 +432,20 @@ def own_group_lines(env, points):
         g = int(p.get("mGroup", (0x2000,))[0]) & 0xFFFFFFFF
         if g & 2 and not g & 0x2000:
             out.append("lamp %d %.6f %.6f %.6f" % ((g,) + tuple(p["mPos"][:3])))
+    return out
+
+
+def light_point_lines(stage):
+    """Doors1 2026-12-23: LP1 lights a unit at the centre of its bounding sphere (unit +0x2A0). Read live on s223 this is the
+    body's middle for people, VSs and props, as in LP2, but for the NEVEC doors uOm8317 the joint at the hinge edge: 148.6
+    along the door's +x, floor height (LP2: the door's middle, 174.5 up).
+    centre <LP2's centre x y z> <LP1's light point x y z>"""
+    import lp1_doorlamps
+    out = []
+    for r in lp1_doorlamps.door_records(stage):
+        x, y, z = r["pos"][:3]
+        t = math.radians(r["yaw"])
+        out.append("centre %.1f %.1f %.1f %.1f %.1f %.1f" % (x, y + 174.5, z, x + 148.6 * math.cos(t), y, z - 148.6 * math.sin(t)))
     return out
 
 
@@ -1109,8 +1123,10 @@ def main():
                             a.stage in UNIT_POINT_LIGHT_STAGES or not OBJ_LIGHT_OLD,
                             sl["spots"] if a.stage in SPOT_LIGHT_STAGES and SPOT_LIGHTS else ())   # Lumen10 2026-12-02
     rep["lp1_stage_lights"].update(spots=len(sl["spots"]), shadows=len(sl["shadows"]))
-    if sl["shadows"]:   # Lumen10 2026-12-02: lp1_shadowlights.cpp reads it
-        stage_mod.write(os.path.join(a.out, a.stage, "env", "shadowlights.txt"), shadow_lights_txt(sl["shadows"], own=[] if OBJ_LIGHT_OLD else own_group_lines(env, sl["points"])).encode("ascii"))
+    centres = [] if OBJ_LIGHT_OLD else light_point_lines(a.stage)
+    if sl["shadows"] or centres:   # Lumen10 2026-12-02: lp1_shadowlights.cpp reads it
+        own = [] if OBJ_LIGHT_OLD else own_group_lines(env, sl["points"]) + centres
+        stage_mod.write(os.path.join(a.out, a.stage, "env", "shadowlights.txt"), shadow_lights_txt(sl["shadows"], own=own).encode("ascii"))
         rep["files"].append("lpc\\%s\\env\\shadowlights.txt" % a.stage)
     outs.append((lt.name, "lpc\\%s\\env\\Light_%s" % (a.stage, a.area), data)); rep["log"] += log
     ft = tpl("Filter", "Filter_windows")

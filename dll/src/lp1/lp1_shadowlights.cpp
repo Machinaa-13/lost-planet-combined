@@ -43,6 +43,10 @@ struct OwnGroup {
     int kind;            // 0 sun: v = the direction (+0x1A0), 1 the hemisphere (there is one), 2 lamp: v = the place (+0x1B0)
     uint32_t group;
     float v[3];
+    // kind 3, LP1's light point of a unit whose bounding sphere sits elsewhere in LP1: LP1 lights a unit at its sphere's
+    // centre (unit +0x2A0), LP2 at its own (+0x210). The NEVEC door uOm8317: v = LP2's centre (the door's middle), to =
+    // LP1's (its joint at the hinge edge, floor height). LP2's point lit s223's walkway door by a lamp LP1 doesn't use.
+    float to[3];
 };
 std::vector<Shadow> g_sh;
 std::vector<OwnGroup> g_ownGroup;
@@ -109,6 +113,11 @@ void Load(const std::string& stage) {
             g_ownGroup.push_back(og);
             continue;
         }
+        if (sscanf(ln, "centre %f %f %f %f %f %f", &og.v[0], &og.v[1], &og.v[2], &og.to[0], &og.to[1], &og.to[2]) == 6) {
+            og.kind = 3;
+            g_ownGroup.push_back(og);
+            continue;
+        }
         if (sscanf(ln, "%15s %u %f", kind, &g, &s.k) != 3) continue;
         const char* r = ln;
         for (int sp = 0; sp < 3 && *r; r++) if (*r == ' ') sp++;
@@ -136,7 +145,7 @@ volatile LONG g_dimmed;
 
 void Publish() {
     Tab* t = nullptr;
-    if (g_on != 0 && g_perUnit > 0 && !g_sh.empty()) {
+    if (g_on != 0 && g_perUnit > 0 && (!g_sh.empty() || !g_ownGroup.empty())) {
         const size_t ns = sizeof(Shadow) * g_sh.size(), no = sizeof(OwnGroup) * g_ownGroup.size();
         t = (Tab*)malloc(sizeof(Tab) + ns + no);
         if (t) {
@@ -176,6 +185,20 @@ float Shade(const Tab* t, uint32_t g, const float* p) {
     return m;
 }
 
+// LP1's light point for the unit with this light sphere (LP2 unit +0x210; the door's radius there is the default 100),
+// kind 3 rows, else the sphere's centre. The door's centre doesn't move when it opens; people and VSs in the doorway
+// have theirs at another height (~95 / 190+ against 174.5).
+const float* LightPoint(const float* ball) {
+    const Tab* t = g_tab;
+    if (!t) return ball;
+    for (int i = 0; i < t->no; i++) {
+        const OwnGroup& o = t->o[i];
+        if (o.kind == 3 && fabsf(ball[0] - o.v[0]) < 3.f && fabsf(ball[2] - o.v[2]) < 3.f && fabsf(ball[1] - o.v[1]) < 3.f)
+            return o.to;
+    }
+    return ball;
+}
+
 // ball: the object's bounding sphere (x y z r); sh: the answer, 36 floats (0x90 bytes)
 void Dim(uint8_t* light, int kind, const float* ball, float* sh) {
     const Tab* t = g_tab;
@@ -195,9 +218,10 @@ template <int N> char __fastcall hkSh(uint8_t* self, void* edx, void* ctx, const
     // LP1 to its centre (0x005B4060). LP2's way lights big units (VSs, bosses) too strongly, so LP1 stages get radius 0.
     float centre[4];
     const float* b = ball;
-    if (N == 2 && g_lp1Stage) { centre[0] = ball[0]; centre[1] = ball[1]; centre[2] = ball[2]; centre[3] = 0.f; b = centre; }
+    const float* p = g_lp1Stage ? LightPoint(ball) : ball;
+    if (N == 2 && g_lp1Stage) { centre[0] = p[0]; centre[1] = p[1]; centre[2] = p[2]; centre[3] = 0.f; b = centre; }
     char ok = g_orig[N](self, edx, ctx, b, sh);
-    if (ok) Dim(self, N, ball, sh);
+    if (ok) Dim(self, N, p, sh);
     return ok;
 }
 
