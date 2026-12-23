@@ -124,7 +124,8 @@ std::vector<Foot> g_feet;   // twin.txt "foot <class> <LP1 set> [g=<n>] [mat=<ar
 // hit=unit / hit=scene (Fx4): LP1 makes different sets for a shell hitting a unit (uShellEffect00::vfunc_42: sh0001
 // group 0) and the scene (vfunc_43: sh0003 group 1, the surface's material variant, along the surface normal); LP2 asks
 // the same list from both, uShell00::vfunc_93 0x00DEB4B0 (unit) and vfunc_94 0x00DEC8A0 (scene, hooked below)
-struct Rule { std::string lp2, cls, lp1; Mode mode = M_AT; int g = -1, g2 = -1, mat = -1, idx = -1, gi = -1, hit = -1; float up = 0.f; bool gfloor = false, free = false, replace = false, ok = false; unsigned hits = 0, fails = 0, none = 0; };
+struct Rule { std::string lp2, cls, lp1; Mode mode = M_AT; int g = -1, g2 = -1, mat = -1, idx = -1, gi = -1, hit = -1; float up = 0.f; bool gfloor = false, free = false, replace = false, ok = false; unsigned hits = 0, fails = 0, none = 0;
+             std::vector<int> joints; unsigned jointHits = 0, jointMiss = 0; };
 // Fx4: contact <class> <LP1 set> g= mat=: an Akrid's ground-contact dust (LP1 uAk15::vfunc_458; see hkContactDust)
 struct Contact { std::string cls, lp1; int g = 0, mat = 0; unsigned n = 0, none = 0, fails = 0; };
 std::vector<Contact> g_contacts;
@@ -217,6 +218,14 @@ void ReadRules() {
         // on body joints; at the carcass origin the slow ice pieces started in the snow and were never seen; the
         // carcass's joint matrices are not kept up, a joint read gave (0, 0, 0))
         { const char* hash = strchr(line, '#'); const char* u = strstr(line, " up="); if (u && (!hash || u < hash)) r.up = (float)atof(u + 4); }
+        // Break6 2026-12-23 (m01-VI19): " joints=<LP1 ids>" (with " free") = LP1's joint instances, one file each
+        // (<set>_j<id>.efl), spawned at that joint's world position: LP1 starts its shatter pieces on the body's joints
+        // (the frozen carcass keeps its joints posed until it is removed, read in LP2h on s104); joint -1 ones stay in
+        // <set>.efl at the carcass + up=
+        { const char* hash = strchr(line, '#'); const char* js = strstr(line, " joints=");
+          if (js && (!hash || js < hash)) for (const char* q = js + 8; *q >= '0' && *q <= '9';) {
+              char* e2 = nullptr; long v = strtol(q, &e2, 10); if (e2 == q) break;
+              r.joints.push_back((int)v); q = e2; if (*q == ',') q++; } }
         g_rules.push_back(r);
     }
     fclose(f);
@@ -454,6 +463,14 @@ bool Twin(const Rule& r, u8* owner, float* info, unsigned idx, bool main, const 
     Enqueue(p);
     return true;
 }
+// Break6: a unit's joint world position by LP1 joint id (+0x258 id -> index map, +0x254 joints 0x90 each, +0x80)
+bool FxJointPos(u8* u, int id, float out[3]) {
+    u8* remap = nullptr; u8* J = nullptr; u8 ix = 0xFF; uint32_t n = 0;
+    if (!Rd(u + 0x258, &remap) || !Rd(u + 0x254, &J) || !remap || !J || id < 0 || id > 255) return false;
+    if (!Rd(remap + id, &ix) || ix == 0xFF || !Rd(u + 0x250, &n) || ix >= n) return false;
+    return Rd(J + ix * 0x90 + 0x80, &out[0]) && Rd(J + ix * 0x90 + 0x84, &out[1]) && Rd(J + ix * 0x90 + 0x88, &out[2])
+        && std::isfinite(out[0]) && std::isfinite(out[1]) && std::isfinite(out[2]);
+}
 bool Do(const Rule& r, u8* owner, u8* parent, float pos[3], float dir[3], int joint, unsigned idx) {
     std::string base = kTwinDir + r.lp1;
     Rule rr = r;   // gi: LP2 picks the request index by size where LP1 picks the group (T-ENG: 4 sizes each)
@@ -476,7 +493,8 @@ bool Do(const Rule& r, u8* owner, u8* parent, float pos[3], float dir[3], int jo
     std::string e;
     if (r.mode == M_MUZZLE) e = WithGroup(base, HeldByYou(owner) ? rr.g : (rr.g2 >= 0 ? rr.g2 : rr.g)) + vsuf;
     else e = WithGroup(base, rr.g) + vsuf;
-    if (!EflThere(e)) { w.none++; return vsuf.size() > 0; }   // a variant without instances: LP1 makes nothing
+    const bool jointSets = parent && r.free && !r.joints.empty();
+    if (!jointSets && !EflThere(e)) { w.none++; return vsuf.size() > 0; }   // a variant without instances: LP1 makes nothing
     void* fx = nullptr;
     if (r.mode == M_MUZZLE) {
         u8 j = 1;
@@ -489,8 +507,21 @@ bool Do(const Rule& r, u8* owner, u8* parent, float pos[3], float dir[3], int jo
         fx = SpawnOn(e, on, joint < 0 ? 0 : joint);
         if (fx && r.replace && !g_children.empty() && g_children.back().fx.raw() == fx) g_children.back().rule = ri;
     } else if (parent && r.free) {   // Break5: at the parent, not on it (pos is local to it: the parent's position)
-        world[1] += r.up;
-        fx = SpawnAt(e, parent, world, dir);
+        float at[3] = {world[0], world[1] + r.up, world[2]};
+        if (EflThere(e)) fx = SpawnAt(e, parent, at, dir);
+        for (int jid : r.joints) {   // Break6: LP1's joint instances at the joint (a bad read: the carcass + up=, as before)
+            std::string ej = e + "_j" + std::to_string(jid);
+            if (!EflThere(ej)) continue;
+            float jp[3] = {};
+            bool ok = FxJointPos(parent, jid, jp);
+            float dx = jp[0] - world[0], dy = jp[1] - world[1], dz = jp[2] - world[2];
+            if (!ok || !(dx * dx + dy * dy + dz * dz < 800.f * 800.f) || (jp[0] == 0.f && jp[1] == 0.f && jp[2] == 0.f)) {
+                for (int k = 0; k < 3; k++) jp[k] = at[k];
+                w.jointMiss++;
+            } else w.jointHits++;
+            void* f2 = SpawnAt(ej, parent, jp, dir);
+            if (!fx) fx = f2;
+        }
     } else if (parent) {   // as LP2 places its own: on the parent's joint, the position / direction local to it
         fx = SpawnOn(e, parent, joint < 0 ? 0 : joint);
         if (fx) {
@@ -1290,7 +1321,8 @@ Json FxTwinCommand(const std::vector<std::string>& args, const std::string& agen
     Json rs = Json::Array();
     for (Rule& r : g_rules) {
         char b[320];
-        _snprintf_s(b, _TRUNCATE, "%s %s -> %s (%u ok, %u failed, %u nothing for the variant)", r.lp2.c_str(), r.cls.c_str(), r.lp1.c_str(), r.hits, r.fails, r.none);
+        _snprintf_s(b, _TRUNCATE, "%s %s -> %s (%u ok, %u failed, %u nothing for the variant%s)", r.lp2.c_str(), r.cls.c_str(), r.lp1.c_str(), r.hits, r.fails, r.none,
+            r.joints.empty() ? "" : (", joints " + std::to_string(r.joints.size()) + ": " + std::to_string(r.jointHits) + " at the joint, " + std::to_string(r.jointMiss) + " not read").c_str());
         rs.push(Json(std::string(b)));
     }
     j["rules"] = rs;
