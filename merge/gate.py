@@ -671,6 +671,14 @@ def _locked_main():
             sys.exit(train.flakes_list(a))
         if a.queue_list:
             sys.exit(train.queue_list(a))
+        if a.queue:   # 2026-12-22: a script that works before it looks at --help never gets into main
+            import test_safeargs
+            careless = test_safeargs.problems_of_branch(ml.WORK, a.branch or ml.team_branch(a.name))
+            if careless:
+                print("not queued: %s\n(safeargs.check(__doc__) as the first line of the script, or argparse; "
+                      "lp1-port\\safeargs.py, merge\\test_safeargs.py)" % "\n            ".join(
+                          "%s: %s" % x for x in sorted(careless.items())))
+                sys.exit(2)
         sys.exit(train.queue_remove(a) if a.unqueue else train.queue_add(a))
     if a.speculate:   # Turbo2: its own worktree / copies / folders; one speculation at a time (its own lock)
         main(a)

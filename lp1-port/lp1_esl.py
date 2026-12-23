@@ -423,6 +423,8 @@ def parse_efa(path, out=sys.stdout):
         w('  seq %2d start %2d: %s' % (i, s, ' '.join(fr)))
 
 if __name__ == '__main__':
+    import safeargs
+    safeargs.check(__doc__)
     args = sys.argv[1:]
     notes = '--notes' in args
     for a in [x for x in args if x != '--notes']:

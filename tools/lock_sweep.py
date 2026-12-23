@@ -67,6 +67,9 @@ def sweep(path, dry):
     print(path, n, "guarded skipped", skipped)
 
 
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lp1-port"))
+import safeargs  # noqa: E402
+safeargs.check(__doc__)
 dry = "--dry" in sys.argv
 for p in [a for a in sys.argv[1:] if a != "--dry"]:
     sweep(p, dry)
