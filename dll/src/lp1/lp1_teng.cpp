@@ -33,13 +33,13 @@
 // VS drain in LP1 drain mode). Notes: notes\engine\units-and-characters.md "T-ENG rules (Thermal)", notes\lp1-missions.md.
 #include "../lpc.h"
 #include "lp1_teng.h"
-#include "../dev/construct_profile.h"   // Forge9m 2026-12-22: no LP1 drain in Construct's EMPTY profile
 #include <intrin.h>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
 #include <atomic>
+#include "../dev/construct_profile.h"   // Forge9m 2026-12-22: no LP1 drain in Construct's EMPTY profile
 
 #pragma intrinsic(_ReturnAddress)
 
