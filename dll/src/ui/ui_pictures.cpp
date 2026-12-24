@@ -59,10 +59,11 @@ static ID3D11ShaderResourceView* LoadPng(const std::wstring& file) {
 }
 
 // The picture for a stage, or null (no file yet). Keys tried: LP1 "lp1_s104" from the table name; LP2
-// "lp2_2_01" and "lp2_2_1".
+// "lp2_2_01" and "lp2_2_1"; Forge10: the dev room "dev" (written by work\ui-assets\map_pictures.py, as missing maps).
 ID3D11ShaderResourceView* ChapterPicture(const StageEntry& st) {
     std::string keys[2];
-    if (st.game == 1) {
+    if (st.game == 1 && st.lp1Table.find("redirect_dev") != std::string::npos) keys[0] = "dev";
+    else if (st.game == 1) {
         size_t p = st.lp1Table.find("_s");
         while (p != std::string::npos && !(p + 5 <= st.lp1Table.size() && isdigit((unsigned char)st.lp1Table[p + 2])))
             p = st.lp1Table.find("_s", p + 1);
@@ -84,6 +85,25 @@ ID3D11ShaderResourceView* ChapterPicture(const StageEntry& st) {
         if (it->second) return it->second;
     }
     return nullptr;
+}
+
+// Forge10: the file name (no .png) ChapterPicture looks for first; "" if the stage has none
+std::string PictureKey(const StageEntry& st) {
+    if (st.game == 1 && st.lp1Table.find("redirect_dev") != std::string::npos) return "dev";
+    if (st.game == 1) {
+        size_t p = st.lp1Table.find("_s");
+        while (p != std::string::npos && !(p + 5 <= st.lp1Table.size() && isdigit((unsigned char)st.lp1Table[p + 2])))
+            p = st.lp1Table.find("_s", p + 1);
+        return p == std::string::npos ? std::string() : "lp1_" + st.lp1Table.substr(p + 1, 4);
+    }
+    char a[32];
+    sprintf_s(a, "lp2_%d_%02d", st.episode, st.area);
+    return a;
+}
+// Forge10: forget the pictures that were missing (map_pictures.py may have written them since), so the map list
+// shows a new one without a restart
+void PicturesForgetMissing() {
+    for (auto it = g_cache.begin(); it != g_cache.end();) it = it->second ? std::next(it) : g_cache.erase(it);
 }
 
 // Atrium 2026-11-02: any picture under nativePC\lpc\ui\ (e.g. "maps\RADER_MAP_1_01_A101_1_ID_HQ.png"), cached

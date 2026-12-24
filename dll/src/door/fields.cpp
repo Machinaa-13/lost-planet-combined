@@ -191,6 +191,7 @@ bool GetLp1PickupMg(double* v) { return Lp1PickupsDoorGet("mgRounds", v); }
 #define LOADOUTF(n) bool GetLp1Loadout_##n(double* v) { return Lp1LoadoutDoorGet(#n, v); }   // Loadout1 2026-12-08
 LOADOUTF(rule) LOADOUTF(applied) LOADOUTF(applies) LOADOUTF(pending)
 LOADOUTF(keep) LOADOUTF(kept) LOADOUTF(carry)   // Roar6 2026-12-23: KEEP WEAPONS
+LOADOUTF(respawns)   // Roar7 2026-12-23
 bool SetLp1LoadoutRule(double v) { ui::IniWrite(L"Rules", L"Loadout", v != 0 ? "Game" : "Custom"); return true; }
 bool GetLp1PickupOffers(double* v) { return Lp1PickupsDoorGet("offers", v); }
 bool GetLp1PickupGrenades(double* v) { return Lp1PickupsDoorGet("grenades", v); }
@@ -676,6 +677,7 @@ const Field kFields[] = {
     {"lp1.loadoutKeep", nullptr, 0, T::Fn, 0, 1, false, "lp1", "host rule [Rules] KeepWeapons (Roar6): 1 On = an LP1 mission start keeps what you carried out of the mission before; a Retry / restart gives that set again", GetLp1Loadout_keep, NoSet},
     {"lp1.loadoutKept", nullptr, 0, T::Fn, -1, 99, false, "lp1", "KEEP WEAPONS: the mission whose start set LPCStats.ini [KeepWeapons] holds for you (-1 none)", GetLp1Loadout_kept, NoSet},
     {"lp1.loadoutCarry", nullptr, 0, T::Fn, 0, 1, false, "lp1", "KEEP WEAPONS: 1 = you left a cleared mission's last stage and what you carried waits for the next mission's start", GetLp1Loadout_carry, NoSet},
+    {"lp1.loadoutRespawns", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "Roar7: LP2 respawns (co-op / Lp1Continue=0) given the Retry's set (KEEP WEAPONS: the kept set; else LP1's start set)", GetLp1Loadout_respawns, NoSet},
     {"lp1.loadoutPending", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = this load's LP1 loadout waits for your body to stand", GetLp1Loadout_pending, NoSet},
     {"lp1.pickupMgRounds", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "MG rounds taken off what players carry on LP1 stages (aArea_1_08 kept them: endless MG) since the start", GetLp1PickupMg, NoSet},
     {"lp1.pickupOffers", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "same-weapon pickup tests answered yes by LP1's rule (carried < max) on LP1 stages since the start", GetLp1PickupOffers, NoSet},

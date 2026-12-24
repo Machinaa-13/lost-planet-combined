@@ -85,6 +85,7 @@ const float kPickRadius[] = {90.f, 90.f, 320.f, 160.f, 110.f, 80.f, 120.f, 100.f
 const float kCentreUp[] = {90.f, 25.f, 220.f, 100.f, 90.f, 40.f, 0.f, 60.f, 60.f, 60.f, 60.f, 60.f};   // pieces / zones: above their top
 constexpr float kLightUp = 100.f;   // Forge8: a light shines 1 m above its marker's ground point
 int g_maxLights = 16;               // Forge8: [Construct] MaxLights (each is a per-pixel light on everything in range)
+std::string g_pieceStyle;           // Forge10: the surface the next building blocks get ("" = each piece's default)
 unsigned g_fxEpoch = 1;             // Forge8: +1 at each edit / play-test start: one-shot effects and sounds fire again
 bool IsFx(T t) { return t == T::Light || t == T::Effect || t == T::Sound; }
 
@@ -119,6 +120,7 @@ struct Item {
     double goneAt = 0;          // Play: when the live unit (or a spawner's enemy) went (respawn timer)
     bool occluded = false;      // Edit: its marker is behind a wall / piece from the camera (drawn faint)
     KitPlaced kit;              // building blocks: the collision entry and the uScr that draws it (construct_kit.cpp)
+    std::string style;          // Forge10: building blocks: surface style id ("" = the piece's default; construct_kit.h)
     std::string why;            // last spawn failure
 };
 
@@ -314,6 +316,7 @@ door::Json ItemJson(const Item& i, bool live) {
     if (i.type == T::Teleport) j["channel"] = i.channel;
     if (i.type == T::Light) { j["colour"] = i.colour; j["bright"] = (double)i.bright; j["range"] = (double)i.range; }   // Forge8
     if (i.type == T::Sound) j["request"] = i.request;
+    if (i.type == T::Piece && !i.style.empty()) j["surface"] = i.style;   // Forge10
     if (i.modes) {   // Forge7: gametype labels
         door::Json m = door::Json::Array();
         for (int k = 0; k < kModeCount; k++) if ((i.modes >> k) & 1) m.push(door::Json(kModeKey[k]));
@@ -323,6 +326,7 @@ door::Json ItemJson(const Item& i, bool live) {
         j["live"] = IsLive(i);
         if (!i.why.empty()) j["why"] = i.why;
         if (g_mode == Mode::Edit) j["occluded"] = i.occluded;
+        if (i.type == T::Piece) if (u8* u = i.kit.scr.getQuick()) { char a[16]; _snprintf_s(a, _TRUNCATE, "0x%08X", (unsigned)(uintptr_t)u); j["look_unit"] = a; }   // Forge10 (door raw reads)
         if (!InMode(i)) j["out_mode"] = true;   // Forge7: not in the gametype the play-test previews
         if (i.type == T::Weapon && i.cls.compare(0, 3, "uWp") == 0) { u8* u = i.unit.getQuick(); short r = 0; if (u && Rd(u + 0x20FE, &r)) j["rounds"] = (int)r; if (u && Taken(i, u)) j["held"] = true; }
         if (i.type == T::Spawner && g_mode == Mode::Play) { int n = i.unit.getQuick() ? 1 : 0; for (auto& m : i.more) n += m.first.getQuick() ? 1 : 0; j["alive"] = n; }
@@ -360,6 +364,8 @@ bool ItemFromJson(const door::Json& j, Item* it, std::string* why) {
     it->bright = (float)(std::max)(0.05, (std::min)(8.0, j.num("bright", 1)));
     it->range = (float)(std::max)(100.0, (std::min)(5000.0, j.num("range", 1000)));
     it->request = (std::max)(0, (std::min)(65535, (int)j.num("request", 0)));
+    it->style = it->type == T::Piece ? j.str("surface") : std::string();   // Forge10 (unknown ids fall back to the default)
+    if (it->style.size() > 31) it->style.clear();
     it->modes = 0;
     if (const door::Json* m = j.get("modes"))   // Forge7: gametype labels (unknown names ignored)
         if (m->type == door::Json::Arr)
@@ -646,7 +652,7 @@ void SpawnLive(Item& i) {
         if (!Me()) { i.why = "not in gameplay"; return; }
         KitRemove(&i.kit);       // what is left of an earlier area instance (files)
         std::string why;
-        if (KitPlace(i.cls, i.pos, i.yaw, &i.kit, &why, i.pitch, i.roll)) i.why = why.empty() ? "" : "look: " + why;
+        if (KitPlace(i.cls, i.pos, i.yaw, &i.kit, &why, i.pitch, i.roll, i.style)) i.why = why.empty() ? "" : "look: " + why;
         else { i.why = why; Log("construct: #%u piece %s not placed: %s", i.id, i.cls.c_str(), why.c_str()); }
         return;
     }
@@ -782,6 +788,7 @@ Item Data(const Item& i) {
     d.pitch = i.pitch; d.roll = i.roll; d.rate = i.rate;
     d.modes = i.modes;   // Forge7
     d.colour = i.colour; d.bright = i.bright; d.range = i.range; d.request = i.request;   // Forge8
+    d.style = i.style;   // Forge10
     return d;
 }
 
@@ -827,6 +834,7 @@ bool ApplyEdit(const Edit& e, std::string* why, Edit* inverse) {
                        it->pitch != e.item.pitch || it->roll != e.item.roll ||
                        it->count != e.item.count || (it->type == T::Weapon && it->ammo != e.item.ammo) || it->modes != e.item.modes ||
                        it->colour != e.item.colour || it->bright != e.item.bright || it->range != e.item.range || it->request != e.item.request ||
+                       it->style != e.item.style ||   // Forge10: a new surface = a new look
                        (IsFx(it->type) && it->respawn != e.item.respawn);   // Forge8: lights / effects / sounds show the change at once
         if (respawn) Despawn(*it);
         it->type = e.item.type; it->cls = e.item.cls; memcpy(it->pos, e.item.pos, sizeof(it->pos)); it->yaw = WrapYaw(e.item.yaw); it->team = e.item.team; it->locked = e.item.locked;
@@ -836,6 +844,7 @@ bool ApplyEdit(const Edit& e, std::string* why, Edit* inverse) {
         it->rate = e.item.rate;
         it->modes = e.item.modes;   // Forge7
         it->colour = e.item.colour; it->bright = e.item.bright; it->range = e.item.range; it->request = e.item.request;   // Forge8
+        it->style = e.item.style;   // Forge10
         SpawnLive(*it);
     } else {
         auto f = std::find_if(g_items.begin(), g_items.end(), [&](const Item& i) { return i.id == e.id; });
@@ -2294,6 +2303,15 @@ bool SetProp(unsigned id, int field, float val, std::string* why) {
         if (!Tilts(it->type)) { *why = "only building blocks and kill zones tilt"; return false; }
         (field == kPropPitch ? e.item.pitch : e.item.roll) = WrapTilt(val);
         break;
+    case kPropStyle: {   // Forge10: the next pieces you place get the same surface
+        if (it->type != T::Piece) { *why = "surface: building blocks only"; return false; }
+        const auto& st = KitStyles();
+        if (st.empty()) { *why = "the kit has no surface styles (run work\\lp1-port\\construct_kit.py)"; return false; }
+        int n = (int)st.size(), k = (((int)lroundf(val)) % n + n) % n;
+        e.item.style = st[k].id;
+        g_pieceStyle = st[k].id;
+        break;
+    }
     case kPropResetRot: if (g_grab == id) ClearGrab(); return ResetRotation(id, why);
     case kPropSnapNow: if (g_grab == id) ClearGrab(); return SnapNow(id, why);
     case kPropRate: if (it->type != T::Zone || it->cls == "killzone") { *why = "rate: heat / cold zones only"; return false; } e.item.rate = (std::max)(1.f, (std::min)(1000.f, val)); break;
@@ -2323,6 +2341,7 @@ Item PaletteItem(const float pos[3], float yaw) {
     it.cls = p.cls;
     memcpy(it.pos, pos, 12);
     it.yaw = yaw;
+    if (it.type == T::Piece) it.style = g_pieceStyle;   // Forge10: the surface chosen last ("" = each piece's default)
     return it;
 }
 float FacingYaw() {   // the way the camera looks, snapped
@@ -3041,6 +3060,12 @@ std::string FxLabel(const Item& i) {   // Forge8: "Light: warm", "Effect: om8317
     std::string n = s == std::string::npos ? i.cls : i.cls.substr(s + 1);
     return i.type == T::Effect ? "Effect: " + n : "Sound: " + n + " #" + std::to_string(i.request);
 }
+void StyleView(const Item& i, ConstructItemView& iv) {   // Forge10: the surface a building block shows
+    if (i.type != T::Piece) return;
+    std::string s = KitStyleFor(i.cls, i.style);
+    const auto& st = KitStyles();
+    for (int k = 0; k < (int)st.size(); k++) if (st[k].id == s) { iv.style = k; iv.styleLabel = st[k].label; }
+}
 ConstructItemView ItemView(const Item& i) {   // Forge6: one item for the UI (the layout's, or a ghost)
     const KitPieceInfo* k = i.type == T::Piece ? KitFind(i.cls) : nullptr;
     ConstructItemView iv{i.id, (int)i.type, i.cls, {i.pos[0], i.pos[1], i.pos[2]}, i.yaw, IsLive(i), !IsLive(i) && !i.why.empty(), i.locked,
@@ -3050,6 +3075,7 @@ ConstructItemView ItemView(const Item& i) {   // Forge6: one item for the UI (th
     iv.soft = i.soft; iv.channel = i.channel; iv.pitch = i.pitch; iv.roll = i.roll; iv.rate = i.rate;
     iv.colour = i.colour; iv.bright = i.bright; iv.range = i.range; iv.request = i.request; iv.respawn = i.respawn;   // Forge8
     if (IsFx(i.type)) iv.label = FxLabel(i);
+    StyleView(i, iv);   // Forge10
     return iv;
 }
 extern std::atomic<unsigned> g_propsId;   // (below)
@@ -3076,6 +3102,7 @@ void BuildView() {
         iv.outMode = !InMode(i);
         iv.colour = i.colour; iv.bright = i.bright; iv.range = i.range; iv.request = i.request;   // Forge8
         if (IsFx(i.type)) iv.label = FxLabel(i);
+        StyleView(i, iv);   // Forge10
         v.items.push_back(iv);
         if (i.type != T::Piece && i.type != T::Spawn) {
             v.liveUnits += i.unit.getQuick() ? 1 : 0;
@@ -3204,7 +3231,8 @@ std::atomic<double> g_toastSeen{0};
 const char* kPropNames[] = {"", "team", "order", "respawn", "ammo", "count", "type", "lock", "yaw", "width", "depth", "height", "soft", "channel",
                             "x", "y", "z", "pitch", "roll", "resetrot", "snapnow", "rate", "floor",
                             "modes", "speed", "gravity", "weather", "fog", "preview",
-                            "load", "autosave", "leave", "colour", "bright", "range", "request", "mission", "levelitems"};   // Forge9: + mission, levelitems   // door names of ConstructProp (Forge7: + labels, map; Forge8: + load, autosave, leave, lights, sounds)
+                            "load", "autosave", "leave", "colour", "bright", "range", "request", "mission", "levelitems",   // Forge9: + mission, levelitems
+                            "surface"};   // Forge10   // door names of ConstructProp (Forge7: + labels, map; Forge8: + load, autosave, leave, lights, sounds)
 int PropField(const std::string& name) { for (int k = 1; k < kPropLast; k++) if (name == kPropNames[k]) return k; return 0; }
 
 char DikChar(int dik) {   // letters / digits / space for the library search
@@ -3681,6 +3709,7 @@ bool ConstructModeStart(const ConstructMapChoice& m, const std::string& stemIn, 
     if (!g_enabled) { *why = "Construct is switched off ([Construct] Enabled=0)"; return false; }
     if (g_sessAtomic) { *why = "a Construct session is already running"; return false; }
     if (m.key.empty()) { *why = "no map chosen"; return false; }
+    g_pieceStyle.clear();   // Forge10: each session starts with the pieces' own default surface
     std::string stem = stemIn.empty() ? (cont ? m.key : ConstructLayoutNewStem(m.key)) : stemIn;
     if (!StemOfMap(m.key, stem)) { *why = "that layout isn't on this map"; return false; }
     ConstructLayoutInfo li;
@@ -4355,6 +4384,13 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
         b["items"] = g_maxItems; b["vs"] = g_maxVs; b["spawners"] = g_maxSpawners; b["pieces"] = g_maxPieces;
         b["max_lights"] = g_maxLights;   // Forge8
         j["kit"] = KitStatus();
+        {   // Forge10: surface styles, the look in use, the next pieces' surface
+            door::Json st = door::Json::Array();
+            for (auto& s : KitStyles()) st.push(door::Json(s.id));
+            j["styles"] = st;
+            j["kit_look"] = KitObjectLook() ? "object" : "scenery";
+            j["next_surface"] = g_pieceStyle.empty() ? std::string("default") : g_pieceStyle;
+        }
         j["havok"] = KitHavokStatus();
         j["tables"] = Lp1CurrentTable();
         {   // Forge3: the play-test bake
@@ -4521,6 +4557,11 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
             if (!f || a.size() < (action ? 3u : 4u)) { *why = "prop <id> team|order|respawn|ammo|count|type|lock|yaw|width|depth|height|soft|channel|x|y|z|pitch|roll <value> | prop <id> resetrot|snapnow"; return Step::Failed; }
             float v = num(3);
             if (f == kPropType) { RefreshPalette(); int k = PalFind(arg(3)); if (k < 0) { *why = "not in the palette: " + arg(3); return Step::Failed; } v = (float)k; }
+            if (f == kPropStyle && !isdigit((unsigned char)arg(3)[0])) {   // Forge10: prop <id> surface wood
+                v = -1.f;
+                for (int k = 0; k < (int)KitStyles().size(); k++) if (Lower(arg(3)) == KitStyles()[k].id) v = (float)k;
+                if (v < 0) { *why = "surface: one of the kit's styles (construct status: styles)"; return Step::Failed; }
+            }
             if (f == kPropLock || f == kPropSoft) v = (Lower(arg(3)) == "on" || arg(3) == "1") ? 1.f : 0.f;
             if (f == kPropMapWeather || f == kPropMapFog) v = (Lower(arg(3)) == "on" || arg(3) == "1") ? 1.f : 0.f;   // Forge7
             if (f == kPropMapPreview) { v = -1.f; for (int k = 0; k < kModeCount; k++) if (Lower(arg(3)) == kModeKey[k]) v = (float)k; }
@@ -4611,6 +4652,11 @@ Json ConstructCommand(const std::vector<std::string>& args, const std::string& a
             if (g_mode == Mode::Edit && a.size() < 2) UpdateCursor();
             ok = ResetRotation(uid(1), why);
             res = "rotation reset";
+        } else if (sub == "kitlook") {   // Forge10: kitlook 1|0: the lit object look or the old scenery copy (A / B)
+            KitSetObjectLook(arg(1) != "0" && Lower(arg(1)) != "off");
+            for (auto& i : g_items) if (i.type == T::Piece) { Despawn(i); SpawnLive(i); }
+            res = KitObjectLook() ? "object look" : "scenery look";
+            ok = true;
         } else if (sub == "floor") {   // Forge6: floor [id]: drop to the floor (no id: what you point at, or the selection)
             if (g_mode == Mode::Edit && a.size() < 2) UpdateCursor();
             ok = DropToFloor(a.size() > 1 ? uid(1) : 0, why);
