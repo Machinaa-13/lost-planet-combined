@@ -42,9 +42,9 @@ def run(s):
     s.ok("write", "player.mLife", 300, unsafe=True)
     M.rule(s, "WeakSpots", "Triple", 2)
     M.rule(s, "LifeSteal", "On", 1)
-    st, l0 = s.read("mods.stolen"), s.read(key)
+    st, l0 = s.read("mods.stolen"), M.rd(s, key)
     M.ring_shots(s, a, key, enough=5)
-    got, lost = s.read("mods.stolen") - st, l0 - s.read(key)
+    got, lost = s.read("mods.stolen") - st, l0 - M.rd(s, key)
     s.check("LIFE STEAL with WEAK SPOTS Triple: 5 % of the damage really done", lost > 500 and abs(got - 0.05 * lost) < 0.01 * lost,
             stolen=got, enemy_lost=lost)
     # never above the maximum: put back to 3 below it all the time while hits on the glowing back land (180, worth 9 life;
@@ -60,7 +60,7 @@ def run(s):
             s.call("write", "player.mLife", 997, unsafe=True)
             v = []
             for _ in range(8):
-                v.append(s.read("player.mLife"))
+                v.append(M.rd(s, "player.mLife"))
                 time.sleep(0.01)
             top += v
             full += max(v) >= 1000

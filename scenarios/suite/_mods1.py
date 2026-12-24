@@ -48,6 +48,19 @@ def raw(s, a, t):
     return v - (1 << 32) if t == "s32" and v and v >> 31 else v
 
 
+def rd(s, key, limit=5.0):
+    """s.read that tries again: while the game stands still for a second (a busy PC) the door calls the player "not
+    available now". Still not there after <limit> s = the error, as before."""
+    t0 = time.time()
+    while True:
+        try:
+            return s.read(key)
+        except Exception:
+            if time.time() - t0 > limit:
+                raise
+            time.sleep(0.1)
+
+
 def s16(s, a):
     v = raw(s, a & ~3, "u32")
     h = ((v or 0) >> (16 if a & 2 else 0)) & 0xFFFF
@@ -127,15 +140,15 @@ def pos(s, a):
 
 def drops(s, key, want, sec, refill=None):
     """the first <want> life drops of <key> (at most <sec> s)"""
-    out, t0, l = [], time.time(), s.read(key)
+    out, t0, l = [], time.time(), rd(s, key)
     while time.time() - t0 < sec and len(out) < want:
-        q = s.read(key)
+        q = rd(s, key)
         if q < l - 0.5:
             out.append(round(l - q, 1))
         l = q
         if refill and q < refill / 2:
             s.ok("write", key, refill, unsafe=True)
-            l = s.read(key)
+            l = rd(s, key)
         time.sleep(0.008)
     return out
 
@@ -150,11 +163,11 @@ def ring_shots(s, a, key, sec=0.8, enough=0, limit=90):
         p = pos(s, a)
         s.teleport(p[0] + 700 * math.sin(math.radians(ang)), p[1] + 5, p[2] + 700 * math.cos(math.radians(ang)), settle=0.4)
         _aim.aim(s, [p[0], p[1] + 100, p[2]], tol=0.5)
-        l = s.read(key)
+        l = rd(s, key)
         s.write("dev.fire", 1, undo=False)
         t0 = time.time()
         while time.time() - t0 < sec:
-            q = s.read(key)
+            q = rd(s, key)
             if q < l - 0.01:
                 d = round(l - q, 1)
                 tot[d] += 1
