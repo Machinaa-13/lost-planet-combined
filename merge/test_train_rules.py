@@ -467,10 +467,17 @@ def main():
     names = [n for n in CASES if not args or n in args]
     built = [CASES[n]() for n in names]
     res = L.run_all([(s, None) for s, _ in built], width=max(4, min(24, (os.cpu_count() or 8) * 3 // 4)))
+    # Turbo3 2026-12-24: a lab has 240 s of wall time. With the PC at 100 % (65 cl.exe of other builds) 11 and 18 of the cases
+    # ran out of it and read as rule failures. Those, and only those, go once more, 4 at a time.
+    late = [i for i, r in enumerate(res) if str(r.get("error", "")).startswith("timed out")]
+    if late:
+        print("%d case(s) ran out of time (a full PC?), once more: %s" % (len(late), ", ".join(names[i] for i in late)))
+        for i, r in zip(late, L.run_all([(built[i][0], None) for i in late], width=4)):
+            res[i] = r
     failed = 0
     for n, (_, check), r in zip(names, built, res):
         if "error" in r:
-            bad = [r["error"][-1500:]]
+            bad = [r["error"][:40].split(":")[0] + ": " + r["error"][-1500:]]
         else:
             try:
                 bad = [b for b in check(r) if b]
