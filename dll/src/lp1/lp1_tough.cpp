@@ -653,7 +653,7 @@ float __fastcall hkV174Base(u8* s, void* e, float d, int sh, u8* h) { return Wea
 // games' shell table: 80; ~1730 cm/s measured in both). LP2 aims from the hand at the reticle point and adds more lift:
 // pitch 0 -> 17.5 deg and 3 deg off the camera's yaw, so at 7 m ours flew over a Dongo (LP1 6/6 hits, ours 2/11).
 // uShell01::vfunc_52 0x00DF11A0 (thiscall, no args) is the release: it builds the Havok body and gives it mSpd
-// (uCharacter +0xC30) as its velocity (0x00808720), then clears mSpd. Before it runs, on LP1 stages only, a uShell01H
+// (uCharacter +0xC30) as a linear impulse (0x00808720; Doorpush: slot 0x4C, not the velocity setter), then clears mSpd. Before it runs, on LP1 stages only, a uShell01H
 // thrown by you (+0xCFC = your character + 0x2000; mShellType +0x13D8 was 12) gets mSpd tilted to LP1's elevation
 // (length and LP2's yaw kept: with the camera's yaw the throw passed 45 cm right of a Dongo at 4 m), and its fuse
 // (mMoveTimer +0x1460, counts down in 1/30 s units; LP2 starts it at 80 = 2.67 s) set to [LP1Test] GrenadeFuse:

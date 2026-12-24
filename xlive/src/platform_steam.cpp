@@ -266,6 +266,13 @@ public:
         const char* v = SteamAPI_ISteamMatchmaking_GetLobbyData(mm_, lobby, key);
         return v ? v : "";
     }
+    void LobbySetMemberData(uint64_t lobby, const char* key, const std::string& value) override {
+        SteamAPI_ISteamMatchmaking_SetLobbyMemberData(mm_, lobby, key, value.c_str());
+    }
+    std::string LobbyGetMemberData(uint64_t lobby, uint64_t user, const char* key) override {
+        const char* v = SteamAPI_ISteamMatchmaking_GetLobbyMemberData(mm_, lobby, user, key);
+        return v ? v : "";
+    }
     int LobbyMembers(uint64_t lobby, uint64_t* out, int cap) override {
         int n = SteamAPI_ISteamMatchmaking_GetNumLobbyMembers(mm_, lobby);
         if (!out) return n;

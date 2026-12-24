@@ -24,6 +24,7 @@ namespace ui { bool ThemeDoorGet(const char* name, double* v); bool ThemeDoorSet
 #include "../lp1/lp1_flow.h"         // Flow 2026-11-24: LP1 AI partners rule (lp1.partners*)
 #include "../lp1/lp1_squaddrop.h"    // Drops 2026-11-26: squad weapon drops rule (lp1.squaddrops*)
 #include "../teng_supplier.h"         // Supplier 2026-11-26: T-ENG SUPPLIER rule (teng.supplier*)
+#include "../mods.h"                  // Mods1 2026-12-23: gameplay modifiers (mods.*)
 #include "../lp1/lp1_pickups.h"     // Pickup 2026-11-26: LP1 pickup rules (lp1.pickup*)
 #include "../lp1/lp1_loadout.h"     // Loadout1 2026-12-08: LP1 start loadout (lp1.loadout*)
 #include "../lp1/lp1_wp03.h"        // Wp03 2026-12-02: LP1's energy gun (lp1.wp03*)
@@ -155,6 +156,11 @@ bool GetHudRayTest(double* v) { *v = UiHudPlates(6); return true; }
 bool GetHudLp1Boss(double* v) { *v = UiHudPlates(7); return true; }   // HudFeel 2026-12-02
 bool GetHudLp2BossSkipped(double* v) { *v = UiHudPlates(8); return true; }
 bool GetHudLp1Msg2(double* v) { *v = UiHudPlates(9); return true; }   // HudFeel 2026-12-02
+bool GetHudPostArrow(double* v) { *v = UiPostArrow(0); return true; }   // PostArrow 2026-12-23
+bool GetHudPostArrowLast(double* v) { *v = UiPostArrow(1); return true; }
+bool GetHudPostArrowNext(double* v) { *v = UiPostArrow(2); return true; }
+bool GetHudPostArrowDist(double* v) { *v = UiPostArrow(3); return true; }
+bool GetHudPostArrowData(double* v) { *v = UiPostArrow(4); return true; }
 bool SetHudRayTest(double v) { if (v) UiHudRayTest(); return true; }
 bool GetUiPostCard(double* v) { *v = TabCardVisible() ? 1 : 0; return true; }
 bool SetUiPostCard(double v) { return TabCardTest(v); }
@@ -193,6 +199,7 @@ bool GetLp1PickupMg(double* v) { return Lp1PickupsDoorGet("mgRounds", v); }
 LOADOUTF(rule) LOADOUTF(applied) LOADOUTF(applies) LOADOUTF(pending)
 LOADOUTF(keep) LOADOUTF(kept) LOADOUTF(carry)   // Roar6 2026-12-23: KEEP WEAPONS
 LOADOUTF(respawns)   // Roar7 2026-12-23
+LOADOUTF(throws)     // Nades 2026-12-23
 bool SetLp1LoadoutRule(double v) { ui::IniWrite(L"Rules", L"Loadout", v != 0 ? "Game" : "Custom"); return true; }
 bool GetLp1PickupOffers(double* v) { return Lp1PickupsDoorGet("offers", v); }
 bool GetLp1PickupGrenades(double* v) { return Lp1PickupsDoorGet("grenades", v); }
@@ -230,6 +237,7 @@ bool GetBanderoDamage(double* v) { return Lp1BanderoDoorGet("damage", v); }
 bool GetBanderoMagazine(double* v) { return Lp1BanderoDoorGet("magazine", v); }
 bool GetHudHandColor(double* v) { return ui::HudAmmoDoorGet("handColor", v); }   // AmmoHud 2026-11-28
 bool GetHudHandCount(double* v) { return ui::HudAmmoDoorGet("handCount", v); }
+bool GetHudLeftCount(double* v) { return ui::HudAmmoDoorGet("leftCount", v); }   // Nades 2026-12-23
 bool GetLp1FlowBusy(double* v) { *v = Lp1FlowBusy() ? 1 : 0; return true; }
 bool NoSet(double) { return false; }
 // Hint 2026-11-24: LP1's hint screens (lp1\lp1_hints.cpp); writes run at the safe point (game thread)
@@ -304,7 +312,7 @@ KEYSF(sel) KEYSF(step)   // Expo 2026-11-07
 #define MENUF(n) bool GetMn_##n(double* v) { return ui::MenuDoorGet(#n, v); } bool SetMn_##n(double v) { return ui::MenuDoorSet(#n, v); }
 MENUF(mx) MENUF(my) MENUF(click) MENUF(rclick) MENUF(wheel) MENUF(nav) MENUF(padNav) MENUF(changes) MENUF(editing) MENUF(hitList) MENUF(hitRow) MENUF(hitShown) MENUF(hitY) MENUF(hitX) MENUF(hitVX) MENUF(hitLX) MENUF(hitRX) MENUF(screen) MENUF(sel) MENUF(edit) MENUF(top) MENUF(value)
 MENUF(modCat) MENUF(modCatSel) MENUF(modSel) MENUF(modValue) MENUF(modChanged) MENUF(modResetAsk) MENUF(ruleCount) MENUF(catCount) MENUF(catErrors) MENUF(modReread)
-MENUF(modCatChanged0) MENUF(modCatChanged1) MENUF(modCatChanged2) MENUF(modCatChanged3) MENUF(modCatChanged4) MENUF(modCatChanged5) MENUF(modCatChanged6) MENUF(modCatChanged7)
+MENUF(modCatChanged0) MENUF(modCatChanged1) MENUF(modCatChanged2) MENUF(modCatChanged3) MENUF(modCatChanged4) MENUF(modCatChanged5) MENUF(modCatChanged6) MENUF(modCatChanged7) MENUF(modCatChanged8)
 MENUF(con_group) MENUF(con_map) MENUF(con_mission) MENUF(con_maps) MENUF(con_act) MENUF(con_layouts) MENUF(con_ask)   // Forge9: CONSTRUCT's map screen
 #undef MENUF
 // menu themes (ui\ui_theme.cpp, MenuTheme2 2026-12-03)
@@ -349,6 +357,12 @@ MLF(patched) MLF(phantoms) MLF(messages)
 TENGF(mode) TENGF(fromHost) TENGF(level) TENGF(drained) TENGF(emptyLoss) TENGF(healLife) TENGF(healEnergy) TENGF(heals) TENGF(steps)
 TENGF(startSets) TENGF(startWas)   // Flow3 2026-11-25
 TENGF(hitLoss) TENGF(hitDrains)   // Diff2 2026-12-10
+// Mods1 2026-12-23: gameplay modifiers (src\mods.cpp)
+#define MODSF(n) bool GetMods_##n(double* v) { return ModsDoorGet("mods." #n, v); }
+MODSF(senses) MODSF(speed) MODSF(damage) MODSF(size) MODSF(weak) MODSF(ammo) MODSF(rate) MODSF(blast)
+MODSF(armor) MODSF(gravity) MODSF(steal) MODSF(hitsEnemy) MODSF(hitsArmor) MODSF(hitsWeak) MODSF(lastFactor) MODSF(lastShape)
+MODSF(stolen) MODSF(speedUnits) MODSF(speedOwn) MODSF(rateTicks) MODSF(blasts) MODSF(blastWas) MODSF(blastNow) MODSF(gravityCalls) MODSF(sized)
+#undef MODSF
 #define MCF(n) bool GetMc_##n(double* v) { return MouseClipDoorGet(#n, v); }
 MCF(confine) MCF(simulateActive) MCF(simulateLoss) MCF(clipTest) MCF(clipMode) MCF(clipHeld) MCF(clipOurs) MCF(clipBy)
 MCF(clipCaller) MCF(clipLastNull) MCF(clipL) MCF(clipT) MCF(clipR) MCF(clipB) MCF(clipNowL) MCF(clipNowT) MCF(clipNowR)
@@ -532,6 +546,32 @@ const Field kFields[] = {
     {"cheat.energy", nullptr, 0, T::Fn, 0, 1, true, "player", "infinite T-ENG: mEnergy kept at mEnergyMax", GetEnergy, SetEnergy},
     {"cheat.notarget", nullptr, 0, T::Fn, 0, 1, true, "player", "notarget: enemies' target searches and getTarget skip you (on foot and your VS)", GetNoTarget, SetNoTarget},  // Ghost 2026-11-06
     {"cheat.notargetHits", nullptr, 0, T::Fn, 0, 0, false, "player", "notarget: times an enemy search / target answer skipped you since the start", GetNoTargetHits, NoSet},  // Ghost 2026-11-06
+    // Mods1 2026-12-23: gameplay modifiers, the host rule in force (a co-op guest: the host's) and what each has done
+    {"mods.senses", nullptr, 0, T::Fn, 0, 0, false, "player", "ENEMY SENSES in force: 0 Normal 1 Dull 2 Sharp", GetMods_senses, NoSet},
+    {"mods.speed", nullptr, 0, T::Fn, 0, 0, false, "player", "ENEMY SPEED in force: 0 Normal 1 Slow 2 Fast", GetMods_speed, NoSet},
+    {"mods.damage", nullptr, 0, T::Fn, 0, 0, false, "player", "ENEMY DAMAGE in force: 0 Normal 1 Half 2 Double", GetMods_damage, NoSet},
+    {"mods.size", nullptr, 0, T::Fn, 0, 0, false, "player", "AKRID SIZE in force: 0 Normal 1 Small 2 Big", GetMods_size, NoSet},
+    {"mods.weak", nullptr, 0, T::Fn, 0, 0, false, "player", "WEAK SPOTS in force: 0 Normal 1 Double 2 Triple", GetMods_weak, NoSet},
+    {"mods.ammo", nullptr, 0, T::Fn, 0, 0, false, "player", "AMMO in force: 0 Normal 1 Bottomless", GetMods_ammo, NoSet},
+    {"mods.rate", nullptr, 0, T::Fn, 0, 0, false, "player", "FIRE RATE in force: 0 Normal 1 Fast 2 Slow", GetMods_rate, NoSet},
+    {"mods.blast", nullptr, 0, T::Fn, 0, 0, false, "player", "BLAST SIZE in force: 0 Normal 1 Big 2 Huge", GetMods_blast, NoSet},
+    {"mods.armor", nullptr, 0, T::Fn, 0, 0, false, "player", "VS ARMOR in force: 0 Normal 1 Sturdy 2 Fragile", GetMods_armor, NoSet},
+    {"mods.gravity", nullptr, 0, T::Fn, 0, 0, false, "player", "GRAVITY in force: 0 Normal 1 Low 2 Moon", GetMods_gravity, NoSet},
+    {"mods.steal", nullptr, 0, T::Fn, 0, 0, false, "player", "LIFE STEAL in force: 0 Off 1 On", GetMods_steal, NoSet},
+    {"mods.hitsEnemy", nullptr, 0, T::Fn, 0, 0, false, "player", "hits on your side ENEMY DAMAGE changed", GetMods_hitsEnemy, NoSet},
+    {"mods.hitsArmor", nullptr, 0, T::Fn, 0, 0, false, "player", "hits VS ARMOR changed", GetMods_hitsArmor, NoSet},
+    {"mods.hitsWeak", nullptr, 0, T::Fn, 0, 0, false, "player", "hits WEAK SPOTS raised", GetMods_hitsWeak, NoSet},
+    {"mods.lastFactor", nullptr, 0, T::Fn, 0, 0, false, "player", "the last changed hit: its damage factor", GetMods_lastFactor, NoSet},
+    {"mods.lastShape", nullptr, 0, T::Fn, 0, 0, false, "player", "the last changed hit: hit shape", GetMods_lastShape, NoSet},
+    {"mods.stolen", nullptr, 0, T::Fn, 0, 0, false, "player", "life LIFE STEAL gave you back", GetMods_stolen, NoSet},
+    {"mods.speedUnits", nullptr, 0, T::Fn, 0, 0, false, "player", "enemy updates ENEMY SPEED changed", GetMods_speedUnits, NoSet},
+    {"mods.speedOwn", nullptr, 0, T::Fn, 0, 0, false, "player", "enemy updates it left alone (scripted, in the air, frozen, dead)", GetMods_speedOwn, NoSet},
+    {"mods.rateTicks", nullptr, 0, T::Fn, 0, 0, false, "player", "shot-timer ticks FIRE RATE changed", GetMods_rateTicks, NoSet},
+    {"mods.blasts", nullptr, 0, T::Fn, 0, 0, false, "player", "explosions of your side / objects made", GetMods_blasts, NoSet},
+    {"mods.blastWas", nullptr, 0, T::Fn, 0, 0, false, "player", "the last explosion: LP2 radius", GetMods_blastWas, NoSet},
+    {"mods.blastNow", nullptr, 0, T::Fn, 0, 0, false, "player", "the last explosion: radius in force", GetMods_blastNow, NoSet},
+    {"mods.gravityCalls", nullptr, 0, T::Fn, 0, 0, false, "player", "jump steps GRAVITY changed", GetMods_gravityCalls, NoSet},
+    {"mods.sized", nullptr, 0, T::Fn, 0, 0, false, "player", "living Akrid AKRID SIZE has changed", GetMods_sized, NoSet},
     {"teng.mode", nullptr, 0, T::Fn, 0, 0, false, "player", "THERMAL ENERGY rule in force: 0 Normal (LP2), 1 LP1 drain, 2 Infinite ([Rules] ThermalEnergy; a co-op guest: the host's)", GetTeng_mode, NoSet},  // Thermal 2026-11-24
     {"teng.fromHost", nullptr, 0, T::Fn, 0, 0, false, "player", "1 = the rule came from the session host (co-op guest)", GetTeng_fromHost, NoSet},  // Thermal 2026-11-24
     {"teng.level", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 difficulty level for the drain (0 Easy .. 3 Extreme, from LP2's difficulty)", GetTeng_level, NoSet},  // Thermal 2026-11-24
@@ -582,12 +622,12 @@ const Field kFields[] = {
     {"menu.edit", nullptr, 0, T::Fn, 0, 0, false, "ui", "row being edited (click-to-edit), -1 none", GetMn_edit, NoSet},
     {"menu.top", nullptr, 0, T::Fn, 0, 0, false, "ui", "first row shown (modifiers, stage list)", GetMn_top, NoSet},
     {"menu.value", nullptr, 0, T::Fn, 0, 0, false, "ui", "the selected row's value index (modifiers: option; campaign: game / stage / difficulty)", GetMn_value, NoSet},
-    {"menu.modCat", nullptr, 0, T::Fn, -1, 7, true, "ui", "modifiers (Roar6): the open category, -1 = the category list (write N opens it; lobby list and pause page alike)", GetMn_modCat, SetMn_modCat},
-    {"menu.modCatSel", nullptr, 0, T::Fn, 0, 0, false, "ui", "the category list's highlighted row (0..7, 8 RESET ALL, 9 BACK)", GetMn_modCatSel, NoSet},
+    {"menu.modCat", nullptr, 0, T::Fn, -1, 8, true, "ui", "modifiers (Roar6): the open category, -1 = the category list (write N opens it; lobby list and pause page alike)", GetMn_modCat, SetMn_modCat},
+    {"menu.modCatSel", nullptr, 0, T::Fn, 0, 0, false, "ui", "the category list's highlighted row (0..8, 9 RESET ALL, 10 BACK)", GetMn_modCatSel, NoSet},
     {"menu.modSel", nullptr, 0, T::Fn, 0, 0, false, "ui", "the highlighted rule (kRules index; ruleCount = BACK, ruleCount + 1 = the category's RESET)", GetMn_modSel, NoSet},
     {"menu.modValue", nullptr, 0, T::Fn, 0, 0, false, "ui", "the highlighted rule's option index (-1 on BACK / RESET)", GetMn_modValue, NoSet},
     {"menu.modChanged", nullptr, 0, T::Fn, 0, 0, false, "ui", "rules off their default (all categories)", GetMn_modChanged, NoSet},
-    {"menu.modResetAsk", nullptr, 0, T::Fn, 0, 0, false, "ui", "the RESET YES / NO box: -1 none, 0..7 that category, 8 everything", GetMn_modResetAsk, NoSet},
+    {"menu.modResetAsk", nullptr, 0, T::Fn, 0, 0, false, "ui", "the RESET YES / NO box: -1 none, 0..8 that category, 9 everything", GetMn_modResetAsk, NoSet},
     {"menu.ruleCount", nullptr, 0, T::Fn, 0, 0, false, "ui", "rules in the modifiers list", GetMn_ruleCount, NoSet},
     {"menu.catCount", nullptr, 0, T::Fn, 0, 0, false, "ui", "modifier categories", GetMn_catCount, NoSet},
     {"menu.catErrors", nullptr, 0, T::Fn, 0, 0, false, "ui", "0 = every rule in exactly one category (else see LPC.log 'ui: modifiers:')", GetMn_catErrors, NoSet},
@@ -600,6 +640,7 @@ const Field kFields[] = {
     {"menu.modCatChanged5", nullptr, 0, T::Fn, 0, 0, false, "ui", "rules off their default in category 5", GetMn_modCatChanged5, NoSet},
     {"menu.modCatChanged6", nullptr, 0, T::Fn, 0, 0, false, "ui", "rules off their default in category 6", GetMn_modCatChanged6, NoSet},
     {"menu.modCatChanged7", nullptr, 0, T::Fn, 0, 0, false, "ui", "rules off their default in category 7", GetMn_modCatChanged7, NoSet},
+    {"menu.modCatChanged8", nullptr, 0, T::Fn, 0, 0, false, "ui", "rules off their default in category 8", GetMn_modCatChanged8, NoSet},
     {"ui.theme", nullptr, 0, T::Fn, 0, 1, true, "ui", "menu theme: 0 Halo, 1 Lost Planet (write = switch live, not saved; the settings row saves [UI] Theme)", GetTh_theme, SetTh_theme},
     {"ui.themeReload", nullptr, 0, T::Fn, 1, 1, true, "ui", "write 1 = reload the theme data (nativePC\\lpc\\ui\\themes\\<id>.theme overrides the built-in data)", GetTh_themeReload, SetTh_themeReload},
     {"ui.themeGame", nullptr, 0, T::Fn, 0, 2, false, "ui", "the game the theme's second accent follows now (1 LP1 frost, 2 LP2 violet)", GetTh_themeGame, NoSet},
@@ -620,6 +661,11 @@ const Field kFields[] = {
     {"hud.lp1Boss", nullptr, 0, T::Fn, 0, 0, false, "ui", "HudFeel 2026-12-02: LP1's boss gauge (bottom centre) drawn now (new HUD, LP1 stage)", GetHudLp1Boss, NoSet},
     {"hud.lp2BossSkipped", nullptr, 0, T::Fn, 0, 0, false, "ui", "HudFeel 2026-12-02: LP2's own boss / area gauge is up but left out (LP1 stage)", GetHudLp2BossSkipped, NoSet},
     {"hud.lp1Message2Skipped", nullptr, 0, T::Fn, 0, 0, false, "ui", "HudFeel 2026-12-02: LP2 uMessage2 draws (the \"+500\" at a data post) left out on LP1 stages so far", GetHudLp1Msg2, NoSet},
+    {"hud.postArrow", nullptr, 0, T::Fn, 0, 0, false, "ui", "PostArrow 2026-12-23: LP1's arrow to the next data post: alpha drawn now (0..0.88)", GetHudPostArrow, NoSet},
+    {"hud.postArrowLast", nullptr, 0, T::Fn, 0, 0, false, "ui", "PostArrow: LP1 number of the highest taken post within 100 m (-1 none)", GetHudPostArrowLast, NoSet},
+    {"hud.postArrowNext", nullptr, 0, T::Fn, 0, 0, false, "ui", "PostArrow: LP1 number the arrow points at (-1 none)", GetHudPostArrowNext, NoSet},
+    {"hud.postArrowDist", nullptr, 0, T::Fn, 0, 0, false, "ui", "PostArrow: distance to that post (m, x / z)", GetHudPostArrowDist, NoSet},
+    {"hud.postArrowData", nullptr, 0, T::Fn, 0, 0, false, "ui", "PostArrow: lpc\\lp1_postarrow.json loaded", GetHudPostArrowData, NoSet},
     {"hud.rayTest", nullptr, 0, T::Fn, 0, 1, true, "ui", "Nameplates 2026-11-28: write 1 = one sight ray (the nameplates' wall test) from 1 m above you to 4 m below; read 1 blocked / 0 clear / -1 failed / -9 not run", GetHudRayTest, SetHudRayTest},
     {"ui.objective", nullptr, 0, T::Fn, -1, 69, true, "ui", "current objective: LP2 = its number (PDA +0x1BE4, MsgGJ 0x684+n, -1 none), LP1 = the current step row; write (LP2 test) = set the PDA number as LP2's radio window does (Brief 2026-11-07)", GetUiObjective, SetUiObjective},
     {"ui.objectiveSince", nullptr, 0, T::Fn, -1, 1e9, false, "ui", "seconds since the current objective changed (-1 never; the UPDATED pulse shows for 8 s) (Brief 2026-11-07)", GetUiObjectiveSince, NoSet},
@@ -741,6 +787,8 @@ const Field kFields[] = {
     {"lp1.wp03Lp2Fx", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "LP2 effect requests of uWp03 / uShell04 replaced by LP1's since the start", GetLp1Wp03Lp2Fx, NoSet},
     {"hud.handColor", nullptr, 0, T::Fn, 0, 255, false, "ui", "the hand weapon slot colour LP2's weapon panel feed gives the HUDs (cockpit +0x97; 6 = unlimited: infinity sign)", GetHudHandColor, NoSet},
     {"hud.handCount", nullptr, 0, T::Fn, -1, 1e6, false, "ui", "the hand weapon rounds both HUDs show (cockpit +0xA0)", GetHudHandCount, NoSet},
+    {"hud.leftCount", nullptr, 0, T::Fn, -1, 1e6, false, "ui", "the grenade number both HUDs show (left slot, cockpit +0xB4)", GetHudLeftCount, NoSet},
+    {"lp1.loadoutThrows", nullptr, 0, T::Fn, -1, 1000, false, "lp1", "hand grenades you can still throw (weapon count / cost per throw, rounded up; -1 = none carried)", GetLp1Loadout_throws, NoSet},
     {"ui.lp2screens", nullptr, 0, T::Fn, 0, 1, false, "ui", "1 = LP2's own results scene without our Action Report over it (its old Flash screens would show)", GetUiLp2Screens, NoSet},
     {"ui.resultsstate", nullptr, 0, T::Fn, -1, 1e9, false, "ui", "aCampaignResult flow: state | sub-state << 8 | inner state << 16, -1 not in the results scene", GetUiResultsState, NoSet},
     {"ui.hint", nullptr, 0, T::Fn, 0, 20, true, "ui", "show LP2 message post N (0..20) as our hint card (needs [UI] NewHints=1); read = card on screen (-1 none)", GetUiHint, SetUiHint},
