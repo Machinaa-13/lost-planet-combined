@@ -90,7 +90,7 @@ for _c, _ns in ((0x15, (0x3D, 0x40, 0x41, 0x3E, 0x3F)), (0x16, (0x42, 0x45, 0x46
     LP2_NAME_NO.update({"%02X/%d" % (_c, _i): _n for _i, _n in enumerate(_ns)})
 # LP2 has no name for these (its default is a placeholder): our own plain words, never a number on the screen
 OUR_NAMES = {"65": "VS Gatling Gun", "66": "VS Weapon", "67": "VS Weapon", "68": "VS Weapon", "69": "VS Weapon",
-             "6D": "VS Weapon", "64": "Akrid Egg"}
+             "6D": "VS Flamethrower", "64": "Akrid Egg"}
 # used only when LP2's text file isn't there
 PLAIN_NAMES = {"30/3": "Gun Sword", "31/2": "Revolver", "31/3": "Flamethrower", "31/6": "Akrid Launcher",
                "33/2": "Hand Cannon", "33/3": "Plasma Cannon", "34/0": "Shield", "34/1": "Injection Gun",
