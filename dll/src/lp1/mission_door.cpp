@@ -35,6 +35,7 @@
 namespace door {
 
 Json DemoCommand(const std::vector<std::string>& args, const std::string& agent);   // Cine 2026-11-03 (lp1_demo.cpp)
+Json GunsCommand(const std::vector<std::string>& args);  // Guns1 2026-12-23 (lp1_guns.cpp)
 Json ToughCommand(const std::vector<std::string>& args, const std::string& agent);  // Akfix 2026-11-24 (lp1_tough.cpp)
 Json GreenEyeCommand(const std::vector<std::string>& args, const std::string& agent);  // GreenEye 2026-11-28 (lp1_greeneye.cpp)
 Json ObjDmgCommand(const std::vector<std::string>& args, const std::string& agent);  // Crumble6 2026-11-29 (lp1_objdmg.cpp)
@@ -48,6 +49,7 @@ Json MissionCommand(const std::vector<std::string>& args, const std::string& age
     if (sub.empty() || sub == "status" || sub == "flags" || sub == "zones") return Lp1MissionJson(sub.empty() ? "status" : sub);
     if (sub == "doors") return Lp1DoorsJson();   // Hatch 2026-11-02
     if (sub == "ak10") return Ak10Command(args, agent);   // Ak10 2026-11-03: LP1 uAk10 status (lp1_ak10.cpp)
+    if (sub == "guns") return GunsCommand(args);   // Guns1 2026-12-23: LP1 machine gun / shotgun / VS gatling (lp1_guns.cpp)
     if (sub == "tough") return ToughCommand(args, agent);   // Akfix 2026-11-24: LP1 toughness / co-op health (lp1_tough.cpp)
     if (sub == "greeneye") return GreenEyeCommand(args, agent);   // GreenEye 2026-11-28: Green Eye break effects / SE / glow / shapes (lp1_greeneye.cpp)
     if (sub == "grapple") return Lp1GrappleJson();        // Squad2 2026-11-08: AI grapple spots / events (lp1_grapple.cpp)
