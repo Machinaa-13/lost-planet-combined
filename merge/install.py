@@ -47,6 +47,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "gamecopy"))
 import mergelib as ml  # noqa: E402
+import notes_snapshot  # noqa: E402
 import pool  # noqa: E402
 import train  # noqa: E402
 
@@ -473,6 +474,8 @@ def run(a):
     mode = "DRY RUN (nothing is built, installed, run or relinked)" if a.dry_run else "install"
     say("==== install.py %s: main %s into game\\%s%s" % (mode, main[:7], target,
                                                         "" if target == "LP2" else "  (TEST target)"))
+    if not a.dry_run:
+        notes_snapshot.auto(say)   # Doors1 2026-12-24: notes is in no repo
     if running.get(target):
         say("REFUSED: game\\%s runs (pid %s)%s. Nothing done." % (
             target, running[target], ": Chris is playing" if target == "LP2" else ""))
