@@ -4307,7 +4307,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x005b0b30,41,FUN_005b0b30,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005b0b60,75,elementCurveTime,uEffect,USER_DEFINED,0,7,0,0,,,game,default (no library evidence),,
 0x005b0bb0,83,getCurveTime,uEffect,USER_DEFINED,0,72,0,0,,,game,default (no library evidence),,
-0x005b0c20,229,gridNormalAt,uEffect,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),,
+0x005b0c20,229,sumGridFaceNormals,uEffect,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),,
 0x005b0d10,154,findPathKey,uEffect,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),,
 0x005b0db0,6,getDTI,uSynchroModel,USER_DEFINED,0,0,0,1,Info:LPC MT DTI,,game,MT DTI uSynchroModel getdti,,
 0x005b0dc0,225,uSynchroModel,uSynchroModel,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),,
@@ -4368,7 +4368,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x005b6200,159,vfunc_40_resetElementForces,uEffect,USER_DEFINED,0,2,0,2,Info:LPC MT DTI,,game,MT vtable uEffect slot 40,Rendering,class uEffect
 0x005b62a0,10800,vfunc_44_setupFromEfl,uEffect,USER_DEFINED,0,2,5,13,Info:LPC MT DTI,,game,MT vtable uEffect slot 44,Rendering,class uEffect
 0x005b8cd0,37,shared_5b8cd0_parentJointMatrix,uEffect,USER_DEFINED,0,0,0,30,Info:LPC MT DTI,,game,MT vtable uEffect slot 45,Rendering,class uEffect
-0x005b8d00,283,updateElementCurves,uEffect,USER_DEFINED,0,1,3,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
+0x005b8d00,283,evalElementCurves,uEffect,USER_DEFINED,0,1,3,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005b8e20,612,tickElement,uEffect,USER_DEFINED,0,1,28,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005b90f0,1159,spawnChildEffects,uEffect,USER_DEFINED,0,1,6,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005b9580,3273,moveSelf,uEffect,USER_DEFINED,0,1,3,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
@@ -4451,7 +4451,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x005db860,407,bandEdges,uEffect,USER_DEFINED,0,3,2,0,,,game,default (no library evidence),,
 0x005dba00,794,FUN_005dba00,,DEFAULT,0,3,0,0,,,game,default (no library evidence),,
 0x005dbd40,346,strandTickNoise,uEffect,USER_DEFINED,0,2,0,0,,,game,default (no library evidence),,
-0x005dbea0,140,chainWaveOffset,uEffect,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),,
+0x005dbea0,140,strandWavePush,uEffect,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),,
 0x005dbf30,166,FUN_005dbf30,,DEFAULT,0,4,0,0,,,game,default (no library evidence),,
 0x005dbfe0,251,tickParticlesType0,uEffect,USER_DEFINED,0,1,3,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x005dc0e0,257,tickParticlesType1,uEffect,USER_DEFINED,0,1,3,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
@@ -4760,7 +4760,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0066aeb0,752,FUN_0066aeb0,,DEFAULT,0,1,5,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x0066b1b0,402,vfunc_09_draw,uGrass,USER_DEFINED,0,0,7,1,Info:LPC MT DTI,,game,MT vtable uGrass slot 9,Rendering,class uGrass
 0x0066b350,145,set_mShaderMode,uGrass,USER_DEFINED,0,1,0,0,Analysis:Found Code,,game,default (no library evidence),Rendering,all 1 callers are Rendering
-0x0066b400,62,getBounds,uGrass,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
+0x0066b400,62,getClusterTreeBounds,rGrass,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x0066b440,296,FUN_0066b440,,DEFAULT,0,2,1,0,,,game,default (no library evidence),Rendering,all 2 callers are Rendering
 0x0066b570,886,drawClusters,uGrass,USER_DEFINED,0,2,7,0,,,game,default (no library evidence),Rendering,all 2 callers are Rendering
 0x0066b8f0,742,drawVisibleClusters,uGrass,USER_DEFINED,0,1,5,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
@@ -6024,7 +6024,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x0071c990,64,FUN_0071c990,,DEFAULT,0,2,2,0,,,game,default (no library evidence),,
 0x0071c9d0,56,FUN_0071c9d0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x0071ca10,56,FUN_0071ca10,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
-0x0071ca50,1924,setMaterialMatrix,uAdhesion,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
+0x0071ca50,1924,setMaterialProjection,uAdhesion,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x0071d1e0,98,FUN_0071d1e0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x0071d250,171,FUN_0071d250,,DEFAULT,0,1,0,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
 0x0071d310,1390,mt_foldPointToPlane,,USER_DEFINED,0,1,4,0,,,game,default (no library evidence),Rendering,all 1 callers are Rendering
@@ -34100,7 +34100,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00e856c0,177,uIdBattleInfluenceLobby,uIdBattleInfluenceLobby,USER_DEFINED,0,1,13,0,Info:LPC MT DTI,,game,MT DTI uIdBattleInfluenceLobby ctor,UI/Flash,class uIdBattleInfluenceLobby
 0x00e85780,64,dtor,uIdBattleInfluenceLobby,USER_DEFINED,0,0,4,1,Info:LPC MT DTI,,game,MT vtable uIdBattleInfluenceLobby slot 0,UI/Flash,class uIdBattleInfluenceLobby
 0x00e857c0,182,construct,uIdBattleInfluenceLobby,USER_DEFINED,0,1,12,0,,,game,default (no library evidence),Area loading,all 1 callers are Area loading
-0x00e85880,2906,FUN_00e85880,,DEFAULT,0,1,27,0,,MsgCommon | _root.selectItem | MsgOnline | %s:%d%% | mc_LOBBY.mc_member%d.txt_GamerTag.textColor | mc_LOBBY.mc_member%d.txt_Lv.textColor | mc_LOBBY.mc_member%d.txt_Other.textColor,game,default (no library evidence),UI/Flash,string '_root.'
+0x00e85880,2906,drawMembers,uIdBattleInfluenceLobby,USER_DEFINED,0,1,27,0,,MsgCommon | _root.selectItem | MsgOnline | %s:%d%% | mc_LOBBY.mc_member%d.txt_GamerTag.textColor | mc_LOBBY.mc_member%d.txt_Lv.textColor | mc_LOBBY.mc_member%d.txt_Other.textColor,game,default (no library evidence),UI/Flash,string '_root.'
 0x00e863f0,68,FUN_00e863f0,,DEFAULT,0,1,3,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00e86440,169,stepLobby,uIdBattleInfluenceLobby,USER_DEFINED,0,1,3,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00e864f0,47,runHostStartSteps,uIdBattleInfluenceLobby,USER_DEFINED,0,1,6,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
@@ -34440,7 +34440,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00ea3900,124,stepGuestWaitStart,uIdBattleRankLobby,USER_DEFINED,0,1,4,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00ea3980,632,stepHostCountdown,uIdBattleRankLobby,USER_DEFINED,0,1,6,0,,,game,default (no library evidence),,
 0x00ea3c00,626,stepGuestCountdown,uIdBattleRankLobby,USER_DEFINED,0,1,6,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00ea3e80,3788,FUN_00ea3e80,,DEFAULT,0,1,26,0,,MsgCommon | _root.selectItem | MsgOnline | %s:%d%% | mc_LOBBY.mc_member%d.txt_GamerTag.textColor | mc_LOBBY.mc_member%d.txt_Lv.textColor | mc_LOBBY.mc_member%d.txt_Other.textColor,game,default (no library evidence),UI/Flash,string '_root.'
+0x00ea3e80,3788,drawMembers,uIdBattleRankLobby,USER_DEFINED,0,1,26,0,,MsgCommon | _root.selectItem | MsgOnline | %s:%d%% | mc_LOBBY.mc_member%d.txt_GamerTag.textColor | mc_LOBBY.mc_member%d.txt_Lv.textColor | mc_LOBBY.mc_member%d.txt_Other.textColor,game,default (no library evidence),UI/Flash,string '_root.'
 0x00ea4d60,34,newInstance,uIdBattleRankLobby::MyDTI,USER_DEFINED,0,0,2,0,Info:LPC MT DTI,,game,MT DTI uIdBattleRankLobby new_instance,UI/Flash,class uIdBattleRankLobby::MyDTI
 0x00ea4d90,181,stepWaitMembers,uIdBattleRankLobby,USER_DEFINED,0,1,4,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00ea4e50,47,runHostStartSteps,uIdBattleRankLobby,USER_DEFINED,0,1,6,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash

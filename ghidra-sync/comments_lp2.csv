@@ -12604,7 +12604,7 @@ address,type,text,origin
 0x004e9890,plate,"sets the place in the world matrix (+0x80), not with NaN or infinite numbers  (read from the code, not checked in the game)",names
 0x004f1170,plate,"one step of all motion layers: bindings, values, then the time  (read from the code, not checked in the game)",names
 0x004f2520,plate,"mirrors a joint: x of the offset gets the other sign, the angles y and z of the rotation too  (read from the code, not checked in the game)",names
-0x00531680,plate,"(..): colour and direction of the light into its shader constants  (read from the code, not checked in the game)",names
+0x00531680,plate,"(..): copies the light's prepared constant block of this frame, chosen by the kind of light  (read from the code, not checked in the game)",names
 0x00531c40,plate,"a light without distance: always full, adds its colour (as spherical harmonics)  (read from the code, not checked in the game)",names
 0x00535d20,plate,"place and box matrix of the light, fade factors into this frame's light block  (read from the code, not checked in the game)",names
 0x00537580,plate,"sphere of the light, constants into this frame's light block  (read from the code, not checked in the game)",names
@@ -12636,13 +12636,13 @@ address,type,text,origin
 0x00555f10,plate,"sound voice stopped and taken again, state 2, picture ring empty  (read from the code, not checked in the game)",names
 0x00556100,plate,"one step of the player thread: reads the next sample from the WMV reader and puts the picture into the ring, or the sound into the movie voice  (read from the code, not checked in the game)",names
 0x00557850,plate,"sets up the shadow for this pass and draws its map  (read from the code, not checked in the game)",names
-0x00558370,plate,"shader constants for several shadows at once  (read from the code, not checked in the game)",names
+0x00558370,plate,"CBMultiShadow: tells the shader whether the scene has several shadows  (read from the code, not checked in the game)",names
 0x00558530,plate,"only for the first active shadow and when there is more than one: draws the units for depth first  (read from the code, not checked in the game)",names
 0x0055a700,plate,"equal blur weights for 2, 3 or 4 taps by filter kind  (read from the code, not checked in the game)",names
 0x0055b490,plate,"(ctx): light matrices and depth bias for drawing the shadow map; nothing to draw when all of it is hidden  (read from the code, not checked in the game)",names
 0x005601c0,plate,"draws the one shadow map of a light that has no cascades  (read from the code, not checked in the game)",names
 0x00564370,plate,"draws the shadow map  (read from the code, not checked in the game)",names
-0x00566460,plate,"follows its mpTargetLight; ends when the light is gone  (read from the code, not checked in the game)",names
+0x00566460,plate,"follows its mpTargetLight (place and reach); only lets the pointer go when the light is gone  (read from the code, not checked in the game)",names
 0x00566610,plate,"(ctx): shader parts and constants for things that receive this shadow (filter, fade, six faces)  (read from the code, not checked in the game)",names
 0x00567190,plate,"(rectangle in the 3 x 2 map, texture rectangle, out vertices): two triangles for the edge blur  (read from the code, not checked in the game)",names
 0x005673e0,plate,"(rectangle, two texture points, out vertices): two triangles where the corner of a face meets two others  (read from the code, not checked in the game)",names
@@ -12788,7 +12788,7 @@ address,type,text,origin
 0x005afac0,plate,"colour of a line particle between two ticks  (read from the code, not checked in the game)",names
 0x005affe0,plate,"sets or clears ""follows its parent"" (0x800000 of +0x1DC)  (read from the code, not checked in the game)",names
 0x005b06c0,plate,"two edge points of a strip and their opacity at step n and n+1  (read from the code, not checked in the game)",names
-0x005b0c20,plate,"sum of the normals of two neighbour grid cells, length 1  (read from the code, not checked in the game)",names
+0x005b0c20,plate,"two neighbouring triangle normals of one grid row added and brought to length 1; the caller adds more of them to get a corner's normal  (read from the code, not checked in the game)",names
 0x005b0d10,plate,"(count, lengths, length, start): place on a path as key number + part  (read from the code, not checked in the game)",names
 0x005b0eb0,plate,"constructor for a model that belongs to an effect  (read from the code, not checked in the game)",names
 0x005b0ff0,plate,"constructor  (read from the code, not checked in the game)",names
@@ -12804,7 +12804,7 @@ address,type,text,origin
 0x005b4bc0,plate,"drops a dead parent (+0x24), linked units +0x11C and +0x1B0; false when one was dead  (read from the code, not checked in the game)",names
 0x005b4c30,plate,"(list entry): true when the entry is not shut out by mExclusionTrait and its two masks fit Group and Material (+0x1A8 / +0x1AC)  (read from the code, not checked in the game)",names
 0x005b6180,plate,"first element only: wind force of sPlanetEffectVFR (+0x200) and speed 0 (+0x190)  (read from the code, not checked in the game)",names
-0x005b8d00,plate,"direction, colour and value of an element of type 0, 19 or 20 from its curves into the +0x1BC block  (read from the code, not checked in the game)",names
+0x005b8d00,plate,"direction, colour and value of an element of type 0, 19 or 20 read from its curves at its present time into the +0x1BC block  (read from the code, not checked in the game)",names
 0x005b9580,plate,"the effect itself moves like a particle (motion data +0x1D0): place, turn, end  (read from the code, not checked in the game)",names
 0x005bbfa0,plate,"fade in, hold and fade out times of a particle  (read from the code, not checked in the game)",names
 0x005bc1f0,plate,"common start values of a particle's motion: path, delay, speed factor  (read from the code, not checked in the game)",names
@@ -12815,7 +12815,7 @@ address,type,text,origin
 0x005ca580,plate,"start values of a particle of type 19  (read from the code, not checked in the game)",names
 0x005cb070,plate,"start values of a particle of type 20  (read from the code, not checked in the game)",names
 0x005cbbd0,plate,"start values of a particle of type 21  (read from the code, not checked in the game)",names
-0x005dbea0,plate,"(.., out, point no): the element's vector weakened by a cosine wave along the chain  (read from the code, not checked in the game)",names
+0x005dbea0,plate,"(.., out, strand no): the push vector at +0x200 made weaker by a cosine that differs from strand to strand  (read from the code, not checked in the game)",names
 0x005dbfe0,plate,"one tick for all particles of an element of type 0; takes out the finished ones  (read from the code, not checked in the game)",names
 0x005dc0e0,plate,"the same for types 1 and 12  (read from the code, not checked in the game)",names
 0x005dc1f0,plate,"the same for type 2  (read from the code, not checked in the game)",names
@@ -12896,7 +12896,7 @@ address,type,text,origin
 0x006674a0,plate,"asks the global wind at the corners of every cluster  (read from the code, not checked in the game)",names
 0x00667790,plate,"swing phase and blend value into the eight settings blocks  (read from the code, not checked in the game)",names
 0x00669670,plate,"(this; ctx): shader parts, textures and constants (TGrass), then drawClustersLit  (read from the code, not checked in the game)",names
-0x0066b400,plate,"(out box): bounding box from the grass resource  (read from the code, not checked in the game)",names
+0x0066b400,plate,"(out box): box of the root of the cluster tree at rGrass +0x68  (read from the code, not checked in the game)",names
 0x0066d6e0,plate,"(area class): goes to that area, false when the class is no cArea  (read from the code, not checked in the game)",names
 0x0066d730,plate,"(area class): is that area in the list of running areas and its flag +0x20 set  (read from the code, not checked in the game)",names
 0x0066fcf0,plate,"waits for the renderer, then unloads the last area shader package  (read from the code, not checked in the game)",names
@@ -13012,7 +13012,7 @@ address,type,text,origin
 0x006bd060,plate,"makes the maps the water needs  (read from the code, not checked in the game)",names
 0x006bf270,plate,"moves waves, details and ripples on  (read from the code, not checked in the game)",names
 0x006c0850,plate,"box or sphere of the water against the view  (read from the code, not checked in the game)",names
-0x006c3240,plate,"(ctx): draws the ripples into the height map, then the normal map and its smaller sizes  (read from the code, not checked in the game)",names
+0x006c3240,plate,"(ctx): draws the ripple pictures into a work target, copies it to the ripple map (cleared to a flat normal, 0xFF8080) and makes the smaller sizes  (read from the code, not checked in the game)",names
 0x006c90c0,plate,"water values for ""Simple""  (read from the code, not checked in the game)",names
 0x006c9420,plate,"water values for ""Ocean""  (read from the code, not checked in the game)",names
 0x006c9760,plate,"water values for ""River""  (read from the code, not checked in the game)",names
@@ -13069,7 +13069,7 @@ address,type,text,origin
 0x00719de0,plate,"(polygons x 4): memory for the parts, materials and draw entries  (read from the code, not checked in the game)",names
 0x00719ee0,plate,"takes a free 0xC0 byte record, default values; returns its number  (read from the code, not checked in the game)",names
 0x0071a010,plate,"(material no): takes a draw entry and sorts it into the draw list  (read from the code, not checked in the game)",names
-0x0071ca50,plate,"(material no, matrix, direction): texture matrix of one record  (read from the code, not checked in the game)",names
+0x0071ca50,plate,"(material no, matrix, direction): how the picture is thrown on the polygons: matrix to texture place (half and half), direction turned round, starting point  (read from the code, not checked in the game)",names
 0x0071d310,plate,"(point, plane, plane 2, out): turns a point about the line where two planes meet  (read from the code, not checked in the game)",names
 0x0071d980,plate,"constructor for an effect element  (read from the code, not checked in the game)",names
 0x0071dbb0,plate,"(stream): file mark CHN, version 0x80618, then the chain lines  (read from the code, not checked in the game)",names
@@ -14626,7 +14626,7 @@ address,type,text,origin
 0x00b437c0,plate,"makes a small blast (uShell05A3, radius 20) where it hit  (read from the code, not checked in the game)",names
 0x00b43c80,plate,"Falling motion: 0x1F high up, else 0x20  (read from the code, not checked in the game)",names
 0x00b43dc0,plate,"Also drops its reference +0x2704 when that unit is gone  (read from the code, not checked in the game)",names
-0x00b44af0,plate,"own step of the asteroid rush game: drives the machine along z by itself and lets it shoot uShellF0 from two guns by timers; which guns shoot comes from bits of sGameManager +0x364  (read from the code, not checked in the game)",names
+0x00b44af0,plate,"own step of the asteroid rush (chapter 6-01): drives the machine along z by itself and lets it shoot uShellF0 from two guns by timers; which guns shoot comes from bits of sGameManager +0x364; one part differs in the split-screen campaign (mRuleNo 14)  (read from the code, not checked in the game)",names
 0x00b451b0,plate,"runs at the target, speed 30 to 60, for at most 60 frames or until it is near, then the attack motion 0x92  (read from the code, not checked in the game)",names
 0x00b456c0,plate,"motion 0x90, at the mark over to motion 0x92 with a slide that fades out in 28 frames  (read from the code, not checked in the game)",names
 0x00b488d0,plate,"Repairs the last part (13) with full life when the VS starts waiting for a pilot  (read from the code, not checked in the game)",names
@@ -16096,7 +16096,7 @@ address,type,text,origin
 0x00ddc3a0,plate,"(element, move data, speed*): adds the wind or water flow (+0x200) times the element's factor; kind 0xE also adds +0x230 x +0x240  (read from the code, not checked in the game)",names
 0x00ddc7f0,plate,"gives every living unit of its list (+0x27C, +0x288) to sSlipDamageManager, then frees the list  (read from the code, not checked in the game)",names
 0x00ddd180,plate,"finds the place of the effect (own, unit or joint) and asks for wind or water flow there  (read from the code, not checked in the game)",names
-0x00de0400,plate,"setup for weather kinds 1 and 5: takes the effect for the entry with a box around the camera; the big ones are left out in the asteroid rush  (read from the code, not checked in the game)",names
+0x00de0400,plate,"setup for weather kinds 1 and 5: takes the effect for the entry with a box around the camera; the big ones are left out in the split-screen campaign (mRuleNo 14)  (read from the code, not checked in the game)",names
 0x00de0830,plate,"the same for kinds 2 and 6  (read from the code, not checked in the game)",names
 0x00de3730,plate,"the same for shots  (read from the code, not checked in the game)",names
 0x00dea740,plate,"Scales the trail effect of the bullet (+0x1488), 0 to 1 with the way flown  (read from the code, not checked in the game)",names
@@ -16307,6 +16307,7 @@ address,type,text,origin
 0x00e851e0,plate,"Host start step 1: shows 10 seconds as data 0xC, then step 2; fewer than 2 members = alert 0x66 and out  (read from the code, not checked in the game)",names
 0x00e85590,plate,"Guest copy of stepHostCountdown (10 seconds on screen)  (read from the code, not checked in the game)",names
 0x00e857c0,plate,"constructor for entering the scene, with the mark for playing again  (read from the code, not checked in the game)",names
+0x00e85880,plate,"Draws the member list each frame: blinking marks and the three texts that take turns (4.5 s)  (read from the code, not checked in the game)",names
 0x00e864f0,plate,"Host side of runStartSteps: pick rule, countdown, loadout, wait for all, start session  (read from the code, not checked in the game)",names
 0x00e865e0,plate,"Main phase: member list, start timer, then the step +0x19 (0 reset, 1 search, 2 join, 3 host, 4 enter, 5 leave question, 6 lobby, 7 lock, 8 wait start, 9 / 10 start)  (read from the code, not checked in the game)",names
 0x00e86b50,plate,"Closing phase with result 2 (back), next scene 6  (read from the code, not checked in the game)",names
@@ -16409,6 +16410,7 @@ address,type,text,origin
 0x00ea37f0,plate,"constructor for entering the scene, with the mark for playing again  (read from the code, not checked in the game)",names
 0x00ea3980,plate,"Host start step 1: 10 seconds on screen (data 0xC), counts the members; when isRandomStage is -1 it shows message 0x31 / 0x32 and sets it to 0  (read from the code, not checked in the game)",names
 0x00ea3c00,plate,"Guest copy of stepHostCountdown  (read from the code, not checked in the game)",names
+0x00ea3e80,plate,"Draws the member list each frame with the rank values  (read from the code, not checked in the game)",names
 0x00ea4e50,plate,"Host side of runStartSteps  (read from the code, not checked in the game)",names
 0x00ea4f10,plate,"Main phase: member rows, start timer, then the step +0x19 (0 reset, 1 join, 3 host, 4 enter, 5 leave question, 6 wait, 7 lock, 8 wait start, 9 / 10 start)  (read from the code, not checked in the game)",names
 0x00ea5030,plate,"Clears dead references, member list, then open / steps / close by +0x18; takes a fixed 1.0 per call off the timer +0x738  (read from the code, not checked in the game)",names
@@ -16552,7 +16554,7 @@ address,type,text,origin
 0x00ec6770,plate,"(line 0..7, text): Flash call setText  (read from the code, not checked in the game)",names
 0x00ec6840,plate,"Processor and graphics card names (cut into lines), screen size, DirectX 11  (read from the code, not checked in the game)",names
 0x00ec8630,plate,"Kills the movie units of the cockpit and empties their places (+0x38 on)  (read from the code, not checked in the game)",names
-0x00ec8df0,plate,"puts all parts of the display into the draw line of their player again (0x35, in the asteroid rush one more per player)  (read from the code, not checked in the game)",names
+0x00ec8df0,plate,"puts all parts of the display into the draw line of their player again (0x35, in the split-screen campaign, mRuleNo 14, one more per player)  (read from the code, not checked in the game)",names
 0x00ec9f70,plate,"makes the colour and the picture noise filter for coming back  (read from the code, not checked in the game)",names
 0x00eca040,plate,"Places the life panel (mc_cockpitLife._y and its FoxGauge) from the movie's own _yscale  (read from the code, not checked in the game)",names
 0x00eca120,plate,"Flash call mc_cockpitLife.setGaugeType from +0x80 (0 gives type 1)  (read from the code, not checked in the game)",names
