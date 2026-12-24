@@ -165,6 +165,12 @@ address,target,file,effect,what
 0x00c7a790,"uWeapon::tickTimer: per-frame shot timer",dll/src/mods.cpp,patch,"FIRE RATE. [Rules] FireRate (Mods1 2026-12-23)"
 0x00e2b110,"uShellA3::init: thiscall (13 args) RET 0x34",dll/src/mods.cpp,patch,"BLAST SIZE. [Rules] BlastSize (Mods1 2026-12-23)"
 0x00f7bed0,"cJump::update: thiscall (float* y, char) ",dll/src/mods.cpp,patch,"GRAVITY: your side's jumps and falls. [Rules] Gravity (Mods1 2026-12-23)"
+0x008ff650,"uCtrlPlayer::vfunc_17, a death and its respawn: thiscall, no arguments, plain RET",dll/src/mods.cpp,patch,"RESPAWN TIME: shortest wait +0x100. [Rules] RespawnTime (Mods1 2026-12-23)"
+0x00531c40,"uInfiniteLight::vfunc_14 (SH answer for one object): bool(uLight*, ctx, const float* sphere, float* sh36), RET 0xC",dll/src/lp1/lp1_shadowlights.cpp,patch,"LP1 stages: the answer x (1 - LP1 shadow-light dim at the object)"
+0x00536c70,"uHemiSphereLight::vfunc_14 (SH answer for one object): bool(uLight*, ctx, const float* sphere, float* sh36), RET 0xC",dll/src/lp1/lp1_shadowlights.cpp,patch,"LP1 stages: the answer x (1 - LP1 shadow-light dim at the object)"
+0x00532970,"uPointLight::vfunc_14 (SH answer for one object): bool(uLight*, ctx, const float* sphere, float* sh36), RET 0xC",dll/src/lp1/lp1_shadowlights.cpp,patch,"LP1 stages: the answer x (1 - LP1 shadow-light dim at the object) and its falloff starts at the unit's centre, not its surface"
+0x00b23280,"uVitalSuit hover time of its model: float thiscall, no arguments, plain RET",dll/src/mods.cpp,patch,"HOVER TIME x2 / x4 for player suits. [Rules] HoverTime (Mods1 2026-12-23)"
+0x00b23100,"uVitalSuit hovering time of its model (initHoveringTimeTbl): float thiscall, no arguments, plain RET",dll/src/mods.cpp,patch,"HOVER TIME x2 / x4 for player suits. [Rules] HoverTime (Mods1 2026-12-23)"
 0x00c77ed0,"uWeapon::vfunc_404_setupFromParam: thiscall (rows, flag) RET 8",dll/src/lp1/lp1_nades.cpp,patch,"LP1 stages, [Rules] Loadout=Game: uWp15 gets row copies that count throws (10 / 20, cost 1). [LP1Test] GrenadeThrows (Nades 2026-12-23)"
 0x00c9fc60,uWp15::vfunc_381 start count: thiscall short() RET 0,dll/src/lp1/lp1_nades.cpp,patch,answers from the row copy in use (Nades 2026-12-23)
 0x00c9fce0,uWp15::vfunc_382 most: thiscall short(int) RET 4,dll/src/lp1/lp1_nades.cpp,patch,answers from the row copy in use (Nades 2026-12-23)
