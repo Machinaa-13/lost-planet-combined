@@ -5,11 +5,11 @@ Full list: `rendering.csv`. Decompiles of these functions from the main Ghidra p
 
 | | |
 |---|---|
-| Functions | 1660 (high 1483, medium 70, low 107) |
+| Functions | 1659 (high 1483, medium 70, low 106) |
 | With a real name | 1552 |
 | Code size | 750.4 KB |
 | Engine manual | `notes\engine\rendering.md` |
-| Our DLL touches | 34 functions (14 hooked) |
+| Our DLL touches | 37 functions (16 hooked) |
 
 ## Classes (168)
 
@@ -35,6 +35,7 @@ Full list: `rendering.csv`. Decompiles of these functions from the main Ghidra p
 | `0x0046e1c0` | `uMotionBlurFilter::vfunc_09_draw` | hooked | src/feel/blur.cpp, src/feel/feel.h |
 | `0x00479800` | `uColorCorrectFilter::vfunc_09_drawColorCorrect` | hooked | src/exposure.cpp, src/lp1/lp1_interior.cpp |
 | `0x00499660` | `sRender::executeImmediate` | calls | src/lp1/lp1_fx.cpp |
+| `0x00670a40` | `sShader2::findShader` | calls | src/lp1/lp1_demoshadow.cpp |
 | `0x004677e0` | `uTVNoiseFilter::draw` | hooked | src/lp1/lp1_demopost.cpp |
 | `0x004934d0` | `sRender::loadPerfFunctions` | hooked | src/dev/rdoc.cpp |
 | `0x00493550` | `sRender::initDevice` | calls | src/dev/bgcopy.cpp |
@@ -62,6 +63,8 @@ Full list: `rendering.csv`. Decompiles of these functions from the main Ghidra p
 | `0x005984f0` | `objectLightSetup` | calls | src/lp1/lp1_shadowlights.cpp |
 | `0x00462b60` | `nDraw::Texture_isGammaFormat` | calls | src/lp1/lp1_lm7.cpp |
 | `0x00554460` | `uMovie::vfunc_09_updateTexture` | calls | src/ui/ui_game.cpp |
+| `0x00557920` | `cShadow::drawShadowCast` | hooked | src/lp1/lp1_demoshadow.cpp |
+| `0x005584c0` | `shadowReceivePass` | hooked | src/lp1/lp1_demoshadow.cpp |
 
 From `rebuild\hooks.csv`:
 
@@ -142,5 +145,5 @@ From `rebuild\hooks.csv`:
 - (rendering.md) Deferred executor 0x00498B10 and appliers 0x00498DA0 / 0x00497DB0 in detail.
 - (rendering.md) Whether the colour-correct tone curves run before or after tone mapping (matters for the LP1 look). **Answered (Lumen3, 2026-11-06): after.** The curves act on the displayed, tone-mapped image: s104 a08 with an LP1 curve was predicted offline (curve applied to the screenshot) at mean luma 162 and measured in game at 159.
 - (rendering.md) DXVK as a drop-in (untested with our Present hook and Scaleform).
-- 107 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 106 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.

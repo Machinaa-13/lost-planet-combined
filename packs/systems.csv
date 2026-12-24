@@ -2054,7 +2054,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x0049e930,sResource::findTypeEntry,40,1,0,area,high,class sResource (subsystem_classes.csv),,0
 0x0049e960,sResource::registerTypeTree,65,2,2,area,high,class sResource (subsystem_classes.csv),,0
 0x0049e9b0,sResource::getParentTypeResource,120,11,1,area,high,class sResource (subsystem_classes.csv),,0
-0x0049ea30,sResource::vfunc_05,33,3,0,area,high,class sResource (subsystem_classes.csv),,0
+0x0049ea30,sResource::vfunc_05_reset,33,3,0,area,high,class sResource (subsystem_classes.csv),,0
 0x0049ea60,FUN_0049ea60,386,0,6,,,,,0
 0x0049ebf0,sResource::collectArchives,790,1,10,area,high,class sResource (subsystem_classes.csv),,0
 0x0049ef10,sResource::createProperty,1670,1,1,area,high,class sResource (subsystem_classes.csv),,0
@@ -2075,7 +2075,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x004a05c0,sResource::makeKey,121,3,2,area,high,class sResource (subsystem_classes.csv),,0
 0x004a0640,rArchive::resetLoadWork,71,1,1,area,high,class rArchive (subsystem_classes.csv),,0
 0x004a0690,sResource::queueArchiveEntry,80,1,1,area,high,class sResource (subsystem_classes.csv),,0
-0x004a06e0,FUN_004a06e0,506,1,6,area,low,job 02: all 1 callers are Area loading,,0
+0x004a06e0,sResource::streamArchiveIn,506,1,6,area,high,class sResource (subsystem_classes.csv),,0
 0x004a08e0,sResource::decompressThread,534,0,9,area,high,class sResource (subsystem_classes.csv),,0
 0x004a0b00,FUN_004a0b00,18,1,0,motion,low,all 1 callers are Motion/Animation,,0
 0x004a0b20,sUnit::getDTI,6,0,0,core,high,class sUnit (class rule),,0
@@ -3225,13 +3225,13 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00557030,uShadow::createProperty,2070,4,2,rendering,high,class uShadow (subsystem_classes.csv),,0
 0x00557850,uShadow::vfunc_09_draw,64,1,2,rendering,high,class uShadow (subsystem_classes.csv),,0
 0x00557890,uShadow::vfunc_17_setBiasConstants,129,4,1,rendering,high,class uShadow (subsystem_classes.csv),,0
-0x00557920,cShadow::drawShadowCast,398,5,6,rendering,low,job 02: all 5 callers are Rendering,,0
+0x00557920,cShadow::drawShadowCast,398,5,6,rendering,low,job 02: all 5 callers are Rendering,hooked src/lp1/lp1_demoshadow.cpp,1
 0x00557ab0,uShadow::vfunc_20_blurMap,831,1,4,rendering,high,class uShadow (subsystem_classes.csv),,0
 0x00557df0,uShadow::setBlurConstants,933,2,2,rendering,high,class uShadow (subsystem_classes.csv),,0
 0x005581c0,uShadow::vfunc_18_setConstants,219,4,1,rendering,high,class uShadow (subsystem_classes.csv),,0
 0x005582a0,uShadow::setMapConstants,203,4,0,rendering,high,class uShadow (subsystem_classes.csv),,0
 0x00558370,uShadow::setMultiShadowConstants,329,1,3,rendering,high,class uShadow (subsystem_classes.csv),,0
-0x005584c0,shadowReceivePass,102,5,3,rendering,low,job 02: all 5 callers are Rendering,,0
+0x005584c0,shadowReceivePass,102,5,3,rendering,low,job 02: all 5 callers are Rendering,hooked src/lp1/lp1_demoshadow.cpp,1
 0x00558530,uShadow::drawZPrepass,100,1,5,rendering,high,class uShadow (subsystem_classes.csv),,0
 0x005585a0,uShadow::setLightView,7487,3,2,rendering,high,class uShadow (subsystem_classes.csv),,0
 0x0055a2e0,uShadow::vfunc_14_setFilterType,39,1,1,rendering,high,class uShadow (subsystem_classes.csv),,0
@@ -4238,7 +4238,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x005ae180,uEffect::updateElementDir,156,1,0,effects,high,class uEffect (class rule),,0
 0x005ae220,FUN_005ae220,140,27,0,effects,medium,all 27 callers are Effects,,0
 0x005ae2b0,uEffect::getStripPointNum,52,1,0,effects,high,class uEffect (class rule),,0
-0x005ae2f0,FUN_005ae2f0,72,2,0,effects,medium,all 2 callers are Effects,,0
+0x005ae2f0,uEffect::getStripLengthTableSize,72,2,0,effects,high,class uEffect (class rule),,0
 0x005ae340,uEffect::initStripLayout,195,1,0,effects,high,class uEffect (class rule),,0
 0x005ae410,uEffect::transformByMatrix,133,5,0,effects,high,class uEffect (class rule),,0
 0x005ae4a0,uEffect::lerpUvScroll,274,6,0,effects,high,class uEffect (class rule),,0
@@ -4822,7 +4822,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00670920,sShader2::restoreStates,58,1,0,rendering,high,class sShader2 (subsystem_classes.csv),,0
 0x00670960,sShader2::replaceStatesUnless,156,1,0,rendering,high,class sShader2 (subsystem_classes.csv),,0
 0x00670a00,sShader2::restoreStatesUnless,58,1,0,rendering,high,class sShader2 (subsystem_classes.csv),,0
-0x00670a40,sShader2::findShader,209,2,6,rendering,high,class sShader2 (subsystem_classes.csv),,0
+0x00670a40,sShader2::findShader,209,2,6,rendering,high,class sShader2 (subsystem_classes.csv),calls src/lp1/lp1_demoshadow.cpp,1
 0x00670b20,sShader2::makeShaderKey,425,1,1,rendering,high,class sShader2 (subsystem_classes.csv),,0
 0x00670cd0,sShader2::appendKeyParts,767,2,1,rendering,high,class sShader2 (subsystem_classes.csv),,0
 0x00670fe0,sShader2::replaceDrawStates,71,1,0,rendering,high,class sShader2 (subsystem_classes.csv),,0
@@ -4994,7 +4994,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00681040,uEffect2D::lerpColor60,165,2,0,effects,high,class uEffect2D (class rule),,0
 0x006810f0,uEffect2D::lerpColor64,165,2,0,effects,high,class uEffect2D (class rule),,0
 0x006811a0,MtObject::shared_6811a0,13,0,0,core,high,class MtObject (class rule),,0
-0x006811b0,FUN_006811b0,41,2,0,rendering,low,job 02: all 2 callers are Rendering,,0
+0x006811b0,uEffect2D::endEffect,41,2,0,effects,high,class uEffect2D (class rule),,0
 0x006811e0,uEffect2D::getCurveTick,53,1,0,effects,high,class uEffect2D (class rule),,0
 0x00681220,FUN_00681220,69,26,0,effects,medium,all 26 callers are Effects,,0
 0x00681280,uEffect2D::uEffect2D,436,3,1,effects,high,class uEffect2D (class rule),,0
@@ -7622,7 +7622,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x0078f9a0,MtDTI::findChildByName,95,2,1,core,high,class MtDTI (class rule),,0
 0x0078fa00,MtDTI::sortChildren,201,2,1,core,high,class MtDTI (class rule),,0
 0x0078fad0,mt_initMathTables,195,1,1,,,,,0
-0x0078fba0,FUN_0078fba0,1366,1,1,motion,low,all 1 callers are Motion/Animation,,0
+0x0078fba0,rotateMatrixByEuler,1366,1,1,motion,low,all 1 callers are Motion/Animation,,0
 0x00790100,mt_matFromEulerPos,370,5,2,shared,shared,called from 2 systems,,0
 0x00790280,MtMatrix::lookAt,801,25,1,core,high,class MtMatrix (class rule),,0
 0x007905b0,mt_matLookAt,742,4,1,,,,,0
@@ -10424,7 +10424,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00863130,sPlanetResource::dtor,41,0,2,area,high,class sPlanetResource (subsystem_classes.csv),,0
 0x00863160,sPlanetResource::createProperty,303,0,2,area,high,class sPlanetResource (subsystem_classes.csv),,0
 0x00863290,isCacheOnlyResource,118,1,1,ui,medium,job 02: string 'flash\',,0
-0x00863310,sPlanetResource::vfunc_11_getResource,55,0,2,area,high,class sPlanetResource (subsystem_classes.csv),,0
+0x00863310,sPlanetResource::vfunc_11_getResource,55,0,2,area,high,class sPlanetResource (subsystem_classes.csv),calls src/lp1/lp1_chars.cpp,1
 0x00863350,sPlanetResource::MyDTI::newInstance,73,0,3,area,high,class sPlanetResource::MyDTI (outer class),,0
 0x008633c0,sPlanetScene::vfunc_05_reset,111,1,4,,,,,0
 0x00863430,FUN_00863430,11,1,0,area,low,all 1 callers are Area loading,,0
@@ -12663,7 +12663,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x008c1f10,uPlanetModel::setMaterialShaderMode,64,1,2,rendering,medium,name setMaterialShaderMode,,0
 0x008c1f60,uPlanetSimSoftBody::MyDTI::newInstance,48,0,2,collision,high,class uPlanetSimSoftBody::MyDTI (class rule),,0
 0x008c1f90,uPlanetModel::vfunc_20_getLodLevel,109,0,0,vs,medium,vtables of 3 classes (uPlanetModel),,0
-0x008c2000,uPlanetModel::MyDTI::newInstance,34,0,2,,,,calls src/dev/construct_kit.cpp;src/lp1/lp1_crumble_live.cpp,1
+0x008c2000,uPlanetModel::MyDTI::newInstance,34,0,2,,,,calls src/dev/construct_kit.cpp;src/lp1/lp1_crumble_live.cpp;src/lp1/lp1_doors.cpp,1
 0x008c2030,uPlanetModel::dtor,41,0,2,,,,,0
 0x008c2060,uPlanetModel::createProperty,865,4,2,rendering,medium,job 02: string 'Shader',,0
 0x008c23d0,uPlanetModel::vfunc_15_jointMatrices,8786,69,2,vs,medium,vtables of 2 classes (uPlanetModel),calls src/lp1/lp1_crumble_live.cpp,1
@@ -13038,7 +13038,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x008d7d40,uControl::updateCaughtRelease,290,1,1,,,,,0
 0x008d7e70,uControl::clearGetItemId,48,1,1,,,,,0
 0x008d7ea0,uControl::vfunc_19,15,0,1,,,,,0
-0x008d7eb0,FUN_008d7eb0,76,1,2,enemy,low,job 02: all 1 callers are Enemy,,0
+0x008d7eb0,uControl::requestMissionClearIfBoss,76,1,2,enemy,low,job 02: all 1 callers are Enemy,,0
 0x008d7f00,uControl::vfunc_13_dropDeadPointers,131,2,0,shared,shared,called from 2 systems,,0
 0x008d7f90,uControl::vfunc_18_setCastNo,33,0,0,,,,,0
 0x008d7fc0,uControl::vfunc_24,11,0,0,,,,,0
@@ -13516,8 +13516,8 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00903be0,cThink::condIsInSmoke,28,1,0,ai,high,class cThink (subsystem_classes.csv),,0
 0x00903c00,cThink::condIsExploding,26,1,0,ai,high,class cThink (subsystem_classes.csv),,0
 0x00903c20,cThink::condIsStunned,28,1,0,ai,high,class cThink (subsystem_classes.csv),,0
-0x00903c40,FUN_00903c40,48,1,0,ai,low,job 02: all 1 callers are AI,,0
-0x00903c70,FUN_00903c70,24,1,0,ai,low,job 02: all 1 callers are AI,,0
+0x00903c40,cThink::condNotInColdPlace,48,1,0,ai,high,class cThink (subsystem_classes.csv),,0
+0x00903c70,cThink::condInColdPlace,24,1,0,ai,high,class cThink (subsystem_classes.csv),,0
 0x00903c90,FUN_00903c90,26,1,0,ai,low,job 02: all 1 callers are AI,,0
 0x00903cb0,cThink::condIsInCold,27,1,0,ai,high,class cThink (subsystem_classes.csv),,0
 0x00903cd0,cThink::condIsOnFloor1,27,1,0,ai,high,class cThink (subsystem_classes.csv),,0
@@ -14937,7 +14937,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x0094e7e0,cThinkPlVs06::vfunc_193_setMoveVecFromStick,555,0,4,vs,high,class cThinkPlVs06 (class rule),,0
 0x0094ea10,cThinkPlVs56::MyDTI::newInstance,68,0,2,vs,high,class cThinkPlVs56::MyDTI (class rule),,0
 0x0094ea60,cThinkPlVs07::getDTI,6,0,0,vs,high,class cThinkPlVs07 (class rule),,0
-0x0094ea70,cThinkPlVs07::vfunc_197,43,0,0,vs,high,class cThinkPlVs07 (class rule),,0
+0x0094ea70,cThinkPlVs07::vfunc_197_isActionMotion,43,0,0,vs,high,class cThinkPlVs07 (class rule),,0
 0x0094eab0,cThinkPlVs07::MyDTI::newInstance,68,0,2,vs,high,class cThinkPlVs07::MyDTI (class rule),,0
 0x0094eb00,cThinkPlVs07::dtor,41,0,2,vs,high,class cThinkPlVs07 (class rule),,0
 0x0094eb30,cThinkPlVs1c::getDTI,6,0,0,vs,high,class cThinkPlVs1c (class rule),,0
@@ -14997,7 +14997,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00950480,cThinkPlVs40::dtor,41,0,2,vs,high,class cThinkPlVs40 (class rule),,0
 0x009504b0,cThinkPlVs41::getDTI,6,0,0,vs,high,class cThinkPlVs41 (class rule),,0
 0x009504c0,cThinkPlVs41::vfunc_197,31,0,0,vs,high,class cThinkPlVs41 (class rule),,0
-0x009504e0,cThinkPlVs::vfunc_198,43,0,0,vs,high,class cThinkPlVs (class rule),,0
+0x009504e0,cThinkPlVs::vfunc_198_isMoveMotion,43,0,0,vs,high,class cThinkPlVs (class rule),,0
 0x00950520,cThinkPlVs41::vfunc_191_shootWeapons,103,0,0,vs,high,class cThinkPlVs41 (class rule),,0
 0x00950590,cThinkPlVs41::vfunc_38_shootOrReload,154,0,3,vs,high,class cThinkPlVs41 (class rule),,0
 0x00950630,cThinkPlVs41::MyDTI::newInstance,68,0,2,vs,high,class cThinkPlVs41::MyDTI (class rule),,0
@@ -15313,7 +15313,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00955cd0,cThinkEmAk04::MyDTI::newInstance,48,0,2,enemy,high,class cThinkEmAk04::MyDTI (outer class),,0
 0x00955d00,cThinkEmAk04::dtor,41,0,2,enemy,high,class cThinkEmAk04 (subsystem_classes.csv),,0
 0x00955d30,cThinkEmAk05::getDTI,6,0,0,enemy,high,class cThinkEmAk05 (subsystem_classes.csv),,0
-0x00955d40,cThinkEmAk05::vfunc_149,24,0,0,enemy,high,class cThinkEmAk05 (subsystem_classes.csv),,0
+0x00955d40,cThinkEmAk05::vfunc_149_forceThink,24,0,0,enemy,high,class cThinkEmAk05 (subsystem_classes.csv),,0
 0x00955d60,cThinkEmAk05::vfunc_134_start,49,0,0,enemy,high,class cThinkEmAk05 (subsystem_classes.csv),,0
 0x00955da0,cThinkEmAk05::vfunc_135_idle,68,0,1,enemy,high,class cThinkEmAk05 (subsystem_classes.csv),,0
 0x00955df0,cThinkEmAk05::vfunc_137_engaged,68,0,1,enemy,high,class cThinkEmAk05 (subsystem_classes.csv),,0
@@ -15512,7 +15512,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x0095baa0,cThinkEmAk11::condOtherAk11Near,389,1,0,enemy,high,class cThinkEmAk11 (subsystem_classes.csv),,0
 0x0095bc30,cThinkEmAk11::vfunc_30_condition,200,0,3,enemy,high,class cThinkEmAk11 (subsystem_classes.csv),,0
 0x0095bd20,FUN_0095bd20,15,1,0,collision,low,all 1 callers are Collision/Havok glue,,0
-0x0095bd30,FUN_0095bd30,24,1,0,enemy,low,job 02: all 1 callers are Enemy,,0
+0x0095bd30,cThinkEmAk12::condPatrolKind,24,1,0,enemy,high,class cThinkEmAk12 (subsystem_classes.csv),,0
 0x0095bd50,FUN_0095bd50,32,1,0,enemy,low,job 02: all 1 callers are Enemy,,0
 0x0095bd70,cThinkEmAk12::isGroupAlarmed,27,1,0,enemy,high,class cThinkEmAk12 (subsystem_classes.csv),,0
 0x0095bd90,cThinkEmAk12::getDTI,6,0,0,enemy,high,class cThinkEmAk12 (subsystem_classes.csv),,0
@@ -15571,7 +15571,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x0095dac0,cThinkEmAk15::vfunc_18_hitReaction,354,1,2,enemy,high,class cThinkEmAk15 (subsystem_classes.csv),,0
 0x0095dc70,cThinkEmAk15::vfunc_19_deathReaction,148,0,0,enemy,high,class cThinkEmAk15 (subsystem_classes.csv),,0
 0x0095dd70,cThinkEmAk15::vfunc_124_pickDeathReaction,88,0,1,enemy,high,class cThinkEmAk15 (subsystem_classes.csv),,0
-0x0095ddd0,cThinkEmAk15::vfunc_23,63,0,0,enemy,high,class cThinkEmAk15 (subsystem_classes.csv),,0
+0x0095ddd0,cThinkEmAk15::vfunc_23_isInMagma,63,0,0,enemy,high,class cThinkEmAk15 (subsystem_classes.csv),,0
 0x0095de10,cThinkEmAk40::vfunc_07_tick,43,0,1,enemy,high,class cThinkEmAk40 (subsystem_classes.csv),,0
 0x0095de40,cThinkEmAk40::vfunc_134_startCeilingAct,39,0,1,enemy,high,class cThinkEmAk40 (subsystem_classes.csv),,0
 0x0095de70,cThinkEmAk40::vfunc_137_engaged,57,0,2,enemy,high,class cThinkEmAk40 (subsystem_classes.csv),,0
@@ -15588,7 +15588,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x0095e2d0,cThinkEmAk18::getDTI,6,0,0,enemy,high,class cThinkEmAk18 (subsystem_classes.csv),,0
 0x0095e2e0,cThinkEmAk18::vfunc_157,17,0,1,enemy,high,class cThinkEmAk18 (subsystem_classes.csv),,0
 0x0095e300,cThinkEmAk18::vfunc_149_initMainTable,90,0,3,enemy,high,class cThinkEmAk18 (subsystem_classes.csv),,0
-0x0095e360,cThinkEmAk18::vfunc_128,22,0,1,enemy,high,class cThinkEmAk18 (subsystem_classes.csv),,0
+0x0095e360,cThinkEmAk18::vfunc_128_targetStart,22,0,1,enemy,high,class cThinkEmAk18 (subsystem_classes.csv),,0
 0x0095e380,cThinkEmAk18::vfunc_134_start,301,0,1,enemy,high,class cThinkEmAk18 (subsystem_classes.csv),,0
 0x0095e4e0,cThinkEmAk18::vfunc_135_idle,29,0,1,enemy,high,class cThinkEmAk18 (subsystem_classes.csv),,0
 0x0095e500,cThinkEmAk18::vfunc_137_engaged,54,0,1,enemy,high,class cThinkEmAk18 (subsystem_classes.csv),,0
@@ -16032,7 +16032,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x0096f880,cThinkEmHm40::vfunc_130_stateLost,63,0,3,enemy,high,class cThinkEmHm40 (subsystem_classes.csv),,0
 0x0096f8c0,FUN_0096f8c0,68,1,0,enemy,low,job 02: all 1 callers are Enemy,,0
 0x0096f910,cThinkEmHm40::condTargetInCoverDir,821,1,5,enemy,high,class cThinkEmHm40 (subsystem_classes.csv),,0
-0x0096fc50,FUN_0096fc50,320,1,3,enemy,low,job 02: all 1 callers are Enemy,,0
+0x0096fc50,cThinkEmHm40::turnToCoverDir,320,1,3,enemy,high,class cThinkEmHm40 (subsystem_classes.csv),,0
 0x0096fd90,cThinkEmHm40::aimAtTargetWideSpread,512,1,1,enemy,high,class cThinkEmHm40 (subsystem_classes.csv),,0
 0x00970040,cThinkEmHm40::aimAtTargetNarrowSpread,428,1,1,enemy,high,class cThinkEmHm40 (subsystem_classes.csv),,0
 0x009701f0,FUN_009701f0,62,4,0,enemy,low,job 02: all 4 callers are Enemy,,0
@@ -16170,7 +16170,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00972330,cThinkEmHmE6::MyDTI::newInstance,48,0,2,enemy,high,class cThinkEmHmE6::MyDTI (outer class),,0
 0x00972360,cThinkEmHmEb::MyDTI::newInstance,48,0,2,enemy,high,class cThinkEmHmEb::MyDTI (outer class),,0
 0x00972390,cThinkEmHmff::MyDTI::newInstance,48,0,2,enemy,high,class cThinkEmHmff::MyDTI (outer class),,0
-0x009723c0,uCharacterBase::getOnMoveScrHitObjSpd,41,3,0,,,,,0
+0x009723c0,uCharacterBase::getShotStartPos,41,3,0,weapons,medium,name getShotStartPos,,0
 0x009723f0,cThinkEmVs00::getDTI,6,0,0,enemy,high,class cThinkEmVs00 (subsystem_classes.csv),,0
 0x00972400,cThinkEmVs00::vfunc_149_initMainTable,141,0,3,enemy,high,class cThinkEmVs00 (subsystem_classes.csv),,0
 0x00972490,cThinkEmVs00::vfunc_128_wake,104,0,2,enemy,high,class cThinkEmVs00 (subsystem_classes.csv),,0
@@ -16366,7 +16366,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x0097c8c0,FUN_0097c8c0,63,1,0,enemy,low,job 02: all 1 callers are Enemy,,0
 0x0097c900,cThinkEmVs32::condTargetHighOrPitch,106,1,2,enemy,high,class cThinkEmVs32 (subsystem_classes.csv),,0
 0x0097c970,cThinkEmVs32::condTargetIsHuman,30,1,0,enemy,high,class cThinkEmVs32 (subsystem_classes.csv),,0
-0x0097c990,FUN_0097c990,30,1,0,enemy,low,job 02: all 1 callers are Enemy,,0
+0x0097c990,cThinkEmVs32::condReachedPatrolPoint,30,1,0,enemy,high,class cThinkEmVs32 (subsystem_classes.csv),,0
 0x0097c9b0,cThinkEmVs2b::getDTI,6,0,0,enemy,high,class cThinkEmVs2b (subsystem_classes.csv),,0
 0x0097c9c0,cThinkEmVs7b::getDTI,6,0,0,enemy,high,class cThinkEmVs7b (subsystem_classes.csv),,0
 0x0097c9d0,cThinkEmVs32::dtor,41,0,2,enemy,high,class cThinkEmVs32 (subsystem_classes.csv),,0
@@ -17940,7 +17940,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x009e0460,uHavokToolVertex::vfunc_41_load,164,0,2,collision,high,class uHavokToolVertex (class rule),,0
 0x009e0510,uHavokUnit::vfunc_54,19,0,1,collision,high,class uHavokUnit (class rule),,0
 0x009e0530,uHavokToolVehicle::createBodies,221,2,3,collision,high,class uHavokToolVehicle (class rule),,0
-0x009e0610,uHavokToolVehicle::vfunc_27,28,0,1,collision,high,class uHavokToolVehicle (class rule),,0
+0x009e0610,uHavokToolVehicle::vfunc_27_updateJoints,28,0,1,collision,high,class uHavokToolVehicle (class rule),,0
 0x009e0630,uHavokToolVehicle::vfunc_52,23,0,0,collision,high,class uHavokToolVehicle (class rule),,0
 0x009e0840,uHavokUnit::MyDTI::newInstance,34,0,2,collision,high,class uHavokUnit::MyDTI (class rule),,0
 0x009e0870,uHavokUnit::dtor,41,0,2,collision,high,class uHavokUnit (class rule),,0
@@ -18047,7 +18047,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x009f2310,uAk00::actHurtMotion68,173,1,0,enemy,high,class uAk00 (subsystem_classes.csv),,0
 0x009f23c0,uAk00::actHurtMotion6D,166,1,0,enemy,high,class uAk00 (subsystem_classes.csv),,0
 0x009f2470,uAk00::actStun,262,1,2,enemy,high,class uAk00 (subsystem_classes.csv),,0
-0x009f2580,uAk00::vfunc_427_actShortFlinch,322,0,1,enemy,high,class uAk00 (subsystem_classes.csv),,0
+0x009f2580,uAk00::vfunc_427_actMagmaFlinch,322,0,1,enemy,high,class uAk00 (subsystem_classes.csv),,0
 0x009f26d0,FUN_009f26d0,151,1,1,enemy,low,job 02: all 1 callers are Enemy,,0
 0x009f2770,FUN_009f2770,123,1,0,enemy,low,job 02: all 1 callers are Enemy,,0
 0x009f27f0,FUN_009f27f0,119,1,0,enemy,low,job 02: all 1 callers are Enemy,,0
@@ -18075,7 +18075,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x009f3280,uAk00::vfunc_244,12,0,0,enemy,high,class uAk00 (subsystem_classes.csv),,0
 0x009f3290,uAk16::vfunc_239,81,0,0,enemy,high,class uAk16 (subsystem_classes.csv),,0
 0x009f32f0,uAk16::vfunc_26_adjustToGround,298,0,1,enemy,high,class uAk16 (subsystem_classes.csv),,0
-0x009f3420,uAk16::vfunc_427_actShortFlinch,354,0,1,enemy,high,class uAk16 (subsystem_classes.csv),,0
+0x009f3420,uAk16::vfunc_427_actMagmaFlinch,354,0,1,enemy,high,class uAk16 (subsystem_classes.csv),,0
 0x009f3590,uCharacterBase::shared_9f3590,6,0,0,,,,,0
 0x009f35a0,uCharacterBase::shared_9f35a0,6,0,0,,,,,0
 0x009f35b0,uCharacterBase::shared_9f35b0,6,0,0,,,,,0
@@ -18302,7 +18302,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00a0ba50,uAk01::vfunc_92_actMode0,444,0,11,enemy,high,class uAk01 (subsystem_classes.csv),,0
 0x00a0bae0,uAk01::vfunc_93_actMode1,37,0,4,enemy,high,class uAk01 (subsystem_classes.csv),,0
 0x00a0bb20,uCharacterBase::traceGroundAttrAround,42,4,1,collision,medium,name traceGroundAttrAround,,0
-0x00a0bb50,FUN_00a0bb50,62,1,2,enemy,low,job 02: all 1 callers are Enemy,,0
+0x00a0bb50,sInfoManager::setAk02Defeated,62,1,2,enemy,low,job 02: all 1 callers are Enemy,,0
 0x00a0bb90,uAk02::uAk02,414,1,6,enemy,high,class uAk02 (subsystem_classes.csv),,0
 0x00a0bd30,uAk02::getDTI,6,0,0,enemy,high,class uAk02 (subsystem_classes.csv),,0
 0x00a0bd40,uAk02::loadResources,277,1,13,enemy,high,class uAk02 (subsystem_classes.csv),,0
@@ -18356,7 +18356,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00a11810,uAk02::vfunc_92_actMode0,89,0,5,enemy,high,class uAk02 (subsystem_classes.csv),,0
 0x00a118b0,uAk02::vfunc_93_actMode1,550,0,12,enemy,high,class uAk02 (subsystem_classes.csv),,0
 0x00a11920,uAk02::vfunc_96_actMode4,187,0,3,enemy,high,class uAk02 (subsystem_classes.csv),,0
-0x00a11a10,FUN_00a11a10,62,1,2,enemy,low,job 02: all 1 callers are Enemy,,0
+0x00a11a10,sInfoManager::setAk04Defeated,62,1,2,enemy,low,job 02: all 1 callers are Enemy,,0
 0x00a11a50,uAk04::uAk04,213,1,6,enemy,high,class uAk04 (subsystem_classes.csv),,0
 0x00a11b30,uAk04::getDTI,6,0,0,enemy,high,class uAk04 (subsystem_classes.csv),,0
 0x00a11b40,uCharacterBase::shared_a11b40,6,0,0,,,,,0
@@ -18394,7 +18394,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00a14790,FUN_00a14790,185,1,0,enemy,low,job 02: all 1 callers are Enemy,,0
 0x00a14850,uAk05::actHangOnUnit,331,1,1,enemy,high,class uAk05 (subsystem_classes.csv),,0
 0x00a149a0,uAk05::actFlinch,946,1,2,enemy,high,class uAk05 (subsystem_classes.csv),calls src/fpssafe.cpp,0
-0x00a14d60,uAk05::vfunc_427_actShortFlinch,354,0,1,enemy,high,class uAk05 (subsystem_classes.csv),,0
+0x00a14d60,uAk05::vfunc_427_actMagmaFlinch,354,0,1,enemy,high,class uAk05 (subsystem_classes.csv),,0
 0x00a14ed0,uAk05::vfunc_178_onPartHit,122,0,3,enemy,high,class uAk05 (subsystem_classes.csv),,0
 0x00a14f50,uAk05::actSelfDestruct,425,1,3,enemy,high,class uAk05 (subsystem_classes.csv),,0
 0x00a15110,uAk05::vfunc_428_actDeathToCarcass,183,0,0,enemy,high,class uAk05 (subsystem_classes.csv),,0
@@ -18789,7 +18789,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00a375d0,uAk0B::vfunc_421_nearestLivePartNode,25,0,1,enemy,high,class uAk0B (subsystem_classes.csv),,0
 0x00a375f0,uAk0B::actHurtMotion6C,114,1,0,enemy,high,class uAk0B (subsystem_classes.csv),,0
 0x00a37670,uAk0B::actFlinch,549,1,2,enemy,high,class uAk0B (subsystem_classes.csv),,0
-0x00a378a0,uAk0B::vfunc_427_actShortFlinch,302,0,1,enemy,high,class uAk0B (subsystem_classes.csv),,0
+0x00a378a0,uAk0B::vfunc_427_actMagmaFlinch,302,0,1,enemy,high,class uAk0B (subsystem_classes.csv),,0
 0x00a379d0,uAk0B::resetObjAdjNode,100,8,1,enemy,high,class uAk0B (subsystem_classes.csv),,0
 0x00a37a40,uAk0B::vfunc_428_actDeathToCarcass,167,0,2,enemy,high,class uAk0B (subsystem_classes.csv),,0
 0x00a37be0,FUN_00a37be0,115,1,0,enemy,low,job 02: all 1 callers are Enemy,,0
@@ -19050,7 +19050,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00a4dcf0,uAk11::actStagger,277,1,1,enemy,high,class uAk11 (subsystem_classes.csv),,0
 0x00a4de10,uAk11::actHurtMotion6A,195,1,0,enemy,high,class uAk11 (subsystem_classes.csv),,0
 0x00a4dee0,uAk11::actHurtMotion69,195,1,0,enemy,high,class uAk11 (subsystem_classes.csv),,0
-0x00a4e0f0,uAk11::vfunc_427_actShortFlinch,370,0,1,enemy,high,class uAk11 (subsystem_classes.csv),,0
+0x00a4e0f0,uAk11::vfunc_427_actMagmaFlinch,370,0,1,enemy,high,class uAk11 (subsystem_classes.csv),,0
 0x00a4e270,uAk11::vfunc_212_isWeakShape,26,0,0,enemy,high,class uAk11 (subsystem_classes.csv),,0
 0x00a4e290,uAk11::vfunc_428_actDeathToCarcass,105,0,1,enemy,high,class uAk11 (subsystem_classes.csv),,0
 0x00a4e300,uAk11::vfunc_15_jointMatrices,41,0,2,enemy,high,class uAk11 (subsystem_classes.csv),,0
@@ -19241,7 +19241,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00a607a0,uAk13::vfunc_39_motionBitNames,115,0,1,enemy,high,class uAk13 (subsystem_classes.csv),,0
 0x00a60820,uAk13::vfunc_92_actMode0,191,0,1,enemy,high,class uAk13 (subsystem_classes.csv),,0
 0x00a609b0,uAk13::vfunc_334_actStand,108,0,0,enemy,high,class uAk13 (subsystem_classes.csv),,0
-0x00a60a20,uAk13::vfunc_465,108,0,0,enemy,high,class uAk13 (subsystem_classes.csv),,0
+0x00a60a20,uAk13::vfunc_465_actStandMotion5,108,0,0,enemy,high,class uAk13 (subsystem_classes.csv),,0
 0x00a60a90,FUN_00a60a90,190,1,0,enemy,low,job 02: all 1 callers are Enemy,,0
 0x00a60b50,uAk13::actQuakeSeries,375,1,1,enemy,high,class uAk13 (subsystem_classes.csv),,0
 0x00a60d00,uAk13::actFlinchByLeg,298,1,2,enemy,high,class uAk13 (subsystem_classes.csv),,0
@@ -19388,11 +19388,11 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00a6d3c0,uAk15::vfunc_53_update,242,1,2,enemy,high,class uAk15 (subsystem_classes.csv),,0
 0x00a6d4c0,uAk15::vfunc_476_actAppearRoll,422,0,4,enemy,high,class uAk15 (subsystem_classes.csv),,0
 0x00a6d680,uAk15::vfunc_477_actAppearRollAttack,430,0,3,enemy,high,class uAk15 (subsystem_classes.csv),,0
-0x00a6d830,uAk15::vfunc_427_actShortFlinch,350,0,1,enemy,high,class uAk15 (subsystem_classes.csv),,0
+0x00a6d830,uAk15::vfunc_427_actMagmaFlinch,350,0,1,enemy,high,class uAk15 (subsystem_classes.csv),,0
 0x00a6d990,uAk15::vfunc_428_actDeathToCarcass,573,0,2,enemy,high,class uAk15 (subsystem_classes.csv),,0
 0x00a6dbd0,uAk15::vfunc_174_damageCalc,91,0,0,enemy,high,class uAk15 (subsystem_classes.csv),,0
 0x00a6dc50,uAk15::vfunc_175_gaugeADamageCalc,179,0,0,enemy,high,class uAk15 (subsystem_classes.csv),,0
-0x00a6dd30,uAk15::vfunc_155,71,0,0,enemy,high,class uAk15 (subsystem_classes.csv),,0
+0x00a6dd30,uAk15::vfunc_155_getMagmaDamage,71,0,0,enemy,high,class uAk15 (subsystem_classes.csv),,0
 0x00a6dd80,uAk15::vfunc_153_damageFilter,106,0,2,enemy,high,class uAk15 (subsystem_classes.csv),,0
 0x00a6de00,uAk15::vfunc_466_isArmoured,53,0,0,enemy,high,class uAk15 (subsystem_classes.csv),,0
 0x00a6de90,uAk15::vfunc_472_rollShake,199,0,3,enemy,high,class uAk15 (subsystem_classes.csv),,0
@@ -19468,7 +19468,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00a75420,uAk18::actFlinchBySide,527,1,3,enemy,high,class uAk18 (subsystem_classes.csv),,0
 0x00a75630,uAk18::actHurtMotion71,178,1,1,enemy,high,class uAk18 (subsystem_classes.csv),,0
 0x00a756f0,uAk18::actHurtMotion72,165,1,0,enemy,high,class uAk18 (subsystem_classes.csv),,0
-0x00a757a0,uAk18::vfunc_427_actShortFlinch,151,0,0,enemy,high,class uAk18 (subsystem_classes.csv),,0
+0x00a757a0,uAk18::vfunc_427_actMagmaFlinch,151,0,0,enemy,high,class uAk18 (subsystem_classes.csv),,0
 0x00a75840,uAk18::vfunc_169_isShapeOfHit,30,0,0,enemy,high,class uAk18 (subsystem_classes.csv),,0
 0x00a75860,uAk18::vfunc_153_damageFilter,259,0,1,enemy,high,class uAk18 (subsystem_classes.csv),,0
 0x00a75980,uAk18::actStun,522,1,4,enemy,high,class uAk18 (subsystem_classes.csv),,0
@@ -19653,8 +19653,8 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00a84770,uAk30::vfunc_41_load,72,0,6,enemy,high,class uAk30 (subsystem_classes.csv),,0
 0x00a847c0,uAk30::vfunc_05_onAdd,487,0,1,enemy,high,class uAk30 (subsystem_classes.csv),,0
 0x00a849b0,uAk30::attachWeapon,266,1,4,enemy,high,class uAk30 (subsystem_classes.csv),,0
-0x00a84ac0,FUN_00a84ac0,30,1,0,enemy,low,job 02: all 1 callers are Enemy,,0
-0x00a84ae0,FUN_00a84ae0,30,1,0,enemy,low,job 02: all 1 callers are Enemy,,0
+0x00a84ac0,uAk30::requestCoreRingShot,30,1,0,enemy,high,class uAk30 (subsystem_classes.csv),,0
+0x00a84ae0,uAk30::requestWepRingShot,30,1,0,enemy,high,class uAk30 (subsystem_classes.csv),,0
 0x00a84b00,uAk30::giveRequestedWeapons,91,1,1,enemy,high,class uAk30 (subsystem_classes.csv),,0
 0x00a84b60,uAk30::findLivingHm42,86,1,0,enemy,high,class uAk30 (subsystem_classes.csv),,0
 0x00a84bc0,uAk30::vfunc_13_clearDeadRefs,492,0,1,enemy,high,class uAk30 (subsystem_classes.csv),,0
@@ -19672,7 +19672,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00a85a00,uAk31::getDTI,6,0,0,enemy,high,class uAk31 (subsystem_classes.csv),,0
 0x00a85a10,uAk31::vfunc_05_onAdd,107,0,1,enemy,high,class uAk31 (subsystem_classes.csv),,0
 0x00a85a80,uAk31::fillVsPilotSpawn,95,1,0,enemy,high,class uAk31 (subsystem_classes.csv),,0
-0x00a85ae0,FUN_00a85ae0,63,1,0,enemy,low,job 02: all 1 callers are Enemy,,0
+0x00a85ae0,uAk31::checkSpawnWeaponId,63,1,0,enemy,high,class uAk31 (subsystem_classes.csv),,0
 0x00a85b20,uAk31::fillSpawnPlacement,189,1,0,enemy,high,class uAk31 (subsystem_classes.csv),,0
 0x00a85bf0,uAk31::maySpawnMore,33,1,0,enemy,high,class uAk31 (subsystem_classes.csv),,0
 0x00a85c20,uAk31::vfunc_13_clearDeadRefs,84,0,1,enemy,high,class uAk31 (subsystem_classes.csv),,0
@@ -21375,7 +21375,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00b3fb80,FUN_00b3fb80,13,1,0,collision,low,all 1 callers are Collision/Havok glue,,0
 0x00b3fb90,FUN_00b3fb90,29,3,0,vs,medium,all 3 callers are Vital Suits,,0
 0x00b3fbb0,FUN_00b3fbb0,22,1,0,vs,low,all 1 callers are Vital Suits,,0
-0x00b3fbd0,uCharacterBase::setOnMoveScrHitObjSpd,44,7,0,weapons,medium,all 7 callers are Weapons,,0
+0x00b3fbd0,uCharacterBase::setShotStartPos,44,7,0,weapons,medium,name setShotStartPos,,0
 0x00b3fde0,uVs00::vfunc_41_load,256,0,11,vs,high,class uVs00 (class rule),hooked src/lp1/lp1_squadlook.cpp,1
 0x00b3fee0,uVs00::vfunc_663,11,0,1,vs,high,class uVs00 (class rule),,0
 0x00b3fef0,uVs00::vfunc_334_idleStep0,790,0,5,vs,high,class uVs00 (class rule),,0
@@ -21455,7 +21455,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00b43ce0,uVs00::vfunc_702,12,0,0,vs,high,class uVs00 (class rule),,0
 0x00b43cf0,uVs00::vfunc_703,8,0,0,vs,high,class uVs00 (class rule),,0
 0x00b43d00,uVs00::vfunc_704,17,0,0,vs,high,class uVs00 (class rule),,0
-0x00b43d20,uVs00::vfunc_705_requestShotSlot7,24,0,1,vs,high,class uVs00 (class rule),,0
+0x00b43d20,uVs00::vfunc_705_requestShotSlot4,24,0,1,vs,high,class uVs00 (class rule),,0
 0x00b43d40,uVs00::vfunc_299_getChargeTime,47,0,0,vs,high,class uVs00 (class rule),,0
 0x00b43d70,uFighter::shared_b43d70,6,0,0,,,,,0
 0x00b43d80,uVitalSuit::vfunc_302,11,0,0,vs,high,class uVitalSuit (class rule),,0
@@ -21756,7 +21756,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00b59260,uVitalSuit::vfunc_303,7,0,0,vs,high,class uVitalSuit (class rule),,0
 0x00b59270,uVitalSuit::shared_b59270,7,0,0,vs,high,class uVitalSuit (class rule),,0
 0x00b59280,uVitalSuit::vfunc_756,13,0,0,vs,high,class uVitalSuit (class rule),,0
-0x00b59290,uVs03::vfunc_400,27,0,0,vs,high,class uVs03 (class rule),,0
+0x00b59290,uVs03::vfunc_400_isInDrillAttack,27,0,0,vs,high,class uVs03 (class rule),,0
 0x00b592b0,uVs03::vfunc_729_playDeathMotion,69,0,0,vs,high,class uVs03 (class rule),,0
 0x00b59300,uVs03::vfunc_731_playBreakDownMotion,462,0,0,vs,high,class uVs03 (class rule),,0
 0x00b594d0,uVs03::vfunc_758,19,0,0,vs,high,class uVs03 (class rule),,0
@@ -21772,7 +21772,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00b596a0,uVs03::vfunc_760,13,0,0,vs,high,class uVs03 (class rule),,0
 0x00b596b0,uVs03::vfunc_399_isHovering,43,0,0,vs,high,class uVs03 (class rule),,0
 0x00b596e0,uVs03::vfunc_762,13,0,0,vs,high,class uVs03 (class rule),,0
-0x00b596f0,uVs03::vfunc_763,47,0,0,vs,high,class uVs03 (class rule),,0
+0x00b596f0,uVs03::vfunc_763_getPlayerContactTime,47,0,0,vs,high,class uVs03 (class rule),,0
 0x00b59720,uVs03::vfunc_722,8,0,0,vs,high,class uVs03 (class rule),,0
 0x00b59730,uVs03::vfunc_13_clearDeadRefs,46,0,1,vs,high,class uVs03 (class rule),,0
 0x00b59760,uVs03::vfunc_155,136,0,1,vs,high,class uVs03 (class rule),,0
@@ -22141,7 +22141,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00b7a270,uVs06::applyObjAdjMode,210,6,1,vs,high,class uVs06 (class rule),,0
 0x00b7a350,uVs06::applyHitMode,122,6,1,vs,high,class uVs06 (class rule),,0
 0x00b7a3d0,FUN_00b7a3d0,62,3,0,vs,medium,all 3 callers are Vital Suits,,0
-0x00b7a410,FUN_00b7a410,57,1,1,vs,low,all 1 callers are Vital Suits,,0
+0x00b7a410,uVs06::setupWaterTestLines,57,1,1,vs,high,class uVs06 (class rule),,0
 0x00b7a450,uVs06::applyModeSettings,382,1,5,vs,high,class uVs06 (class rule),,0
 0x00b7a5d0,uVs06::vfunc_687_applyInitMode,472,0,5,vs,high,class uVs06 (class rule),,0
 0x00b7a980,uVs16::vfunc_41_load,174,0,9,vs,high,class uVs16 (class rule),,0
@@ -22702,7 +22702,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00b9c9e0,uVitalSuit::shared_b9c9e0,6,0,0,vs,high,class uVitalSuit (class rule),,0
 0x00b9c9f0,FUN_00b9c9f0,6,0,0,,,,,0
 0x00b9ca00,uVs41::vfunc_273_setSpdFromDir,112,0,0,vs,high,class uVs41 (class rule),,0
-0x00b9ca70,uVs41::vfunc_400,24,0,0,vs,high,class uVs41 (class rule),,0
+0x00b9ca70,uVs41::vfunc_400_isInDrillAttack,24,0,0,vs,high,class uVs41 (class rule),,0
 0x00b9ca90,uVs41::vfunc_13_clearDeadRefs,81,0,1,vs,high,class uVs41 (class rule),,0
 0x00b9caf0,uVs41::createProperty,3532,0,2,vs,high,class uVs41 (class rule),,0
 0x00b9d8c0,uVs41::vfunc_335_walkStep1,1936,0,4,vs,high,class uVs41 (class rule),,0
@@ -24096,7 +24096,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00bf6200,uOm0069::vfunc_52_setup,211,0,5,objects,high,class uOm0069 (class rule),,0
 0x00bf62e0,uVsC2::uVsC2,132,1,3,vs,high,class uVsC2 (class rule),,0
 0x00bf6370,uVsC2::getDTI,6,0,0,vs,high,class uVsC2 (class rule),,0
-0x00bf6380,uVsE0::vfunc_220,37,0,0,vs,high,class uVsE0 (class rule),,0
+0x00bf6380,uVsE0::vfunc_220_getEyeOffset,37,0,0,vs,high,class uVsE0 (class rule),,0
 0x00bf63b0,uVsC2::vfunc_281,7,0,0,vs,high,class uVsC2 (class rule),,0
 0x00bf63c0,uVsC2::dtorBody,155,1,4,vs,high,class uVsC2 (class rule),,0
 0x00bf6460,uVsC2::vfunc_52_setup,123,0,3,vs,high,class uVsC2 (class rule),,0
@@ -25265,8 +25265,8 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00c3fc50,uHuman::vfunc_09_draw,53,0,1,player,high,class uHuman (subsystem_classes.csv),,0
 0x00c3fea0,uHuman::releaseResources,30,1,5,player,high,class uHuman (subsystem_classes.csv),,0
 0x00c3fec0,uHuman::vfunc_51,20,0,2,player,high,class uHuman (subsystem_classes.csv),,0
-0x00c3fee0,uHuman::createCustomParts,511,4,7,player,high,class uHuman (subsystem_classes.csv),,0
-0x00c401c0,uHuman::createPartsForModel,5921,1,2,player,high,class uHuman (subsystem_classes.csv),,0
+0x00c3fee0,uHuman::createCustomParts,511,4,7,player,high,class uHuman (subsystem_classes.csv),calls src/lp1/lp1_chars.cpp,1
+0x00c401c0,uHuman::createPartsForModel,5921,1,2,player,high,class uHuman (subsystem_classes.csv),hooked src/lp1/lp1_chars.cpp,1
 0x00c41a20,uHuman::vfunc_08_update,111,1,2,player,high,class uHuman (subsystem_classes.csv),,0
 0x00c41a90,uHuman::vfunc_45_updatePartsAndWeapons,179,0,2,player,high,class uHuman (subsystem_classes.csv),,0
 0x00c41b50,uHuman::vfunc_39_motionEventNames,301,0,1,player,high,class uHuman (subsystem_classes.csv),,0
@@ -30987,7 +30987,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00dafd20,uOmEvRing::fireWeapon,268,1,2,objects,high,class uOmEvRing (class rule),,0
 0x00dafe30,uOmEvRing::fireParts,770,1,8,objects,high,class uOmEvRing (class rule),,0
 0x00db0140,uOmEvRing::damagePart,507,1,4,objects,high,class uOmEvRing (class rule),,0
-0x00db0360,uOmEvRing::vfunc_336,22,0,1,objects,high,class uOmEvRing (class rule),,0
+0x00db0360,uOmEvRing::vfunc_336_hideWeaponParts,22,0,1,objects,high,class uOmEvRing (class rule),,0
 0x00db0380,uOmEvRing::dtor,35,0,2,objects,high,class uOmEvRing (class rule),,0
 0x00db03b0,uOmEvRing::vfunc_53_update,837,0,7,objects,high,class uOmEvRing (class rule),,0
 0x00db0700,uOmEvRing::vfunc_153_damageFilter,29,0,1,objects,high,class uOmEvRing (class rule),,0
@@ -32807,7 +32807,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00e30ad0,uShellA8::vfunc_52_setup,135,0,3,weapons,high,class uShellA8 (subsystem_classes.csv),,0
 0x00e30b60,uShellA8::vfunc_53_update,34,0,0,weapons,high,class uShellA8 (subsystem_classes.csv),,0
 0x00e30b90,uShellA8::stepExplode,544,1,4,weapons,high,class uShellA8 (subsystem_classes.csv),,0
-0x00e30db0,FUN_00e30db0,103,2,1,weapons,low,job 02: all 2 callers are Weapons,,0
+0x00e30db0,uShellModelA8::turnToDir,103,2,1,weapons,low,job 02: all 2 callers are Weapons,,0
 0x00e30e20,uShellA8::accelerateAndMove,145,1,0,weapons,high,class uShellA8 (subsystem_classes.csv),,0
 0x00e30ec0,uShellA8::updateAttackNodes,340,1,2,weapons,high,class uShellA8 (subsystem_classes.csv),,0
 0x00e31020,uShellA8::updateHomingPoint,212,2,0,weapons,high,class uShellA8 (subsystem_classes.csv),,0
@@ -36313,7 +36313,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00f59370,cCharParam::isInFarRange,120,1,0,ai,low,job 02: all 1 callers are AI,,0
 0x00f593f0,cCharParam::isWithinTerritory,120,3,0,area,medium,all 3 callers are Area loading,,0
 0x00f59470,cCharParam::isInTerritory,128,1,0,ai,low,job 02: all 1 callers are AI,,0
-0x00f594f0,FUN_00f594f0,52,1,0,,,,,0
+0x00f594f0,addFearUpToMax,52,1,0,,,,,0
 0x00f59530,cCharParam::getViewRange,37,1,1,,,,,0
 0x00f59560,getParamViewAngle,43,1,1,vs,low,all 1 callers are Vital Suits,,0
 0x00f59590,cCharParam::getDetectionRange,37,2,1,ai,medium,all 2 callers are AI,,0
@@ -36721,7 +36721,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00f814a0,cObjSetControl::setSpawnedChar,71,1,0,objects,high,class cObjSetControl (class rule),,0
 0x00f814f0,cObjSetControl::MyDTI::newInstance,38,0,1,objects,high,class cObjSetControl::MyDTI (class rule),,0
 0x00f81520,cObjSetControl::dtor,36,0,1,objects,high,class cObjSetControl (class rule),,0
-0x00f81550,cObjSetControl::createFromRecord,1047,5,5,objects,high,class cObjSetControl (class rule),calls src/lp1/lp1_squad.cpp,1
+0x00f81550,cObjSetControl::createFromRecord,1047,5,5,objects,high,class cObjSetControl (class rule),calls src/lp1/lp1_chars.cpp;src/lp1/lp1_squad.cpp,1
 0x00f81980,cObjSetControl::createHmWithArms,1258,3,7,objects,high,class cObjSetControl (class rule),hooked src/lp1/lp1_squadlook.cpp,1
 0x00f81f40,cObjSetControl::createAk,141,2,4,objects,high,class cObjSetControl (class rule),,0
 0x00f81fd0,cObjSetControl::createVsWithArms,808,1,6,objects,high,class cObjSetControl (class rule),hooked src/lp1/lp1_squadlook.cpp,1
@@ -37204,7 +37204,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00fa2820,cObjAdj::updatePush,971,6,8,collision,high,class cObjAdj (class rule),,0
 0x00fa2c30,cObjAdjTree::MyDTI::newInstance,31,0,1,collision,high,class cObjAdjTree::MyDTI (class rule),,0
 0x00fa2c50,cObjAdjTree::Node::getDTI,6,0,0,collision,high,class cObjAdjTree::Node (class rule),,0
-0x00fa2c60,FUN_00fa2c60,1124,1,0,collision,low,all 1 callers are Collision/Havok glue,,0
+0x00fa2c60,cObjAdjTree::Node::clearAdjUnits,1124,1,0,collision,high,class cObjAdjTree::Node (class rule),,0
 0x00fa30d0,cObjAdjTree::Node::getFreeAdjUnit,87,1,0,collision,high,class cObjAdjTree::Node (class rule),,0
 0x00fa3130,cObjAdjTree::Node::getAdjUnit,25,4,0,collision,high,class cObjAdjTree::Node (class rule),,0
 0x00fa3150,cObjAdjTree::Node::AdjUnit::getDTI,6,0,0,collision,high,class cObjAdjTree::Node::AdjUnit (class rule),,0
@@ -37568,7 +37568,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00fc2010,rArchivePack::vfunc_09_load,127,0,1,area,high,class rArchivePack (subsystem_classes.csv),,0
 0x00fc2090,rArchivePack::MyDTI::newInstance,59,0,2,area,high,class rArchivePack::MyDTI (outer class),,0
 0x00fc20d0,rArchivePack::dtor,67,0,2,area,high,class rArchivePack (subsystem_classes.csv),,0
-0x00fc2140,cTarget::Node::vfunc_12,32,0,0,,,,,0
+0x00fc2140,cTarget::Node::vfunc_12_setPos,32,0,0,,,,,0
 0x00fc2210,rAreaBarrierEdit::Work::set_mRapidHitInterval,14,0,0,area,high,class rAreaBarrierEdit::Work (subsystem_classes.csv),,0
 0x00fc22e0,FUN_00fc22e0,114,1,0,area,low,job 02: all 1 callers are Area loading,,0
 0x00fc2360,FUN_00fc2360,114,1,0,area,low,job 02: all 1 callers are Area loading,,0
@@ -38693,7 +38693,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00ff28f0,MtMatrix::makeBasisXFirst2,1141,1,0,core,high,class MtMatrix (class rule),,0
 0x00ff2d70,MtMatrix::makeBasisXFirst,1123,1,0,core,high,class MtMatrix (class rule),,0
 0x00ff31e0,MtMatrix::makeBasisYFirst,1126,1,0,core,high,class MtMatrix (class rule),,0
-0x00ff3650,MtMatrix::makeBasisFixX,1123,2,0,core,high,class MtMatrix (class rule),,0
+0x00ff3650,MtMatrix::makeBasisZFirst,1123,2,0,core,high,class MtMatrix (class rule),,0
 0x00ff3ac0,MtMatrix::makeBasis,1157,15,0,core,high,class MtMatrix (class rule),,0
 0x00ff3f50,mt_matBlend,570,2,1,motion,medium,name mt_matBlend,,0
 0x00ff4190,FUN_00ff4190,1515,29,3,shared,shared,called from 5 systems,,0
@@ -40538,7 +40538,7 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x011dca00,FUN_011dca00,589,0,10,,,,,0
 0x011dcc50,FUN_011dcc50,820,0,0,,,,,0
 0x011e1760,FUN_011e1760,6,0,0,,,,,0
-0x011e1770,uVitalSuit::vfunc_690,29,0,0,vs,high,class uVitalSuit (class rule),,0
+0x011e1770,uVitalSuit::vfunc_690_getIdleTurnPoint,29,0,0,vs,high,class uVitalSuit (class rule),,0
 0x011e1790,FUN_011e1790,96,1,4,,,,,0
 0x011e17f0,FUN_011e17f0,127,0,4,,,,,0
 0x011e19d0,FUN_011e19d0,27,0,2,,,,,0
