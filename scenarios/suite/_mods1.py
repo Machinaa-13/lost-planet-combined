@@ -102,7 +102,11 @@ def units(s, prefix):
 def spawn(s, cls, life=None):
     """a new enemy near you: (ref, address)"""
     old = {u["ref"] for u in units(s, cls)}
-    s.ok("spawn", cls)
+    t0 = time.time()
+    while not s.call("spawn", cls).get("ok"):      # "not in gameplay" for some frames while you get into a Vital Suit
+        if time.time() - t0 > 20:
+            s.ok("spawn", cls)
+        time.sleep(0.5)
     t0 = time.time()
     while time.time() - t0 < 10:
         new = [u for u in units(s, cls) if u["ref"] not in old]
@@ -184,20 +188,26 @@ def refill_grenades(s, n=375):
 
 def ride(s, cls):
     """spawns a Vital Suit, walks up and gets in (Q): its address"""
+    # LP2 lets nobody in with an empty thermal energy gauge (unit +0x18E4), and its self-heal can have used it all up
+    s.ok("write", "@0x%X:f32" % (raw(s, 0x01852068, "u32") + 0x18E4), 1500, unsafe=True)
     q = s.ok("spawn", cls)
     x, _, z = [float(v) for v in q["new"].split(" at ")[1].split()[:3]]
-    for _ in range(3):
-        p = s.pos()
-        d = math.hypot(x - p[0], z - p[2]) or 1.0
-        s.teleport(x - (x - p[0]) / d * 160, p[1], z - (z - p[2]) / d * 160, settle=1.0)
+    p = s.pos()
+    side = math.atan2(p[0] - x, p[2] - z)
+    for k in range(6):       # a leg of the suit can push you out of reach: the next try is from another side
+        s.teleport(x + 160 * math.sin(side + k * math.pi / 3), p[1], z + 160 * math.cos(side + k * math.pi / 3), settle=1.0)
+        def wait(sec):      # game time: on a PC at full load the game runs slowly and real seconds are not enough
+            g0 = s.gnow()
+            while s.gnow() - g0 < sec:
+                time.sleep(0.05)
         s.write("dev.keys", 128, undo=False)
-        time.sleep(1.2)
+        wait(1.2)
         s.write("dev.keys", 0, undo=False)
-        t0 = time.time()
-        while time.time() - t0 < 6:
+        g0 = s.gnow()
+        while s.gnow() - g0 < 6:
             me = [u for u in s.units("--raw") if u.get("you")]
             if me and me[0]["class"] == cls:
-                time.sleep(3)
+                wait(4)
                 s.check("in the Vital Suit", True, you=cls)
                 return int(me[0]["addr"], 16), me[0]["ref"]
             time.sleep(0.3)

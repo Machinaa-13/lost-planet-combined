@@ -32,7 +32,7 @@ def run(s):
     for i, (v, o) in enumerate((("Normal", 0), ("Double", 1), ("Triple", 2), ("Normal", 0))):
         M.rule(s, "WeakSpots", v, o)
         h[i] = M.ring_shots(s, a, key, enough=5)
-    # five of each at least; a single round that lost some damage on the way (8.7) is no level of its own
+    # five of each at least; a round that lost some damage on the way (8.7) or two rounds read as one (20) are rare and no level of their own
     s.check("weak spots: 60 -> 120 -> 180 -> 60 on the glowing back, 10 on the hide every time",
             all(h[i].get(10, 0) >= 5 and h[i].get(w, 0) >= 5 and all(n <= max(1, 0.05 * sum(h[i].values())) for k, n in h[i].items() if k not in (10, w))
                 for i, w in enumerate((60, 120, 180, 60))), hits=h)
