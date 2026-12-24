@@ -162,9 +162,9 @@ TWINS = [
     # LP2 asks for the post's lamp while the stage loads: the first load before our stage start (LP2's white stars
     # stayed), a later load twinned but queued and dropped at the unload (nothing). The DLL keeps a hold rule's
     # requests and asks again 1 s into the stage (lp1_fxtwin.cpp KeptFrame; door fxtwin status kept_*).
-    ("act_om7100_ikd_dataposts", "uOm7100", "on", "om710001", [], "idx=0x18 fixmat=0 replace hold joint", "uOm7100::captureUpdate 0x00877DA0 (0x50000E9)"),
+    ("act_om7100_ikd_dataposts", "uOm7100", "on", "om710001", [], "idx=0x18 fixmat=0 replace hold joint keys", "uOm7100::captureUpdate 0x00877DA0 (0x50000E9)"),
     ("act_om7100_ikd_dataposts", "uOm7100", "on", "om710002", [1], "g=1 idx=0x18 fixmat=0 replace hold joint", "uOm7100::captureUpdate 0x00877DA0 (0x50000EA)"),
-    ("act_om7100_ikd_dataposts", "uOm7100", "on", "om710002", [0], "g=0 idx=0x19 fixmat=0 replace hold joint", "uOm7100::captureUpdate 0x00877DA0 (0x50000EB)"),
+    ("act_om7100_ikd_dataposts", "uOm7100", "on", "om710002", [0], "g=0 idx=0x19 fixmat=0 replace hold joint quads", "uOm7100::captureUpdate 0x00877DA0 (0x50000EB)"),
     # debris (uOm862e family): LP2's twin of the contact rule asks its provider index 7 for kind-0 pieces; LP1's dust
     # comes from lp1_fxtwin.cpp's contact callback (DUST below) for every kind
     ("*", "uOm862e", "drop", "-", [], "idx=7", "LP1: om__0030..32 / om863301 from the contact (DUST)"),
@@ -323,6 +323,7 @@ def convert(out, log=print):
     if os.environ.get("LP1FXTWIN_TRAIL2", "1") != "0":
         X.TRAIL2 = "all"
     written, missing = set(), []
+    keys0 = X.COLOUR_KEYS   # Break7: option "keys" switches LP1 colour keys on per set (below)
     rest_tpl = lp2_rest_motion() if os.environ.get("LP1FXTWIN_REST", "1") != "0" else None
     rules = ["# LP1 effect twins for LP2's effect requests on LP1 stages (lp1_fxtwin.py, Fx3). Generated; do not edit.",
              "# twin <LP2 effect list> <owner class|*> <mode> <LP1 file> [g=<n>] [g2=<n>]"]
@@ -335,6 +336,10 @@ def convert(out, log=print):
         # Fx4: the bullet-hit sets keep LP1's SRC_COLOR / ONE with the square baked in (Cine9's texture_sq) instead of
         # LP2's pale index 2
         cv.srccolor_sq = lp1 in SPARK_SETS and os.environ.get("LP1FXTWIN_SQ", "1") != "0"
+        # Break7 2026-12-23 (s223-OB16, the cyan rim): LP1 colours some elements through key curve 2 (colour over time)
+        # instead of their base colour: om710001's ring of 32 sprites round the post's cap is cyan (2, 147, 184) by its
+        # keys, orange (232, 170, 3) alpha 10 by its base colour. Option "keys" = the keys' time mean (as the demo sets)
+        X.COLOUR_KEYS = "all" if " keys" in " " + opts and os.environ.get("LP1FXTWIN_KEYS", "1") != "0" else keys0
         esl = "effect" + B + "sl_" + lp1[:2].upper() + B + lp1
         d = cv.find(X.T_ESL, esl)
         if not d:
@@ -383,6 +388,11 @@ def convert(out, log=print):
                         a = struct.unpack_from("<I", blk, 0x70)[0]
                         L.setf(blk, 0x70, "I", (a & ~0x0F000000) | 0x02000000)
                     el2.blocks[0] = bytes(blk)
+                    if " quads" in " " + opts and os.environ.get("LP1FXTWIN_QUADS", "1") != "0":
+                        # Break7 2026-12-23: LP1 type 2 quads as LP1 lays them (lp1_effects.quad_exact, Cine9's): the taken
+                        # post's core light = two crossed 52 x 12 cm bands at 54 / 71 / 91 / 108 cm, wider than the core, so
+                        # they shine out between the open fins; as camera-facing sprites they sat inside the core, unseen
+                        el2 = X.quad_exact(el2, s.elements[inst["elem"]])
                     if " rest" in " " + opts and rest_tpl:
                         rest_on_ground(el2, rest_tpl)
                     if " hold" in " " + opts:
@@ -400,6 +410,7 @@ def convert(out, log=print):
             log("twin %-14s %s group %s material %s: %d elements" % (name, esl, g, v, len(els)))
     cv.srccolor_sq = False
     rules.append("# foot <LP2 class> <LP1 set> [g=<n>] mat=0: an Akrid's foot plant, variant by LP1's floor material")
+    X.COLOUR_KEYS = keys0
     for cls, lp1, g, src in FEET:
         esl = "effect" + B + "sl_AK" + B + lp1
         d = cv.find(X.T_ESL, esl)
