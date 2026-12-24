@@ -13,6 +13,7 @@
 //   So a warp from gameplay = the game's own restart / next-chapter call, made from our hook at the start of the
 //   sPlanetArea update (0x0083C610, __thiscall, no args, plain ret) on the game thread.
 #include "warp.h"
+#include "coop.h"   // coopdoor 2026-12-23: CoopFrame in hkAreaMove
 #include "quickstart.h"
 #include "../lpc.h"
 #include "../door/door.h"
@@ -994,7 +995,8 @@ void __fastcall hkAreaMove(BYTE* self, void* edx) {
     { DK_SCOPE("ours: debugkit test spike (door)"); SpikeSafePoint(); }  // DebugKit 2026-11-29: door spikes test <ms>
     { DK_SCOPE("ours: SpawnFrame"); SpawnFrame(); }     // Armory 2026-11-02: queued spawn / give-weapon requests (dev\spawn.cpp)
     { DK_SCOPE("ours: Lp1BanderoFrame"); Lp1BanderoFrame(); }   // Bandero 2026-12-22: Bandero's pistol in the cPlayer record (lp1\lp1_bandero.cpp)
-    { DK_SCOPE("ours: DevRoomFrame"); DevRoomFrame(); }   // Lab 2026-11-03: dev room party off / light switch (dev\devroom.cpp)
+    { DK_SCOPE("ours: DevRoomFrame"); DevRoomFrame(); }
+    { DK_SCOPE("ours: CoopFrame"); CoopFrame(); }   // coopdoor 2026-12-23: door coop host / join drives LP2's campaign menus (dev\coop.cpp)   // Lab 2026-11-03: dev room party off / light switch (dev\devroom.cpp)
     { DK_SCOPE("ours: door safe point (all)"); DoorSafePoint(); }  // dev door: queued changes are applied here, one per frame, before the area update
     { DK_SCOPE("ours: ConstructProfileFrame"); ConstructProfileFrame(); }  // Forge9m 2026-12-22: Construct profile ends, LP2 EMPTY sweep, progress guard (dev\construct_profile.cpp)
     { DK_SCOPE("ours: Lp1MissionFrame"); Lp1MissionFrame(); }  // Forge 2026-11-02: LP1 mission runtime (src\lp1\mission.cpp), [LP1Test] Mission=1
@@ -1527,4 +1529,32 @@ void WarpPanel() {
     if (ImGui::Checkbox("Test tables", &tests)) { g_showTests = tests; g_pick = -1; }
     if (!l.what.empty()) ImGui::TextWrapped("%s", l.what.c_str());
     StatusLine();
+}
+
+// ================================================================ coop door (coopdoor 2026-12-23)
+// The title / aGuide steps of the direct start, for dev\coop.cpp (door "coop host|join"): the same calls, no state of
+// their own here. Game thread only.
+bool WarpTitleStart() {
+    BYTE* pa = *g_ppPlanetArea;
+    if (!pa) return false;
+    ApplyPad(0);
+    return SetTitleResult(pa, true);
+}
+void WarpGuideStep() { AnswerOkAlert(Now()); }
+void WarpPressDecide() { PressDecide(); }
+void WarpSceneSwitch(unsigned long dti) {
+    BYTE* pa = *g_ppPlanetArea;
+    if (pa) SceneSwitch(pa, (DWORD)dti);
+}
+bool WarpSetLp1Stage(int stage, int* episode, int* chapter, std::string* why) {
+    for (const WarpLevel& l : WarpLevels(true)) {
+        if (l.lp1Stage != stage || l.table.empty()) continue;
+        if (!Lp1StageReady(stage)) { if (why) *why = "stage not converted"; return false; }
+        if (!ApplyTables(l)) { if (why) *why = "LP1 table not found: " + l.table; return false; }
+        if (episode) *episode = l.episode;
+        if (chapter) *chapter = l.chapter;
+        return true;
+    }
+    if (why) *why = "no LP1 stage " + std::to_string(stage) + " in stages.txt";
+    return false;
 }

@@ -3,11 +3,28 @@ Akrid (LP1's placed frozen uAk89 corpses, variant 16 = act (4, 0x83), and every 
 freeze shader, lit by the hemisphere light of their light group; the LP1 stages' hemisphere (env_mod, 1.15) saturates it
 to flat white. lp1_akrid.cpp moves frozen units to LP2's character light rig (group 0x10000) on LP1 stages; round 2 (Chris: "sort of clear and also show the
 T-energy inside"): the ice is see-through (mUCharFlag2 +0xD84 bit 0x20000000, mMaterialTransparency 128) and LP2's
-T-ENG pickup glow (act_om7000_ikd_Ewaiting x3) sits in the body like LP1's core."""
-NAME = "s102: frozen Akrid lit by LP2's character rig (not white)"
+T-ENG pickup glow (act_om7000_ikd_Ewaiting x3) sits in the body like LP1's core.
+Hive10 2026-12-23: LP2's rig made the ice blue (LP1's is grey-white: its ice takes no stage light). Frozen units keep
+LP1's light group now, and mCorrectColor (freeze work +0x70) cancels the light's strength: colour = ice x (1 / light - 1)
+/ 1.85, so (ice + colour x 1.85) x light = ice. Checked in s102 (placed corpses) and s111 (a Sepia killed here)."""
+import time
+
+NAME = "s102 / s111: frozen Akrid in LP1's unlit ice (not blue, not white)"
 NEEDS = None
 TAGS = ("lp1", "s102", "akrid", "deadlook")
 XFAIL = None
+
+
+def unlit(s, addrs):
+    """(ok, {colours}): LP2's constant is gone and the three colours stand to each other as the ice picture's do"""
+    got = []
+    for a in addrs:
+        fw = s.read("@%s+0x1D88:u32" % a) or 0
+        got.append([round(s.read("@0x%08X:f32" % (fw + 0x70 + 4 * i)) or 0, 3) for i in range(3)] if fw else None)
+    ok = bool(got) and all(c and abs(c[0] - 0.41) + abs(c[2] - 0.46) > 0.02 and abs(c[2] * 0.66 - c[0] * 0.71) < 0.01 and -0.36 < c[0] < 3.3
+                           for c in got)
+    s.number("ice_colour", got)
+    return ok
 
 
 def run(s):
@@ -25,8 +42,10 @@ def run(s):
             frozen.append((a, s.read("@%s+0x14C:u32" % a)))
     s.number("frozen_uAk89", len(frozen))
     s.check("LP1's frozen uAk89 corpses present (s102: 3, variant 16)", len(frozen) >= 2, n=len(frozen))
-    bad = [hex(g) for a, g in frozen if (g & 0x2000) or not (g & 0x10000)]
-    s.check("every frozen Akrid on light group 0x10000, none on 0x2000", not bad, groups=[hex(g) for a, g in frozen])
+    bad = [hex(g) for a, g in frozen if (g & 0x10000) or not (g & 0x2000)]
+    s.check("every frozen Akrid in LP1's light group 0x2000, none in LP2's human rig 0x10000 (blue)", not bad,
+            groups=[hex(g) for a, g in frozen])
+    s.check("s102: ice colour set from the light, not LP2's 0.41 / 0.41 / 0.46", unlit(s, [a for a, g in frozen]))
     clear = [(a, s.read("@%s+0xD84:u32" % a), s.read("@%s+0xD0C:u8" % a)) for a, g in frozen]
     s.check("frozen Akrid see-through (flag2 0x20000000, material alpha 128)",
             all((f2 & 0x20000000) and al == 128 for a, f2, al in clear), got=[(hex(f2), al) for a, f2, al in clear])
@@ -68,3 +87,30 @@ def run(s):
     s.number("ice_transparency", tr)
     s.check("frozen Akrid ice transparency %.2f (LP2's 0.7 too opaque)" % wt,
             wt < 0 or all(v is not None and abs(v - wt) < 0.01 for v in tr), got=tr)
+    # s111 is the bright stage (light 0.8-1.3): LP2's constant made the ice flat white there
+    s.warp("lp1 111")
+    s.wait_frames(30)
+    s.call("cheat", "notarget", "on")
+    s.cleanups.append(lambda: s.call("cheat", "notarget", "off"))
+    s.teleport(132, 1400, -27043, settle=1.0)
+    t0, live = time.time(), []
+    while time.time() - t0 < 25 and not live:
+        r = s.units("--class", "uAk0B", "--kind", "all", "--limit", "0", "--raw")
+        r = r if isinstance(r, list) else r.get("units", [])
+        live = [u for u in r if (u.get("life") or 0) > 0]
+        time.sleep(0.5)
+    s.check("s111: a live Sepia to kill", bool(live))
+    if not live:
+        return
+    u = live[0]
+    s.ok("write", "unit:%s.mLife" % u["ref"], "0", unsafe=True)
+    done, t0 = False, time.time()
+    while time.time() - t0 < 8 and not done:
+        fw = s.read("@%s+0x1D88:u32" % u["addr"]) or 0
+        done = bool(s.read("@%s+0x1D94:u32" % u["addr"]) and fw and (s.read("@0x%08X:f32" % (fw + 0x64)) or 9) <= 0)
+        time.sleep(0.05)
+    s.check("s111: the killed Sepia froze", done)
+    if done:
+        grp = s.read("@%s+0x14C:u32" % u["addr"])
+        s.check("s111: in LP1's light group", bool(grp & 0x2000) and not grp & 0x10000, group=hex(grp))
+        s.check("s111: ice colour set from the light, not LP2's 0.41 (flat white)", unlit(s, [u["addr"]]))

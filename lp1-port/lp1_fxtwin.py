@@ -24,6 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import mtlib  # noqa: E402
 import lp1_effects as X  # noqa: E402
+import lp1_esl as E  # noqa: E402
 import lp2_efl as L  # noqa: E402
 
 B = chr(92)
@@ -162,9 +163,9 @@ TWINS = [
     # LP2 asks for the post's lamp while the stage loads: the first load before our stage start (LP2's white stars
     # stayed), a later load twinned but queued and dropped at the unload (nothing). The DLL keeps a hold rule's
     # requests and asks again 1 s into the stage (lp1_fxtwin.cpp KeptFrame; door fxtwin status kept_*).
-    ("act_om7100_ikd_dataposts", "uOm7100", "on", "om710001", [], "idx=0x18 fixmat=0 replace hold joint keys", "uOm7100::captureUpdate 0x00877DA0 (0x50000E9)"),
-    ("act_om7100_ikd_dataposts", "uOm7100", "on", "om710002", [1], "g=1 idx=0x18 fixmat=0 replace hold joint", "uOm7100::captureUpdate 0x00877DA0 (0x50000EA)"),
-    ("act_om7100_ikd_dataposts", "uOm7100", "on", "om710002", [0], "g=0 idx=0x19 fixmat=0 replace hold joint quads", "uOm7100::captureUpdate 0x00877DA0 (0x50000EB)"),
+    ("act_om7100_ikd_dataposts", "uOm7100", "on", "om710001", [], "idx=0x18 fixmat=0 replace hold joint keys lp2depth", "uOm7100::captureUpdate 0x00877DA0 (0x50000E9)"),
+    ("act_om7100_ikd_dataposts", "uOm7100", "on", "om710002", [1], "g=1 idx=0x18 fixmat=0 replace hold joint lp2depth", "uOm7100::captureUpdate 0x00877DA0 (0x50000EA)"),
+    ("act_om7100_ikd_dataposts", "uOm7100", "on", "om710002", [0], "g=0 idx=0x19 fixmat=0 replace hold joint quads lp2depth", "uOm7100::captureUpdate 0x00877DA0 (0x50000EB)"),
     # debris (uOm862e family): LP2's twin of the contact rule asks its provider index 7 for kind-0 pieces; LP1's dust
     # comes from lp1_fxtwin.cpp's contact callback (DUST below) for every kind
     ("*", "uOm862e", "drop", "-", [], "idx=7", "LP1: om__0030..32 / om863301 from the contact (DUST)"),
@@ -285,12 +286,19 @@ def rest_on_ground(el, tpl):
     return True
 
 
-def hold_while_kept(el):
+def hold_while_kept(el, lp1el=None):
     """Break6 2026-12-23 (s223-OB16): LP1 fade +0xC 'hold while the element runs' on a particle that stays on its
     emitter (motion kind 0) in a kept set -> LP2 hold 0xFFFF ticks and envelope bit 0 cleared; the set's end (the
-    DLL's replace) ends it. LP2's bit 0 holds only while the emitter emits: a one-shot particle died after hold + out."""
+    DLL's replace) ends it. LP2's bit 0 holds only while the emitter emits: a one-shot particle died after hold + out.
+    Break7b 2026-12-23: also a motion element whose LP1 speed, acceleration and gravity are all 0 (lp1el given): the
+    taken post's big yellow glow (om710002 element 960, motion kind 1, 3 particles at 70..120 cm, scale 1.1) died
+    after 26 ticks, so the open post's core stayed dark. LP1 emits count x emit ticks x loops particles: they come in
+    one go here (LP2 ends the unit after its cycles)."""
     env = el.blocks[2]
-    if not env or len(env) < 0x10 or el.kinds[2] not in (1, 2) or el.kinds[3] != 0:
+    if not env or len(env) < 0x10 or el.kinds[2] not in (1, 2):
+        return False
+    if el.kinds[3] != 0 and not (lp1el is not None and still_lp1(lp1el)
+                                 and os.environ.get("LP1FXTWIN_HOLD_STILL", "1") != "0"):
         return False
     if not struct.unpack_from("<H", env, 0xE)[0] & 1:
         return False
@@ -303,10 +311,22 @@ def hold_while_kept(el):
     c = el.blocks[0]
     if c and len(c) >= 0xB8:
         c = bytearray(c)
+        if lp1el is not None and lp1el.f(0x84, "H") > 1:   # Break7b: all of LP1's cycles in the one emission
+            n = lp1el.f(0x80, "H") * max(1, lp1el.f(0x88, "H")) * lp1el.f(0x84, "H")
+            struct.pack_into("<HH", c, 0xA8, min(n, max(1, lp1el.f(0xE, "H"))), 0)
+            struct.pack_into("<HH", c, 0xB0, 1, 0)
         struct.pack_into("<HH", c, 0xAC, 0, 0)
         struct.pack_into("<HH", c, 0xB4, 0xFFFF, 0)
         el.blocks[0] = bytes(c)
     return True
+
+
+def still_lp1(el):
+    """Break7b: an LP1 element with a motion block whose speed, acceleration and gravity (base and random) are all 0."""
+    if not el.mk:
+        return True
+    q = E.TYPE_SIZE[el.type] + E.FADE_SIZE[el.fk]
+    return not any(el.f(q + k, "2f") != (0.0, 0.0) for k in (0x10, 0x18, 0x20))
 
 
 def convert(out, log=print):
@@ -396,7 +416,7 @@ def convert(out, log=print):
                     if " rest" in " " + opts and rest_tpl:
                         rest_on_ground(el2, rest_tpl)
                     if " hold" in " " + opts:
-                        hold_while_kept(el2)
+                        hold_while_kept(el2, s.elements[inst["elem"]])
                     if " joint" in " " + opts.replace(" joints", "") and mode == "on" and inst["joint"] >= 0:
                         # Break6: on the owner's joint as LP1 (common +0x3C; the post is LP1's model, same joint ids):
                         # the halo is 102 cm above joint 6 (45 cm) = at the cap; from the origin it was inside the post

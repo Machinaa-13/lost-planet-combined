@@ -1067,6 +1067,7 @@ void Lp1MissionInstall() {
     ProbeLp1Install();     // Probe 2026-11-06: door event ring hook (door/probe.cpp)
     Lp1AuditInstall();     // Audit 2026-11-06: s104 roof Akrid SE / effects / flags (lp1_audit.cpp), [LP1Test] Entrances
     Lp1DifficultyInstall();   // Diff1 2026-12-09: LP1 enemy senses per level, [LP1Test] DifficultySenses
+    { void Lp1AttackWinInstall(); Lp1AttackWinInstall(); }   // AttackWin 2026-12-23: LP1 attack tickets (lp1_attackwin.cpp), [LP1Test] AttackWindow
     Lp1MatchInstall();     // Match 2026-11-07: LP1 difficulty sets userData[15] (lp1_match.cpp), [LP1Test] DifficultySets
     { void Lp1ObjWakeInstall(); Lp1ObjWakeInstall(); }   // Objects 2026-11-26: LP1 objects of a group made at its wake (lp1_objwake.cpp), [LP1Test] ObjWakeSpawn
     Lp1ObjectivesInstall(); // Brief 2026-11-07: LP1 objective steps (lp1_objectives.cpp, lpc\lp1_objectives.json)
