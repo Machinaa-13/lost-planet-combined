@@ -19,18 +19,22 @@ def setup(s):
 
 
 def host_rule(s, own, host):
-    """own [Rules] KeepWeapons = <own>, the host's = <host>; returns (the read-out lp1.loadoutKeep, seconds it took)"""
+    """own [Rules] KeepWeapons = <own>, the host's = <host>; returns (the read-out lp1.loadoutKeep, seconds it took,
+    teng.fromHost). Waits up to 3 s for BOTH: the guest state (fromHost 1) and the value. CoopSync 2026-12-23: with
+    own == host the value matched at once and fromHost was read before the guest rules arrived (they come with the
+    once-a-second rules poll, 0.7-2.4 s): the train's 4 of 4 failures of the Off half."""
     want = 1 if host == "On" else 0
     s.ini("Rules.KeepWeapons", own)
     s.ini("LP1Test.GuestRules", "Loadout=Game|KeepWeapons=" + host)
     t0 = time.time()
-    v = None
+    v = guest = None
     while time.time() - t0 < 3.0:
+        guest = s.read("teng.fromHost")
         v = s.read("lp1.loadoutKeep")
-        if v == want:
+        if v == want and guest == 1:
             break
         time.sleep(0.1)
-    return v, round(time.time() - t0, 2)
+    return v, round(time.time() - t0, 2), guest
 
 
 def start_s111(s):
