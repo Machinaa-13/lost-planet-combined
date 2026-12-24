@@ -146,7 +146,10 @@ def run(s):
     # Look9 2026-12-23: on its own stage s223, not s104: its grade is fitted there, and s104's scenery has LP1's own light now
     s.warp("lp1 223")
     s.ok("mission", "demo", "play", "d22x01")
-    time.sleep(6.0)
+    for _ in range(300):   # f368 = the lit road; its first seconds are a dark smoke sheet no exposure touches
+        if (s.call("mission", "demo", "status").get("frame") or 0) >= 368:
+            break
+        time.sleep(0.1)
     st = s.call("mission", "demo")
     if s.check("LP1 demo d22x01 playing", st.get("state") == "playing" or st.get("demo") == "d22x01", state=st.get("state")):
         s.pause()
