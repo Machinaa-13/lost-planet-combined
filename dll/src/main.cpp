@@ -12,6 +12,7 @@
 #include "dev/spawn.h"  // Armory 2026-11-02: spawn weapons / VS / enemies
 #include "door/door.h"   // dev door (Keel, job 08)
 #include "lp1/mission.h" // Forge 2026-11-02: LP1 mission runtime
+#include "mods.h"  // Mods1 2026-12-23: gameplay modifiers
 #include "teng_supplier.h"  // Supplier 2026-11-26: T-ENG SUPPLIER host rule
 #include "dev/bgcopy.h"  // Gate 2026-11-06: background copies (input gate, no focus grabs)
 #include "dev/frametimes.h"  // Smooth 2026-11-06: frame-time recorder
@@ -121,8 +122,10 @@ static void Init() {
     Lp1AreaScriptInstall();
     Lp1CharsInstall();  // Kin 2026-11-02: LP1 characters, [LP1Test] Characters=1 (src/lp1/lp1_chars.cpp, notes\lp1-characters.md)
     Lp1MissionInstall();  // Forge 2026-11-02: LP1 mission runtime, [LP1Test] Mission=1 (src/lp1, notes\lp1-missions.md)
+    ModsInstall();  // Mods1 2026-12-23: gameplay modifiers, [Rules] EnemySenses .. LifeSteal (src/mods.cpp)
     TengSupplierInstall();  // Supplier 2026-11-26: [Rules] TEngSupplier, the T-ENG Supplier in players' loadouts (src/teng_supplier.cpp)
     IntroInstall();
+    { void FpsSafeInstall(); FpsSafeInstall(); }  // Turbo3 2026-12-23: [General] FpsSafe, the exe's fixed values per call follow the frame time (src/fpssafe.cpp)
     QuickStartInstall();  // LPC.ini [Dev] QuickStart: play the menu path into a level (src/dev)
     DoorInstall();     // dev door ([Dev] Door=1): local control pipe for agents (src/door, notes\door.md)  (before the hooks that ask DoorEnabled)
     { void QuarantineInstall(); QuarantineInstall(); }  // Crash 2026-11-28: [Dev] FreeQuarantine (src/dev/quarantine.cpp): use-after-free finder

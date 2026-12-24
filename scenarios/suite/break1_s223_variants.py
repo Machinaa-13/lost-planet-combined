@@ -43,7 +43,7 @@ def run(s):
     s.check("door 9: variant 0, the first pieces at once", bool(h) and h.get("variant") == 0 and h["bodies"] > 0, host=h and {
         k: h.get(k) for k in ("variant", "bodies", "pushes", "spins", "failed")})
     h = wait_host(s, 9, 9.0, lambda h: h.get("bodies") == 90 and h.get("spins", 0) > 0 and h.get("fx_cc"))
-    s.check("door 9: 90 pieces in the end, the late ones spun (LP1's angular velocity), om860403",
+    s.check("door 9: 90 pieces in the end, the late ones given LP1's velocity (Doorpush: linear), om860403",
             bool(h) and h.get("bodies") == 90 and h.get("spins", 0) > 0 and h.get("fx_cc") and h.get("failed") == 0,
             host=h and {k: h.get(k) for k in ("bodies", "pushes", "spins", "fx_cc", "failed", "spread_cm")})
     s.check("door 9: no runaway piece (max travel < 50 m)", bool(h) and (h.get("spread_cm") or 0) < 5000, spread=h and h.get("spread_cm"))

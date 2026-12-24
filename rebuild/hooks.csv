@@ -151,6 +151,24 @@ address,target,file,effect,what
 0x00b209e0,"uVitalSuit::vfunc_174: thiscall (float, int shape, hit) RET 0xC",dll/src/lp1/lp1_tough.cpp,patch,"LP1 stages: Akrid hits on your side's VSs as LP1. [LP1Test] VsHitLp1 (Vs9 2026-12-22)"
 0x00b3a090,"uVitalSuit::vfunc_168: thiscall (2 args) RET 8",dll/src/lp1/lp1_tough.cpp,patch,"LP1 stages: LP1's VS weak-spot factor (x1.4, guarded x0.9). [LP1Test] VsHitLp1 (Vs9 2026-12-22)"
 0x016de4f4,"nDraw::g_dxgiFormatTable[27]: DWORD DXGI_FORMAT",dll/src/lp1/lp1_lm7.cpp,patch,"BC3_UNORM -> BC7_UNORM (no LP2 texture uses format word 27) for LP1 stages' BC7 lightmap twins. [LP1Look] SmoothLightmaps (Look7 2026-12-22)"
+0x00bdab20,uWeapon::vfunc_379 (weapon reach): __thiscall float(),dll/src/lp1/lp1_guns.cpp,patch,"LP1 stages, your side's guns only: reach MG 38 m, shotgun 16 m, VS gatling 100 m. [LP1Test] GunsLp1 (Guns1 2026-12-23)"
+0x00c81c00,uWeapon::shotDirection: thiscall (6 args) RET 0x18,dll/src/lp1/lp1_guns.cpp,patch,LP1's scatter through a copy of the weapon row for the call. [LP1Test] GunsLp1 (Guns1 2026-12-23)
+0x00dee220,uShell00::vfunc_99_setHitRow: thiscall (6 args) RET 0x18,dll/src/lp1/lp1_guns.cpp,patch,"shotgun pellets: LP1's cone, stagger 110 / knock-back 135, 5 frames, radius 30; gatling bullets start in the middle of the muzzle. [LP1Test] GunsLp1 (Guns1 2026-12-23)"
+0x00942000,cThinkPlVs::vfunc_07: thiscall (2 args) RET 8,dll/src/lp1/lp1_guns.cpp,observe,test input only: door `mission guns vsfire <bits>` holds a Vital Suit's fire button (Guns1 2026-12-23)
 0x00531c40,"uInfiniteLight::vfunc_14 (SH answer for one object): bool(uLight*, ctx, const float* sphere, float* sh36), RET 0xC",dll/src/lp1/lp1_shadowlights.cpp,patch,"LP1 stages: the answer x (1 - LP1 shadow-light dim at the object)"
 0x00536c70,"uHemiSphereLight::vfunc_14 (SH answer for one object): bool(uLight*, ctx, const float* sphere, float* sh36), RET 0xC",dll/src/lp1/lp1_shadowlights.cpp,patch,"LP1 stages: the answer x (1 - LP1 shadow-light dim at the object)"
 0x00532970,"uPointLight::vfunc_14 (SH answer for one object): bool(uLight*, ctx, const float* sphere, float* sh36), RET 0xC",dll/src/lp1/lp1_shadowlights.cpp,patch,"LP1 stages: the answer x (1 - LP1 shadow-light dim at the object) and its falloff starts at the unit's centre, not its surface"
+0x009d4881,"damage core 0x009D4210, mid-function: the value slot 174 (damageCalc) returned, in ST0 (naked jmp detour)",dll/src/mods.cpp,patch,"ENEMY DAMAGE / VS ARMOR / WEAK SPOTS (people, Vital Suits). [Rules], [LP1Test] Modifiers (Mods1 2026-12-23)"
+0x009b7a60,"Akrid weak-spot damage ratio: thiscall (float) RET 4; only caller uCharacterBase::vfunc_151",dll/src/mods.cpp,patch,"WEAK SPOTS (Akrid). [Rules] WeakSpots (Mods1 2026-12-23)"
+0x009d6d90,"uCharacterBase damage done: thiscall (hit, attacker, float damage, float life before) RET 0x10",dll/src/mods.cpp,patch,"LIFE STEAL. [Rules] LifeSteal (Mods1 2026-12-23)"
+0x009a8640,"unit update top: fastcall (unit), plain RET",dll/src/mods.cpp,patch,"ENEMY SPEED: scales the unit's own time step +0x14. [Rules] EnemySpeed (Mods1 2026-12-23)"
+0x00c7a790,"uWeapon::tickTimer: per-frame shot timer",dll/src/mods.cpp,patch,"FIRE RATE. [Rules] FireRate (Mods1 2026-12-23)"
+0x00e2b110,"uShellA3::init: thiscall (13 args) RET 0x34",dll/src/mods.cpp,patch,"BLAST SIZE. [Rules] BlastSize (Mods1 2026-12-23)"
+0x00f7bed0,"cJump::update: thiscall (float* y, char) ",dll/src/mods.cpp,patch,"GRAVITY: your side's jumps and falls. [Rules] Gravity (Mods1 2026-12-23)"
+0x00c77ed0,"uWeapon::vfunc_404_setupFromParam: thiscall (rows, flag) RET 8",dll/src/lp1/lp1_nades.cpp,patch,"LP1 stages, [Rules] Loadout=Game: uWp15 gets row copies that count throws (10 / 20, cost 1). [LP1Test] GrenadeThrows (Nades 2026-12-23)"
+0x00c9fc60,uWp15::vfunc_381 start count: thiscall short() RET 0,dll/src/lp1/lp1_nades.cpp,patch,answers from the row copy in use (Nades 2026-12-23)
+0x00c9fce0,uWp15::vfunc_382 most: thiscall short(int) RET 4,dll/src/lp1/lp1_nades.cpp,patch,answers from the row copy in use (Nades 2026-12-23)
+0x00c9fd70,uWp15::vfunc_383 cost per throw: thiscall short(int) RET 4,dll/src/lp1/lp1_nades.cpp,patch,answers from the row copy in use: the HUD's number (Nades 2026-12-23)
+0x00c401c0,"uHuman::createPartsForModel: thiscall uint(int weapon, int team) RET 8",dll/src/lp1/lp1_chars.cpp,patch,"on LP1 stages uHm43 / uHm42 / uHm40 wear LP1's hm40 / hm45 / hm62 parts (codes 100020 / 100021 / 110021); else the original (Pirate1 2026-12-23)"
+0x008535e0,"sPlanetMain::updateTrueDeltaTime: void(this), RET",dll/src/fpssafe.cpp,chain,after it: sets our 12 per-call values for this frame ([General] FpsSafe)
+0x00fbf460,"cVirtualCursor::moveCursor: thiscall(cursor, unit, think), RET 8",dll/src/fpssafe.cpp,wrap,sets mSpdRate (+4) and the far limit (+0x1C) for this call so that the AI aims at the 60 fps speed at any frame rate

@@ -499,7 +499,7 @@ void Spawn(int g, const char* who, float floorY = NAN) {
         Event("%s: group %d re-armed: created again by %d ObjSet control(s)", who, g, n);
     }
     // Bosses whose LP2 class crashes when woken (uAk40: never placed by LP2 itself; its Havok part update calls through
-    // a non-body pointer ~1 s after the wake, EIP 0 from sHavok::setBodyPosition 0x00808670; Forge 2026-11-02):
+    // a non-body pointer ~1 s after the wake, EIP 0 from sHavok::setBodyLinearVelocity 0x00808670 (was named setBodyPosition); Forge 2026-11-02):
     // remove the sleeping unit first, wake the rest of the group, and put an LP2 unit in its place as the boss.
     std::vector<Boss*> standIns;
     for (auto& b : g_st.bosses) {
@@ -1124,6 +1124,7 @@ void Lp1MissionInstall() {
     { void Lp1Wp03Install(); Lp1Wp03Install(); }   // Wp03 2026-12-02: LP1's energy gun as LP2's own uWp03 (lp1_wp03.cpp), [LP1Test] EnergyGun
     { void Lp1BanderoInstall(); Lp1BanderoInstall(); }   // Bandero 2026-12-10: Bandero's pistol = uWp0C variant 0x0B (lp1_bandero.cpp), [LP1Test] Bandero
     { void Lp1LoadoutInstall(); Lp1LoadoutInstall(); }   // Loadout1 2026-12-08: LP1's start loadout at a mission start / Retry, carried across stages (lp1_loadout.cpp), [Rules] Loadout
+    { void Lp1NadesInstall(); Lp1NadesInstall(); }       // Nades 2026-12-23: LP1 stages: hand grenades count throws, 10 a pack, 20 at most (lp1_nades.cpp), [LP1Test] GrenadeThrows
     { void Lp1PickupsInstall(); Lp1PickupsInstall(); }   // Pickup 2026-11-26: LP1 stages: finite MG rounds, LP1's same-weapon pickup rule, uWp08 pickups as uWp15 (lp1_pickups.cpp)
     { void Lp1BaseMapsInstall(); Lp1BaseMapsInstall(); }   // SnowCover 2026-11-28: LP1's per-placement base maps (snowy wrecks, drums, target marks) + ground pickups lit as objects (lp1_basemaps.cpp), [LP1Test] BaseMaps / PickupLight
     { void Lp1PickupLookInstall(); Lp1PickupLookInstall(); }   // SnowCover2 2026-11-28: ground weapons / target marks solid near the camera (lp1_pickuplook.cpp), [LP1Test] PickupSolid
@@ -1141,6 +1142,7 @@ void Lp1MissionInstall() {
     { void Lp1Ak09RunInstall(); Lp1Ak09RunInstall(); }   // Squad6 2026-11-26: s223 tutorial Akrid entrance act (lp1_ak09run.cpp), [LP1Test] Ak09EntranceAct
     { void Lp1HitSideInstall(); Lp1HitSideInstall(); }   // Roof105 2026-12-06: LP1's same-side contact rule, Akrid volumes never touch Akrid (lp1_hitside.cpp), [LP1Test] Lp1HitSide
     { void Lp1ToughInstall(); Lp1ToughInstall(); }       // Akfix 2026-11-24: LP1 time-to-kill + co-op health per unit, LP1 stages only (lp1_tough.cpp), [LP1Test] Toughness
+    { void Lp1GunsInstall(); Lp1GunsInstall(); }         // Guns1 2026-12-23: LP1 machine gun / shotgun / VS gatling, LP1 stages only (lp1_guns.cpp), [LP1Test] GunsLp1
     { void Lp1GreenEyeInstall(); Lp1GreenEyeInstall(); }   // GreenEye 2026-11-28: Green Eye break effects / SE / glow / shapes (lp1_greeneye.cpp), [LP1Test] GreenEyeFx / GreenEyeSe / GreenEyeGlow / GreenEyeShapes
     { void Lp1TengInstall(); Lp1TengInstall(); }         // Thermal: THERMAL ENERGY host rule, LP1 drain / heal / empty gauge (lp1_teng.cpp), [Rules] ThermalEnergy
     { void Lp1LedgeInstall(); Lp1LedgeInstall(); }       // Ledge 2026-11-24: ledge rappel, the wire catches the rim (lp1_ledge.cpp), [LP1Test] LedgeRim

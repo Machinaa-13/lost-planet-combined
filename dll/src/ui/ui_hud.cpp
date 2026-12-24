@@ -61,6 +61,7 @@ struct HudSettings {
     bool colorBlind = false;
     bool dmgNums = false;     // DamageNumbers: numbers popping on enemies you (and your squad) hit
     bool postNotice = true;   // Brief 2026-11-08: [UI] ObjectiveNotice: "DATA POST SECURED" under the compass (2 s)
+    bool postArrow = true;    // PostArrow 2026-12-23: [UI] PostArrow: LP1's arrow to the next data post on LP1 stages (ui_postarrow.cpp)
     bool compass = true;      // HudCompass: compass strip top centre instead of LP2's radar box  // HudColorBlind: Okabe-Ito reticle colours (orange enemy, sky-blue friend, yellow grapple)
     float idle = 0.6f;        // HudIdlePercent: strength of an element that has nothing new to say
     float opacity = 0.95f;    // HudOpacity 0.5..1: everything the HUD draws
@@ -1825,6 +1826,41 @@ float DrawCompass(const State& s) {
             if (free) HText(Font::Small, ImVec2(x, yy + sz + Px(3)), Alpha(colHud::Ice, pinned ? 0.6f : 1.f), d, 0, 0.5f);
         }
     }
+    // PostArrow 2026-12-23: LP1's arrow to the next data post (rule: ui_postarrow.cpp). LP1 turns a chevron around its
+    // radar ring; ours sits under the strip at that post's bearing pointing up at it, pinned to the strip's end and
+    // pointing sideways while the post is behind you (more than 90 degrees off). Lost Planet theme: LP1's own picture
+    // (lpc\ui\lp1\cockpit\post_arrow.png, the player's files) in LP1's yellow at LP1's size (16 px of 720); other
+    // themes: the same chevron drawn in the HUD's orange.
+    {
+        float ty, pa;
+        if (PostArrowUpdate(s.pos, S.postArrow, &ty, &pa)) {
+            float r = rel(ty);
+            bool pinned = fabsf(r) > span;
+            float x = floorf(xOf(pinned ? (r > 0 ? span : -span) : r));
+            float h = Px(24.f), cyA = y + Px(62);                    // 16 of 720 px = 24 of 1080
+            float ang = pinned ? (r > 0 ? 1.5707963f : -1.5707963f) : 0.f;   // clockwise on screen, 0 = up
+            float ca = cosf(ang), sa = sinf(ang);
+            auto P = [&](float px, float py) { return ImVec2(x + px * ca - py * sa, cyA + px * sa + py * ca); };
+            ID3D11ShaderResourceView* pic = ThemeLp() ? UiPicture(PostArrowPicture()) : nullptr;
+            if (pic) {
+                // the chevron = rows 6..16 of LP1's 16 x 104 sprite (the rest is the transparent stem to the radar
+                // centre): rows 4..20 drawn as a square; LP1's colour 224, 220, 48 multiplies the white picture
+                const float v0 = 4.f / 104.f, v1 = 20.f / 104.f;
+                F.dl->AddImageQuad((ImTextureID)pic, P(-h * 0.5f, -h * 0.5f), P(h * 0.5f, -h * 0.5f), P(h * 0.5f, h * 0.5f),
+                                   P(-h * 0.5f, h * 0.5f), ImVec2(0, v0), ImVec2(1, v0), ImVec2(1, v1), ImVec2(0, v1),
+                                   Alpha(IM_COL32(224, 220, 48, 255), pa));
+            } else {
+                ImU32 c = Alpha(colHud::Orange, fminf(1.f, pa / 0.878f)), sh = Alpha(kShadow, 0.7f * pa);
+                float w = h * 0.42f, t = fmaxf(1.f, Px(2.5f));
+                for (int k = 0; k < 2; k++) {   // two stacked chevrons, like LP1's
+                    float oy = -h * 0.30f + k * h * 0.36f;
+                    ImVec2 pts[3] = {P(-w, oy + w * 0.8f), P(0, oy), P(w, oy + w * 0.8f)};
+                    F.dl->AddPolyline(pts, 3, sh, 0, t + Px(2));
+                    F.dl->AddPolyline(pts, 3, c, 0, t);
+                }
+            }
+        }
+    }
     // Brief 2026-11-08: "DATA POST SECURED", small, under the compass, 2 s ([UI] ObjectiveNotice)
     // HudFeel 2026-12-02 (m01-HU11): not on LP1 stages: LP1 shows no capture text (measured in LP1h, s104's first post:
     // the T-ENG number counts up, Luka's radio line comes, nothing else; work\scratch\hudfeel\lp1_post_after_sheet.png)
@@ -2125,6 +2161,7 @@ bool HudAmmoDoorGet(const char* name, double* v) {
     __try {
         if (!strcmp(name, "handColor")) { *v = c[0x97]; return true; }
         if (!strcmp(name, "handCount")) { *v = *(int*)(c + 0xA0); return true; }
+        if (!strcmp(name, "leftCount")) { *v = *(int*)(c + 0xB4); return true; }   // Nades 2026-12-23: the grenades' number
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
     return false;
 }
@@ -2176,6 +2213,7 @@ void HudReloadSettings() {
     if (S.opacity < 0.5f || S.opacity > 1.f) S.opacity = S.opacity < 0.5f ? 0.5f : 1.f;
     S.prompts = IniInt(L"UI", L"HudPrompts", 1) != 0;
     S.compass = IniInt(L"UI", L"HudCompass", 1) != 0;
+    S.postArrow = IniInt(L"UI", L"PostArrow", 1) != 0;   // PostArrow 2026-12-23
     S.postNotice = IniInt(L"UI", L"ObjectiveNotice", 1) != 0;  // Brief 2026-11-08
     std::string defKeep = std::string(S.compass ? "" : "radar,") + (S.prompts ? "" : "other,") + "online,area3_1,scope,scope2,trainscope,trainradar";  // Brief 2026-11-08: no "goal" (LP2's objective banner): objectives only in Tab / Start menu (HudKeep=...,goal brings it back)
     std::string keep = IniStr(L"UI", L"HudKeep", defKeep.c_str());

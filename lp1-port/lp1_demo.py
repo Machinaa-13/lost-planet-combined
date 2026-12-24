@@ -311,7 +311,10 @@ HOLD_END = [x for x in os.environ.get("LP1DEMO_HOLD_END", "d22x01").split(",") i
 # d22x01 f468 fly along (-0.053, 0.079, 0.994) = joint 50's Z axis; with mDir our unit turned to (0.19, -0.06, 0.98) and the
 # cloud sank through the road, so LP1's white haze was missing. No mDir = our unit keeps the joint's axes. "" = off.
 # breath4 (group 2, same path flags, joint 0): with mDir its haze blew over the road at f562, where LP1's road is clear.
-JOINT_DIR_RECORDS = set(filter(None, os.environ.get("LP1DEMO_JOINT_DIR", "d22x01:G_eye_breath2,d22x01:G_eye_breath3,d22x01:G_eye_breath4").split(",")))
+# Room1 2026-12-23: d22x02 e03 / e04 = the cockpit's lamps, keys and dials (d22x02_181_v) at f2232-2488. LP1 0x00509210: a unit
+# with a model gives its instances the JOINT's matrix, mDir only counts without a model; ours turned the whole set off the panel.
+JOINT_DIR_RECORDS = set(filter(None, os.environ.get("LP1DEMO_JOINT_DIR", "d22x01:G_eye_breath2,d22x01:G_eye_breath3,"
+                                                    "d22x01:G_eye_breath4,d22x02:e03,d22x02:e04").split(",")))
 # Cine9 2026-12-22 (m01-CS28, d22x01 white road at f363 / f560): BLOOM_GAIN 1/3 was tuned on d11x00. LP1's bright pass here is
 # b = h / (h + 20) x 2 x 1.2: 0.114 at h = 1, 0.22 at h = 2; ours, (h - 0.5) x 0.8, adds 0.4 and 1.2. 0.08 (colour 0.19)
 # gives 0.10 / 0.29. Per demo, checked on d22x01 and d22x06 (f265 snow 222 -> 176, LP1 171). LP1DEMO_BLOOM_GAIN="" = 1/3 everywhere.
@@ -327,8 +330,10 @@ BLOOM_OFFSET_GAIN, BLOOM_OFFSET_T = [float(x) for x in os.environ.get("LP1DEMO_B
 # Room1 2026-12-22 (d70000's lantern: LP1 has an orange-red halo and orange glass): LP2's bloom source is clipped at white, LP1's
 # lamps carry their real over-bright values into the bloom. So these demos get a second uBloomFilter that takes only what is
 # (nearly) clipped: demo: (threshold, gain). Off while LP1 keys a threshold of its own (d70000's snow). LP1DEMO_HOT_BLOOM="" = none.
+# Room1 2026-12-23: d22x00 is out. It stood in for the cockpit tubes' missing light; with LP1's own tube brightness (lp1_demo_fx
+# SET_BRIGHT 0.5) it made them a third too wide. f5851 tube LP1 (150, 137, 7), with it (194, 170, 13), without (154, 143, 9).
 HOT_BLOOM = {k: tuple(float(x) for x in v.split("/")) for k, v in
-             (e.split(":") for e in os.environ.get("LP1DEMO_HOT_BLOOM", "d70000:0.9/1.0,d22x00:0.9/1.0,d11x00:0.9/1.0,d22x06:0.9/1.0").split(",") if e)}
+             (e.split(":") for e in os.environ.get("LP1DEMO_HOT_BLOOM", "d70000:0.9/1.0,d11x00:0.9/1.0,d22x06:0.9/1.0").split(",") if e)}
 DEMO_FX = True                   # False = no effect records (the old behaviour)
 DEMO_LIGHT_DIR_SIGN = 1          # Cine2 2026-11-08: LP1 uInfiniteLight mDir as is (-1 = the old negation)
 # Cine11 2026-12-04 (Green Eye glossy silver in d22x01 / d22x02, LP1 matte olive): LP1 lights by mAttr (Lumen12, LP1
@@ -347,31 +352,8 @@ LIGHT_ATTR = os.environ.get("LP1DEMO_LIGHT_ATTR", "1") == "1"
 # if a balance-aware path ever draws them). The Green Eye's matte look is AK_CUBE's (f712: 59.6 -> 62.2 mean).
 # LP1DEMO_ATTR2_K=0.5 = Cine11's halving.
 ATTR2_K = float(os.environ.get("LP1DEMO_ATTR2_K", "1.0"))
-# LP1'S SHADE ON PEOPLE BY CUT (Room1 2026-12-22, lead: "until the bloom step"; the bloom is in since, and with it these
-# halves give LP1's own values): people our lights hit about twice as hard as LP1's in a cut. NOT the cast shadow (Cine9 2026-12-23: with
-# LP1's shadows in, 1.0 is still too bright: d70000 f3028 mean 98 against LP1 75, halved 72; d11x00 f1483 166 / 106 / 149). Cause open;
-# at full light they are blown out white (d11x00 f1221 Luka: face 224, LP1 140; d70000 f2307, f4859, f6116).
-# (demo, light): [(first, last frame of the cut, factor)], on the light's colour. 
-# LP1DEMO_SHADE_UNTIL_BLOOM=0 = off.
-SHADE_UNTIL_BLOOM = {
-    # Luka 1171-1706 (two cuts), Yuri 114-195
-    ("d11x00", "hm_front_Light"): [(114, 195, 0.6), (1171, 1706, 0.5)],
-    ("d11x00", "hm_bakc_Light"): [(114, 195, 0.6)],
-    ("d11x00", "hm_sabu_Light"): [(114, 195, 0.6)],
-    ("d11x00", "yuri_G3_Light"): [(114, 195, 0.6), (1171, 1437, 0.5)],
-    # everybody 2263-2446, Wayne 2447-2644 / 5426-5915 / 6066-6373, Yuri 2983-3232 / 4810-5115
-    ("d70000", "hm_mainLight"): [(2263, 2446, 0.5), (2703, 2982, 0.6), (2983, 3232, 0.5)],
-    ("d70000", "hm_backLight"): [(2703, 2982, 0.6), (2983, 3232, 0.5)],
-    ("d70000", "hm_subLight"): [(2703, 2982, 0.6), (2983, 3232, 0.5)],
-    ("d70000", "yuri_mainLight"): [(2263, 2446, 0.5), (2983, 3232, 0.5), (4810, 5115, 0.5)],
-    ("d70000", "byon_mainLight"): [(2263, 2548, 0.5), (2703, 2982, 0.6), (6066, 6373, 0.5)],
-    ("d70000", "byon_backLight"): [(2263, 2446, 0.5), (2447, 2548, 0.6), (2549, 2644, 0.5), (2703, 2982, 0.6), (2983, 3232, 0.5), (5426, 5915, 0.5), (6066, 6373, 0.5)],
-    ("d70000", "byon_subLight"): [(2263, 2548, 0.5), (5426, 5915, 0.5), (6066, 6373, 0.5)],
-    ("d70000", "subLight"): [(2263, 2548, 0.5)],
-    ("d70000", "PointLight"): [(2263, 2446, 0.4), (2447, 2548, 0.5), (2549, 2644, 0.4), (2703, 2982, 0.5), (2983, 3232, 0.6)],   # the lantern on Yuri and the bed
-}
-if os.environ.get("LP1DEMO_SHADE_UNTIL_BLOOM", "1") != "1":
-    SHADE_UNTIL_BLOOM = {}
+# (Room1's fitted halves of the people's lights by cut, 2026-12-22 .. 12-23, are gone: the cause was LP2's shadow leaving out the
+# soft light, now the DLL's [LP1Test] DemoShadowSoft; rendering.md "LP1's cast shadows in the cut-scenes".)
 # End12 2026-12-22 (d22x06 f421, the opening: ours near black where LP1 shows the VS squad half faded in): LP1 blends its
 # black image-plane fades on the displayed picture, LP2 draws the plane into the scene before the tone curve, so a
 # fade at alpha a leaves (1 - a)^2.2 of the picture instead of 1 - a (measured d22x06 410-445: ours / full = 0.04, 0.21,
@@ -1020,6 +1002,23 @@ def lp2_mod_textures(d):
     return [d[o + 64 * i:o + 64 * i + 64].split(b"\0")[0].decode("latin1") for i in range(n)]
 
 
+# Room1 2026-12-23 (m01-CS33, d22x00 f1386: the NEVEC door's white "36" and yellow labels solid black): LP1 blends a material
+# with render flag 0x100 (its XfMaterialStandard has no discard). The stage converter turns it into LP2's alpha test (0x103):
+# right on the stage's own scenery, but as a demo's uModel LP2 draws it black. A demo gets its own copy of such a set with
+# LP2's blend flag (0x83, LP1's other low bits kept). LP1DEMO_BLEND_MARKS=0 = before.
+BLEND_MARKS = os.environ.get("LP1DEMO_BLEND_MARKS", "1") == "1"
+
+
+def blended_marks(moddata):
+    """an LP2 scenery MOD with its alpha-test materials (word 0 bit 0x100) blended instead; None = it has none"""
+    import lp1_mod
+    m = lp1_mod.Lp2Model(moddata)
+    hit = [w for w in m.materials if w[0] & 0x100]
+    for w in hit:
+        w[0] = (w[0] & ~0x1C0) | 0x80
+    return m.encode() if hit else None
+
+
 def caster_set(mod):
     """Cine9 2026-12-23 (SHADOW_CASTER): an LP2 scenery MOD as a model that only casts: one joint, one opaque mesh without
     textures, as our demo props (layout 0x14D40019, material 0x80000043). Two things that look right don't cast in an LP2 event:
@@ -1273,6 +1272,11 @@ def scenery_poses(s, i):
     return (fs, out) if any(any(a) for a in out) else None
 
 
+def set_moves(s, i):
+    """Room1 2026-12-23: a set LP1 moves or turns between keys (d22x00's big door, d70000's sky dome s131_8): off the origin with no pose to bake"""
+    return scenery_poses(s, i) is None and any(any(abs(a) > 1e-3 for a in x[:3]) for nm in ("mPos", "mAngle") for x in s.field(i, nm)[0] or [])
+
+
 def write(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
@@ -1405,6 +1409,11 @@ def build(name, models_done):
                 if vp not in files:
                     files[vp] = demo_lightmaps(src, path, moddata, rel, out_dir, files)
                 moddata = files[vp]
+            if BLEND_MARKS:                            # Room1 2026-12-23
+                bm = blended_marks(moddata)
+                if bm:
+                    mrel = rel + "scr" + B + path.split(B)[-1]
+                    files[os.path.join(out_dir, "scr", path.split(B)[-1] + ".mod")] = moddata = bm
             own = {os.path.basename(f)[:-4] for f in files if f.endswith(".tex")}
             for t in lp2_mod_textures(moddata):
                 if (os.path.exists(os.path.join(GAME, t + ".tex")) or t.split(B)[-1] in own) and ("rTexture", t) not in preload_tex:
@@ -1831,7 +1840,9 @@ def build(name, models_done):
                               [keys] * len(scs)), None))
                 lm_copies[i] = scs
                 print("    %s: lightmap scales %s" % (s.name(i), " ".join("%.2f/%.2f/%.2f" % tuple(x[:3]) for x in scs)))
-        if scenery and name in SHADOW_DEMOS:           # Cine9 2026-12-23 (see SHADOW_CASTER)
+        # Room1 2026-12-23: not a moving set: LP2 drops a jointless model off the origin once it has LP1's draw mode (see BAKE_POSE),
+        # and d22x00's door (f0-1593) and d70000's sky were missing. It keeps LP2's default mode; LP1's door (mode 0x23) takes no shadow anyway.
+        if scenery and name in SHADOW_DEMOS and not set_moves(s, i):   # Cine9 2026-12-23 (see SHADOW_CASTER)
             k, v = shadow_keys(s, i, "mTransMode", 0x35)
             n = len(lm_copies.get(i, [0]))
             cv = [CASTER_MODE] if any(x & 8 for x in v) and SHADOW_CASTER else []
@@ -1906,9 +1917,7 @@ def build(name, models_done):
             # (hm_bakc_Light as the key, half the face black) instead of from the front as in LP1.
             vals = b"".join(struct.pack("<4f", -a, -b, -c, d) for a, b, c, d in s.values(j))
         elif t == 7 and oc == "uPointLight" and nm == "mColor":   # Room1 2026-12-22 (POINT_LIGHT)
-            cuts = SHADE_UNTIL_BLOOM.get((name, s.name(s.recs[j][1])), ())   # its keys sit on the cuts
-            vals = b"".join(struct.pack("<4f", *([c * POINT_LIGHT_K * next((x for f0, f1, x in cuts if f0 <= f & 0xFFFFFF <= f1), 1.0)
-                                                  for c in v[:3]] + [LIGHT_ALPHA])) for v, f in zip(s.values(j), s.keys(j) or [0]))
+            vals = b"".join(struct.pack("<4f", *([c * POINT_LIGHT_K for c in v[:3]] + [LIGHT_ALPHA])) for v in s.values(j))
         elif t == 7 and oc in ("uInfiniteLight", "uHemiSphereLight") and nm in ("mColor", "mRevColor"):
             vals = b"".join(struct.pack("<4f", a * LIGHT_SCALE, b * LIGHT_SCALE, c * LIGHT_SCALE, LIGHT_ALPHA)
                             for a, b, c, d in s.values(j))
@@ -1927,18 +1936,6 @@ def build(name, models_done):
                     elif at_ & 2:
                         k = ATTR2_K   # End11 2026-12-22 (was 0.5, see ATTR2_K)
                     out.append(struct.pack("<4f", a * LIGHT_SCALE * k, b * LIGHT_SCALE * k, c * LIGHT_SCALE * k, LIGHT_ALPHA))
-                cuts = SHADE_UNTIL_BLOOM.get((name, s.name(obj)))
-                if cuts and keys:                      # Room1 2026-12-22: the cut's first and next frame get a key
-                    ks = {x & 0xFFFFFF: (x & 0xFF000000, struct.unpack("<4f", o)) for x, o in zip(s.keys(j), out)}
-                    for f in [f for f0, f1, _ in cuts for f in (f0, f1 + 1) if f not in ks and f < s.frames]:
-                        nx = min((x for x in ks if x > f), default=None)
-                        assert nx is None or not ks[nx][0], "SHADE_UNTIL_BLOOM: %s %d inside an interpolated stretch" % (s.name(obj), f)
-                        ks[f] = (0, ks[max(x for x in ks if x < f)][1])
-                    fs = sorted(ks)
-                    fac = [next((x for f0, f1, x in cuts if f0 <= f <= f1), 1.0) for f in fs]
-                    out = [struct.pack("<4f", *([c * x for c in ks[f][1][:3]] + [ks[f][1][3]])) for f, x in zip(fs, fac)]
-                    kind = (kind & 0xFFFF) | (len(fs) << 16)
-                    keys = struct.pack("<%dI" % len(fs), *[f | ks[f][0] for f in fs])
                 vals = b"".join(out)
         elif t == 8 and oc == "uInfiniteLight" and nm == "mDiffuseFactor" and LIGHT_ATTR:   # Cine11 2026-12-04
             av, af = s.field(s.recs[j][1], "mAttr")

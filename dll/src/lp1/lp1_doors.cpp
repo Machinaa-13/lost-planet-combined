@@ -28,6 +28,7 @@
 #include <mutex>
 #include <string>
 #include <vector>
+void Lp1LightPointSet(int slot, const float* from, const float* to);   // Doors1 2026-12-23: lp1_shadowlights.cpp
 bool Lp1VsDoorCylinder();   // VsMove2 2026-11-26: lp1_vsmove.cpp (the VS door-cylinder rule)
 
 using door::Json;
@@ -90,6 +91,12 @@ struct Door {
     std::vector<void*> frames;   // our references (rModel), nullptr = not loaded yet
     int nextLoad = 0, shown = -1;
     float apos = -1.f;            // 0 closed .. 1 open; -1 = snap to the state at the first frame
+    // Doors1 2026-12-23: lit=<one-joint model>: drawn as a lit unit (uPlanetModel, line 26) that the stage's lights reach and
+    // that moves by its position, instead of the grey world-space uScr; joint= LP1's light point in model space
+    std::string litModel;
+    float joint[3] = {};
+    unsigned trans = 0x2F;       // trans= LP1's mTransMode: 0x04 receives a shadow, 0x08 casts one
+    bool lit = false;
 };
 
 std::recursive_mutex g_lock;
@@ -98,6 +105,7 @@ std::vector<Door> g_doors;
 struct Mirror { int kind, no; unsigned lastLp2 = 2; int writes = 0; std::string why; };
 std::vector<Mirror> g_mirror;
 int g_on = -1, g_mirrorOn = 1, g_pushOn = 1, g_vsgateClear = 0;   // VsGateClear: End0 2026-11-08
+int g_litOn = 1;    // Doors1 2026-12-23: [LP1Test] DoorLit (0 = the grey uScr stand-ins of before)
 int g_holdOn = 1;   // Doors 2026-11-25: [LP1Test] DoorHold (uOm8317 updates wait for the mirror after an area exit)
 int g_frames = 0;
 double g_now = 0;   // the mission runtime's clock (onFrame)
@@ -121,6 +129,7 @@ void ReadIni() {
     g_mirrorOn = GetPrivateProfileIntW(L"LP1Test", L"DoorMirror", 1, ini.c_str());
     g_holdOn = GetPrivateProfileIntW(L"LP1Test", L"DoorHold", 1, ini.c_str());   // Doors 2026-11-25 (s223-OB11)
     g_pushOn = GetPrivateProfileIntW(L"LP1Test", L"DoorPush", 1, ini.c_str());
+    g_litOn = GetPrivateProfileIntW(L"LP1Test", L"DoorLit", 1, ini.c_str());
     g_vsgateClear = GetPrivateProfileIntW(L"LP1Test", L"VsGateClear", 0, ini.c_str());
 }
 
@@ -190,6 +199,9 @@ void LoadTable(const std::string& stage) {
             else if (k == "anim") d.anim = v;                                  // Hive2 2026-11-24
             else if (k == "nanim") d.nanim = atoi(v.c_str());
             else if (k == "animdur") d.animdur = (float)atof(v.c_str());
+            else if (k == "lit") d.litModel = v;                               // Doors1 2026-12-23
+            else if (k == "joint") Vec3(v, d.joint, 3);
+            else if (k == "trans") d.trans = (unsigned)strtoul(v.c_str(), nullptr, 0);
             else if (k == "closeon") d.closeon = atoi(v.c_str()) != 0;
             else if (k == "se") { size_t c = v.find(':'); if (c != std::string::npos) { d.seBank = v.substr(0, c); d.seReq = atoi(v.c_str() + c + 1); } }
         }
@@ -249,6 +261,42 @@ u8* SafeCreate(void* model, std::string* why) {
         return u;
     } __except (Lp2LockFault(GetExceptionCode(), lp2snap228, "lp1_doors.cpp:228")) { *why = "faulted while creating the uScr (caught)"; return nullptr; }
 }
+// Doors1 2026-12-23: LP1's door as a lit unit, made as lp1_crumble_live.cpp's host: LP2's plain uPlanetModel at the
+// record's place on line 26, light group 0x2000 / attr 6 as LP2's own objects on LP1 stages (LP1's 0x2002: env_mod.py
+// gives LP1's group-2 lights the 0x2000 bit), shadow bits of mTransMode (+0x08, the same in both games) from LP1's class.
+constexpr int kLitLine = 26;
+void Quat(const float* m, float q[4]) {   // row vectors: v' = v * M
+    float r[3][3];
+    for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) r[i][j] = m[4 * j + i];   // column form
+    float tr = r[0][0] + r[1][1] + r[2][2];
+    if (tr > 0.f) {
+        float s = sqrtf(tr + 1.f) * 2.f;
+        q[3] = 0.25f * s; q[0] = (r[2][1] - r[1][2]) / s; q[1] = (r[0][2] - r[2][0]) / s; q[2] = (r[1][0] - r[0][1]) / s;
+    } else {
+        int i = r[1][1] > r[0][0] ? 1 : 0;
+        if (r[2][2] > r[i][i]) i = 2;
+        int j = (i + 1) % 3, k = (i + 2) % 3;
+        float s = sqrtf((std::max)(0.f, r[i][i] - r[j][j] - r[k][k] + 1.f)) * 2.f;
+        q[i] = 0.25f * s; q[3] = (r[k][j] - r[j][k]) / s; q[j] = (r[j][i] + r[i][j]) / s; q[k] = (r[k][i] + r[i][k]) / s;
+    }
+}
+u8* SafeCreateLit(void* model, const float* mat, unsigned trans, std::string* why) {
+    u8* u = nullptr;
+    float p[4] = {mat[12], mat[13], mat[14], 0}, q[4], s[4] = {1, 1, 1, 0};
+    Quat(mat, q);
+    Lp2LockSnap snap;
+    __try {
+        u = (u8*)((NewInstance_t)0x008C2000)((void*)0x01855604, nullptr);
+        if (!u) { *why = "uPlanetModel newInstance returned null"; return nullptr; }
+        memcpy(u + 0x30, p, 16); memcpy(u + 0x40, q, 16); memcpy(u + 0x50, s, 16);
+        *(uint32_t*)(u + 0x14C) = 0x2000; *(uint32_t*)(u + 0x150) = 6;
+        *(uint32_t*)(u + 0x08) = (*(uint32_t*)(u + 0x08) & ~0x0Cu) | (trans & 0x0Cu);
+        ((SetModel_t)Slot(u, 0x44))(u, nullptr, model);
+        u8* su = Ptr(kPlanetUnit);
+        if (!su || !((AddUnit_t)0x004A1900)(su, nullptr, kLitLine, u)) { *why = "addUnitToLine failed"; return nullptr; }
+        return u;
+    } __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_doors.cpp:lit")) { *why = "faulted while creating the lit unit (caught)"; return nullptr; }
+}
 bool SafeSetModel(u8* u, void* m) {
     Lp2LockSnap lp2snap238;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try { ((SetModel_t)Slot(u, 0x44))(u, nullptr, m); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap238, "lp1_doors.cpp:238")) { return false; }
@@ -298,25 +346,28 @@ std::vector<std::string> ModelTextures(const std::string& model) {
 
 void Create(Door& d) {
     if (d.unit || d.failed) return;
+    d.lit = g_litOn > 0 && !d.litModel.empty() &&
+            GetFileAttributesW((g_gameDir + L"\\nativePC\\" + std::wstring(d.litModel.begin(), d.litModel.end()) + L".mod").c_str()) != INVALID_FILE_ATTRIBUTES;
+    const std::string& model = d.lit ? d.litModel : d.model;
     std::vector<void*> held;
-    for (auto& t : ModelTextures(d.model)) {
+    for (auto& t : ModelTextures(model)) {
         void* r = SafeGetTex(t.c_str());
         void* dt = nullptr;
         if (r) Rd((u8*)r + 0xCC, &dt);   // rTexture +0xCC = nDraw::Texture* (lp1_snowmound.cpp)
         if (r) held.push_back(r); else Event("door %d: texture %s didn't load", d.n, t.c_str());
         if (r && g_frames < 4000) Event("door %d: texture %s = %p (draw texture %p)", d.n, t.c_str(), r, dt);
     }
-    void* m = SafeGetModel(d.model.c_str());
-    if (!m) { d.failed = true; d.why = "model " + d.model + " not loaded (run work\\lp1-port\\lp1_doors.py, relink)"; Event("door %d: %s", d.n, d.why.c_str()); return; }
+    void* m = SafeGetModel(model.c_str());
+    if (!m) { d.failed = true; d.why = "model " + model + " not loaded (run work\\lp1-port\\lp1_doors.py, relink)"; Event("door %d: %s", d.n, d.why.c_str()); return; }
     std::string why;
-    u8* u = SafeCreate(m, &why);
+    u8* u = d.lit ? SafeCreateLit(m, d.mat, d.trans, &why) : SafeCreate(m, &why);
     SafeRelease(m);   // the unit holds its own reference (uBaseModel::vfunc_17)
     for (void* r : held) SafeRelease(r);   // the model holds its own references now
     if (!u) { d.failed = true; d.why = why; Event("door %d: %s", d.n, why.c_str()); return; }
     d.unit = u;
     unsigned fl = 0; Rd(u + 4, &fl);
-    Event("door %d (%s %s, %s) placed at %.0f %.0f %.0f angle %.0f %.0f %.0f: uScr %p flags 0x%08X, model %s", d.n, d.cls.c_str(),
-          d.rec.c_str(), d.kind.c_str(), d.pos[0], d.pos[1], d.pos[2], d.ang[0], d.ang[1], d.ang[2], u, fl, d.model.c_str());
+    Event("door %d (%s %s, %s) placed at %.0f %.0f %.0f angle %.0f %.0f %.0f: %s %p flags 0x%08X, model %s", d.n, d.cls.c_str(),
+          d.rec.c_str(), d.kind.c_str(), d.pos[0], d.pos[1], d.pos[2], d.ang[0], d.ang[1], d.ang[2], d.lit ? "lit unit" : "uScr", u, fl, model.c_str());
 }
 
 // ---------------------------------------------------------------- geometry
@@ -338,7 +389,26 @@ void ReleaseFrames(Door& d) {
 }
 // a few frames per mission frame (all of them share the door's textures, loaded by Create first); the one needed now
 // is loaded at once
+// Doors1 2026-12-23: the lit gate moves: LP1 adds rise by rise to the unit's y, speed cm a second (uOm8318 0x0087BAA0:
+// 30 per 1/30 s), and its light point goes with it
+void StepLit(Door& d, float dt) {
+    float target = d.state == 3 ? 1.f : 0.f;
+    if (d.apos < 0.f) d.apos = target;
+    else if (d.apos != target && d.rise != 0.f && d.speed > 0.f) {
+        float step = dt * d.speed / fabsf(d.rise);
+        d.apos = d.apos < target ? (std::min)(target, d.apos + step) : (std::max)(target, d.apos - step);
+        if (d.apos == target) Event("door %d (%s) is %s", d.n, d.cls.c_str(), target > 0.f ? "all the way open" : "closed");
+    }
+    float up = d.rise * d.apos;
+    Wr(d.unit + 0x34, d.mat[13] + up);
+    float from[3], to[3];
+    if (!Rd(d.unit + 0x210, &from[0]) || !Rd(d.unit + 0x214, &from[1]) || !Rd(d.unit + 0x218, &from[2])) return;
+    for (int k = 0; k < 3; k++)
+        to[k] = d.joint[0] * d.mat[k] + d.joint[1] * d.mat[4 + k] + d.joint[2] * d.mat[8 + k] + d.mat[12 + k] + (k == 1 ? up : 0.f);
+    Lp1LightPointSet((int)(&d - &g_doors[0]), from, to);
+}
 void StepAnim(Door& d, float dt) {
+    if (d.lit) { if (d.unit) StepLit(d, dt); return; }
     if (!d.nanim || !d.unit) return;
     float target = d.state == 3 ? 1.f : 0.f;
     if (d.apos < 0.f) d.apos = target;
@@ -611,10 +681,10 @@ void StepDoor(Door& d, double now, float dt) {
     }
     if (d.state == 1 && now - d.trigAt >= d.delay) {
         d.state = 3;
-        Event("door %d open (%s, collision off)", d.n, d.nanim ? "open frame" : "hidden");   // Hive2: flipbook doors stay drawn
+        Event("door %d open (%s, collision off)", d.n, d.lit && d.rise != 0.f ? "moving" : d.nanim ? "open frame" : "hidden");   // Hive2: flipbook doors stay drawn
         if (d.setKind >= 0) Lp1MissionFlag(d.setKind, d.setNo, 1, "doors: LP1 sets it when the gate is up");
     }
-    bool hide = d.state == 3 && !d.nanim;   // Hive2: a flipbook door shows its open frame instead
+    bool hide = d.state == 3 && !d.nanim && !(d.lit && d.rise != 0.f);   // Hive2: a flipbook door shows its open frame instead
     if (hide != d.hidden) { d.hidden = hide; SetDraw(d.unit, !hide); }
     StepAnim(d, dt > 0.f && dt < 0.25f ? dt : 0.f);
     PushAll(d);
@@ -665,6 +735,7 @@ void OnLoad(const char* stage) {
     if (g_on < 0) ReadIni();
     g_stage = stage ? stage : "";
     if (!g_on) { g_doors.clear(); g_mirror.clear(); return; }
+    g_litOn = GetPrivateProfileIntW(L"LP1Test", L"DoorLit", 1, (g_gameDir + L"\\LPC.ini").c_str());   // Doors1: each stage load
     LoadTable(g_stage);
     MirrorFlags();   // Doors 2026-11-25: flags are reset / carried / restored by now; sync before the doors move
     SyncDone();
@@ -675,8 +746,8 @@ void OnFrame(const char* stage, double now, float dt) {
     g_frames++;
     g_now = now;
     for (auto& d : g_doors) {
-        if (d.unit && (g_frames & 31) == 0 && !OnLine(kScrLine, d.unit)) {
-            Event("door %d: our uScr %p is gone (area reloaded?); placing it again", d.n, d.unit);
+        if (d.unit && (g_frames & 31) == 0 && !OnLine(d.lit ? kLitLine : kScrLine, d.unit)) {
+            Event("door %d: our unit %p is gone (area reloaded?); placing it again", d.n, d.unit);
             d.unit = nullptr; d.hidden = false; d.shown = -1;   // Hive2: the flipbook frame goes on again
         }
         if (!d.unit) Create(d);
@@ -688,6 +759,7 @@ void OnFrame(const char* stage, double now, float dt) {
 void OnUnload(const char*) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     // the area is reloaded by then: LP2 deleted every unit of the old area; just forget ours
+    for (int i = 0; i < (int)g_doors.size(); i++) Lp1LightPointSet(i, nullptr, nullptr);
     for (auto& d : g_doors) ReleaseFrames(d);   // Hive2: our references to the flipbook frames
     g_doors.clear();
     g_mirror.clear();
@@ -710,7 +782,8 @@ int Lp1DoorsUnits(void** units, bool* hidden, float* pos, int max) {   // pos: 3
 // Game thread, inside the mission frame (same lock order as OnFrame).
 void* Lp1DoorUnit(int n, std::string* model) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
-    for (auto& d : g_doors) if (d.n == n) { if (model) *model = d.model; return d.unit; }
+    // Doors1 2026-12-23: not a lit unit: the flipbook frames are world-space scenery. The live break doesn't need it.
+    for (auto& d : g_doors) if (d.n == n) { if (model) *model = d.model; return d.lit ? nullptr : d.unit; }
     return nullptr;
 }
 void Lp1DoorSetLoose(int n, bool loose) {
@@ -744,7 +817,7 @@ void Lp1DoorsInstall() {
     done = true;
     ReadIni();
     Lp1MissionAddHook(&kHook);
-    Log("lp1 doors: %s ([LP1Test] Doors=%d DoorMirror=%d DoorPush=%d; door 'mission doors')", g_on ? "on" : "off", g_on, g_mirrorOn, g_pushOn);
+    Log("lp1 doors: %s ([LP1Test] Doors=%d DoorMirror=%d DoorPush=%d DoorLit=%d; door 'mission doors')", g_on ? "on" : "off", g_on, g_mirrorOn, g_pushOn, g_litOn);
 }
 
 Json Lp1DoorsJson() {
@@ -769,6 +842,12 @@ Json Lp1DoorsJson() {
         Json g = Json::Array(); for (int i = 0; i < 3; i++) g.push(Json((double)d.ang[i])); e["angle"] = g;
         char b[64];
         _snprintf_s(b, _TRUNCATE, "%p", d.unit); e["unit"] = b;
+        e["lit"] = d.lit;   // Doors1 2026-12-23
+        if (d.lit && d.unit) {
+            float y = 0, c[3] = {}; Rd(d.unit + 0x34, &y); for (int i = 0; i < 3; i++) Rd(d.unit + 0x210 + 4 * i, &c[i]);
+            e["y"] = (double)y;
+            Json q = Json::Array(); for (int i = 0; i < 3; i++) q.push(Json((double)c[i])); e["lp2_light_point"] = q;
+        }
         e["state"] = st[d.state & 3];
         e["blocking"] = Blocking(d);
         e["drawn"] = d.unit && !d.hidden;
