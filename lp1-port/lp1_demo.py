@@ -214,7 +214,10 @@ HOLD_END = [x for x in os.environ.get("LP1DEMO_HOLD_END", "d22x01").split(",") i
 # d22x01 f468 fly along (-0.053, 0.079, 0.994) = joint 50's Z axis; with mDir our unit turned to (0.19, -0.06, 0.98) and the
 # cloud sank through the road, so LP1's white haze was missing. No mDir = our unit keeps the joint's axes. "" = off.
 # breath4 (group 2, same path flags, joint 0): with mDir its haze blew over the road at f562, where LP1's road is clear.
-JOINT_DIR_RECORDS = set(filter(None, os.environ.get("LP1DEMO_JOINT_DIR", "d22x01:G_eye_breath2,d22x01:G_eye_breath3,d22x01:G_eye_breath4").split(",")))
+# Room1 2026-12-23: d22x02 e03 / e04 = the cockpit's lamps, keys and dials (d22x02_181_v) at f2232-2488. LP1 0x00509210: a unit
+# with a model gives its instances the JOINT's matrix, mDir only counts without a model; ours turned the whole set off the panel.
+JOINT_DIR_RECORDS = set(filter(None, os.environ.get("LP1DEMO_JOINT_DIR", "d22x01:G_eye_breath2,d22x01:G_eye_breath3,"
+                                                    "d22x01:G_eye_breath4,d22x02:e03,d22x02:e04").split(",")))
 # Cine9 2026-12-22 (m01-CS28, d22x01 white road at f363 / f560): BLOOM_GAIN 1/3 was tuned on d11x00. LP1's bright pass here is
 # b = h / (h + 20) x 2 x 1.2: 0.114 at h = 1, 0.22 at h = 2; ours, (h - 0.5) x 0.8, adds 0.4 and 1.2. 0.08 (colour 0.19)
 # gives 0.10 / 0.29. Per demo, checked on d22x01 and d22x06 (f265 snow 222 -> 176, LP1 171). LP1DEMO_BLOOM_GAIN="" = 1/3 everywhere.
@@ -230,8 +233,10 @@ BLOOM_OFFSET_GAIN, BLOOM_OFFSET_T = [float(x) for x in os.environ.get("LP1DEMO_B
 # Room1 2026-12-22 (d70000's lantern: LP1 has an orange-red halo and orange glass): LP2's bloom source is clipped at white, LP1's
 # lamps carry their real over-bright values into the bloom. So these demos get a second uBloomFilter that takes only what is
 # (nearly) clipped: demo: (threshold, gain). Off while LP1 keys a threshold of its own (d70000's snow). LP1DEMO_HOT_BLOOM="" = none.
+# Room1 2026-12-23: d22x00 is out. It stood in for the cockpit tubes' missing light; with LP1's own tube brightness (lp1_demo_fx
+# SET_BRIGHT 0.5) it made them a third too wide. f5851 tube LP1 (150, 137, 7), with it (194, 170, 13), without (154, 143, 9).
 HOT_BLOOM = {k: tuple(float(x) for x in v.split("/")) for k, v in
-             (e.split(":") for e in os.environ.get("LP1DEMO_HOT_BLOOM", "d70000:0.9/1.0,d22x00:0.9/1.0,d11x00:0.9/1.0,d22x06:0.9/1.0").split(",") if e)}
+             (e.split(":") for e in os.environ.get("LP1DEMO_HOT_BLOOM", "d70000:0.9/1.0,d11x00:0.9/1.0,d22x06:0.9/1.0").split(",") if e)}
 DEMO_FX = True                   # False = no effect records (the old behaviour)
 DEMO_LIGHT_DIR_SIGN = 1          # Cine2 2026-11-08: LP1 uInfiniteLight mDir as is (-1 = the old negation)
 # Cine11 2026-12-04 (Green Eye glossy silver in d22x01 / d22x02, LP1 matte olive): LP1 lights by mAttr (Lumen12, LP1
@@ -922,6 +927,23 @@ def lp2_mod_textures(d):
     return [d[o + 64 * i:o + 64 * i + 64].split(b"\0")[0].decode("latin1") for i in range(n)]
 
 
+# Room1 2026-12-23 (m01-CS33, d22x00 f1386: the NEVEC door's white "36" and yellow labels solid black): LP1 blends a material
+# with render flag 0x100 (its XfMaterialStandard has no discard). The stage converter turns it into LP2's alpha test (0x103):
+# right on the stage's own scenery, but as a demo's uModel LP2 draws it black. A demo gets its own copy of such a set with
+# LP2's blend flag (0x83, LP1's other low bits kept). LP1DEMO_BLEND_MARKS=0 = before.
+BLEND_MARKS = os.environ.get("LP1DEMO_BLEND_MARKS", "1") == "1"
+
+
+def blended_marks(moddata):
+    """an LP2 scenery MOD with its alpha-test materials (word 0 bit 0x100) blended instead; None = it has none"""
+    import lp1_mod
+    m = lp1_mod.Lp2Model(moddata)
+    hit = [w for w in m.materials if w[0] & 0x100]
+    for w in hit:
+        w[0] = (w[0] & ~0x1C0) | 0x80
+    return m.encode() if hit else None
+
+
 def scaled_lightmaps(mod, scale):
     """Room1 2026-12-22 (LM_SCALE): an LP2 scenery MOD with every lit material's fLightMapScale (words 20..22) x scale"""
     import lp1_mod
@@ -1124,6 +1146,11 @@ def build(name, models_done):
                 if vp not in files:
                     files[vp] = demo_lightmaps(src, path, moddata, rel, out_dir, files)
                 moddata = files[vp]
+            if BLEND_MARKS:                            # Room1 2026-12-23
+                bm = blended_marks(moddata)
+                if bm:
+                    mrel = rel + "scr" + B + path.split(B)[-1]
+                    files[os.path.join(out_dir, "scr", path.split(B)[-1] + ".mod")] = moddata = bm
             own = {os.path.basename(f)[:-4] for f in files if f.endswith(".tex")}
             for t in lp2_mod_textures(moddata):
                 if (os.path.exists(os.path.join(GAME, t + ".tex")) or t.split(B)[-1] in own) and ("rTexture", t) not in preload_tex:
