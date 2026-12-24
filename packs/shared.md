@@ -5,9 +5,9 @@ Full list: `shared.csv`. Decompiles of these functions from the main Ghidra proj
 
 | | |
 |---|---|
-| Functions | 713 (high 0, medium 0, low 0, shared 713) |
-| With a real name | 462 |
-| Code size | 245.1 KB |
+| Functions | 712 (high 0, medium 0, low 0, shared 712) |
+| With a real name | 463 |
+| Code size | 244.5 KB |
 | Engine manual | (none yet) |
 | Our DLL touches | 51 functions (12 hooked) |
 

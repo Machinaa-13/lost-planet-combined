@@ -5,15 +5,15 @@ Full list: `player-move.csv`. Decompiles of these functions from the main Ghidra
 
 | | |
 |---|---|
-| Functions | 432 (high 405, medium 19, low 8) |
-| With a real name | 369 |
-| Code size | 93.9 KB |
+| Functions | 434 (high 407, medium 19, low 8) |
+| With a real name | 371 |
+| Code size | 96.1 KB |
 | Engine manual | `notes\engine\units-and-characters.md`, `notes\sprint.md` |
 | Our DLL touches | 25 functions (15 hooked) |
 
 ## Classes (63)
 
-`cThinkPlayer` (116), `uCtrlPlayer` (59), `cBtnAct` (21), `cThinkPlHm` (15), `cBtnActTree::Node` (9), `cCommandCk` (7), `cJump` (6), `cBtnActGetParam` (6), `rBtnAct` (6), `cFlightWork` (4), `rBtnAct::Node` (4), `rBtnActXml` (4), `cThinkPlHm60` (3), `cBtnActSetParam` (3), `cThinkPlHm00` (2), `cThinkPlHm01` (2), `cThinkPlHm02` (2), `cThinkPlHm03` (2), `cThinkPlHm04` (2), `cThinkPlHm05` (2), `cThinkPlHm06` (2), `cThinkPlHm08` (2), `cThinkPlHm09` (2), `cThinkPlHm40` (2), `cThinkPlHm41` (2), `cThinkPlHm42` (2), `cThinkPlHm61` (2), `cThinkPlHm62` (2), `cThinkPlHm63` (2), `cThinkPlHm64` (2), `cThinkPlHm65` (2), `cThinkPlHm66` (2), `cThinkPlHm67` (2), `cThinkPlHm68` (2), `cThinkPlHm69` (2), `cThinkPlHm6a` (2), `cThinkPlHm6b` (2), `cThinkPlHm6c` (2), `cThinkPlHm6d` (2), `cThinkPlHm6e` (2), `cThinkPlHm70` (2), `cThinkPlHm71` (2), `cThinkPlHm72` (2), `cCommandCk::cCommandCkWork` (2), `cBtnActParam` (2), `cBtnActTree` (2), `cThinkPlHm20` (1), `cThinkPlHm21` (1), `cThinkPlHm22` (1), `cThinkPlHm23` (1), `cThinkPlHm24` (1), `cThinkPlHm25` (1), `cThinkPlHm26` (1), `cThinkPlHm27` (1), `cThinkPlHm28` (1), `cThinkPlHm29` (1), `cThinkPlHm80` (1), `cThinkPlHmEb` (1), `cThinkPlHmf8` (1), `cThinkPlHmf9` (1), `cThinkPlHmfa` (1), `cBtnActUniqueID` (1), `cBtnActGetParam::HitUnit` (1)
+`cThinkPlayer` (116), `uCtrlPlayer` (61), `cBtnAct` (21), `cThinkPlHm` (15), `cBtnActTree::Node` (9), `cCommandCk` (7), `cJump` (6), `cBtnActGetParam` (6), `rBtnAct` (6), `cFlightWork` (4), `rBtnAct::Node` (4), `rBtnActXml` (4), `cThinkPlHm60` (3), `cBtnActSetParam` (3), `cThinkPlHm00` (2), `cThinkPlHm01` (2), `cThinkPlHm02` (2), `cThinkPlHm03` (2), `cThinkPlHm04` (2), `cThinkPlHm05` (2), `cThinkPlHm06` (2), `cThinkPlHm08` (2), `cThinkPlHm09` (2), `cThinkPlHm40` (2), `cThinkPlHm41` (2), `cThinkPlHm42` (2), `cThinkPlHm61` (2), `cThinkPlHm62` (2), `cThinkPlHm63` (2), `cThinkPlHm64` (2), `cThinkPlHm65` (2), `cThinkPlHm66` (2), `cThinkPlHm67` (2), `cThinkPlHm68` (2), `cThinkPlHm69` (2), `cThinkPlHm6a` (2), `cThinkPlHm6b` (2), `cThinkPlHm6c` (2), `cThinkPlHm6d` (2), `cThinkPlHm6e` (2), `cThinkPlHm70` (2), `cThinkPlHm71` (2), `cThinkPlHm72` (2), `cCommandCk::cCommandCkWork` (2), `cBtnActParam` (2), `cBtnActTree` (2), `cThinkPlHm20` (1), `cThinkPlHm21` (1), `cThinkPlHm22` (1), `cThinkPlHm23` (1), `cThinkPlHm24` (1), `cThinkPlHm25` (1), `cThinkPlHm26` (1), `cThinkPlHm27` (1), `cThinkPlHm28` (1), `cThinkPlHm29` (1), `cThinkPlHm80` (1), `cThinkPlHmEb` (1), `cThinkPlHmf8` (1), `cThinkPlHmf9` (1), `cThinkPlHmfa` (1), `cBtnActUniqueID` (1), `cBtnActGetParam::HitUnit` (1)
 
 ## Already hooked / called by our DLL
 
@@ -82,6 +82,7 @@ From `rebuild\hooks.csv`:
 | `0x008f9ec0` | `cThinkPlayer::addHitRecord` | 2 | 46 | high |
 | `0x008fb130` | `uCtrlPlayer::spawnBody` | 2 | 2234 | high |
 | `0x008fd230` | `uCtrlPlayer::checkQuickTurn` | 2 | 300 | high |
+| `0x008fdd40` | `uCtrlPlayer::startScreenFilter` | 2 | 1506 | high |
 | `0x008fe790` | `uCtrlPlayer::copyStickToCamera` | 2 | 631 | high |
 | `0x009210f0` | `cThinkPlHm::hitReactionStanding` | 2 | 1758 | high |
 | `0x0093b830` | `cThinkPlayer::vfunc_07_update` | 2 | 2988 | high |
@@ -90,7 +91,6 @@ From `rebuild\hooks.csv`:
 | `0x00f97f40` | `cBtnActGetParam::cBtnActGetParam` | 2 | 833 | high |
 | `0x00f98500` | `cBtnActParam::createProperty` | 2 | 311 | high |
 | `0x007e4a80` | `sGameManager::storeDataPostNum` | 2 | 73 | medium |
-| `0x009228d0` | `thinkJumpRollDashGate` | 2 | 2968 | medium |
 
 ## Biggest functions without a real name (start here)
 

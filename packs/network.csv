@@ -1222,7 +1222,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00453850,NetworkConnectionStable::putConnectPacket,462,2,4,medium,name putConnectPacket,
 0x00453d90,NetworkConnectionStable::putClosePacket,214,2,3,medium,name putClosePacket,
 0x00810df0,sInfoManager::shuffleLobbyTips,359,2,1,medium,name shuffleLobbyTips,
-0x00810f60,sInfoManager::updateLobbyRankWait,71,2,0,medium,name updateLobbyRankWait,
+0x00810f60,sInfoManager::updateLobbyTipTimer,71,2,0,medium,name updateLobbyTipTimer,
 0x00810fb0,sInfoManager::drawLobbyTip,315,2,1,medium,name drawLobbyTip,
 0x00829560,FUN_00829560,391,2,4,medium,all 2 callers are Network,
 0x0085b000,FUN_0085b000,42,2,1,medium,all 2 callers are Network,

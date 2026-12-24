@@ -432,8 +432,6 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x0099e570,cThinkActionTable::testPickCount,112,2,0,,,
 0x0099efe0,FUN_0099efe0,16,2,0,,,
 0x009a1b80,FUN_009a1b80,15,2,0,,,
-0x009a8640,FUN_009a8640,682,2,4,,,hooked src/mods.cpp
-0x009a8c30,FUN_009a8c30,62,2,0,,,
 0x009aabe0,FUN_009aabe0,25,2,0,,,
 0x009adf20,FUN_009adf20,839,2,15,,,
 0x009b0e20,uCharacterBase::applyHitStatus,347,2,5,,,
@@ -448,7 +446,6 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x009b8fa0,uCharacterBase::startAdhesion,49,2,0,,,
 0x009b8fe0,uCharacterBase::startCaught,104,2,0,,,
 0x009b9050,uCharacterBase::releaseCaught,237,2,0,,,
-0x009ba340,uCharacterBase::moveToResetPos,123,2,1,,,
 0x009bab70,uCharacterBase::updateOptCamo,265,2,0,,,
 0x009bb350,uCharacterBase::checkAbyss,63,2,1,,,hooked src/dev.cpp
 0x009bbaf0,FUN_009bbaf0,224,2,0,,,
@@ -1181,7 +1178,6 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x009b4810,FUN_009b4810,41,1,0,,,
 0x009b6930,uCharacterBase::onHitLanded,236,1,1,,,calls src/lp1/lp1_unitsfx.cpp
 0x009b6a80,FUN_009b6a80,87,1,0,,,
-0x009b6ae0,uCharacterBase::applyHitBackMove,217,1,0,,,
 0x009b6df0,uCharacterBase::countDogTag,68,1,4,,,
 0x009b6ee0,uCharacterBase::updateHitInfoRemain,65,1,0,,,
 0x009b7450,FUN_009b7450,16,1,1,,,
@@ -1205,7 +1201,6 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x009bb0a0,uCharacterBase::updateFloorDamage,644,1,5,,,
 0x009bb430,uCharacterBase::getPiranhaDamage,79,1,0,,,
 0x009bb510,uCharacterBase::requestBossGauge,125,1,1,,,
-0x009bb860,FUN_009bb860,73,1,2,,,
 0x009bbaa0,uCharacterBase::getEnergyDrainKindRate,68,1,0,,,
 0x009bbed0,uCharacterBase::sendVibRequests,414,1,5,,,
 0x009bc380,uCharacterBase::storeVibRequest,92,1,1,,,
@@ -1216,7 +1211,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x009c3670,uCharacterBase::alertAlliesOnHit,553,1,4,,,
 0x009c3900,uCharacterBase::drainEnergyOverTime,434,1,6,,,
 0x009c3ca0,uCharacterBase::updateEnergy,928,1,10,,,hooked src/lp1/lp1_teng.cpp
-0x009cb5d0,FUN_009cb5d0,556,1,2,,,
+0x009cb5d0,uCharacterBase::updateRapidHitGuard,556,1,2,,,
 0x009cb8e0,uCharacterBase::countRapidHits,199,1,2,,,
 0x009cb9b0,FUN_009cb9b0,83,1,2,,,
 0x009cba10,FUN_009cba10,21,1,1,,,
@@ -1227,7 +1222,6 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x009d9820,uCharacterBase::setStatusTimer,139,1,0,,,
 0x009d98b0,uFighter::setBoostTimer,27,1,0,,,
 0x009d98d0,uFighter::getBoostTimer,24,1,0,,,
-0x009daec0,uCharacterBase::updateWaterFlags,375,1,2,,,
 0x009e8230,FUN_009e8230,118,1,0,,,
 0x009e85d0,rGlobalProperty::addCounterParam,164,1,6,,,
 0x009e8730,rGlobalProperty::addSonicParam,164,1,6,,,

@@ -5,9 +5,9 @@ Full list: `player.csv`. Decompiles of these functions from the main Ghidra proj
 
 | | |
 |---|---|
-| Functions | 642 (high 552, medium 3, low 87) |
+| Functions | 639 (high 552, medium 2, low 85) |
 | With a real name | 518 |
-| Code size | 253.3 KB |
+| Code size | 251.0 KB |
 | Engine manual | `notes\engine\units-and-characters.md` |
 | Our DLL touches | 37 functions (21 hooked) |
 
@@ -112,10 +112,8 @@ From `rebuild\hooks.csv`:
 | `0x0052faa0` | `FUN_0052faa0` | 5775 | 1 | job 02: all 1 callers are Player |
 | `0x00c64f20` | `uHuman::vfunc_596` | 2906 | 0 | class uHuman (subsystem_classes.csv) |
 | `0x00c6abe0` | `FUN_00c6abe0` | 1620 | 2 | job 02: all 2 callers are Player |
-| `0x008fdd40` | `FUN_008fdd40` | 1506 | 2 | job 02: all 2 callers are Player |
 | `0x00c536a0` | `uHuman::vfunc_648` | 1263 | 0 | class uHuman (subsystem_classes.csv) |
 | `0x00c554c0` | `uHuman::vfunc_327` | 853 | 0 | class uHuman (subsystem_classes.csv) |
-| `0x008fea30` | `FUN_008fea30` | 829 | 1 | job 02: all 1 callers are Player |
 | `0x00c70310` | `FUN_00c70310` | 792 | 1 | job 02: all 1 callers are Player |
 | `0x00c6fa00` | `FUN_00c6fa00` | 701 | 1 | job 02: all 1 callers are Player |
 | `0x008fd460` | `FUN_008fd460` | 515 | 1 | job 02: all 1 callers are Player |
@@ -129,11 +127,13 @@ From `rebuild\hooks.csv`:
 | `0x00c512c0` | `uHuman::vfunc_619` | 240 | 0 | class uHuman (subsystem_classes.csv) |
 | `0x00c4ca10` | `uHuman::vfunc_558` | 237 | 0 | class uHuman (subsystem_classes.csv) |
 | `0x00c4cf10` | `uHuman::vfunc_563` | 229 | 0 | class uHuman (subsystem_classes.csv) |
+| `0x00c4aa70` | `uHuman::vfunc_553` | 217 | 0 | class uHuman (subsystem_classes.csv) |
+| `0x00c4ab50` | `uHuman::vfunc_554` | 217 | 0 | class uHuman (subsystem_classes.csv) |
 
 ## Open questions
 
 - (units-and-characters.md) Which flag says "AI partner" vs "remote human" on a party character (no AI flag found on `uCtrlPlayer` yet).
 - (units-and-characters.md) Many hundreds of uHuman / uVitalSuit step functions are only known by slot.
 - (units-and-characters.md) Motion events groups 1–3; the 0x40/0x20/0x10000000 cancel meanings.
-- 87 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 85 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.
