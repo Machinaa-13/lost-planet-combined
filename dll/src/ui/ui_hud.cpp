@@ -2342,7 +2342,7 @@ bool HudFlashDraw(void* movie) {  // ui_game.cpp's Flash draw hook: true = skip 
     }
     g_drawTick[i] = Now();
     unsigned replaced = kReplaced | (S.prompts ? 1u << MOther : 0u);
-    if (g_lp1Look) replaced |= (1u << MScope) | (1u << MScope2);   // HudArt 2026-12-24: LP1's own scope is drawn instead
+    if (S.on && g_lp1Look && (i == MScope || i == MScope2)) return true;   // HudArt 2026-12-24: LP1's own scope is drawn instead (before HudKeep, which lists scope by default)
     return S.on && (replaced & (1u << i)) && !(S.keep & (1u << i));
 }
 
@@ -2725,7 +2725,13 @@ void Lp1Body(const State& s, float dt) {
     if (life && !g_sample) DrawNameplates(s, dt); else g_platesDrawn = 0, g_platesBehind = 0;
     if (S.dmgNums && life && !g_sample) DrawDamageNumbers();
     Group(HgRadio);
-    if ((life || s.life <= 0.f) && !g_sample) DrawToast();
+    static float postsBottom;                  // last frame's post row: the messages go below it
+    if ((life || s.life <= 0.f) && !g_sample) {
+        float keepB = g_bossBottom; ULONGLONG keepT = g_bossTick;
+        if (postsBottom > 0.f) { g_bossBottom = postsBottom; g_bossTick = Now(); }
+        DrawToast();
+        g_bossBottom = keepB; g_bossTick = keepT;
+    }
     GroupClose();
     PieceClose();
     g_track.cur = -1;
@@ -2900,6 +2906,7 @@ void Lp1Body(const State& s, float dt) {
     v.bosses = bosses; v.bossCount = nb;
     Lp1HudBox box[LgCount];
     Lp1HudDraw(F.dl, F.W, F.H, dt, v, place, box);
+    if (!g_sample) postsBottom = box[LgPosts].has ? box[LgPosts].hi.y : 0.f;
     FitResolve();                              // the radio line's own piece
 }
 

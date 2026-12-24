@@ -503,18 +503,25 @@ void Centre(const Lp1HudValues& v, const Lp1HudPlace* place, float ticks) {
     // the free width between the bottom panels: a big boss bar gets shorter instead of lying over them
     const Lp1HudPlace &l = place[LgLeft], &r = place[LgRight];
     float half = fminf(X(640) - (l.ox + 292 * l.k), (r.ox + 988 * r.k) - X(640)) / G.p.k;
-    if (half < 160) half = 160;
+    const Lp1HudPlace keep = G.p;
+    if (half < 200) {                          // a very narrow gap: the whole bar gets smaller, about its bottom middle
+        float z = fmaxf(half, 60.f) / 200, x = X(640), y = Y(688);
+        G.p.k *= z; G.p.ox = x - 640 * G.p.k; G.p.oy = y - 688 * G.p.k;
+        half = 200;
+    }
     for (int i = 0; i < 8; i++) {
         if (i >= v.bossCount) { M->bossTrail[i] = 0; continue; }
         float wide = fminf(v.bosses[i].wide ? 880.f / 640 : 1.f, half / 320), x0 = 640 - 297 * wide;
-        float y = -36.f * i, w = 594 * wide * Clamp1(v.bosses[i].life);   // more than one: stacked upward
-        M->bossTrail[i] = v.sample ? w : fmaxf(w, M->bossTrail[i] - ticks);
+        float full = 594 * wide, y = -36.f * i, w = full * Clamp1(v.bosses[i].life);   // more than one: stacked upward
+        // the trail is kept as a share of the bar, so another HUD size in the middle of a fight doesn't stretch it
+        M->bossTrail[i] = v.sample ? w / full : fmaxf(w / full, M->bossTrail[i] - ticks / full);
         Opt o; o.dy = y; o.sx = wide;
         Put("122_bosslife_waku", o);
-        Bar(x0 + w, 656 + y, M->bossTrail[i] - w, 16, kTrailTop, kTrailBot);
+        Bar(x0 + w, 656 + y, M->bossTrail[i] * full - w, 16, kTrailTop, kTrailBot);
         Bar(x0, 656 + y, w, 16, kLifeTop, kLifeBot);
         Txt(x0, 640 + y, 15, 0, kWhite, v.bosses[i].name);   // LP1 shows none; Chris wants to keep it
     }
+    G.p = keep;
     if (!v.showPrompts) return;
     float base = 560 - v.promptLift;
     for (int i = 0; i < v.promptCount; i++) Prompt(v.prompts[i], base - 44.f * i, i == 0 && v.enterNoTeng);
