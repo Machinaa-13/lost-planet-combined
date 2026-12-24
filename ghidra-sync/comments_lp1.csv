@@ -2,6 +2,7 @@ address,type,text,origin
 0x0095cc70,plate,"was called update: uSprLayout::vfunc_09_draw calls slot 15 after the sprites; radio window: voice start / end, speaker name plate: part 006_char_name (+0x98) = mess-design sprite speaker+6 (speaker +0x2D of the message state 0x00CD2FAC)  (read from the code, not checked in the game)",names
 0x006c4080,plate,"condition 0x60000001: was called condEnemyInRange; asks only sPathFind for a way point with that mask near by, no enemy search (NamesI: agrees with the condition tables and the stage data)  (read from the code, not checked in the game)",names
 0x006818e0,plate,"one step of the main loop: clocks, pause and focus flags, Steam state (fatalMessageQuit), then the game steps, start of the render; was called networkWatch  (read from the code, not checked in the game)",names
+0x006c5530,plate,"script command 0x60000024: the suit gets off its rider, act (5,2)  (read from the code, not checked in the game)",names
 0x0047d330,plate,"queues request 3 with 0 = pause  (read from the code, not checked in the game)",names
 0x0047d370,plate,"queues request 3 with 1 = go on  (read from the code, not checked in the game)",names
 0x00728c10,plate,"loads model ak00/ak80 with the motion and collision of ak00; only caller uAk80::vfunc_32_load  (read from the code, not checked in the game)",names
@@ -6876,3 +6877,90 @@ address,type,text,origin
 0x009f4a10,plate,"(direction in and out, from, to, greatest angle) turns a direction by the turn between two others, limited; true when complete  (read from the code, not checked in the game)",names
 0x00a04400,plate,"destructor body  (read from the code, not checked in the game)",names
 0x00a04b70,plate,"destructor body  (read from the code, not checked in the game)",names
+0x004204d0,plate,"maps the index buffer for writing (discard, or the staging copy) and returns the pointer; null when already mapped  (read from the code, not checked in the game)",names
+0x00420ba0,plate,"makes the 2D texture with its views; extra copies by the flags (4 render target, 8 staging, 2 dynamic, 0x40 staging copy)  (read from the code, not checked in the game)",names
+0x00444550,plate,"(owner, ...): gives the radial blur new values when the caller holds it, under the lock  (read from the code, not checked in the game)",names
+0x00445c70,plate,"(random number 0 to 1): value of a float key curve at a frame; every key carries a plus / minus range  (read from the code, not checked in the game)",names
+0x00448930,plate,"constructor of the radial blur request  (read from the code, not checked in the game)",names
+0x00459010,plate,"(position data, model): gets ready to draw a model as particle: light at that place, depth map, vertex layout of the model  (read from the code, not checked in the game)",names
+0x0046d820,plate,"registers a technique by its name and keeps the name  (read from the code, not checked in the game)",names
+0x004d2980,plate,"(t): size row and both colours of a mesh particle between two ticks  (read from the code, not checked in the game)",names
+0x004d2fa0,plate,"start point of a particle on the element's strip, by the emit mode 0 to 4  (read from the code, not checked in the game)",names
+0x004d3720,plate,"constructor without settings  (read from the code, not checked in the game)",names
+0x004d6e00,plate,"sets the effect up with its settings and effect data; ends the unit when that fails  (read from the code, not checked in the game)",names
+0x004d8bf0,plate,"the part of the set-up of its one instance that both kinds share: motion data, unit matrix, curves, joint  (read from the code, not checked in the game)",names
+0x004d9150,plate,"(element): clock of the emitter: delay, run time, pause, repeats; returns how many particles start now  (read from the code, not checked in the game)",names
+0x004d93c0,plate,"(element, after the unit moved): makes the path points of motion kinds 5 / 8 and 7 / 10 the first time, later steps them  (read from the code, not checked in the game)",names
+0x004dbb10,plate,"start values of a particle's motion for motion kinds 3 and 4  (read from the code, not checked in the game)",names
+0x004dcb20,plate,"start values of a particle's motion for motion kinds 6 and 9  (read from the code, not checked in the game)",names
+0x004ea1d0,plate,"one step of a particle chain: moves its root, turns the forces into the chain's space, steps the points  (read from the code, not checked in the game)",names
+0x004eb460,plate,"moves a particle by motion kinds 5 and 8  (read from the code, not checked in the game)",names
+0x004eba90,plate,"moves a particle by motion kinds 6 and 9  (read from the code, not checked in the game)",names
+0x004f1140,plate,"four corners of a quad particle (size between two ticks, pivot, plane) and its turning matrix  (read from the code, not checked in the game)",names
+0x004f3ce0,plate,"draws the particles of element kind 4 (strips with one colour run)  (read from the code, not checked in the game)",names
+0x004fcbe0,plate,"(number of points): as stripColourWidth for a trail that is not at its full length  (read from the code, not checked in the game)",names
+0x004fce10,plate,"as stripColourWidth, with the values between two ticks  (read from the code, not checked in the game)",names
+0x004fd0d0,plate,"as stripColourWidthBlend for a trail that is not at its full length  (read from the code, not checked in the game)",names
+0x004fe310,plate,"draws the ring mesh particles of mesh mode 0  (read from the code, not checked in the game)",names
+0x00501800,plate,"draws the ring mesh particles of mesh mode 2  (read from the code, not checked in the game)",names
+0x0050e1b0,plate,"sets the generator up with its settings and effect list; ends the unit when that fails  (read from the code, not checked in the game)",names
+0x005133b0,plate,"(t): size row and both colours of a mesh particle between two ticks  (read from the code, not checked in the game)",names
+0x00513560,plate,"(t): value row and both colours of a particle of element kinds 15 and 26 between two ticks  (read from the code, not checked in the game)",names
+0x00520f40,plate,"start values of a new particle: fade, place, direction, then motion and element kind  (read from the code, not checked in the game)",names
+0x0052f1d0,plate,"fills the point history of a trail in trail mode 3, which hangs on a chain  (read from the code, not checked in the game)",names
+0x0053e050,plate,"one step of the point history of a trail in trail mode 3: steps the chain and copies its points  (read from the code, not checked in the game)",names
+0x0053fbb0,plate,"one step of a hanging chain: root movement, forces, points  (read from the code, not checked in the game)",names
+0x00541410,plate,"moves a particle by motion kind 3  (read from the code, not checked in the game)",names
+0x00541b50,plate,"moves a particle by motion kind 4  (read from the code, not checked in the game)",names
+0x00542b40,plate,"moves a particle by motion kind 6  (read from the code, not checked in the game)",names
+0x00548ab0,plate,"draw order key of a primitive: fixed number, or the view depth of its place; 0xFFF in pass 5  (read from the code, not checked in the game)",names
+0x00559910,plate,"(vertices): width and colour run of a strip of element kind 4  (read from the code, not checked in the game)",names
+0x00559a30,plate,"as fillStripColorsType4 for a strip that is not at its full length  (read from the code, not checked in the game)",names
+0x00559b60,plate,"as fillStripColorsType4, with the values between two ticks  (read from the code, not checked in the game)",names
+0x00559ce0,plate,"as fillStripColorsType4Blend for a strip that is not at its full length  (read from the code, not checked in the game)",names
+0x0055a4a0,plate,"the four vertices of a quad particle: corners by pivot, plane and turning matrix, texture corners, optional light directions  (read from the code, not checked in the game)",names
+0x00575820,plate,"lays the rope points and runs the swinging step ahead by the number at +0x52, so the rope already hangs at the first picture  (read from the code, not checked in the game)",names
+0x005c8cb0,plate,"binds the shape (morph) map of a model part for this and the last frame, or the empty map  (read from the code, not checked in the game)",names
+0x0065dcb0,plate,"does the running mission load a second scene archive: missions 1, 2 and 5, and stage 0x151 of mission 7  (read from the code, not checked in the game)",names
+0x00668c70,plate,"copies the whole campaign work block (head, 16 rows of 4 flags, words, 0xE8 bytes)  (read from the code, not checked in the game)",names
+0x0066bd10,plate,"online: asks for an item's new place to be set and sent  (read from the code, not checked in the game)",names
+0x0066c7e0,plate,"lets go of a held item  (read from the code, not checked in the game)",names
+0x006a1aa0,plate,"is the suit number 0xE0 or 0xE2  (read from the code, not checked in the game)",names
+0x006a39b0,plate,"one event kind with its values: picks sound, text numbers and names, then shows it  (read from the code, not checked in the game)",names
+0x006a44d0,plate,"message for a damage event between two members: own hit, own loss, or of the own team  (read from the code, not checked in the game)",names
+0x006c3f50,plate,"sends the suit into its get off act (5,2)  (read from the code, not checked in the game)",names
+0x006c4040,plate,"act (3,0xC) for a suit: loses its speed and drops out of the air  (read from the code, not checked in the game)",names
+0x006c4490,plate,"condition 0x60000021: a sphere (radius = argument, 0 = 100) is in the view of the target player  (read from the code, not checked in the game)",names
+0x006c9860,plate,"looks for a path to the node that is nearer to (0) or farther from (1, 2) a point than the unit; option: hidden from the point  (read from the code, not checked in the game)",names
+0x006d1fc0,plate,"carries out the reserved action (+0x1D) of a player on foot; begins with the warp of a near uOm8320  (read from the code, not checked in the game)",names
+0x006d6550,plate,"frame step of the player's thinking object: PDA button, base step, aim angles, a direction vector at +0xC70, camera values, then the action choice  (read from the code, not checked in the game)",names
+0x00709f50,plate,"moves the unit by its speed and its second speed for this frame  (read from the code, not checked in the game)",names
+0x0070a3a0,plate,"draw bits 4 and 8 of +6 from the wanted (+0xD89) and the allowed bits (+0xD8A)  (read from the code, not checked in the game)",names
+0x00713380,plate,"clears the allowed draw bits when a wall stands between the unit and the player's camera  (read from the code, not checked in the game)",names
+0x007137e0,plate,"pad vibration only when the unit is the one the player here controls  (read from the code, not checked in the game)",names
+0x00726480,plate,"(set, on): switches the hit shapes and push shapes of one attack set on or off  (read from the code, not checked in the game)",names
+0x0073df00,plate,"ends a successful swallow: tells the eaten player (mIsEatEnd)  (read from the code, not checked in the game)",names
+0x0073ec00,plate,"act (0,3): swims round the target under the ground, 3000 cm away, with dust, sound and quake every 8 ticks; stops every 120 ticks to break the surface and turns the way at random  (read from the code, not checked in the game)",names
+0x007402a0,plate,"fixed camera above and in front of the mouth while the player is being eaten  (read from the code, not checked in the game)",names
+0x00794800,plate,"class sound with a number, tied to a place, with doppler on  (read from the code, not checked in the game)",names
+0x00797110,plate,"effect on the ground below a joint (with offset) or ahead of the body  (read from the code, not checked in the game)",names
+0x007c4420,plate,"announcement of the suit by number, one of two voices by suit model  (read from the code, not checked in the game)",names
+0x007e9e80,plate,"stops the hover loop and plays its end sound  (read from the code, not checked in the game)",names
+0x00801480,plate,"uVs08 version of the walk stop act  (read from the code, not checked in the game)",names
+0x0080d670,plate,"start sound of turning while it follows its route  (read from the code, not checked in the game)",names
+0x0082a120,plate,"dispatcher of the death acts: 0xC1 to 0xC6 own ones, else the human ones  (read from the code, not checked in the game)",names
+0x00837ad0,plate,"act (0,0x4A): standing swing of the blade button 0x200, motion 0xAD, turns to the target  (read from the code, not checked in the game)",names
+0x00839980,plate,"act (2,0x1B): warp by the object om8320: effect and sound, new place and yaw, standing motion, effect and sound again  (read from the code, not checked in the game)",names
+0x00848d00,plate,"steps 3 and 4: the anchor holds in wall, floor or ceiling: sound, pad vibration, claws open  (read from the code, not checked in the game)",names
+0x00848d70,plate,"step 5: as modeStuckOnWorld, but the claws close  (read from the code, not checked in the game)",names
+0x008891a0,plate,"switches the attack shapes on or off by piece size  (read from the code, not checked in the game)",names
+0x008892a0,plate,"switches the nodes that take hits (kind 1) on or off by piece size  (read from the code, not checked in the game)",names
+0x008f64d0,plate,"a shot from every part 2 to 11 that is not broken, if it lies within 90 degrees of the player's aim  (read from the code, not checked in the game)",names
+0x00905600,plate,"notes one pad vibration for this frame: kind, strength by distance to the player, place; the nearer one wins  (read from the code, not checked in the game)",names
+0x0090d2b0,plate,"effect, water sound and hit sound where it hits  (read from the code, not checked in the game)",names
+0x0091d050,plate,"act (0,2): the shell lies planted at a point; ground effect and sound once, hit shape off  (read from the code, not checked in the game)",names
+0x0092d7f0,plate,"act (0,8): flies on opened, hit shape swinging left and right 170 cm, until its time is over or it hits  (read from the code, not checked in the game)",names
+0x0092ddf0,plate,"own hit: units explode it, flat walls stop it (act 0,7), other faces make it bounce  (read from the code, not checked in the game)",names
+0x0099b2c0,plate,"turns the root by the chain's angles and the matrix it hangs on; the place stays  (read from the code, not checked in the game)",names
+0x009ce3f0,plate,"adds this frame to the mission time, under the lock  (read from the code, not checked in the game)",names
+0x009f7bc0,plate,"the network library's own packets: ack, load state, member gone, host gone, clock word  (read from the code, not checked in the game)",names

@@ -6,7 +6,7 @@ Full list: `lp1-glue.csv`. Decompiles of these functions from the main Ghidra pr
 | | |
 |---|---|
 | Functions | 479 (high 362, medium 31, low 23, shared 35) |
-| With a real name | 462 |
+| With a real name | 463 |
 | Code size | 378.3 KB |
 | Engine manual | `notes\engine\lp1.md` |
 | Our DLL touches | 479 functions (186 hooked) |
@@ -212,7 +212,6 @@ From `rebuild\hooks.csv`:
 
 | address | name | size | callers | evidence |
 |---|---|---|---|---|
-| `0x00cb2ab0` | `uWp49::vfunc_88` | 899 | 0 | class uWp49 (subsystem_classes.csv) |
 | `0x00a836c0` | `uAk20::vfunc_26` | 21 | 0 | class uAk20 (subsystem_classes.csv) |
 | `0x008d7fd0` | `FUN_008d7fd0` | 21 | 1 |  |
 | `0x00a747b0` | `uAk40::vfunc_94` | 16 | 0 | class uAk40 (subsystem_classes.csv) |

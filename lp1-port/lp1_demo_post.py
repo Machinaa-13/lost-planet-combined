@@ -35,6 +35,9 @@ Lines (a line holds from its frame; lerp 1 = toward the next line of its kind, L
   fb <index> <frame> <lerp> <on> start width cx cy alpha reset
   hz <frame> <lerp> <on> noiseTexScale hazeScale dirx diry dirz speed moveScale   (uHazeFilter, d22x00's film weave)
   vn <frame> <lerp> <on> r g b a texScale bias easeX easeY depthCenter dirx diry dirz speed moveScale   (d22x01)
+  gl <frame> <lerp> 1 star threshold offset rgb scale inclination bloom threshold offset rgb scale   (LP1's uToneMapFilter
+      glare, Room1 2026-12-23: the star filter and the soft bloom, drawn by src\\lp1\\lp1_glare.cpp before our grade;
+      star / bloom = 1 where LP1 has it on and GLARE below uses it)
   lcg <frame> <lerp> inBlack rgb inWhite rgb gamma rgb outBlack rgb outWhite rgb   (LP1 units; only in a demo with a
       pass before its level correct: the DLL then draws the level correct at Present, in LP1's order)
 """
@@ -65,6 +68,16 @@ FIELDS = {
                                   ("mEaseCurve", (1.0, 1.0, 0.0, 0.0)), ("mDepthCenter", 0.5),
                                   ("mDirection", (0.0, 0.0, 1.0, 0.0)), ("mSpeed", 0.0), ("mMoveScale", 0.0)]),
 }
+# Room1 2026-12-23: which parts of LP1's glare a demo takes from lp1_glare.cpp (its values are LP1's own keys). Only the
+# demos measured against LP1 are here; the others keep LP2's bloom as lp1_demo.py converts it.
+# The bloom only where LP1's makes the picture more like LP1's; elsewhere our cut-scenes are as bright as LP1's without it, and
+# LP2's bloom stays (d22x00 f6451 corridor floor 80 with it, LP1 65; d22x02 f126 monitor green 226, LP1 133: so not in d22x02).
+# Spans are LP1's own keys: the hall (f1041-5666) and its lamps again from f6559.
+GLARE = {"d22x00": ("star", "bloom")}
+BLOOM_SPANS = {"d22x00": ((1041, 5667), (6559, 1 << 30))}
+GLARE_FIELDS = [("EnableStar", 0), ("mStarThreshold", 0.0), ("mStarOffset", 1.0), ("mStarColor", (1.0, 1.0, 1.0, 1.0)),
+                ("StarScale", 1.0), ("StarInclination", 0.0), ("EnableBloom", 0), ("mBloomThreshold", 0.0),
+                ("mBloomOffset", 1.0), ("mBloomColor", (1.0, 1.0, 1.0, 1.0)), ("BloomScale", 1.0)]
 INDEXED = {"rb", "fb"}            # a demo may have several (d22x01: two feedback blurs)
 DEFAULT_PRIO = {"rb": 4100}       # d22x00's RadialBlur_efc keys no mPriority (the other demos' radial blurs: 4100 / 16)
 VEC = {"mAngle": 3, "mScale": 3, "mCenter": 2, "mDirection": 3, "mColor": 4, "mEaseCurve": 2}
@@ -72,6 +85,25 @@ VEC = {"mAngle": 3, "mScale": 3, "mCenter": 2, "mDirection": 3, "mColor": 4, "mE
 
 def fmt(v):
     return "%.6g" % v
+
+
+def glare_keys(name, s, i):
+    """The gl lines of one uToneMapFilter record (LP1's star filter / soft bloom keys)."""
+    use = GLARE.get(name, ())
+    tr = {n: lp1_demo_fog.track(s, i, n) for n, _ in GLARE_FIELDS}
+    out, prev = [], None
+    for f, lerp, v in lp1_demo_fog.merge(tr, s.frames):
+        g = {n: v.get(n, d) for n, d in GLARE_FIELDS}
+        if not any(a <= f < b for a, b in BLOOM_SPANS.get(name, ((0, 1 << 30),))):
+            g["EnableBloom"] = 0
+        vals = [float(bool(g["EnableStar"]) and "star" in use), g["mStarThreshold"], g["mStarOffset"], *g["mStarColor"][:3],
+                g["StarScale"], g["StarInclination"], float(bool(g["EnableBloom"]) and "bloom" in use), g["mBloomThreshold"],
+                g["mBloomOffset"], *g["mBloomColor"][:3], g["BloomScale"]]
+        if prev and not prev[0] and not lerp and prev[1] == vals:
+            continue
+        prev = (lerp, vals)
+        out.append("gl %d %d 1 %s" % (f, 1 if lerp else 0, " ".join(fmt(x) for x in vals)))
+    return out
 
 
 def post_keys(name):
@@ -87,6 +119,10 @@ def post_keys(name):
             pv, _ = s.field(i, "mPriority")
             count["lc"] = 1
             lines.append("prio lc 0 %d" % (int(pv[0]) if pv else 5))
+            continue
+        if c == "uToneMapFilter" and name in GLARE and "gl" not in count:
+            count["gl"] = 1
+            lines += glare_keys(name, s, i)
             continue
         if c not in FIELDS:
             continue

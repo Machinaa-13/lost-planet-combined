@@ -28,6 +28,9 @@ HOLD_TO_SET_END = os.environ.get("LP1FX_HOLD", "1") == "1"   # Cine2 2026-11-24 
 OFFSET_JOINTS = os.environ.get("LP1FX_OFFSET_JOINTS", "d22x00_07_h,d22x00_41_h")
 # Cine9 2026-11-29: steady lamps (see held_static); LP1FX_HOLD_STATIC=0 = the old blinking envelope
 HOLD_STATIC = os.environ.get("LP1FX_HOLD_STATIC", "1") == "1"
+# Room1 2026-12-23: the same for LP1 quads whose motion block is all zeros (the cockpits' monitor text, d22x00_03_v and
+# d22x02_vs00r2 / r3: it pulsed every 8 frames, LP1's is steady); 0 = only motion kind 0, as before
+HOLD_STILL_QUADS = os.environ.get("LP1FX_HOLD_STILL_QUADS", "1") == "1"
 # Lumen10 2026-12-02: glare halo for LP1 type-13 elements in the glare pass (see the element loop)
 GLARE_HALO = os.environ.get("LP1FX_GLARE_HALO", "1") == "1"
 GLARE_K = float(os.environ.get("LP1FX_GLARE_K", "0.04"))   # head width (cm) -> sprite size (m) x 4: f1331 checked
@@ -66,6 +69,9 @@ QUAD_STAND = tuple(tuple(float(v) for v in p.split(",")) for p in
 # Room1 2026-12-23: 0.18 was fitted under the old demo exposure and left the tubes orange (f5702 (245, 204, 4), LP1
 # (243, 237, 6)). 0.5 = LP1's own: its sprite shader halves the colour (XfPrim x 0.5) before the exposure 1 / 0.45, ours has
 # the same exposure (lum 2.222) without the half.
+# End13 2026-12-23 (m01-CS04, d22x00 f899, under Room1's star filter): the same 0.5 on the troopers' lens sprites (d22x00_07_h)
+# was measured and is NOT LP1's: lens mean colour (233, 139, 132) in LP1, (234, 133, 118) at 1.0, (159, 79, 77) at 0.5 (red
+# area 1161 / 1733 / 497). These sprites stay at 1.0 (scenario end13_goggle_streak).
 SET_BRIGHT = {k.lower(): float(v) for k, v in (e.split(":") for e in
               os.environ.get("LP1FX_SET_BRIGHT", "d22x00_03b_v:0.5,d22x02_vs00r4:0.5").split(",") if e)}
 def _per_set(name, default):
@@ -112,6 +118,8 @@ FLOOR_MODE = os.environ.get("LP1FX_FLOOR_MODE", "lp2")
 # pixels (LP1 1161, before ~500, test limit 150), so the lens layers stay at 1.0. The white glow beside the lenses in
 # close-ups (f4682) was the type-13 glare halo: NO_HALO_SETS leave it out for these sets (f899 red 209 with or without
 # it; f4682 white halo gone). LP1FX_DEMO_NO_HALO="" = halo everywhere.
+# End13 2026-12-23: with LP1's star filter in (Room1, threshold 0.55 for f761-1040) the f899 streak is LP1's; the lens layers
+# stay at 1.0 (see SET_BRIGHT above). The halo adds nothing at f899 (573 / 627 red with / without, 0.5 lenses).
 NO_HALO_SETS = [x for x in os.environ.get("LP1FX_DEMO_NO_HALO", "d22x00_07_h").lower().split(",") if x]
 # Room1 2026-12-23 (m01-CS31, d22x00 f5702: keypad and dials dark): the cockpit's side panels (x +-40: keypad lights, dial
 # glows, warning lamps) are LP1 quads of plane 1 (YZ, mirrored); QUAD_STAND's turn for plane 1 was never checked and showed them
@@ -121,11 +129,22 @@ EXACT_QUADS = [x for x in os.environ.get("LP1FX_EXACT_QUADS",
                "d22x06_3,d22x06_5,d22x01_03_s," + COCKPIT_QUADS).lower().split(",") if x]
 
 
-def held_static(el2):
+def still_quad(lel):
+    """Room1 2026-12-23: LP1 quad (type 2 / 14) with a motion kind 1..4 that moves nothing: speeds, gravity and friction
+    are all 0. LP1's fade (0x004EC690) holds it at full while the element runs (+0x18 bit 0x10, cleared by stopEmit
+    0x004D6880 only), so an endless one is as steady as a particle without motion."""
+    if not HOLD_STILL_QUADS or lel.type not in (2, 14) or lel.mk not in (1, 2, 3, 4) or lel.motion is None:
+        return False
+    mo = lel.motion
+    return not any(struct.unpack_from("<3f", lel.b, mo)) and not any(struct.unpack_from("<8f", lel.b, mo + 0x10))
+
+
+def held_static(el2, lel=None):
     """Cine9: element that emits every tick forever (LP2 cycles 0 / pause 0), whose particle stays on the emitter
     (motion kind 0) and holds 'while the emitter runs' (envelope flag bit 0): a lamp / glow in LP1."""
     c, env = el2.blocks[0], el2.blocks[2]
-    if not c or not env or len(env) < 0x10 or el2.kinds[2] not in (1, 2) or el2.kinds[3] != 0:
+    if not c or not env or len(env) < 0x10 or el2.kinds[2] not in (1, 2) or \
+            (el2.kinds[3] != 0 and not (lel is not None and still_quad(lel))):
         return False
     if not struct.unpack_from("<H", env, 0xE)[0] & 1:
         return False
@@ -275,7 +294,7 @@ def convert_demo(demo, game, log=print, lpc_out=None):
                     L.setf(blk, 0xB4, "HH", 0, 0)
                     rep["held"] = rep.get("held", 0) + 1
                 el2.blocks[0] = bytes(blk)
-                if HOLD_STATIC and held_static(el2):
+                if HOLD_STATIC and held_static(el2, s.elements[inst["elem"]]):
                     # Cine9 2026-11-29 (Chris: the troopers' visor glow BLINKS in d22x00): an emitter that emits every tick
                     # forever (cycles 0, no pause) with LP1's fade 'hold while the element runs' and a particle locked to
                     # the emitter is a steady lamp in LP1. LP2's envelope hold flag doesn't hold it (GreenEye2: it holds

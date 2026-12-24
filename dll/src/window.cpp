@@ -160,6 +160,7 @@ static HRESULT STDMETHODCALLTYPE hkResizeBuffers(IDXGISwapChain* sc, UINT n, UIN
     return hr;
 }
 
+void Lp1GlareAttachDevice(IDXGISwapChain* sc);  // lp1_glare.cpp (Room1)
 static void HookSwapChain(IDXGISwapChain* sc) {
     void** vt = *(void***)sc;
     static bool done = false;
@@ -196,6 +197,7 @@ static HRESULT WINAPI hkD3D11CreateDeviceAndSwapChain(IDXGIAdapter* ad, D3D_DRIV
         Lp1Lm7CheckDevice(*sc);  // Look7 2026-12-22: BC7 lightmaps need a feature level 11 GPU
         Hdr16AttachDevice(*sc);  // Lumen15 2026-12-03: HDR scene targets 16-bit float (hdr16.cpp, [Display] HdrFloat16)
         SpikeAttachDevice(*sc);  // DebugKit 2026-11-29: D3D11 Create* counts / time for the spike watch ([Dev] SpikeWatch)
+        Lp1GlareAttachDevice(*sc);  // Room1 2026-12-23: LP1's star filter / soft bloom in its cut-scenes
         IDXGIFactory* f = nullptr;
         if (SUCCEEDED((*sc)->GetParent(__uuidof(IDXGIFactory), (void**)&f)) && f) {
             if (g_cfg.mode != DisplayMode::Fullscreen)

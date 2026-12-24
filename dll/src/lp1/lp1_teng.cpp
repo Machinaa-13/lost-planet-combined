@@ -33,6 +33,7 @@
 // VS drain in LP1 drain mode), TengHitLp1=1 (T-ENG lost to hits as LP1). Notes: notes\engine\units-and-characters.md "T-ENG rules (Thermal)", notes\lp1-missions.md.
 #include "../lpc.h"
 #include "lp1_teng.h"
+#include "../mods.h"   // Mods1 2026-12-23: VS ENERGY
 #include <intrin.h>
 #include <cmath>
 #include <cstdio>
@@ -275,6 +276,7 @@ int __fastcall hkEnergy(u8* u, void* edx, int a) {
     if (!(dt > 0.f) || dt > 10.f) { Wr(u + kEnergy, e); return r; }
     Track& t = T(u);
     float mul = kDiffMul[Lp1Level()] * kKindMul[cat == 2 ? 1 : 0];
+    if (cat == 2) mul *= ModsVsEnergy();   // Mods1 2026-12-23: VS ENERGY (1 = Normal)
     float lifeLoss = 0.f, eStart = e;
     t.drainAcc += dt;
     for (int n = 0; t.drainAcc >= kStep && n < 400; n++) {
@@ -321,7 +323,8 @@ typedef bool(__fastcall* AddEnergy_t)(u8*, void*, float);
 AddEnergy_t oAddEnergy;
 int g_hitLp1 = 1;
 bool __fastcall hkAddEnergy(u8* u, void* edx, float d) {
-    if ((uintptr_t)_ReturnAddress() != kHitLossReturn || !(d < 0.f)) return oAddEnergy(u, edx, d);
+    if ((uintptr_t)_ReturnAddress() != kHitLossReturn || !(d < 0.f))
+        return oAddEnergy(u, edx, ModsVsSpend(u, (uintptr_t)_ReturnAddress(), d));   // Mods1 2026-12-23: VS ENERGY
     if (g_hitLp1 && IsLocal(u) && TengModeNow() == TengMode::Lp1Drain) d *= kLp1PerLp2Damage;
     float e0 = 0.f, e1 = 0.f;
     Rd(u + kEnergy, &e0);
