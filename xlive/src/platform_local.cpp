@@ -102,12 +102,18 @@ LLobby* FindLobby(uint64_t id) {
     return nullptr;
 }
 
+// coopdoor 2026-12-23: a value's own line breaks are stored as 0x1F (one "key=value" line each): the host's rules
+// ("Key=Value\n..." lines) used to end at their first line break, so a Local guest got only the first rule
 std::string GetKV(const char* data, const char* key) {
     size_t kl = strlen(key);
     for (const char* p = data; *p;) {
         const char* e = strchr(p, '\n');
         if (!e) break;
-        if ((size_t)(e - p) > kl && !strncmp(p, key, kl) && p[kl] == '=') return std::string(p + kl + 1, e);
+        if ((size_t)(e - p) > kl && !strncmp(p, key, kl) && p[kl] == '=') {
+            std::string v(p + kl + 1, e);
+            for (char& c : v) if (c == '\x1F') c = '\n';
+            return v;
+        }
         p = e + 1;
     }
     return std::string();
@@ -123,7 +129,7 @@ bool SetKV(char* data, const char* key, const std::string& val) {
     }
     out += key;
     out += '=';
-    out += val;
+    for (char c : val) out += c == '\n' ? '\x1F' : c;
     out += '\n';
     if (out.size() >= kData) return false;
     memcpy(data, out.c_str(), out.size() + 1);
