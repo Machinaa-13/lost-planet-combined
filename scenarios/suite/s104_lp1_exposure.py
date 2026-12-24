@@ -42,6 +42,7 @@ def run(s):
     s.check("garage: LP1's rule indoors too (exposure = 2.976 / 1.25 x 0.6 / average)",
             k["inside_share"] > 0.9 and abs(k["exposure_lum"] * k["lp1_meter"] / (2.976 / 1.25 * 0.6) - 1) < 0.02,
             average=round(a, 3), exposure=round(k["exposure_lum"], 3), inside=k["inside_share"])
+    s.check("people: LP1's lights only (LP2's human rig at 0)", k["charlight"].split()[0] == "0.000000", value=k["charlight"])
     s.ini("LP1Look.LP1Exposure", 0); s.ok("interior", "reload"); s.sleep(3.0)
     k = s.ok("interior", "status")
     s.check("LP1Exposure=0 puts the fitted look back", not k["lp1_exposure"] and k["lp1_meter"] < 0)

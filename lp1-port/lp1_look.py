@@ -63,7 +63,9 @@ LOOK_EXTRA = {
     #   uPlanetEffectField per lamp; hiding it in real LP1 leaves a plain grey grille), now converted at the lamps
     #   (lp1_effects GENERATOR_POINTS). LP1's own tone-map bloom adds almost nothing in the garage (r14 / r15 / r17 bloom
     #   on - off: mean +0.06 levels, p99 +3), so no LP2 bloom on s104 (and no lamp lightmap gain, stage_mod).
-    "s104": dict(charlight=(0.3, 1.0)),
+    # Look9 2026-12-23: rig 0 = LP1's rule (LP1 has no such rig). The 0.3 stood in for LP1's own lights at a quarter of
+    #   their value; at full value (env_mod LIGHT_SCALE 1.0) Wayne was near white in the garage, where LP1 has him near black.
+    "s104": dict(charlight=(0.0, 1.0)),
     "s111": dict(bloom=(0.8, 1.2, 1.2, 1.2), charlight=(0.3, 1.0)),
 }
 
