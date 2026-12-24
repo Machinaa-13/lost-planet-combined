@@ -2813,6 +2813,7 @@ address,kind,namespace,name,origin,confidence,evidence
 0x005581c0,function,uShadow,vfunc_18_setConstants,function_map,,
 0x005582a0,function,uShadow,setMapConstants,function_map,,
 0x00558370,function,uShadow,setMultiShadowConstants,function_map,,
+0x005584c0,function,,shadowReceivePass,names_to_apply,medium,draws units with mTransMode bit 0x04 (Cine9 2026-12-23)
 0x00558530,function,uShadow,drawZPrepass,function_map,,
 0x005585a0,function,uShadow,setLightView,function_map,,
 0x0055a2e0,function,uShadow,vfunc_14_setFilterType,function_map,,
