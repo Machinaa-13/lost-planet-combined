@@ -123,6 +123,7 @@ static void Init() {
     Lp1MissionInstall();  // Forge 2026-11-02: LP1 mission runtime, [LP1Test] Mission=1 (src/lp1, notes\lp1-missions.md)
     TengSupplierInstall();  // Supplier 2026-11-26: [Rules] TEngSupplier, the T-ENG Supplier in players' loadouts (src/teng_supplier.cpp)
     IntroInstall();
+    { void FpsSafeInstall(); FpsSafeInstall(); }  // Turbo3 2026-12-23: [General] FpsSafe, the exe's fixed values per call follow the frame time (src/fpssafe.cpp)
     QuickStartInstall();  // LPC.ini [Dev] QuickStart: play the menu path into a level (src/dev)
     DoorInstall();     // dev door ([Dev] Door=1): local control pipe for agents (src/door, notes\door.md)  (before the hooks that ask DoorEnabled)
     { void QuarantineInstall(); QuarantineInstall(); }  // Crash 2026-11-28: [Dev] FreeQuarantine (src/dev/quarantine.cpp): use-after-free finder
