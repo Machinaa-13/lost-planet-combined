@@ -183,6 +183,46 @@ GLOW_MODELS = {
 }
 
 
+# Hive10 2026-12-23 (s111-OB01): the bake above can't be right from both sides. LP1 lights the membrane as an object, and its
+# bright petals are the SHINE of s111's specular sun (attr 8, colour 5.0 / 3.96 / 3.0, power 16) under the _MM: seen from the hall
+# they burn white, from the tunnel side (sun behind it) there is none and the veined orange _BM is left. So these models keep
+# LP1's own _BM, take LP1's object light per vertex (as LIT_PROPS, x 0.5 = env_mod.LIGHT_SCALE) and reflect a cube that holds
+# the sun's highlight: a texel in direction R is colour x ((1 + R.L) / 2) ^ (power / 2), which is pow(N.H, power) for N halfway.
+# LPC_SUN_PROPS=0 = the bake of GLOW_MODELS.
+SUN_PROPS = set(x for x in os.environ.get("LPC_SUN_PROPS", "uOm8300").split(",") if x and x != "0")
+SUN_GROUP = 0x2002       # LP1's units and objects (Doors1 2026-12-22: every light whose group touches it)
+SUN_GAIN = float(os.environ.get("LPC_SUN_GAIN", "1.0"))
+SUN_K = 0.25             # cube texels are rgb / alpha: above this share of the peak the alpha carries the level (no banding)
+
+
+def sun_cube_tex(cube, suns, power):
+    """(LP2 cube like `cube` with the highlights of `suns` in its faces, their peak value). SH block as in `cube`."""
+    import lp1_texdec
+    h = lp1_tex.parse_lp2(cube)
+    if h["format"] != 32 or h["mips"] != 1:
+        raise ValueError("sun_cube_tex: a one-mip BC3 cube expected")
+    first, n = struct.unpack_from("<I", cube, 0x14 + (0x6C if h["type"] == 6 else 0))[0], h["w"]
+    peak = max(max(L["colour"][:3]) for L in suns)
+    out = b""
+    for face in range(6):
+        px = []
+        for j in range(n):
+            for i in range(n):
+                u, v = (2 * i + 1.0) / n - 1, (2 * j + 1.0) / n - 1
+                d = _nrm(((1, -v, -u), (-1, -v, u), (u, 1, v), (u, -1, -v), (u, -v, 1), (-u, -v, -1))[face])   # D3D faces
+                c = [0.0, 0.0, 0.0]
+                for L in suns:
+                    l = _nrm(L["dir"])
+                    x = ((1 + sum(d[k] * l[k] for k in range(3))) / 2) ** (power / 2.0)
+                    for k in range(3):
+                        c[k] += L["colour"][k] / peak * x
+                m = max(c)
+                a = min(1.0, SUN_K / m) if m > 0 else 1.0
+                px.extend(tuple(max(0, min(255, int(round(255 * y * a)))) for y in c) + (max(1, int(round(255 * a))),))
+        out += bytes(lp1_texdec.encode_dxt5(n, n, bytes(px)))
+    return cube[:first] + out + cube[first + len(out):], peak
+
+
 def glow_bm(bm_tex, mm_tex, kd, ks, tint, gamma=1.0, core=None):
     """LP2 TEX v0x87 _BM (BC3) + its _MM (BC1) -> the same _BM with the LP1 lit look baked in (see GLOW_MODELS).
     All mips rebuilt from the new top level (2x2 averages, down to 32 px as LP2's chains)."""
@@ -673,6 +713,14 @@ def obj_light_fn(lights, centre):
     return f
 
 
+def sun_light(lights):
+    """bake()'s light for SUN_PROPS: LP1's object light x SUN_GAIN"""
+    def at(centre):
+        f = obj_light_fn(lights, centre)
+        return lambda p, n: tuple(tuple(x * SUN_GAIN for x in part) for part in f(p, n))
+    return at
+
+
 def light_tints(lights):
     """(ambient hue, direct hue) of the class's lights, each normalised to a channel mean of 1 (the ramp's rows)."""
     def hue(ls, key):
@@ -720,7 +768,10 @@ def convert_model(lp1_data, tex_prefix, lm_path, cm_path, flat_nm, black_mm, pos
     skin = Lp1ObjSkin(lp1_data)
     m = skin.m
     flags, bits, vf, stride, tail = lp1_mod.TEMPLATES["lightmap"]
-    lm_scale *= GLOW_MODELS.get(lm_path.split("\\")[-2], {}).get("scale", 1.0)   # Hive10 2026-12-22
+    if "lpc_sun_" in (cm_path or ""):   # SUN_PROPS: the ramp's range
+        lm_scale = PROP_LM_RANGE
+    else:
+        lm_scale *= GLOW_MODELS.get(lm_path.split("\\")[-2], {}).get("scale", 1.0)   # Hive10 2026-12-22
     out = lp1_mod.Lp2Model()
     tex_index = {}
 
@@ -746,6 +797,8 @@ def convert_model(lp1_data, tex_prefix, lm_path, cm_path, flat_nm, black_mm, pos
         for slot, p in use.items():
             if p:
                 w[3 + slot] = tex(p if p in (lm_path, cm_path, flat_nm, black_mm) else tex_prefix + p)
+        if "lpc_sun_" in (cm_path or ""):   # Hive10 2026-12-23 SUN_PROPS: LP1's own fresnel factor and bias
+            w[16], w[17] = w1[16], w1[17]
         out.materials.append(w)
         rep["materials"].append(dict(lp1=i, lp1_flags="%08x/%08x" % (w1[0], w1[1]), textures=[n for n in names if n]))
     vb = bytearray()
@@ -905,7 +958,7 @@ def lp1_matrix(pos, ang):
             float(pos[0]), float(pos[1]), float(pos[2]), 1.0]
 
 
-def bake(model_data, m, light=None):
+def bake(model_data, m, light=None, sun=None):
     """The local-space LP2 door model moved into world space. Found in game: a scenery uScr with a non-identity
     transform draws nothing (LP2's lightmap scenery shader takes positions as world positions), so each door gets its
     own model at its LP1 place and our uScr stays at the origin.
@@ -930,6 +983,21 @@ def bake(model_data, m, light=None):
         for k, o in enumerate(range(0, len(vb), stride)):
             n = _nrm([(b - 127) / 127 for b in vb[o + 12:o + 15]])
             struct.pack_into("<ee", vb, o + 24, *ramp_uv(*f(allp[k], n)))
+    if sun is not None:
+        # Hive10 2026-12-23 SUN_PROPS. LP2's scenery PS (73f2bde00811ac61): L = lightmap x scale; out = BM x L x w + cube x power x
+        # L.g x w x mask x fresnel. LP1's highlight isn't lit by L, so power = its peak / the L.g of the side that gets it
+        # (vertices that face the sun). w stays 255: it dims the BM too.
+        (ta, td), peak, dirs = sun
+        g = []
+        for o in range(0, len(vb), stride):
+            u, v = struct.unpack_from("<ee", vb, o + 24)
+            u, v = (u * PROP_RAMP_W - 0.5) / (PROP_RAMP_W - 1), (v * PROP_RAMP_H - 0.5) / (PROP_RAMP_H - 1)
+            n = _nrm([(b - 127) / 127 for b in vb[o + 12:o + 15]])
+            if max(sum(n[i] * d[i] for i in range(3)) for d in dirs) > 0:
+                g.append(PROP_LM_RANGE * u * (ta[1] + (td[1] - ta[1]) * v))
+            vb[o + 19] = 255
+        for mw in mdl.materials:
+            mw[19] = struct.unpack("<I", struct.pack("<f", peak / max(0.05, sum(g) / len(g) if g else 1.0)))[0]
     mdl.vb = bytes(vb)
     mdl.boxes = []
     for me in mdl.meshes:
@@ -984,6 +1052,7 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
              "# door <n> kind=<flag|near|vsgate|lift|sink> cls= rec=Om[i] model=<world-space model> pos=x,y,z ang=ax,ay,az (deg) box=min,max (model space) mat=<3x4 rotation rows, model -> world, without pos> ...",
              "# mirror <kind> <no>: an LP1 flag bit our runtime copies into LP2's own flag word (LP2-native uOm8317 doors)"]
     done_models = {}
+    suns = {}         # Hive10 2026-12-23: class -> its light and highlight cube (SUN_PROPS)
     walk_boxes = []   # Props2 2026-11-08
     sep_walk = []     # Flicker2 2026-11-24: (door n, [boxes], matrix, slot) per WALK_SEPARATE object
     n = 0
@@ -1014,6 +1083,24 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
                 rep["files"].append(lmr + ".tex")
                 mrep["lit"] = dict(ramp=lmr, lights=[L["name"] for L in obj_lights], gain=PROP_LIGHT_GAIN,
                                    range=PROP_LM_RANGE)
+            if cls in SUN_PROPS and scr:   # Hive10 2026-12-23
+                sl = lp1_obj_lights(stage, SUN_GROUP)
+                spec = [L for L in sl if L["attr"] & 8 and L["cls"] == "InfiniteLight"]
+                src = os.path.join(GAME_LPC, *(cm.split(B)[1:])) + ".tex"
+                if spec and os.path.exists(src):
+                    w1 = Lp1ObjSkin(e.data).mats[0]
+                    fw = lambda i: struct.unpack("<f", struct.pack("<I", w1[i]))[0]
+                    d = "lpc\\doors\\%s\\" % mname
+                    su = dict(lights=sl, lm=d + "lpc_door_LMsun_" + stage, cm=d + "lpc_sun_%s_CM" % stage)
+                    tex, peak = sun_cube_tex(open(src, "rb").read(), spec, fw(18))
+                    tints = light_tints(sl)
+                    su["bake"] = (tints, peak * fw(19) * SUN_GAIN, [_nrm(L["dir"]) for L in spec])
+                    write(_lpc(out_root, su["cm"] + ".tex"), tex, dry)
+                    write(_lpc(out_root, su["lm"] + ".tex"), ramp_lm_tex(tints), dry)
+                    data, mrep = convert_model(e.data, "lpc\\", su["lm"], su["cm"], flat_nm, black_mm)
+                    rep["files"] += [su["cm"] + ".tex", su["lm"] + ".tex"]
+                    mrep["sun"] = dict(cube=su["cm"], ramp=su["lm"], lights=[L["name"] for L in sl], power=su["bake"][1])
+                    suns[cls] = su
             rep["files"] += [mpath + ".mod", lm + ".tex"]
             conv = {}
             for t in mrep["textures"]:
@@ -1034,7 +1121,7 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
                 write(_lpc(out_root, t + ".tex"), tdata, dry)
                 rep["files"].append(t + ".tex")
             g = GLOW_MODELS.get(mname)
-            if g and 0 in conv and 2 in conv:   # Map111 2026-12-02: LP1's lit look baked into the _BM
+            if g and 0 in conv and 2 in conv and cls not in suns:   # Map111 2026-12-02: LP1's lit look baked into the _BM
                 write(_lpc(out_root, conv[0][0] + ".tex"), glow_bm(conv[0][1], conv[2][1], g["kd"], g["ks"], g["tint"], g.get("gamma", 1.0), g.get("core")), dry)
                 mrep["glow"] = dict(g, tint=list(g["tint"]))
             ob = find_entry(packs, "collision\\om\\%s\\%s" % (mname, mname), T_OBA1)
@@ -1048,6 +1135,7 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
                 mrep["box_from"] = "OBJA"
             done_models[mname] = (mpath, box, mrep, data)
         mpath, box, mrep, local = done_models[mname]
+        sun = suns.get(cls)   # Hive10 2026-12-23 (SUN_PROPS)
         n += 1
         mat = lp1_matrix(r["pos"], r["angle"])
         if cls in WALK_SEPARATE:    # Flicker2 2026-11-24: one walk collision file + slot per structure
@@ -1069,9 +1157,11 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
                 extra = dict(extra, walkslot=WALK_SLOT)
         wpath = B.join(("lpc", stage, "doors", "door%d_%s" % (n, mname)))       # this door's model, baked into world space
         lit_fn = (lambda c: obj_light_fn(obj_lights, c)) if cls in LIT_PROPS and obj_lights else None   # Lumen13
-        write(_lpc(out_root, wpath + ".mod"), bake(local, mat, lit_fn), dry)
+        if sun:
+            lit_fn = sun_light(sun["lights"])
+        write(_lpc(out_root, wpath + ".mod"), bake(local, mat, lit_fn, sun and sun["bake"]), dry)
         rep["files"].append(wpath + ".mod")
-        extra = hive2_anim(stage, packs, cls, kind, extra, n, mname, local, mat, nat, scr, rep, dry, out_root)   # Hive2 2026-11-24
+        extra = hive2_anim(stage, packs, cls, kind, extra, n, mname, local, mat, nat, scr, rep, dry, out_root, suns)   # Hive2 2026-11-24
         f = lambda v: ",".join("%.1f" % x for x in v)
         ex = " ".join("%s=%s" % (k, v) for k, v in extra.items())
         lines.append("door %d kind=%s cls=%s rec=Om[%d] model=%s pos=%s ang=%s box=%s,%s mat=%s ud=%s %s" % (
@@ -1106,12 +1196,13 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
     return rep
 
 
-def hive2_anim(stage, packs, cls, kind, extra, n, mname, local, mat, nat, scr, rep, dry, out_root=None):
+def hive2_anim(stage, packs, cls, kind, extra, n, mname, local, mat, nat, scr, rep, dry, out_root=None, sun=None):
     """Hive2 2026-11-24: moving doors as flipbooks (lp1_iris.py): the uOm8300 iris (LP1 motion 0, closed -> open
     frames) and the uOm8318 gate (rises 5 m at 30 cm per 1/30 s = 0.56 s). anim=<path with %03d> nanim=N
     animdur=<s for closed -> open>; frame 0 = closed, N-1 = open."""
     import lp1_iris
     prefix = B.join(("lpc", stage, "doors", "door%d_%s_a" % (n, mname)))
+    sn = (sun or {}).get(cls)
     if cls == "uOm8300" and kind == "flag":
         md = find_entry(packs, B.join(("model", "om", mname, mname)), T_MODEL1)
         lm = find_entry(packs, B.join(("motion", "om", mname, mname)), lp1_iris.T_LMT1)
@@ -1120,9 +1211,11 @@ def hive2_anim(stage, packs, cls, kind, extra, n, mname, local, mat, nat, scr, r
         sub = lambda name: (scr + B + name) if scr else None
         args = ("lpc" + B, B.join(("lpc", "doors", mname, "lpc_door_LM")), sub("lpc_area_CM"), sub("lpc_flat_NM"),
                 sub("lpc_black_MM"))
+        if sn:
+            args = ("lpc" + B, sn["lm"], sn["cm"]) + args[3:]
         frames = lp1_iris.iris_frames(sys.modules[__name__], md.data, lm.data, args, n=41)
         for k, (f, data) in enumerate(frames):
-            write(_lpc(out_root, prefix + "%03d.mod" % k), bake(data, mat), dry)
+            write(_lpc(out_root, prefix + "%03d.mod" % k), bake(data, mat, sn and sun_light(sn["lights"]), sn and sn["bake"]), dry)
         rep["files"].append(prefix + "000..%03d.mod" % (len(frames) - 1))
         # LP1: 80 motion frames at speed 2 = 40 frames of 1/30 s
         return dict(extra, anim=prefix + "%03d", nanim=len(frames), animdur="%.3f" % ((frames[-1][0] + 1) / 2.0 / 30.0))
