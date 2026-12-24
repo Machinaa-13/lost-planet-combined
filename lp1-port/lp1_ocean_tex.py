@@ -61,6 +61,12 @@ OCEAN_FAR_W = (0.0, 0.4, 0.7, 0.85, 0.95)
 SEA_LOOK = dict(fresnel=(0.1, 0.0, 0.05, 0.1),            # F.x, F.y, horizon band half width, rim gain
                 deep=(0.30, 0.37, 0.44), shallow=(0.30, 0.37, 0.44),
                 sky=(0.95, 1.02, 1.1), low=(0.36, 0.42, 0.50))
+# Look9 2026-12-24: Mission 2's water (m20_s100: s102 s105 s106). LP1: mDeepColor / mShallowColor black, mFresnelPower 2 (s104: 10),
+# mReflectionAmount x (1 + Hdr) 0.4 x 3 of a cube LP1 renders live (system\texture\XfEnvCube), so the buildings are mirrored in it.
+# Ours has no live cube: sky above the skyline (4th number of low = sine of the height the buildings reach), dark below. The
+# fresnel factor (s104's 0.1 x 2 / 10), the dark colour and the skyline are fitted by eye.
+SEA_LOOK_CITY = dict(fresnel=(0.02, 0.0, 0.10, 0.0), deep=(0.01, 0.015, 0.02), shallow=(0.01, 0.015, 0.02),
+                     sky=(1.0, 1.06, 1.12), low=(0.05, 0.075, 0.11, 0.55))
 
 
 def sea_files(waves, oc):
@@ -70,12 +76,12 @@ def sea_files(waves, oc):
     if info["lp2_format"] != lp1_tex.FMT_BGRA8 or info["w"] != 256:
         raise ValueError("sea: expected a 256 px uncompressed wave map, got format %d, %d px" % (info["lp2_format"], info["w"]))
     img = np.frombuffer(out, np.uint8, 256 * 256 * 4, struct.unpack_from("<I", out, 0x14)[0]).reshape(256, 256, 4)
-    L = SEA_LOOK
+    L = SEA_LOOK_CITY if oc["pack"].lower().startswith("m20_") else SEA_LOOK
     txt = ["# LP1's OceanWater for lp1_sea.cpp (stage_mod.py / lp1_ocean_tex.sea_files, Look7)",
            "plane %g %g %g %g" % (oc["x0"], oc["z0"], oc["y"], oc["bump"]),
            "tile %.9g %.9g" % (oc["tex_scale"][0] / (oc["x1"] - oc["x0"]), oc["tex_scale"][1] / (oc["z1"] - oc["z0"])),
            "speed %g %g" % tuple(oc["bump_speed"]), "fresnel %g %g %g %g" % L["fresnel"]]
-    txt += ["%s %g %g %g" % ((k,) + L[k]) for k in ("deep", "shallow", "sky", "low")]
+    txt += ["%s %s" % (k, " ".join("%g" % x for x in L[k])) for k in ("deep", "shallow", "sky", "low")]
     return ("\n".join(txt) + "\n").encode(), img[..., [2, 1]].tobytes()
 
 

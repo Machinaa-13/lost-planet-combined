@@ -58,8 +58,9 @@ float4 main(float4 pos : SV_Position) : SV_Target {
     float nv = dot(N, V);
     float3 R = 2 * nv * N - V;
     float w = 1 - saturate(pow(1 + max(nv, -1), 5) * fres.x + fres.y);
-    float t = smoothstep(-fres.z, fres.z, R.y);
-    float rim = fres.w * exp(-pow((R.y - fres.z) / (2 * fres.z), 2));
+    float up = R.y - low.w;   // low.w = the skyline: how high dark buildings stand around this water (0 = open sea)
+    float t = smoothstep(-fres.z, fres.z, up);
+    float rim = fres.w * exp(-pow((up - fres.z) / (2 * fres.z), 2));
     float3 refl = lerp(low.rgb, sky.rgb, t) * (1 + rim);
     float3 body = lerp(deep.rgb, shallow.rgb, saturate(1 - nv));
     float3 col = lerp(body, refl, w);
@@ -166,7 +167,7 @@ bool ReadParams(const std::wstring& dir, Params* p, float speed[2]) {
         else if (s == "deep" && n == 3) { memcpy(p->deep, v, 12); got |= 8; }
         else if (s == "shallow" && n == 3) { memcpy(p->shallow, v, 12); got |= 16; }
         else if (s == "sky" && n == 3) { memcpy(p->sky, v, 12); got |= 32; }
-        else if (s == "low" && n == 3) { memcpy(p->low, v, 12); got |= 64; }
+        else if (s == "low" && (n == 3 || n == 4)) { memcpy(p->low, v, 16); got |= 64; }   // 4th: skyline (Look9 2026-12-24)
     }
     fclose(f);
     return got == 127;
