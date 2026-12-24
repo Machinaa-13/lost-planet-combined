@@ -1,11 +1,12 @@
 """LP1 cut-scene post filters LP2 has no match for -> nativePC\\lpc\\demo\\<demo>\\lp1_post.txt (Cine9, 2026-12-02).
 Python 3 stdlib only.
 
-  python lp1_demo_post.py [d22x00 ...] --out LP2x        (default demos: the six of Mission 0/1)
-  python lp1_demo_post.py [d22x00 ...] --out <folder>   (the merge train's data folder, lpc layout)
-  python lp1_demo_post.py [d22x00 ...] --install         game\\LP2 itself (build_all.py / the installer only)
+  python lp1_demo_post.py [d22x00 ...] --out <folder>   an lpc folder (default demos: the six of Mission 0/1)
+  python lp1_demo_post.py [d22x00 ...] --out LP2x        a test copy's
   python lp1_demo_post.py [d22x00 ...] --list            print the keys, write nothing
-Without one of the three, or with an unknown option, nothing is written (Room1 2026-12-22: a bare run wrote to game\\LP2).
+There is no default target (Room1 2026-12-22: a bare run wrote to game\\LP2): merge\\install.py and build_all.py name
+game\\LP2\\nativePC\\lpc themselves, the merge train its data folder. In a folder called lpc a demo that isn't
+converted is skipped; any other folder gets the demo folders it needs.
 
 LP1 demos key these uFilter records (notes\\engine\\rendering.md "LP1 cut-scene post filters (Cine9)",
 notes\\lp1-rules\\look.md section 1). LP2 has no uColorSpaceFilter / uHSVFilter, its uTVNoiseFilter draws no
@@ -37,7 +38,7 @@ Lines (a line holds from its frame; lerp 1 = toward the next line of its kind, L
   lcg <frame> <lerp> inBlack rgb inWhite rgb gamma rgb outBlack rgb outWhite rgb   (LP1 units; only in a demo with a
       pass before its level correct: the DLL then draws the level correct at Present, in LP1's order)
 """
-import os, sys
+import argparse, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import mtlib, lp1_demo, lp1_demo_fog
@@ -127,28 +128,22 @@ def post_keys(name):
     return lines, s.frames
 
 
-def main(argv):
-    out_copy = None
-    if "--out" in argv:
-        k = argv.index("--out")
-        out_copy = argv[k + 1]
-        del argv[k:k + 2]
-    listing, install = "--list" in argv, "--install" in argv
-    bad = [a for a in argv if a.startswith("-") and a not in ("--list", "--install")]
-    if bad or not (listing or install or out_copy) or (install and out_copy):
-        print(__doc__)
-        print("nothing written: " + ("unknown option %s" % " ".join(bad) if bad else
-                                     "give --out <copy or folder>, --install or --list (one of them)"))
-        return 0 if bad and set(bad) <= {"-h", "--help"} else 2
-    names = [a for a in argv if not a.startswith("--")] or lp1_demo.MISSION0
-    base = os.path.join(mtlib.ROOT, "game", out_copy or "LP2", "nativePC", "lpc", "demo")
-    train = False
-    if out_copy and os.path.isabs(out_copy):
-        chris = os.path.join(mtlib.ROOT, "game", "LP2") + os.sep
-        assert not os.path.abspath(out_copy).lower().startswith(chris.lower()), "--out never into game\\LP2"
-        base, train = os.path.join(os.path.abspath(out_copy), "demo"), True
-    elif out_copy:
-        assert out_copy != "LP2" and out_copy.startswith("LP2"), "--out takes a test copy (LP2b..LP2z) or a folder"
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("demos", nargs="*")
+    ap.add_argument("--out", help="an lpc folder or a test copy's name (required unless --list)")
+    ap.add_argument("--list", action="store_true", help="print the keys, write nothing")
+    a = ap.parse_args(argv)
+    if bool(a.out) == a.list:
+        ap.error("nothing written: give --out <lpc folder or test copy>, or --list")
+    names, listing, base, train = a.demos or lp1_demo.MISSION0, a.list, "", False
+    if a.out and os.path.isabs(a.out):
+        out = os.path.abspath(a.out)
+        base, train = os.path.join(out, "demo"), os.path.basename(out).lower() != "lpc"
+    elif a.out:
+        if a.out == "LP2" or not a.out.startswith("LP2") or not os.path.isdir(os.path.join(mtlib.ROOT, "game", a.out)):
+            ap.error("nothing written: --out takes a test copy (LP2b..LP2z) or a full folder path")
+        base = os.path.join(mtlib.ROOT, "game", a.out, "nativePC", "lpc", "demo")
     for n in names:
         if os.path.exists(STOP):
             print("STOP file: stopping before", n)
@@ -178,4 +173,4 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main())
