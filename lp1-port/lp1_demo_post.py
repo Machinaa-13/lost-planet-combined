@@ -70,7 +70,11 @@ FIELDS = {
 }
 # Room1 2026-12-23: which parts of LP1's glare a demo takes from lp1_glare.cpp (its values are LP1's own keys). Only the
 # demos measured against LP1 are here; the others keep LP2's bloom as lp1_demo.py converts it.
-GLARE = {"d22x00": ("star", "bloom"), "d22x02": ("bloom",)}
+# The bloom only where LP1's makes the picture more like LP1's; elsewhere our cut-scenes are as bright as LP1's without it, and
+# LP2's bloom stays (d22x00 f6451 corridor floor 80 with it, LP1 65; d22x02 f126 monitor green 226, LP1 133: so not in d22x02).
+# Spans are LP1's own keys: the hall (f1041-5666) and its lamps again from f6559.
+GLARE = {"d22x00": ("star", "bloom")}
+BLOOM_SPANS = {"d22x00": ((1041, 5667), (6559, 1 << 30))}
 GLARE_FIELDS = [("EnableStar", 0), ("mStarThreshold", 0.0), ("mStarOffset", 1.0), ("mStarColor", (1.0, 1.0, 1.0, 1.0)),
                 ("StarScale", 1.0), ("StarInclination", 0.0), ("EnableBloom", 0), ("mBloomThreshold", 0.0),
                 ("mBloomOffset", 1.0), ("mBloomColor", (1.0, 1.0, 1.0, 1.0)), ("BloomScale", 1.0)]
@@ -90,6 +94,8 @@ def glare_keys(name, s, i):
     out, prev = [], None
     for f, lerp, v in lp1_demo_fog.merge(tr, s.frames):
         g = {n: v.get(n, d) for n, d in GLARE_FIELDS}
+        if not any(a <= f < b for a, b in BLOOM_SPANS.get(name, ((0, 1 << 30),))):
+            g["EnableBloom"] = 0
         vals = [float(bool(g["EnableStar"]) and "star" in use), g["mStarThreshold"], g["mStarOffset"], *g["mStarColor"][:3],
                 g["StarScale"], g["StarInclination"], float(bool(g["EnableBloom"]) and "bloom" in use), g["mBloomThreshold"],
                 g["mBloomOffset"], *g["mBloomColor"][:3], g["BloomScale"]]

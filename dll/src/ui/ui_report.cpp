@@ -431,6 +431,16 @@ bool ReportVisible() { return g_on && g_enabled && g_up; }
 // Warp2 2026-12-03 (game thread): LP1's flow ended a clear without loading the next mission (door `ui.intermission 0`
 // on a real screen, or a warp took over): the stage still reads "cleared", so without this the report reopened 0.2 s
 // later and stayed up over whatever came next (its NEXT then acted as an LP1 NEXT on an LP2 chapter end).
+// CoopSync 2026-12-23 (game thread): the host's next mission took a co-op guest along while the guest's own LP1 report
+// was still up (nobody pressed NEXT there): close it, and don't reopen it for the old stage's clear
+void ReportLp1CloseForHost() {
+    g_wasCleared = true;
+    clearTick = 0;
+    if (!g_up || !g_lp1) return;
+    g_up = false;
+    g_busy = 0;
+    Log("report: closed: the host's next stage took this guest along");
+}
 void ReportLp1ClearHandled() {
     g_wasCleared = true;
     clearTick = 0;

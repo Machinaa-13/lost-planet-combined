@@ -23,10 +23,10 @@ def lp1_set(sl):
 
 def run(s):
     G.setup(s)
-    keep, secs = G.host_rule(s, own="On", host="On")
-    s.check("guest: the rules come from the host", s.read("teng.fromHost") == 1)
+    keep, secs, guest = G.host_rule(s, own="On", host="On")
+    s.check("guest: the rules come from the host", guest == 1, seconds=secs)
     G.start_s111(s)
-    keep, secs = G.host_rule(s, own="On", host="Off")   # the host changes it while the guest plays
+    keep, secs, _ = G.host_rule(s, own="On", host="Off")   # the host changes it while the guest plays
     s.check("guest: KEEP WEAPONS follows the host's change to Off (within 2 s)", keep == 0 and secs <= 2.0, read=keep, seconds=secs)
     s.check("Off: you hold the energy gun in s111", K.take_gun(s) != 0)
     s.check("Off: on to Mission 2 (s102 mission start, loadout applied)", G.to_mission2(s))
