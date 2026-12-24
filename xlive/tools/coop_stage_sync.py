@@ -140,6 +140,8 @@ def main():
     ap.add_argument("--guest", required=True)
     ap.add_argument("--json", default="")
     ap.add_argument("--lp2", action="store_true", help="LP2's own campaign co-op (coop_pair up without --lp1): nothing of ours acts")
+    ap.add_argument("--drop", action="store_true", help="after the run: the guest hangs (suspended) during the host's next "
+                    "load: the host shows who it waits for and goes on after the life signs stop (ends the session)")
     a = ap.parse_args()
     H, G = lib.S(a.host, AGENT, log=say), lib.S(a.guest, AGENT, log=say)
     for s in (H, G):
@@ -147,6 +149,8 @@ def main():
         s.cleanups.append(lambda s=s: s.call("cheat", "god", "off"))
     try:
         (run_lp2 if a.lp2 else run)(H, G)
+        if a.drop:
+            run_drop(H, G, a.guest)
     except Exception as e:   # noqa: BLE001
         check("ran to the end", False, error=str(e))
     finally:
@@ -173,6 +177,72 @@ def run_lp2(H, G):
           host_table=gs.get("host_table"), followed=gs.get("followed"), tables_set=gs.get("tables_set"))
     check("LP2 co-op: LP2's area-start wait ran (our log line), no time-out", hs.get("waits", 0) >= 1 and not hs.get("wait_timeouts"),
           waits=hs.get("waits"), last=hs.get("last_wait_s"))
+
+
+def game_pid(copy):
+    import subprocess
+    exe = os.path.normpath(os.path.join(WT, "..", "game", copy, "LP2DX11.exe")).lower()
+    out = subprocess.run(["powershell", "-NoProfile", "-Command",
+                          "Get-Process LP2DX11 -ErrorAction SilentlyContinue | ForEach-Object { \"$($_.Id)|$($_.Path)\" }"],
+                         capture_output=True, text=True).stdout
+    for line in out.splitlines():
+        pid, _, path = line.partition("|")
+        if path.strip().lower() == exe:
+            return int(pid)
+    return 0
+
+
+def suspend(pid, on):
+    import ctypes
+    h = ctypes.windll.kernel32.OpenProcess(0x0800, False, pid)   # PROCESS_SUSPEND_RESUME
+    if not h:
+        return False
+    r = (ctypes.windll.ntdll.NtSuspendProcess if on else ctypes.windll.ntdll.NtResumeProcess)(h)
+    ctypes.windll.kernel32.CloseHandle(h)
+    return r == 0
+
+
+def run_drop(H, G, guest):
+    """the guest hangs while the host loads: "Waiting for <name>" on the host, the wait ends ~20 s after the last life
+    sign (not LP2's 2 minutes); the guest, back, gets our message and is out of the session"""
+    pid = game_pid(guest)
+    if not check("drop: found the guest's game", pid > 0, pid=pid):
+        return
+    st = mstat(H)[0]
+    if not check("drop: the guest hangs (suspended)", suspend(pid, True)):
+        return
+    t0 = time.time()
+    try:
+        H.call("mission", "reload")   # the host's stage again: an order + a load + LP2's area-start wait
+        notes, ended = set(), None
+        while time.time() - t0 < 90:
+            hs = sync(H)
+            if (hs.get("text") or "").startswith("waiting for"):
+                notes.add(hs["text"])
+            if hs.get("silent_cuts") or (hs.get("waits", 0) and not hs.get("waiting") and time.time() - t0 > 8):
+                ended = round(time.time() - t0, 1)
+                if hs.get("silent_cuts"):
+                    break
+            time.sleep(0.5)
+        hs = sync(H)
+        check("drop: the host showed who it waited for", bool(notes), texts=sorted(notes))
+        check("drop: the host went on after the life signs stopped (not LP2's 2 minutes)",
+              ended is not None and ended < 60, seconds=ended,
+              silent_cuts=hs.get("silent_cuts"), last_wait=hs.get("last_wait_s"), missing=hs.get("last_wait_missing"))
+        H.sleep(3.0)
+        check("drop: the host plays on (its stage loaded, player in)", mstat(H)[0] == st and H.read("lp1.loadoutApplied", 0) == 1,
+              host=mstat(H))
+    finally:
+        suspend(pid, False)
+    t1 = time.time()
+    left = False
+    while time.time() - t1 < 60 and not left:
+        gs = sync(G)
+        left = gs.get("role") != "guest" or gs.get("text") == "left the host's game"
+        time.sleep(1.0)
+    gs = sync(G)
+    check("drop: the guest, back, is out of the host's game with our message", left, role=gs.get("role"), text=gs.get("text"),
+          scene=G.call("warp", "status").get("scene"))
 
 
 def run(H, G):

@@ -14,8 +14,10 @@
 //   both:  LP2's area-start sync (cNetGameManager update 0x0100E1A0 -> 0x01007FD0: each machine says "I am there"
 //          0x00FF9C40 after its load, the others wait until all are, 0x00FF9CD0) holds everyone's spawn until all are
 //          loaded: the real readiness. Its limit was 3600 frames (2 min; whoever is missing then is marked "start
-//          later" (+0x1F2E) and drops out with a connection error when it loads). We cap it at [Coop] SpawnWaitSeconds
-//          (default 45) and log who it waited for.
+//          later" (+0x1F2E) and drops out with a connection error when it loads). On LP1 stages we cap it at [Coop]
+//          SpawnWaitSeconds (default 120, 5..600), show the host "Waiting for <names>", and end it early when every
+//          missing guest has gone silent (life signs: each guest's lobby member data "state", st/seq/beat once a second;
+//          no new beat for 20 s or the peer gone). The log names who it waited for.
 // LP2's own campaign co-op is untouched: orders exist only for LP1 levels, and LP2's chapter changes don't use Warp.
 // Solo: no session, no role, nothing here runs (the area-sync hook passes straight through).
 // Version: "lpcsync=<kSyncVersion>" in every order; a guest with another version follows nothing and says why.
@@ -28,6 +30,7 @@
 #include <map>
 #include <mutex>
 #include <string>
+#include <vector>
 
 bool Lp1TablesLoaded();   // lp1_redirect.cpp: an LP1 stage's tables are loaded (true during its area set-up)
 
@@ -62,7 +65,15 @@ double g_refusedNoteAt;
 std::string g_lastText;        // status line
 thread_local bool t_fromHost;
 // area-start sync
-float g_waitLimit = 45.f;
+float g_waitLimit = 120.f;     // lead 2026-12-23: a slow disk or a first load needs time; life signs drop a silent guest sooner
+// life signs (lobby member data "state" through xlive: LPC_GUEST_STATE_OUT -> the host's LPC_NET_MEMBERS)
+struct NetMember { std::string name, st; unsigned seq = 0, beat = 0; bool alive = true, reported = false; double beatAt = 0; };
+std::vector<NetMember> g_net;   // host: the other lobby members
+volatile bool g_localIn;        // this copy's own area start passed "I am there" (phase 0 sent) since its last load
+double g_waitNoteAt;
+int g_silentCuts;
+bool g_droppedNote;             // guest: left the host's game (shown once on the game thread)
+constexpr double kSilentSeconds = 20.0;   // no life sign for this long (or the peer gone): the host goes on without them
 double g_waitSince;
 int g_waits, g_waitTimeouts;
 double g_lastWaitSeconds;
@@ -110,6 +121,42 @@ std::map<std::string, std::string> Parse(const std::string& text) {
     return m;
 }
 
+// host: LPC_NET_MEMBERS ("name\talive\tst=..;seq=..;beat=..\n" per other member); a beat that changes = a life sign
+void ReadMembers(double now) {
+    std::string t = Env("LPC_NET_MEMBERS");
+    std::vector<NetMember> out;
+    size_t i = 0;
+    while (i < t.size()) {
+        size_t e = t.find('\n', i);
+        if (e == std::string::npos) e = t.size();
+        std::string line = t.substr(i, e - i);
+        i = e + 1;
+        size_t a = line.find('\t'), b = a == std::string::npos ? a : line.find('\t', a + 1);
+        if (b == std::string::npos) continue;
+        NetMember m;
+        m.name = line.substr(0, a);
+        m.alive = line.substr(a + 1, b - a - 1) == "1";
+        std::string st = line.substr(b + 1);
+        for (size_t p = 0; p < st.size();) {
+            size_t q = st.find(';', p);
+            if (q == std::string::npos) q = st.size();
+            std::string kv = st.substr(p, q - p);
+            p = q + 1;
+            size_t eq = kv.find('=');
+            if (eq == std::string::npos) continue;
+            std::string k = kv.substr(0, eq), v = kv.substr(eq + 1);
+            if (k == "st") { m.st = v; m.reported = true; }
+            else if (k == "seq") m.seq = (unsigned)strtoul(v.c_str(), nullptr, 10);
+            else if (k == "beat") m.beat = (unsigned)strtoul(v.c_str(), nullptr, 10);
+        }
+        m.beatAt = now;
+        for (auto& o : g_net)
+            if (o.name == m.name && o.beat == m.beat) m.beatAt = o.beatAt;   // the same beat as before: no new sign
+        out.push_back(m);
+    }
+    g_net.swap(out);
+}
+
 void Poll() {   // under g_lock: role and members, at most 10 times a second
     double now = NowS();
     if (now - g_lastPoll < 0.1) return;
@@ -121,10 +168,13 @@ void Poll() {   // under g_lock: role and members, at most 10 times a second
     else if (r.rfind("client", 0) == 0) role = Lp1CoopRole::Guest;
     if (role != g_role) {
         Log("coop sync: role %s -> %s (LP2 members %d)", Lp1CoopRoleName(g_role), Lp1CoopRoleName(role), g_members);
+        if (g_role == Lp1CoopRole::Guest && role == Lp1CoopRole::None) g_droppedNote = true;
         g_role = role;
         if (role != Lp1CoopRole::Guest) { g_seenOrder = false; g_appliedSeq = 0; g_inText.clear(); g_hostTable.clear(); g_versionWarned = false; }
         if (role != Lp1CoopRole::Host) { g_published.clear(); SetEnvironmentVariableA("LPC_HOST_SYNC_OUT", nullptr); g_curTable.clear(); }
     }
+    if (g_role == Lp1CoopRole::Host) ReadMembers(now);
+    else g_net.clear();
 }
 
 void Publish(const std::string& text) {   // under g_lock
@@ -223,6 +273,7 @@ void GuestFrame() {   // under g_lock, game thread
     t_fromHost = false;
     if (ok) {
         g_appliedSeq = g_hostSeq;
+        g_localIn = false;
         g_followed++;
         g_lastText = "followed the host to " + l.label;
         Log("coop sync: guest: order %u: following the host to %s", g_hostSeq, l.label.c_str());
@@ -250,6 +301,35 @@ void SyncWaitEnded(bool timedOut) {   // the area-start sync step left its waiti
         missing.empty() ? "" : ", not in: member(s) ", missing.c_str());
 }
 
+// host, LP1 stage, while LP2 waits (state 3): who we wait for by our life signs. "Waiting for <names>" on the host's
+// screen every 3 s; when everyone still missing has gone silent (no new beat for kSilentSeconds, or the platform lost
+// the peer) the wait ends now (LP2 then marks them start-later, as at its own time-out). Returns true = end the wait.
+bool HostWaitTick() {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    if (g_role != Lp1CoopRole::Host) return false;
+    double now = NowS(), waited = now - g_waitSince;
+    std::string names;
+    int waitingFor = 0, silent = 0;
+    for (auto& m : g_net) {
+        if (m.reported && m.st == "in" && m.seq == g_seq) continue;   // there (its area start passed, on our order)
+        waitingFor++;
+        names += (names.empty() ? "" : ", ") + (m.name.empty() ? std::string("a player") : m.name);
+        if (!m.alive || (m.reported && now - m.beatAt >= kSilentSeconds)) silent++;
+    }
+    if (g_missingMask && !waitingFor) names = "a player";
+    if (waited >= 1.5 && !names.empty() && now - g_waitNoteAt >= 3.0) {
+        g_waitNoteAt = now;
+        UiNotify(("Waiting for " + names).c_str(), UiNotifyKind::Info);
+        g_lastText = "waiting for " + names;
+    }
+    if (waitingFor && silent == waitingFor && g_missingMask && waited >= 5.0) {
+        g_silentCuts++;
+        Log("coop sync: host: no life sign from %s for %.0f s: the team goes on without them", names.c_str(), kSilentSeconds);
+        return true;
+    }
+    return false;
+}
+
 char __fastcall hkSyncStep(BYTE* self) {
     BYTE st = 0, after = 0, timedOut = 0;
     bool track = false;
@@ -263,14 +343,17 @@ char __fastcall hkSyncStep(BYTE* self) {
         // the limit only on LP1 stages: LP2's own areas keep LP2's 2 minutes (its co-op stays exactly as it is); the
         // log line comes on both
         if (Lp1TablesLoaded()) {
+            bool cut = HostWaitTick();
             __try {
                 float* t = (float*)(self + 0x14);
                 float lim = g_waitLimit * 30.f;   // the timer counts frames at 30 a second (3600 = LP2's 2 minutes)
-                if (*t > lim) *t = lim;
+                if (cut) *t = 0.f;
+                else if (*t > lim) *t = lim;
             } __except (EXCEPTION_EXECUTE_HANDLER) {}
         }
     }
     char r = oSyncStep(self);
+    __try { if (self[5] >= 3 && st <= 3 && st != 0xFF) g_localIn = true; } __except (EXCEPTION_EXECUTE_HANDLER) {}   // phase 0 sent: this copy is in
     if (track) {
         __try { after = self[5]; timedOut = self[0x182]; } __except (EXCEPTION_EXECUTE_HANDLER) {}
         if (after != 3) SyncWaitEnded(timedOut != 0);
@@ -333,15 +416,27 @@ void HostClear(bool cleared, int mission, const std::string& stage) {   // under
     WarpLevel l;
     if (!WarpLevelForTable(Lp1CurrentTable(), &l)) return;
     g_seq++;
-    std::string text = Header(g_seq, l) + "kind=clear
-clear.mission=" + std::to_string(mission) + "
-clear.stage=" + stage + "
-";
+    std::string text = Header(g_seq, l) + "kind=clear\nclear.mission=" + std::to_string(mission) + "\nclear.stage=" + stage + "\n";
     g_lastOrder = text;
     g_curTable = Lp1CurrentTable();
     Publish(text);
     g_lastText = "order " + std::to_string(g_seq) + ": mission " + std::to_string(mission) + " cleared in " + stage;
     Log("coop sync: host: order %u: mission %d cleared in %s (%d members)", g_seq, mission, stage.c_str(), g_members);
+}
+
+// guest: what it is doing, for the host's wait ("st=loading|in|menu;seq=<order>;beat=<s>"), once a second. Written on
+// the game thread: a load that holds the game thread holds the beat too (the host allows kSilentSeconds).
+void GuestState() {   // under g_lock
+    static unsigned lastBeat;
+    unsigned beat = (unsigned)NowS();
+    if (beat == lastBeat) return;
+    lastBeat = beat;
+    bool area = Lp1CoopInCampaign();
+    if (!area) g_localIn = false;
+    const char* st = !area ? "menu" : g_localIn ? "in" : "loading";
+    char b[96];
+    _snprintf_s(b, _TRUNCATE, "st=%s;seq=%u;beat=%u", st, g_appliedSeq, beat);
+    SetEnvironmentVariableA("LPC_GUEST_STATE_OUT", b);
 }
 
 void Lp1CoopFrame() {
@@ -352,7 +447,15 @@ void Lp1CoopFrame() {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     Poll();
     if (g_role == Lp1CoopRole::Host) { HostIdle(); HostClear(cleared, mission, stage); }
-    else if (g_role == Lp1CoopRole::Guest) GuestFrame();
+    else if (g_role == Lp1CoopRole::Guest) { GuestFrame(); GuestState(); }
+    if (g_droppedNote) {
+        g_droppedNote = false;
+        g_lastText = "left the host's game";
+        if (!g_hostTable.empty() || g_appliedSeq)
+            UiNotify("You left the host's game: the connection was lost, or you were still loading when the team went on. "
+                     "You can join again when the host is back in the campaign lobby", UiNotifyKind::Error);
+        Log("coop sync: guest: left the host's game (role gone)");
+    }
 }
 
 std::string Lp1CoopStatusJson() {
@@ -368,7 +471,15 @@ std::string Lp1CoopStatusJson() {
                 g_hostVersion, g_waits, g_waitTimeouts, g_lastWaitSeconds, g_waitLimit, g_waitSince ? "true" : "false");
     std::string s = b;
     s += "\"last_wait_missing\":" + q(g_lastWaitMissing) + ",\"host_table\":" + q(g_hostTable) + ",\"text\":" + q(g_lastText) +
-         ",\"current_table\":" + q(Lp1CurrentTable()) + "}";
+         ",\"current_table\":" + q(Lp1CurrentTable()) + ",\"silent_cuts\":" + std::to_string(g_silentCuts) + ",\"local_in\":" + (g_localIn ? "true" : "false");
+    s += ",\"net_members\":[";
+    for (size_t i = 0; i < g_net.size(); i++) {
+        const NetMember& m = g_net[i];
+        char e[64];
+        _snprintf_s(e, _TRUNCATE, ",\"seq\":%u,\"alive\":%s,\"silent_s\":%.1f}", m.seq, m.alive ? "true" : "false", NowS() - m.beatAt);
+        s += (i ? "," : "") + std::string("{\"name\":") + q(m.name) + ",\"st\":" + q(m.st) + e;
+    }
+    s += "]}";
     return s;
 }
 
@@ -377,9 +488,9 @@ void Lp1CoopInstall() {
     GetModuleFileNameW(nullptr, ini, MAX_PATH);
     std::wstring p(ini);
     p = p.substr(0, p.find_last_of(L"\\/") + 1) + L"LPC.ini";
-    int s = GetPrivateProfileIntW(L"Coop", L"SpawnWaitSeconds", 45, p.c_str());
+    int s = GetPrivateProfileIntW(L"Coop", L"SpawnWaitSeconds", 120, p.c_str());
     if (s < 5) s = 5;
-    if (s > 120) s = 120;
+    if (s > 600) s = 600;
     g_waitLimit = (float)s;
     HookCode((void*)kAddrAreaSyncStep, (void*)hkSyncStep, (void**)&oSyncStep,
              "area-start sync step 0x01007FD0 (coop sync: spawn wait limit, who it waited for)");

@@ -1,5 +1,6 @@
 // LocalPlatform: several LP2 instances on one PC (Backend=Local). No Steam.
-//   identities + lobbies: shared memory "Local\LPCNet_Local_v2" (8 instance slots, 8 lobbies), guarded by a mutex
+//   identities + lobbies: shared memory "Local\LPCNet_Local_v3" (8 instance slots, 8 lobbies), guarded by a mutex
+//   (v3, CoopSync 2026-12-23: + one member-data block per slot; a new name, so a v2 build on the same PC can't clash)
 //   datagrams: one UDP socket per instance on 127.0.0.1:<ephemeral>; the port is published in the slot
 //   invites: "invite" writes the lobby into every other instance's inbox; that instance acts as if its player
 //            accepted a Steam invite (JoinRequested). That exercises the whole invite path on one PC.
@@ -11,7 +12,7 @@
 #include <cstdio>
 
 namespace {
-const DWORD kMagic = 0x4C504E32;  // 'LPN2' (v2: heartbeat + invite time)
+const DWORD kMagic = 0x4C504E33;  // 'LPN3' (v2: heartbeat + invite time; v3: member data)
 const DWORD kBeatTimeout = 10000;  // a slot whose process stops ticking (hung, WER-suspended) is reaped after 10 s
 const DWORD kInviteTtl = 10000;    // invites older than this are ignored
 const int kSlots = 8, kLobbies = 8, kData = 4096;
@@ -26,6 +27,8 @@ struct LSlot {
     char presence[128];
     DWORD beat;        // GetTickCount of the owner's last sign of life (rx thread + frame)
     DWORD inviteTick;  // when the pending invite was sent
+    uint64_t mdataLobby;   // v3: the lobby the member data below belongs to
+    char mdata[512];       // v3: "key=value\n"... (the slot's own lobby member data)
 };
 struct LLobby {
     uint64_t id, owner;
@@ -61,8 +64,8 @@ struct Lock {
 
 bool OpenShared() {
     if (g_sh) return true;
-    g_mutex = CreateMutexW(nullptr, FALSE, L"Local\\LPCNet_Local_v2_mutex");
-    g_map = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(LShared), L"Local\\LPCNet_Local_v2");
+    g_mutex = CreateMutexW(nullptr, FALSE, L"Local\\LPCNet_Local_v3_mutex");
+    g_map = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(LShared), L"Local\\LPCNet_Local_v3");
     if (!g_map || !g_mutex) return false;
     g_sh = (LShared*)MapViewOfFile(g_map, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(LShared));
     if (!g_sh) return false;
@@ -385,6 +388,21 @@ public:
         Lock l;
         LLobby* L = FindLobby(id);
         return L ? GetKV(L->data, key) : std::string();
+    }
+    void LobbySetMemberData(uint64_t id, const char* key, const std::string& value) override {
+        Lock l;
+        LSlot& m = Me();
+        if (m.mdataLobby != id) { m.mdataLobby = id; m.mdata[0] = 0; }
+        if (GetKV(m.mdata, key) == value) return;
+        char tmp[kData] = {};
+        strncpy_s(tmp, m.mdata, _TRUNCATE);
+        if (SetKV(tmp, key, value) && strlen(tmp) < sizeof(m.mdata)) strncpy_s(m.mdata, tmp, _TRUNCATE);
+    }
+    std::string LobbyGetMemberData(uint64_t id, uint64_t user, const char* key) override {
+        Lock l;
+        int s = SlotOf(user);
+        if (s < 0 || g_sh->slot[s].mdataLobby != id) return std::string();
+        return GetKV(g_sh->slot[s].mdata, key);
     }
     int LobbyMembers(uint64_t id, uint64_t* out, int cap) override {
         Lock l;

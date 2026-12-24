@@ -21,6 +21,8 @@
 // Co-op sync (CoopSync 2026-12-23), the same way: LPC_HOST_SYNC_OUT -> lobby data "sync" -> a client's
 // LPC_HOST_SYNC_IN ("v1\n" + it). LPC_NET_ROLE tells dinput8.dll what we are: "host <members>" while we host a session,
 // "client <members>" in someone else's, absent otherwise. Checked every 100 ms (lobby data reads are local).
+// Life signs (CoopSync 2026-12-23): a client puts LPC_GUEST_STATE_OUT into its lobby MEMBER data "state"; a host gets
+// LPC_NET_MEMBERS = one "name\talive\tstate" line per other lobby member (alive = the platform still sees the peer).
 // System Link over Steam: LAN broadcasts go to the other members of our lobbies, so a friend who accepted an invite
 // also finds the host through LP2's System Link search.
 #include "emu.h"
@@ -161,6 +163,8 @@ static std::string EnvOut(const char* name) {   // CoopSync 2026-12-23
 static std::string g_syncPublished;    // CoopSync 2026-12-23: what our host lobbies carry as "sync"
 static std::string g_syncIn = "-";     // what LPC_HOST_SYNC_IN holds ("-" = never set)
 static std::string g_role = "-";       // what LPC_NET_ROLE holds
+static std::string g_membersOut = "-"; // what LPC_NET_MEMBERS holds (host)
+static std::string g_stateSent;        // our member data "state" (client)
 
 static void WriteLobby(Session* s) {
     IPlatform* p = P();
@@ -720,7 +724,7 @@ void SessionsFrame() {
     static DWORD lastSync;
     if (p && now - lastSync >= 100) {
         lastSync = now;
-        std::string in, sync, role;
+        std::string in, sync, role, members;
         bool client = false;
         for (auto& kv : g_sess) {
             Session* s = kv.second;
@@ -737,7 +741,23 @@ void SessionsFrame() {
                 client = true;
                 in = "v1\n" + p->LobbyGetData(s->lobby, "rules");
                 sync = "v1\n" + p->LobbyGetData(s->lobby, "sync");
+                std::string st = EnvOut("LPC_GUEST_STATE_OUT");
+                if (st != g_stateSent) { g_stateSent = st; p->LobbySetMemberData(s->lobby, "state", st); }
             }
+            if (s->host && s->lobby && members.empty()) {   // the host: every other member's name, liveness, state
+                uint64_t ids[16];
+                int n = p->LobbyMembers(s->lobby, ids, 16);
+                for (int i = 0; i < n; i++) {
+                    if (ids[i] == p->SelfId()) continue;
+                    members += p->PeerName(ids[i]) + "\t" + (p->PeerAlive(ids[i]) ? "1" : "0") + "\t" +
+                               p->LobbyGetMemberData(s->lobby, ids[i], "state") + "\n";
+                }
+                if (members.empty()) members = "\n";   // a host alone: not "no session"
+            }
+        }
+        if (members != g_membersOut) {
+            SetEnvironmentVariableA("LPC_NET_MEMBERS", members.empty() ? nullptr : members.c_str());
+            g_membersOut = members;
         }
         if (!client) { in.clear(); sync.clear(); }
         if (in != g_rulesIn) {
