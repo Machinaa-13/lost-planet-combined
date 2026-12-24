@@ -194,7 +194,6 @@ lp1_addr,lp2_addr,score,method,lp1_name,lp2_name,band,lp1_class,lp1_slot,lp2_cla
 0x0041EC90,0x0049CF20,0.92,vtable,cResource::vfunc_05,cResource::vfunc_05,high,cResource,5,cResource,5,117,162,0.702,game,,LP2 +20 instr (37 -> 57)
 0x0041ED10,0x0049CFD0,0.95,callgap,cResource::createProperty,cResource::createProperty,high,cResource,3,cResource,3,650,784,0.212,game,yes,"same calls / size, body differs (similarity 0.21)"
 0x0041EFA0,0x0049E450,0.96,callgap,FUN_0041efa0,sResource::addRef,high,,,,,72,70,0.594,game,,"same calls / size, body differs (similarity 0.59)"
-0x0041EFF0,0x008C1B70,0.35,callgraph,FUN_0041eff0,FUN_008c1b70,low,,,,,15,11,0.502,game,yes,LP2 -4 instr (6 -> 2) | LP2 adds calls to FUN_004e9cc0 | LP2 drops calls to (LP1) FUN_004686c0
 0x0041F000,0x004010D0,0.99,dti,cSystem::getDTI,cSystem::getDTI,high,cSystem,4,cSystem,4,6,6,1.000,game,,
 0x0041F010,0x0045A7A0,0.90,bsim,FUN_0041f010,FUN_0045a7a0,high,,,,,27,27,1.000,game,,
 0x0041F030,0x0045A7C0,0.99,vtable,cSystem::dtor,cSystem::dtor,high,cSystem,0,cSystem,0,52,52,1.000,game,,LP2 adds calls to __purecall
@@ -306,7 +305,6 @@ lp1_addr,lp2_addr,score,method,lp1_name,lp2_name,band,lp1_class,lp1_slot,lp2_cla
 0x00436DC0,0x004BED40,0.99,dti,sCollision::sCollision,sCollision::sCollision,high,,,,,739,1225,0.393,game,yes,"LP2 +62 instr (175 -> 237) | LP2 adds calls to `vector_constructor_iterator', _memset | LP2 drops calls to (LP1) FUN_00adb2bd | 2 more calls to unmatched functions (3 vs 5)"
 0x004370B0,0x004BF210,0.99,vtable,sCollision::dtor,sCollision::dtor,high,sCollision,0,sCollision,0,35,35,1.000,game,,LP2 adds calls to __purecall
 0x004370E0,0x004BF240,0.75,callgap,FUN_004370e0,FUN_004bf240,medium,,,,,359,648,0.500,game,yes,"LP2 +69 instr (110 -> 179) | LP2 adds calls to FUN_01223f7b, FUN_004aa1e0 | LP2 drops calls to (LP1) sResource::unregisterResource | 1 more calls to unmatched functions (3 vs 4)"
-0x00437890,0x00C336B0,0.63,bsim_1v,FUN_00437890,uHm40::vfunc_52,low,,,uHm47,52,17,19,0.852,game,,LP2 -2 instr (6 -> 4)
 0x0043AAC0,0x0083F980,0.95,callgap,sCollision::lineTest,sPlanetCollision::lineTest,high,,,,,452,419,0.416,game,yes,LP2 adds calls to FUN_004b8e50
 0x0043AFB0,0x004D2420,0.99,hand,sCollision::attrFilterTraverse,sCollision::vfunc_15,high,,,sCollision,15,916,59,0.016,game,yes,LP2 -237 instr (256 -> 19) | LP2 drops calls to (LP1) sCollision::attrFilterTraverse
 0x00443050,0x004B0D60,0.99,dti,sCollision::Node::MyDTI::newInstance,sCollision::Node::MyDTI::newInstance,high,,,,,41,43,0.643,game,,1 more calls to unmatched functions (0 vs 1)
@@ -1780,7 +1778,6 @@ lp1_addr,lp2_addr,score,method,lp1_name,lp2_name,band,lp1_class,lp1_slot,lp2_cla
 0x006A8B00,0x008CD5A0,0.99,vtable,uCharacter::vfunc_232,uCharacterBase::vfunc_253,high,uCharacter,232,uCharacterBase,253,7,7,1.000,game,,
 0x006A8B10,0x008CD5B0,0.99,vtable,uCharacter::vfunc_233,uCharacterBase::vfunc_254,high,uCharacter,233,uCharacterBase,254,7,7,1.000,game,,
 0x006A8B20,0x00A87470,0.94,vtable,uCharacter::shared_6a8b20,uCharacterBase::shared_a87470,high,uCharacter,212,uCharacterBase,196,45,53,0.767,game,,"same calls / size, body differs (similarity 0.77)"
-0x006A8B50,0x00FD9170,0.84,vtgap_1v,uCharacter::shared_6a8b50,cVsSetData::get_mAkRiderParam,medium,uCharacter,254,cThink,115,5,4,0.970,game,,
 0x006A8B70,0x008CD5E0,0.96,vtable,uCharacter::vfunc_268,uCharacterBase::vfunc_271,high,uCharacter,268,uCharacterBase,271,73,84,0.872,game,,
 0x006A8BC0,0x008CD640,0.96,vtable,uCharacter::vfunc_270,uCharacterBase::vfunc_273,high,uCharacter,270,uCharacterBase,273,73,84,0.872,game,,
 0x006A8C20,0x009EF9B0,0.99,vtable,uCharacter::vfunc_286,uCharacterBase::shared_9ef9b0,high,uCharacter,286,uCharacterBase,288,7,7,1.000,game,,
@@ -2458,7 +2455,6 @@ lp1_addr,lp2_addr,score,method,lp1_name,lp2_name,band,lp1_class,lp1_slot,lp2_cla
 0x006E6020,0x009587F0,0.95,callgraph,FUN_006e6020,FUN_009587f0,high,,,,,60,60,1.000,game,,
 0x006E6060,0x00958830,0.95,callgraph,FUN_006e6060,FUN_00958830,high,,,,,60,60,1.000,game,,
 0x006E60A0,0x00958870,0.95,callgraph,FUN_006e60a0,FUN_00958870,high,,,,,60,60,1.000,game,,
-0x006E60E0,0x00A37DE0,0.99,bsim,FUN_006e60e0,FUN_00a37de0,high,,,,,26,25,1.000,game,,
 0x006E6100,0x009588E0,0.90,bsim,FUN_006e6100,FUN_009588e0,high,,,,,80,80,1.000,game,,
 0x006E6210,0x009589F0,0.99,bsim,FUN_006e6210,FUN_009589f0,high,,,,,67,67,1.000,game,,
 0x006E6270,0x00958A80,0.99,dti,cThinkEmAk0A::MyDTI::newInstance,cThinkEmAk0A::MyDTI::newInstance,high,,,,,34,34,0.970,game,,
@@ -3295,7 +3291,6 @@ lp1_addr,lp2_addr,score,method,lp1_name,lp2_name,band,lp1_class,lp1_slot,lp2_cla
 0x00748520,0x00A181B0,0.99,bsim,uAk05::vfunc_59,uAk05::vfunc_92,high,uAk05,59,uAk05,92,117,117,1.000,game,,
 0x00748650,0x00A182E0,0.99,bsim,uAk05::vfunc_60,uAk05::vfunc_93,high,uAk05,60,uAk05,93,53,53,1.000,game,,
 0x007486A0,0x00A18350,0.99,bsim,FUN_007486a0,FUN_00a18350,high,,,,,351,351,1.000,game,,
-0x00748890,0x00DC3D20,0.57,bsim,FUN_00748890,uOmTrainBase::vfunc_312,low,,,uOmTrainBase,312,18,26,0.709,game,,LP2 +2 instr (7 -> 9)
 0x007488B0,0x00A18540,0.80,callgraph,FUN_007488b0,FUN_00a18540,medium,,,,,70,89,0.820,game,,
 0x00748900,0x00A185A0,0.99,unique_string,FUN_00748900,FUN_00a185a0,high,,,,,253,167,0.880,game,yes,"LP2 -18 instr (67 -> 49) | LP2 drops calls to (LP1) FUN_009ae2e0 | strings: LP2 +0 new, LP1 -2 gone"
 0x00748A00,0x00A18650,0.95,vtable,uAk08::vfunc_32,uAk08::vfunc_41,high,uAk08,32,uAk08,41,115,81,0.806,game,,LP2 -12 instr (43 -> 31) | LP2 drops calls to (LP1) FUN_009ae8b0
@@ -3695,7 +3690,6 @@ lp1_addr,lp2_addr,score,method,lp1_name,lp2_name,band,lp1_class,lp1_slot,lp2_cla
 0x0078D340,0x00A59DF0,0.99,bsim,FUN_0078d340,FUN_00a59df0,high,,,,,69,69,1.000,game,,
 0x0078D390,0x00A59E40,0.95,callgraph,FUN_0078d390,FUN_00a59e40,high,,,,,20,20,1.000,game,,
 0x0078D3B0,0x00A59E60,0.74,bsim,FUN_0078d3b0,FUN_00a59e60,low,,,,,144,130,0.768,game,,LP2 -8 instr (35 -> 27)
-0x0078D4D0,0x0097C810,0.57,bsim,FUN_0078d4d0,FUN_0097c810,low,,,,,59,33,0.703,game,yes,LP2 -12 instr (22 -> 10) | LP2 drops calls to (LP1) getClassSeSlot
 0x0078D5E0,0x00A5A020,0.99,bsim,FUN_0078d5e0,FUN_00a5a020,high,,,,,172,170,1.000,game,,
 0x0078D690,0x00A5A0D0,0.99,bsim,FUN_0078d690,FUN_00a5a0d0,high,,,,,132,131,1.000,game,,
 0x0078D720,0x00A5A160,0.98,bsim,FUN_0078d720,FUN_00a5a160,high,,,,,75,86,0.981,game,,
@@ -4086,7 +4080,6 @@ lp1_addr,lp2_addr,score,method,lp1_name,lp2_name,band,lp1_class,lp1_slot,lp2_cla
 0x007C0BB0,0x00B1E8A0,0.95,vtable,uVitalSuit::vfunc_573,uVitalSuit::vfunc_740,high,uVitalSuit,573,uVitalSuit,740,443,445,0.811,game,,
 0x007C1250,0x00B1F690,0.71,vtable,uVitalSuit::vfunc_565,uVitalSuit::vfunc_729,low,uVitalSuit,565,uVitalSuit,729,43,58,0.468,game,yes,LP2 +8 instr (13 -> 21)
 0x007C1280,0x00B1F6D0,0.91,vtable,uVitalSuit::vfunc_495,uVitalSuit::vfunc_646,high,uVitalSuit,495,uVitalSuit,646,645,745,0.663,game,yes,LP2 drops calls to (LP1) getClassSeSlot | 1 more calls to unmatched functions (2 vs 3)
-0x007C15B0,0x00B371F0,0.75,vtable,uVitalSuit::vfunc_496,uVitalSuit::vfunc_648,medium,uVitalSuit,496,uVitalSuit,648,759,575,0.576,game,yes,"LP2 -62 instr (200 -> 138) | strings: LP2 +0 new, LP1 -1 gone"
 0x007C19B0,0x00B37540,0.90,vtable,uVitalSuit::vfunc_497,uVitalSuit::vfunc_649,high,uVitalSuit,497,uVitalSuit,649,718,759,0.606,game,,"same calls / size, body differs (similarity 0.61)"
 0x007C1CA0,0x00B1FA80,0.99,vtable,uVitalSuit::vfunc_68,uVitalSuit::vfunc_102,high,uVitalSuit,68,uVitalSuit,102,17,17,1.000,game,,
 0x007C1CC0,0x00B1FAA0,0.99,vtable,uVitalSuit::vfunc_322,uVitalSuit::vfunc_318,high,uVitalSuit,322,uVitalSuit,318,69,76,0.980,game,,
@@ -6663,7 +6656,6 @@ lp1_addr,lp2_addr,score,method,lp1_name,lp2_name,band,lp1_class,lp1_slot,lp2_cla
 0x0090C600,0x00E071F0,0.78,bsim,FUN_0090c600,FUN_00e071f0,medium,,,,,3248,3608,0.805,game,yes,"LP2 drops calls to (LP1) FUN_009b2cc0, FUN_004d58b0 | 3 more calls to unmatched functions (6 vs 9)"
 0x0090D3F0,0x00E06C50,0.68,bsim,FUN_0090d3f0,FUN_00e06c50,low,,,,,937,1024,0.713,game,yes,"LP2 drops calls to (LP1) FUN_004d58b0, FUN_00469af0 | 4 more calls to unmatched functions (2 vs 6) | strings: LP2 +0 new, LP1 -2 gone"
 0x0090DEB0,0x00E4C190,0.69,bsim,FUN_0090deb0,FUN_00e4c190,low,,,,,161,136,0.729,game,yes,"strings: LP2 +2 new, LP1 -3 gone"
-0x00910B20,0x00E16CB0,0.72,callgraph,FUN_00910b20,FUN_00e16cb0,low,,,,,18,18,0.970,game,,
 0x009112E0,0x00E17460,0.61,callgraph,FUN_009112e0,FUN_00e17460,low,,,,,661,801,0.650,game,yes,"LP2 drops calls to (LP1) FUN_00469af0 | 2 more calls to unmatched functions (3 vs 5) | strings: LP2 +0 new, LP1 -2 gone"
 0x00911630,0x00E17890,0.75,callgap,FUN_00911630,FUN_00e17890,medium,,,,,93,82,0.382,game,yes,LP2 -9 instr (35 -> 26) | LP2 adds calls to uCharacter::vfunc_12
 0x009126B0,0x00DD28C0,0.78,bsim,FUN_009126b0,FUN_00dd28c0,medium,,,,,78,63,0.807,game,yes,LP2 drops calls to (LP1) FUN_009b2cc0 | 2 more calls to unmatched functions (0 vs 2)
@@ -7157,7 +7149,6 @@ lp1_addr,lp2_addr,score,method,lp1_name,lp2_name,band,lp1_class,lp1_slot,lp2_cla
 0x009C3CE0,0x00FAF3A0,0.55,callgraph,FUN_009c3ce0,FUN_00faf3a0,low,,,,,847,1339,0.593,game,yes,LP2 +104 instr (201 -> 305) | LP2 drops calls to (LP1) FUN_00704740 | 1 more calls to unmatched functions (2 vs 3)
 0x009C4030,0x00FAF8E0,0.81,bsim,FUN_009c4030,FUN_00faf8e0,medium,,,,,128,131,0.835,game,,LP2 drops calls to (LP1) FUN_00704740
 0x009C6090,0x012E0FE0,0.63,lib_bsim,cScr::vfunc_05,FUN_012e0fe0,low,cScr113,5,,,22,20,0.757,havok,,"same calls / size, body differs (similarity 0.76)"
-0x009C8D10,0x01038560,0.77,bsim,FUN_009c8d10,FUN_01038560,medium,,,,,25,27,0.886,game,,
 0x009C8D30,0x00F5C840,0.90,bsim,FUN_009c8d30,FUN_00f5c840,high,,,,,21,21,1.000,game,,
 0x009CB620,0x00C41CC0,0.84,bsim_1v,cStageBase::changeScr,uHuman::vfunc_12,medium,,,uHuman,12,41,39,1.000,game,,
 0x009CCA00,0x00FF8C10,0.94,bsim,FUN_009cca00,FUN_00ff8c10,high,,,,,491,406,0.948,game,,LP2 adds calls to _memset
@@ -7173,7 +7164,6 @@ lp1_addr,lp2_addr,score,method,lp1_name,lp2_name,band,lp1_class,lp1_slot,lp2_cla
 0x009D3CA0,0x0100DE10,0.55,callgraph,FUN_009d3ca0,FUN_0100de10,low,,,,,316,716,0.566,game,yes,LP2 +103 instr (97 -> 200)
 0x009D5C10,0x007E1DC0,0.99,bsim,cMissionE0::vfunc_07,FUN_007e1dc0,high,cMissionE0,7,,,37,43,1.000,game,,
 0x009D5C40,0x007E1DF0,0.82,bsim,cMissionE0::vfunc_08,FUN_007e1df0,medium,cMissionE0,8,,,42,49,0.840,game,,
-0x009D8F80,0x009931F0,0.86,bsim,FUN_009d8f80,FUN_009931f0,medium,,,,,23,27,0.965,game,,
 0x009D9740,0x008AAC10,0.79,bsim,FUN_009d9740,aGame::vfunc_07,medium,,,aGame,7,37,28,0.815,game,,
 0x009DAE70,0x00F1F9A0,0.82,bsim,FUN_009dae70,uIdMyPage::vfunc_12,medium,,,uIdMyPage,12,115,107,0.844,game,,LP2 drops calls to (LP1) FUN_009ae2d0
 0x009DBF90,0x00FC33D0,0.99,vtable,rAreaHitLayout::LayoutInfo::dtor,rAreaHitLayout::LayoutInfo::dtor,high,rAreaHitLayout::LayoutInfo,0,rAreaHitLayout::LayoutInfo,0,95,97,1.000,game,,

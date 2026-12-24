@@ -842,7 +842,6 @@ weight,lp1_addr,lp2_addr,score,method,lp1_name,lp2_name,band,lp1_class,lp1_slot,
 1.08,0x00929CF0,0x00E09730,0.76,bsim,FUN_00929cf0,FUN_00e09730,medium,,,,,1266,1543,0.785,game,yes,"3 more calls to unmatched functions (1 vs 4) | strings: LP2 +0 new, LP1 -1 gone"
 1.06,0x00730F60,0x009FEFE0,0.75,vtgap,uAk00::Antenna::Joint::createProperty,uAk00::Antenna::Joint::createProperty,medium,uAk00::Antenna::Joint,3,uAk00::Antenna::Joint,3,707,769,0.419,game,yes,"strings: LP2 +1 new, LP1 -0 gone"
 1.06,0x006DF160,0x0094FEA0,0.75,vtgap,cThinkPlVs33::vfunc_90,cThinkPlVs33::vfunc_194,medium,cThinkPlVs33,90,cThinkPlVs33,194,117,160,0.418,game,yes,LP2 +11 instr (36 -> 47)
-1.06,0x007C15B0,0x00B371F0,0.75,vtable,uVitalSuit::vfunc_496,uVitalSuit::vfunc_648,medium,uVitalSuit,496,uVitalSuit,648,759,575,0.576,game,yes,"LP2 -62 instr (200 -> 138) | strings: LP2 +0 new, LP1 -1 gone"
 1.04,0x0081A790,0x00BA8650,0.75,bsim,FUN_0081a790,FUN_00ba8650,medium,,,,,948,986,0.779,game,yes,LP2 drops calls to (LP1) FUN_0048aaa0 | 2 more calls to unmatched functions (0 vs 2)
 1.04,0x00837F00,0x00C4C760,0.75,vtable,uHuman::vfunc_489,uHuman::vfunc_555,medium,uHuman,489,uHm00,555,201,316,0.586,game,yes,LP2 +30 instr (48 -> 78)
 1.03,0x008F14B0,0x00D61D00,0.86,callgraph,FUN_008f14b0,FUN_00d61d00,medium,,,,,1451,1396,0.787,game,yes,"LP2 drops calls to (LP1) FUN_009b2cc0, getClassSeSlot"

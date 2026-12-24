@@ -1127,6 +1127,9 @@ def write_outputs(M, F1, F2, names1, names2, struct1, bucket2, stats, slots1, sl
                      "method": "lp1_dti", "similarity": "", "confidence": "0.95" if st[2] >= 8 else "0.90",
                      "band": "high", "support": "", "bucket": "game", "name_source": "lp1_dti", "lp2_name": "",
                      "lp1_name": "", "apply": "yes"})
+    # pairs that were read and are wrong (function-map\false_pairs.csv) never come back
+    bad = {(r["lp1_address"].lower(), r["lp2_address"].lower()) for r in rd(os.path.join(FM, "false_pairs.csv"))}
+    rows, rows_all, rev = ([r for r in t if (r["lp1_address"].lower(), r["lp2_address"].lower()) not in bad] for t in (rows, rows_all, rev))
     rows.sort(key=lambda r: r["lp1_address"])
     cols = ["lp1_address", "lp2_address", "name", "namespace", "method", "similarity", "confidence", "band", "apply",
             "support", "bucket", "name_source", "lp2_name", "lp1_name"]
