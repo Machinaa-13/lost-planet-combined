@@ -2125,6 +2125,7 @@ bool HudAmmoDoorGet(const char* name, double* v) {
     __try {
         if (!strcmp(name, "handColor")) { *v = c[0x97]; return true; }
         if (!strcmp(name, "handCount")) { *v = *(int*)(c + 0xA0); return true; }
+        if (!strcmp(name, "leftCount")) { *v = *(int*)(c + 0xB4); return true; }   // Nades 2026-12-23: the grenades' number
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
     return false;
 }

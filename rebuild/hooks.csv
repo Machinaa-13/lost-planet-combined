@@ -151,3 +151,7 @@ address,target,file,effect,what
 0x00b209e0,"uVitalSuit::vfunc_174: thiscall (float, int shape, hit) RET 0xC",dll/src/lp1/lp1_tough.cpp,patch,"LP1 stages: Akrid hits on your side's VSs as LP1. [LP1Test] VsHitLp1 (Vs9 2026-12-22)"
 0x00b3a090,"uVitalSuit::vfunc_168: thiscall (2 args) RET 8",dll/src/lp1/lp1_tough.cpp,patch,"LP1 stages: LP1's VS weak-spot factor (x1.4, guarded x0.9). [LP1Test] VsHitLp1 (Vs9 2026-12-22)"
 0x016de4f4,"nDraw::g_dxgiFormatTable[27]: DWORD DXGI_FORMAT",dll/src/lp1/lp1_lm7.cpp,patch,"BC3_UNORM -> BC7_UNORM (no LP2 texture uses format word 27) for LP1 stages' BC7 lightmap twins. [LP1Look] SmoothLightmaps (Look7 2026-12-22)"
+0x00c77ed0,"uWeapon::vfunc_404_setupFromParam: thiscall (rows, flag) RET 8",dll/src/lp1/lp1_nades.cpp,patch,"LP1 stages, [Rules] Loadout=Game: uWp15 gets row copies that count throws (10 / 20, cost 1). [LP1Test] GrenadeThrows (Nades 2026-12-23)"
+0x00c9fc60,uWp15::vfunc_381 start count: thiscall short() RET 0,dll/src/lp1/lp1_nades.cpp,patch,answers from the row copy in use (Nades 2026-12-23)
+0x00c9fce0,uWp15::vfunc_382 most: thiscall short(int) RET 4,dll/src/lp1/lp1_nades.cpp,patch,answers from the row copy in use (Nades 2026-12-23)
+0x00c9fd70,uWp15::vfunc_383 cost per throw: thiscall short(int) RET 4,dll/src/lp1/lp1_nades.cpp,patch,answers from the row copy in use: the HUD's number (Nades 2026-12-23)
