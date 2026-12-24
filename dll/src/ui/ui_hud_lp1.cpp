@@ -175,6 +175,13 @@ void Put(const char* name, const Opt& o = Opt()) {
     if (e.spr < 0) return;
     Spr(o.set ? *o.set : g_ck, o.spr >= 0 ? o.spr : e.spr, e.x + o.dx, e.y + o.dy, o.col ? o.col : e.col, e.sx * o.sx, e.sy * o.sy);
 }
+float g_plate = 1;                             // Lp1HudValues::plate
+void Plate(const char* name, Opt o = Opt()) {  // a panel's dark plate
+    ImU32 c = o.col ? o.col : El(name).col;
+    int a = (int)((c >> IM_COL32_A_SHIFT) * g_plate + 0.5f);
+    o.col = WithA(c, a > 255 ? 255 : a);
+    Put(name, o);
+}
 void Bar(float x0, float y0, float w, float h, ImU32 top, ImU32 bot) {
     if (w <= 0.f) return;
     ImVec2 a(Rnd(X(x0)), Rnd(Y(y0))), b(Rnd(X(x0 + w)), Rnd(Y(y0 + h)));
@@ -238,7 +245,7 @@ float Tri(float period) {                      // LP1's triangle wave 0..1..0
 void Vitals(const Lp1HudValues& v, float ticks) {
     float full = v.vs ? 399.f : 168.f, life = Clamp1(v.life), w = full * life;
     M->trail = v.sample ? w : fmaxf(w, M->trail - ticks);
-    Put(v.vs ? "life_waku_vs" : "life_waku_hm");
+    Plate(v.vs ? "life_waku_vs" : "life_waku_hm");
     if (M->trail > w) Bar(114 + w, 52, M->trail - w, 16, kTrailTop, kTrailBot);
     bool low = life < (v.vs ? 0.2f : 0.3f), hot = low && (g_still || fmodf(M->t, 10) >= 6);
     if (life > 0) Bar(114, 52, w, 16, hot ? IM_COL32(255, 229, 21, 255) : kLifeTop, hot ? IM_COL32(214, 140, 10, 255) : kLifeBot);
@@ -246,7 +253,7 @@ void Vitals(const Lp1HudValues& v, float ticks) {
     int e = v.energy < 0 ? 0 : v.energy > 9999 ? 9999 : (int)v.energy;
     Opt plate;
     if (e == 0) plate.col = IM_COL32((int)(240 * (g_still ? 0.5f : Tri(32))), 0, 0, 128);
-    Put("t-eng_waku", plate);
+    Plate("t-eng_waku", plate);
     Put("126_t-eng_waku2");
     ImU32 c = v.energyState == 2 ? kOrange : e <= (v.vs ? 500 : 100) ? kRed : kWhite;
     const char* const place[4] = {"t-eng_suuji_4", "t-eng_suuji_3", "t-eng_suuji_2", "t-eng_suuji_1"};
@@ -255,7 +262,7 @@ void Vitals(const Lp1HudValues& v, float ticks) {
     float y = 0;
     if (v.teamShown) {                         // respawns left: LP1's team gauge
         float f = Clamp1(v.team);
-        Put("139_waku_team_0"); Put("157_gage_team_1");
+        Plate("139_waku_team_0"); Put("157_gage_team_1");
         Opt o; o.sx = f; o.col = f < 0.3f ? kBarRed : IM_COL32(255, 150, 30, 255);
         if (f > 0) Put("142_gage_team", o);
         Put("140_waku_team_1"); Put("141_mark_team");
@@ -267,7 +274,7 @@ void Vitals(const Lp1HudValues& v, float ticks) {
         const Lp1Partner& p = v.partners[i];
         float f = Clamp1(p.life);
         Opt a; a.dy = y + 4;                   // rows from 172, 22 apart
-        Put("144_waku_tanin_0", a);
+        Plate("144_waku_tanin_0", a);
         Opt b = a; b.sx = f; b.col = f < 0.3f ? kBarRed : IM_COL32(120, 200, 20, 255);
         if (f > 0) Put("147_gage_tanin", b);
         Put("145_waku_tanin_1", a);
@@ -291,7 +298,7 @@ const PanelNames kSmall[2] = {
 
 void PanelOf(const PanelNames& n, const Lp1Gun& g, bool left, float dx, float dy, float open = 1) {
     Opt pl; pl.dx = dx; pl.dy = dy; pl.sy = open;
-    Put(n.plate, pl);
+    Plate(n.plate, pl);
     if (!g.has || open < 1) return;            // an empty place keeps its empty plate
     const Look* l = FindLook(g, left);
     Opt o; o.dx = dx; o.dy = dy;
@@ -343,7 +350,7 @@ void Weapons(const Lp1HudValues& v, int right, float ticks) {
     s.offer = of.has ? of.id : nullptr;
 
     if (sm.has) PanelOf(kSmall[right], sm, left, s.smallDx, 0);
-    if (s.close > 0) { Opt o; o.sy = s.close / 8; Put(right ? "116_weapon_right_anim" : "115_weapon_left_anim", o); }
+    if (s.close > 0) { Opt o; o.sy = s.close / 8; Plate(right ? "116_weapon_right_anim" : "115_weapon_left_anim", o); }
     PanelOf(kMain[right], g, left, s.dx, s.dy);
     if (of.has && s.open > 0) PanelOf(kOffer[right], of, left, 0, 0, s.open / 4);
     if (right && v.vs && v.boost >= 0) {
@@ -497,6 +504,7 @@ void Centre(const Lp1HudValues& v, float ticks) {
         Put("122_bosslife_waku", o);
         Bar(343 + w, 656 + y, M->bossTrail[i] - w, 16, kTrailTop, kTrailBot);
         Bar(343, 656 + y, w, 16, kLifeTop, kLifeBot);
+        Txt(343, 640 + y, 15, 0, kWhite, v.bosses[i].name);   // LP1 shows none; Chris wants to keep it
     }
     if (!v.showPrompts) return;
     for (int i = 0; i < v.promptCount; i++) Prompt(v.prompts[i], 560 - 44.f * i, i == 0 && v.enterNoTeng, i == 0 ? v.hold : 0);
@@ -552,6 +560,7 @@ void Lp1HudDraw(ImDrawList* dl, float W, float H, float dt, const Lp1HudValues& 
     if (!dl || !Lp1HudReady()) return;
     M = &g_mem[v.sample ? 1 : 0];
     g_still = v.calm || v.sample;
+    g_plate = v.plate;
     float ticks = v.sample ? 0.f : fminf(dt, 0.25f) * 30;
     M->t = fmodf(M->t + ticks, 4800);
     if (M->unit != v.unit) {                   // into or out of a suit: nothing slides or trails over

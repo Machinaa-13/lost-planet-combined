@@ -2729,6 +2729,8 @@ void Lp1Body(const State& s, float dt) {
 
     Lp1HudValues v;
     v.sample = g_sample; v.calm = S.calm;
+    // HUD OPACITY thins everything drawn (HudFrame): at its default 95 % the plates are LP1's exact 50 %, at 100 % 75 %
+    v.plate = S.opacity >= 0.999f ? 1.5f : 1.f / 0.95f;
     v.showVitals = life; v.showWeapons = weapon;
     v.showReticle = s.drawn[MTarget] && !scope && !(S.keep & (1u << MTarget)) && s.life > 0.f;
     v.showRadar = (life || camp) && !(S.keep & (1u << MRader));
@@ -2769,7 +2771,7 @@ void Lp1Body(const State& s, float dt) {
         Lp1Arm& a = v.arm[1];
         a.shown = s.right[0].has && s.aim != 5 && (s.magShown || v.right.count == 0);
         a.mag = s.magPct / 100.f;
-        a.hot = s.magColor >= 2 && s.magPct > 0;
+        a.reloading = feel::g_set.rcState != 0;
         a.empty = v.right.has && !v.right.inf && v.right.count == 0;
         if (a.empty) a.mag = 0.f;
     }
@@ -2863,22 +2865,24 @@ void Lp1Body(const State& s, float dt) {
     // boss gauges: the same picks as DrawBoss, all as LP1's bar
     Lp1Boss bosses[6];
     int nb = 0;
-    auto boss = [&](float cur, float max) { if (nb < 6 && max > 0.f) { bosses[nb].name[0] = 0; bosses[nb++].life = cur / max; } };
+    auto boss = [&](float cur, float max, const std::string& name) {
+        if (nb < 6 && max > 0.f) { strncpy_s(bosses[nb].name, S.lp1BossName ? name.c_str() : "", _TRUNCATE); bosses[nb++].life = cur / max; }
+    };
     float cur, max;
     if ((camp || life) && !g_sample) {
         BYTE* b = CockpitBoss();
         bool lp2Gauge = TapNum("mc_BOSS.visibleBossGauge", 0, 0.f) > 0.5f, lp1Stage = EnemyNamesLp1Context();
         if (!lp1Stage) {
-            if (lp2Gauge && b && BossLife(b, &cur, &max)) boss(cur, max);
-            else if (lp2Gauge) boss(TapNum("mc_BOSS.setBossGauge", 0, 100.f), 100.f);
-            if (TapNum("mc_LastBoss.visibleLastBossGauge", 0, 0.f) > 0.5f) boss(TapNum("mc_LastBoss.setLastBossGauge", 0, 100.f), 100.f);
-            if (TapNum("mc_SHIP.visibleShipGauge", 0, 0.f) > 0.5f) boss(TapNum("mc_SHIP.setShipGauge", 0, 100.f), 100.f);
+            if (lp2Gauge && b && BossLife(b, &cur, &max)) boss(cur, max, BossName(b, nullptr));
+            else if (lp2Gauge) boss(TapNum("mc_BOSS.setBossGauge", 0, 100.f), 100.f, "TARGET");
+            if (TapNum("mc_LastBoss.visibleLastBossGauge", 0, 0.f) > 0.5f) boss(TapNum("mc_LastBoss.setLastBossGauge", 0, 100.f), 100.f, "TARGET");
+            if (TapNum("mc_SHIP.visibleShipGauge", 0, 0.f) > 0.5f) boss(TapNum("mc_SHIP.setShipGauge", 0, 100.f), 100.f, "SHIP");
         }
         void* units[3];
         const char* names[3];
         int n = Lp1MissionBosses(units, names, 3);
         for (int i = 0; i < n; i++)
-            if (!(!lp1Stage && lp2Gauge && units[i] == b) && BossLife((BYTE*)units[i], &cur, &max) && cur > 0.f) boss(cur, max);
+            if (!(!lp1Stage && lp2Gauge && units[i] == b) && BossLife((BYTE*)units[i], &cur, &max) && cur > 0.f) boss(cur, max, BossName((BYTE*)units[i], names[i]));
         g_bossBottom = 0.f;                    // LP1's bar is at the bottom: the toasts stay at the top
     }
     v.bosses = bosses; v.bossCount = nb;

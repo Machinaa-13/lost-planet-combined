@@ -57,6 +57,8 @@ struct Lp1HudValues {
     bool sample = false;        // the settings preview: own memory, nothing slides or blinks
     bool calm = false;          // Reduce flashing: nothing pulses or blinks
 
+    float plate = 1.f;          // strength of the panels' dark plates: 1 = LP1's (black, 50 %), 1.5 = 75 %
+
     const void* unit = nullptr; // what you control (only compared)
     bool vs = false;
     float life = 1.f;           // 0..1
