@@ -25,8 +25,9 @@ def _you_killed(s):   # odds' event list: "<class> <ptr> (YOU) (group n) at ... 
 
 def run(s):
     # Squad7 2026-12-24: the checks follow YOUR life. odds' lethal_hits counts every human the volume kills: on s105 the
-    # LP1 squad (uHm27 / uHm22, not parked by party off) stands next to you at the start, so one god-on lunge counted 3
-    # squad deaths (LP2f 14:27:57) and failed "god on: the lunge is not lethal" although you were never hit lethally.
+    # AI partners (players 1-3, uHm27, with [Rules] Lp1Partners=On; party off doesn't remove them) stand next to you, so
+    # one god-on lunge counted 3 partner deaths (LP2f 14:27:57) and failed "god on: the lunge is not lethal" although you
+    # were never hit lethally. LP1 has no squad on s105 (notes/engine/lp1.md, squad guard).
     s.party(False)
     s.cleanups.append(lambda: s.party(True))
     s.warp("lp1 105")   # any LP1 stage with an Akrid to own the volume
