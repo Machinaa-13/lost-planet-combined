@@ -10,6 +10,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _flow import shotui
 from hud_preview import _load, ROOT, P_HUD, R_WEAPON, R_SCALE
+from hud_preview import _diff as _diffbox
 
 
 def _diff(a, b):
@@ -60,3 +61,13 @@ def run(s):
     s.check("main menu: back to 100 %: the same picture (the menu video may show at the panel's edge)", n0 < max(50, n1 // 4), px=n0)
     s.call("write", "keys.sel", R_SCALE)
     take("scale_row")
+
+    # the full-screen preview (hold F) at the title: the menu goes away, the HUD stands over a dark picture
+    s.cleanups.append(lambda: s.call("write", "keys.peek", 0))
+    s.ok("write", "keys.peek", 1)
+    full = take("peek_full")
+    shown = s.read("keys.peek")
+    s.ok("write", "keys.peek", 0)
+    w, h = base.size
+    p1 = _diffbox(base, full, (0, int(h * 0.1), w // 2, int(h * 0.85)))
+    s.check("main menu: hold F shows the full-screen preview", shown == 1 and p1 > w * h * 0.02, peek=shown, px=p1)

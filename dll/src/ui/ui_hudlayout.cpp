@@ -104,7 +104,8 @@ float SnapAxis(float lo, float hi, float size, float margin, float th) {
     return best;
 }
 
-void Bar(ImDrawList* dl, const InputFrame& in, float W, float H) {
+// the key hints, two short rows under the title card; returns {width, height}; draws only with dl
+ImVec2 Bar(ImDrawList* dl, const InputFrame& in, float W, float H, float y) {
     struct K { const char* k; const char* l; };
     K kb[] = {{"CLICK", "Pick / drag"}, {"TAB", "Next piece"}, {"ARROWS", "Move"}, {"WHEEL", "Size"}, {"R", "Reset piece"},
               {"DEL", "Reset all"}, {"ENTER", "Save"}, {"ESC", "Cancel"}};
@@ -118,12 +119,13 @@ void Bar(ImDrawList* dl, const InputFrame& in, float W, float H) {
         for (int i = i0; i < i1; i++) t += TextWidth(Font::Small, h[i].k) + pad * 3.5f + TextWidth(Font::Small, h[i].l) + gap;
         return t - gap;
     };
-    int split = width(0, n) > W * 0.92f ? (n + 1) / 2 : n;   // narrow screens: two rows
-    float y = floorf(H * 0.27f);   // under the title card: the HUD's own corners stay clear
+    int split = (n + 1) / 2;   // two short rows
+    float y0 = y, maxW = fmaxf(width(0, split), width(split, n));
     for (int row = 0; row < 2; row++) {
         int i0 = row ? split : 0, i1 = row ? n : split;
         if (i0 >= i1) break;
         float total = width(i0, i1), x = floorf((W - total) * 0.5f);
+        if (!dl) { y += fs + pad * 5.f; continue; }
         dl->AddRectFilled(ImVec2(x - pad * 3.f, y - pad * 2.f), ImVec2(x + total + pad * 3.f, y + fs + pad * 2.f), WithA(col::RowFillDark, 200), H * 0.004f);
         for (int i = i0; i < i1; i++) {
             float kw = TextWidth(Font::Small, h[i].k) + pad * 2.f;
@@ -135,6 +137,7 @@ void Bar(ImDrawList* dl, const InputFrame& in, float W, float H) {
         }
         y += fs + pad * 5.f;
     }
+    return ImVec2(maxW + pad * 6.f, y - y0);
 }
 }  // namespace
 
@@ -240,7 +243,8 @@ bool HudLayoutFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame
             Text(dl, Font::Small, ImVec2(tx, ty), over ? col::DangerText : col::OrangeText, name);
         }
     }
-    // the title card, top centre
+    // the title card and the key hints, upper middle; they move to another height when a piece is under them, and the
+    // hints hide while dragging (nothing covers a piece)
     {
         float dx, dy;
         HudPiecePos(g_pick, &dx, &dy);
@@ -250,13 +254,30 @@ bool HudLayoutFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame
         const char* title = "HUD LAYOUT";
         float fs = FontSize(Font::Small), pad = H * 0.01f;
         float w = fmaxf(TextWidth(Font::Small, line), TextWidth(Font::Small, title)) + pad * 4.f;
-        ImVec2 c0(floorf((W - w) * 0.5f), floorf(H * 0.16f)), c1(floorf((W + w) * 0.5f), floorf(H * 0.16f + fs * 2.4f + pad * 2.f));
+        float cardH = fs * 2.4f + pad * 2.f;
+        ImVec2 bar = Bar(nullptr, in, W, H, 0.f);
+        float blockW = fmaxf(w, bar.x), blockH = cardH + (g_drag ? 0.f : H * 0.025f + bar.y);
+        static const float ys[] = {0.16f, 0.30f, 0.08f, 0.58f};   // (the reticle at 0.5 stays clear)
+        float by = H * ys[0];
+        int bestHits = 1 << 30;
+        for (float yk : ys) {   // the first height where no piece's box meets the block
+            float y0 = floorf(H * yk), x0 = (W - blockW) * 0.5f, m = H * 0.01f;
+            int hits = 0;
+            for (int p = 0; p < n; p++) {
+                ImVec2 lo, hi;
+                if (!HudPieceBox(p, true, &lo, &hi)) continue;
+                if (hi.x + m > x0 && lo.x - m < x0 + blockW && hi.y + m > y0 && lo.y - m < y0 + blockH) hits += 1 + (p == g_pick);
+            }
+            if (hits < bestHits) { bestHits = hits; by = y0; }
+            if (!hits) break;
+        }
+        ImVec2 c0(floorf((W - w) * 0.5f), by), c1(floorf((W + w) * 0.5f), floorf(by + cardH));
         dl->AddRectFilled(c0, c1, WithA(col::RowFillDark, 210), H * 0.004f);
         dl->AddRectFilled(ImVec2(c0.x, c0.y), ImVec2(c1.x, c0.y + H * 0.003f), col::Orange);
         Text(dl, Font::Small, ImVec2(c0.x + pad * 2.f, c0.y + pad), col::Heading, title, fs * 0.12f);
         Text(dl, Font::Small, ImVec2(c0.x + pad * 2.f, c0.y + pad + fs * 1.3f), Overlaps(g_pick) ? col::DangerText : col::Ice, line);
+        if (!g_drag) Bar(dl, in, W, H, floorf(c1.y + H * 0.025f + FontSize(Font::Small) * 0.3f));
     }
-    Bar(dl, in, W, H);
     (void)dt;
     return true;
 }
