@@ -50,15 +50,25 @@ public:
         _snprintf_s(app, _TRUNCATE, "%u", g_cfg.steamAppId);
         SetEnvironmentVariableA("SteamAppId", app);
         SetEnvironmentVariableA("SteamGameId", app);
-        // steam_api.dll is delay-loaded (Dummy/Local never need it); without it, the first call would throw
-        if (!LoadLibraryW((g_gameDir + L"\\steam_api.dll").c_str()) && !LoadLibraryW(L"steam_api.dll")) {
+        // XliveSetup: SteamSimulate=nosteam (test copies) fails here without loading steam_api or contacting Steam
+        if (!_stricmp(g_cfg.steamSimulate.c_str(), "nosteam")) {
+            Logf("steam: SteamSimulate=nosteam: start fails as if Steam were not running");
+            NetStatus("fail", "steam_not_running", "simulated");
+            return false;
+        }
+        // steam_api.dll is delay-loaded (Dummy/Local never need it); without it, the first call would throw.
+        // Only the game folder's copy (no search path: never some other program's steam_api.dll).
+        if (!LoadLibraryW((g_gameDir + L"\\steam_api.dll").c_str())) {
             Logf("steam: steam_api.dll not found next to the game (run work\\xlive\\install.bat from an SDK build)");
+            NetStatus("fail", "no_steam_api", "steam_api.dll is not in the game folder");
             return false;
         }
         SteamErrMsg err = {};
         ESteamAPIInitResult ir = SteamAPI_InitFlat(&err);
         if (ir != k_ESteamAPIInitResult_OK) {
             Logf("steam: SteamAPI_InitFlat failed (%d): %s. Is Steam running and signed in?", (int)ir, err);
+            NetStatus("fail", ir == k_ESteamAPIInitResult_NoSteamClient ? "steam_not_running"
+                              : ir == k_ESteamAPIInitResult_VersionMismatch ? "steam_version" : "steam_init", err);
             return false;
         }
         SteamAPI_ManualDispatch_Init();
@@ -68,7 +78,11 @@ public:
         mm_ = SteamAPI_SteamMatchmaking();
         nm_ = SteamAPI_SteamNetworkingMessages_SteamAPI();
         nu_ = SteamAPI_SteamNetworkingUtils_SteamAPI();
-        if (!user_ || !friends_ || !mm_ || !nm_ || !nu_) { Logf("steam: an interface is missing"); return false; }
+        if (!user_ || !friends_ || !mm_ || !nm_ || !nu_) {
+            Logf("steam: an interface is missing");
+            NetStatus("fail", "steam_version", "an interface is missing");
+            return false;
+        }
         self_ = SteamAPI_ISteamUser_GetSteamID(user_);
         SteamAPI_ISteamNetworkingUtils_InitRelayNetworkAccess(nu_);
         Logf("steam: signed in as %016llx '%s' (app %u), lobby tag '%s' version '%s'", self_, SelfName().c_str(),
@@ -123,8 +137,23 @@ public:
                 auto* r = (LobbyMatchList_t*)buf;
                 PlatformEvent e;
                 e.type = PEvt::LobbyList;
-                for (uint32 i = 0; !failed && i < r->m_nLobbiesMatching; i++)
-                    e.lobbies.push_back(SteamAPI_ISteamMatchmaking_GetLobbyByIndex(mm_, (int)i));
+                // XliveSetup: the version key is checked here, not in the Steam filter, so a game of another
+                // version is seen and named ("your friend has another version") instead of silently missing
+                int other = 0;
+                std::string otherVer;
+                for (uint32 i = 0; !failed && i < r->m_nLobbiesMatching; i++) {
+                    uint64_t l = SteamAPI_ISteamMatchmaking_GetLobbyByIndex(mm_, (int)i);
+                    const char* v = SteamAPI_ISteamMatchmaking_GetLobbyData(mm_, l, "ver");
+                    if (v && g_cfg.versionKey == v) { e.lobbies.push_back(l); continue; }
+                    other++;
+                    otherVer = v ? v : "";
+                }
+                if (failed) NetNote("search_failed", "Steam lobby search failed");
+                else if (e.lobbies.empty() && other) {
+                    char d[160];
+                    _snprintf_s(d, _TRUNCATE, "%d|%s|%s", other, otherVer.c_str(), g_cfg.versionKey.c_str());
+                    NetNote("other_version", d);
+                }
                 Push(e);
             }
             break;
@@ -254,7 +283,6 @@ public:
     }
     void LobbyRequestList() override {
         SteamAPI_ISteamMatchmaking_AddRequestLobbyListStringFilter(mm_, "tag", g_cfg.lobbyTag.c_str(), k_ELobbyComparisonEqual);
-        SteamAPI_ISteamMatchmaking_AddRequestLobbyListStringFilter(mm_, "ver", g_cfg.versionKey.c_str(), k_ELobbyComparisonEqual);
         SteamAPI_ISteamMatchmaking_AddRequestLobbyListDistanceFilter(mm_, k_ELobbyDistanceFilterWorldwide);
         listCall_ = SteamAPI_ISteamMatchmaking_RequestLobbyList(mm_);
     }

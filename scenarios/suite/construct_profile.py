@@ -26,7 +26,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.a
 def progress(s):
     game = os.path.join(ROOT, "game", s.copy)
     out = {}
-    for p in sorted(glob.glob(os.path.join(os.path.expanduser("~"), "Documents", "CAPCOM", "LOST PLANET 2", "*", "*Save*"))):
+    for p in sorted(glob.glob(os.path.join(ROOT, "game", s.copy, "lpc-docs", "CAPCOM", "LOST PLANET 2", "*", "*Save*"))):
         out["save " + os.path.basename(os.path.dirname(p))] = hashlib.sha1(open(p, "rb").read()).hexdigest()[:12]
     for f in ("LPCStats.ini", "LPCUnlocks.ini"):
         p = os.path.join(game, f)

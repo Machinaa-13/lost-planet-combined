@@ -134,12 +134,14 @@ SAVES = os.path.join(os.path.expanduser("~"), "Documents", "CAPCOM", "LOST PLANE
 SAVE_FILE = "Lostplanet2.Lostplanet2Save-capcom"
 
 
-def seed_save(profile):
+def seed_save(copy, profile):
     """The profile's save starts as a copy of Player1's (read only), once: a new save has campaign progress 77
     (aArea_OP_1) and LP2 refuses to join a session in a later chapter (alert 0x85 "not yet completed the chapter
     being played"; the LP1 stages run in aArea_1_08 = 78). A marker file says we made it; later runs keep it."""
     import shutil
-    d = os.path.join(SAVES, profile)
+    # XliveSetup 2026-12-24: each copy keeps its saves under its own SaveRoot (gamecopy\saveguard.py), never in
+    # Documents; Player1's save there is only read
+    d = os.path.join(GAME, copy, "lpc-docs", "CAPCOM", "LOST PLANET 2", profile)
     mark = os.path.join(d, "coop_pair.seeded")
     src = os.path.join(SAVES, "Player1", SAVE_FILE)
     if os.path.exists(mark) or not os.path.isfile(src):
@@ -239,8 +241,8 @@ def up(a):
         say(f"WARNING: running copies with Backend=Local (they hear our broadcasts): {', '.join(others)}")
     configure(a.host, "CoopHost")
     configure(a.guest, "CoopGuest")
-    seed_save("CoopHost")
-    seed_save("CoopGuest")
+    seed_save(a.host, "CoopHost")
+    seed_save(a.guest, "CoopGuest")
     if a.xlive:
         install_xlive(a.host, a.xlive)
         install_xlive(a.guest, a.xlive)

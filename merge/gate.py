@@ -628,7 +628,7 @@ def main(a):
         sys.exit(train.run_speculative(a))
     if a.train is not None:
         import train
-        sys.exit(train.run_train(a))
+        sys.exit(train.run_train_guarded(a))
     if a.branch or (not a.marks and ml.rev(ml.WORK, "refs/heads/" + ml.team_branch(a.name))):
         branch_gate(a)
     else:
@@ -678,6 +678,13 @@ def _locked_main():
                 print("not queued: %s\n(safeargs.check(__doc__) as the first line of the script, or argparse; "
                       "lp1-port\\safeargs.py, merge\\test_safeargs.py)" % "\n            ".join(
                           "%s: %s" % x for x in sorted(careless.items())))
+                sys.exit(2)
+            import test_lpcguard     # 2026-12-24: a converter that writes through a copy's hard link neither
+            raw = test_lpcguard.problems_of_branch(ml.WORK, a.branch or ml.team_branch(a.name))
+            if raw:
+                print("not queued: %s\n(import lpcio; with lpcio.open(path, \"wb\") as f: ... - lp1-port\\lpcio.py. A file that "
+                      "never lies in a game folder: RAW_OK in merge\\test_lpcguard.py)" % "\n            ".join(
+                          "%s: %s" % x for x in sorted(raw.items())))
                 sys.exit(2)
         sys.exit(train.queue_remove(a) if a.unqueue else train.queue_add(a))
     if a.speculate:   # Turbo2: its own worktree / copies / folders; one speculation at a time (its own lock)

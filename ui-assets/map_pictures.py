@@ -20,6 +20,8 @@ WORK = os.path.dirname(HERE)
 ROOT = os.path.dirname(WORK)
 sys.path.insert(0, os.path.join(ROOT, "work", "door"))
 import door  # noqa: E402
+sys.path.append(os.path.join(WORK, "lp1-port"))
+import lpcio  # noqa: E402
 
 AGENT = "map_pictures"
 
@@ -53,10 +55,8 @@ def warp_args(key):
 
 
 def write_replace(path, data):
-    tmp = path + ".tmp"
-    with open(tmp, "wb") as f:
+    with lpcio.open(path, "wb") as f:
         f.write(data)
-    os.replace(tmp, path)
 
 
 def picture(copy, key, out_dir):

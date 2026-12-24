@@ -28,6 +28,7 @@ Units: centimetres, y up. Layout below in metres (M()).
 import argparse, json, math, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_mod, lp1_sbc, stage_mod, build_stage
 sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "xfs"))
 sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "osf"))
@@ -673,9 +674,7 @@ def main():
     put(D + "\\ObjSet_dev.osf", ob)
     man["objset"] = picked
     arc = merge_units(a.out)
-    tmp = P(D + "\\dev_units.arc") + ".tmp"
-    arc.save(tmp, version=8)
-    os.replace(tmp, P(D + "\\dev_units.arc"))
+    arc.save(P(D + "\\dev_units.arc"), version=8)
     man["files"].append(dict(path=D + "\\dev_units.arc", entries=len(arc.entries), bytes=os.path.getsize(P(D + "\\dev_units.arc"))))
     # trigger / spawn zones out of reach, spawn set, script list
     ah_name, ah, nah = layout_off("rAreaHitLayout")

@@ -38,6 +38,7 @@ floormat.bin: 'LPFM', u32 1, u32 nvert, u32 ntri, f32 x0, f32 z0, f32 cell, u32 
 import argparse, collections, json, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio  # noqa: E402
 import mtlib  # noqa: E402
 import lp1_sound_fmt as F  # noqa: E402
 import lp1_hivesound as HS  # noqa: E402
@@ -771,9 +772,8 @@ def main():
     os.makedirs(a.out, exist_ok=True)
     mp = os.path.join(a.out, "voice", "manifest_unitsfx.json")
     os.makedirs(os.path.dirname(mp), exist_ok=True)
-    with open(mp + ".tmp", "w") as f:
+    with lpcio.open(mp, "w") as f:
         json.dump(man, f, indent=1)
-    os.replace(mp + ".tmp", mp)
 
 
 if __name__ == "__main__":

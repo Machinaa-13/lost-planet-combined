@@ -17,6 +17,7 @@ Only materials whose LP1 material has its own _CM, an _SM and a lightmap.
 stage_mod calls run() for SHINE_STAGES as its last step, so a full rebuild gives the same files."""
 import argparse, os, struct, sys
 import numpy as np
+import lpcio
 import lp1_geo, lp1_mod, lp1_tex, lp1_texdec, mtlib
 
 SHINE_STAGES = set(s for s in os.environ.get("LPC_SHINE_STAGES", "s111").split(",") if s)
@@ -182,9 +183,7 @@ def run(stage, game, out, log=print):
         mdl.tex_raw = None
         dst = os.path.join(out, e.name + ".mod")
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        if os.path.exists(dst):
-            os.remove(dst)      # pool copies hold hard links: never write one in place
-        open(dst, "wb").write(mdl.encode())
+        lpcio.write(dst, mdl.encode())
         rep[e.name] = done
         log(e.name)
         for d in done:

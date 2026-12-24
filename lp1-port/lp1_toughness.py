@@ -15,6 +15,7 @@ shotgun / grenades / VS gatling (not measured: their LP1 / LP2 ratio may differ 
 import argparse, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio  # noqa: E402
 import mtlib  # noqa: E402
 
 # class: (LP1 life, ours class life)
@@ -198,10 +199,8 @@ def main():
     print(text)
     if not a.dry:
         p = os.path.join(a.out, "lp1_toughness.ini")
-        tmp = p + ".tmp"
-        with open(tmp, "w", newline="") as f:
+        with lpcio.open(p, "w", newline="") as f:
             f.write(text)
-        os.replace(tmp, p)   # a new file (never writes through a hard link)
         print("written", p)
 
 

@@ -30,6 +30,7 @@ import math, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "motion"))
+import lpcio
 import lmt as lmt2          # work\motion\lmt.py (Kinesis): LP2 v0x38 reader / writer
 
 HDR28, TRACK28 = 0xC0, 0x20
@@ -344,7 +345,7 @@ def main(argv):
         return 0
     if argv[0] == "convert":
         d = open(argv[1], "rb").read()
-        open(argv[2], "wb").write(to_lp2(d))
+        lpcio.write(argv[2], to_lp2(d))
         return 0
     if argv[0] == "info":
         d = open(argv[1], "rb").read()

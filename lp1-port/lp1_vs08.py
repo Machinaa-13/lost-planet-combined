@@ -29,6 +29,7 @@ LP1's tan vs00; [LP1Test] Lp1Vs00Model=1).
 import argparse, collections, json, math, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_tex, stage_mod, lp1_shade
 import lp1_char as K
 
@@ -515,9 +516,8 @@ def main():
     files["report.json"] = json.dumps(rep2, indent=1).encode()
     for fn, d in files.items():
         p = os.path.join(out_dir, fn)
-        with open(p + ".tmp", "wb") as f:
+        with lpcio.open(p, "wb") as f:
             f.write(d)
-        os.replace(p + ".tmp", p)
     print("written to", out_dir)
 
 

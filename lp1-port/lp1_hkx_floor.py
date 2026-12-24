@@ -8,6 +8,7 @@ stage (textures, models, collision), so an install can switch a stage's floor wi
 import argparse, os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lpcio
 import mtlib, lp1_hkx, lp1_mopp
 
 GAME_LPC = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc")
@@ -25,10 +26,8 @@ def main():
             raise RuntimeError("%s hkx: %s" % (s, chk["bad"][:3]))
         path = os.path.join(a.out, "havokdata", "hav%s.hkx" % s)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        tmp = path + ".tmp"
-        with open(tmp, "wb") as f:
+        with lpcio.open(path, "wb") as f:
             f.write(hkx)
-        os.replace(tmp, path)
         print("%s: %s (%d bytes, %d triangles, %d vertices, MOPP %d bytes)" % (s, path, len(hkx), len(ht), len(hv), len(code)))
 
 

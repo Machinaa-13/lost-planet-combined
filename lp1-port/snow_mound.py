@@ -21,6 +21,7 @@ Source: game\\LP2\\nativePC\\arcXmlTmpPC\\aPowerOn.arc (a copy of the Steam inst
 import argparse, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_tex
 
 POWERON = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "arcXmlTmpPC", "aPowerOn.arc")
@@ -82,9 +83,8 @@ def recolor(tex):
 
 def write(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".tmp", "wb") as f:
+    with lpcio.open(path, "wb") as f:
         f.write(data)
-    os.replace(path + ".tmp", path)
 
 
 def main():

@@ -184,7 +184,13 @@ struct Run { u8* unit; double at; };   // units given a route goal (Lp1RouteVeto
 constexpr int kRun = 32;
 Run g_run[kRun];
 volatile LONG g_runVetoes;
+// Squad7 2026-12-24: two thinks run their scripts on two threads at once (s121: both pirates of group 51 get CMD
+// 0x60000019 in the same frame); without the lock both took the same free slot and one pirate was not in g_run, so the
+// brain's next (0, 0) ended its run step after one frame and it stood (about half the runs).
+SRWLOCK g_runLock = SRWLOCK_INIT;
 void RunTrack(u8* unit) {
+    AcquireSRWLockExclusive(&g_runLock);
+    struct Unlock { ~Unlock() { ReleaseSRWLockExclusive(&g_runLock); } } unlock;
     int free = -1, old = 0;
     for (int i = 0; i < kRun; i++) {
         if (g_run[i].unit == unit) { g_run[i].at = LpcTestNow(); return; }
@@ -236,7 +242,9 @@ void OnLoad(const char* stage) {
 void OnUnload(const char*) {
     InterlockedExchange(&g_stageNo, -1);
     Lp1RouteStage(nullptr);
+    AcquireSRWLockExclusive(&g_runLock);
     for (Run& x : g_run) x.unit = nullptr;
+    ReleaseSRWLockExclusive(&g_runLock);
 }
 const Lp1StageHook kHook = {"akai: LP1's Akrid AI scripts (Foes2)", nullptr, OnLoad, nullptr, nullptr, OnUnload};
 
@@ -281,7 +289,12 @@ bool Lp1RouteVeto(BYTE* unit, int mode, int step) {
         if (g_run[i].unit != unit) continue;
         u8 m = 0xFF, st = 0, sub = 3;
         Rd(unit + 0x19, &m); Rd(unit + 0x1A, &st); Rd(unit + 0x1B, &sub);
-        if (m != 0 || st < 0x70 || st > 0x7B || LpcTestNow() - g_run[i].at > 60.0) { g_run[i].unit = nullptr; return false; }
+        if (m != 0 || st < 0x70 || st > 0x7B || LpcTestNow() - g_run[i].at > 60.0) {
+            AcquireSRWLockExclusive(&g_runLock);
+            if (g_run[i].unit == unit) g_run[i].unit = nullptr;
+            ReleaseSRWLockExclusive(&g_runLock);
+            return false;
+        }
         // substep 3 = arrived (bit 21) or LP2's path search (0x00FB8EA0) failed: let it end. s121: group 51's #82 at
         // (-21163 -11402 76522) fails every time (on the nav mesh, same component as the node; asking again every frame
         // or every 0.5 s, or a straight move (substep 2) did not move it: Squad7 2026-12-23, R8..R11). Cause: two crates

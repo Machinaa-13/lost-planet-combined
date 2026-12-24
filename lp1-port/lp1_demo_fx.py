@@ -28,9 +28,16 @@ HOLD_TO_SET_END = os.environ.get("LP1FX_HOLD", "1") == "1"   # Cine2 2026-11-24 
 OFFSET_JOINTS = os.environ.get("LP1FX_OFFSET_JOINTS", "d22x00_07_h,d22x00_41_h")
 # Cine9 2026-11-29: steady lamps (see held_static); LP1FX_HOLD_STATIC=0 = the old blinking envelope
 HOLD_STATIC = os.environ.get("LP1FX_HOLD_STATIC", "1") == "1"
+# Cine14 2026-12-24 (d22x02: the VS's thruster jets burned on after LP1 had put them out, even through the title at f3138):
+# an actor emitter ends its set by "finish" (LP2 0x005B3AB0; mEndType is still 0 when the set goes to none), which only stops
+# the emission, and a particle held 0xFFFF ticks then lives 36 more minutes. Common +0x1E0 bit 0 = LP2's own "particles go
+# to their fade-out when the emitter ends" (element +0x1DC bit 29 -> tickFadeTimed 0x005ED2C0). 0 = the old behaviour.
+HOLD_ENDS = os.environ.get("LP1FX_HOLD_ENDS", "1") == "1"
 # Room1 2026-12-23: the same for LP1 quads whose motion block is all zeros (the cockpits' monitor text, d22x00_03_v and
 # d22x02_vs00r2 / r3: it pulsed every 8 frames, LP1's is steady); 0 = only motion kind 0, as before
 HOLD_STILL_QUADS = os.environ.get("LP1FX_HOLD_STILL_QUADS", "1") == "1"
+# Room1 2026-12-24: not for LP1's point lights with the same envelope (d11x00_armlight00 7, d70000_02_w 4): they have a looping
+# colour curve (alpha 255 / 50 / 255 at ticks 0 / 10 / 20) and do pulse in LP1 (read live: 1.06 .. 0.22, 20 frames).
 # Lumen10 2026-12-02: glare halo for LP1 type-13 elements in the glare pass (see the element loop)
 GLARE_HALO = os.environ.get("LP1FX_GLARE_HALO", "1") == "1"
 GLARE_K = float(os.environ.get("LP1FX_GLARE_K", "0.04"))   # head width (cm) -> sprite size (m) x 4: f1331 checked
@@ -125,8 +132,14 @@ NO_HALO_SETS = [x for x in os.environ.get("LP1FX_DEMO_NO_HALO", "d22x00_07_h").l
 # glows, warning lamps) are LP1 quads of plane 1 (YZ, mirrored); QUAD_STAND's turn for plane 1 was never checked and showed them
 # edge-on, as thin upright lines. LP1's own planes and angles (quad_exact) put them flat on the panel.
 COCKPIT_QUADS = "d22x00_03_v,d22x02_011_v,d22x02_081_v,d22x02_181_v,d22x02_vs00r2,d22x02_vs00r3"
+# Room1 2026-12-23 (d22x00 f899, the goggles' star twice LP1's): the NEVEC visor lamps are LP1 quads of plane 4 (facing out of the
+# lens), 2.4 x 0.8 cm. Planes 4-6 took neither quad rule and became square sprites: a thick soft band over the lens.
+VISOR_QUADS = "d22x00_07_h,d22x06_01_h,d22x01_00_h"
+# Room1 2026-12-24: d11x00's window light: six quads 67 x 245 / 36 x 219 cm in the high windows and one by the table. As squares
+# the glow under the windows was gone (distance to LP1 square -> exact: f350 13.4 -> 10.4, f1734 20.0 -> 16.3, f1806 15.2 -> 10.0).
+WINDOW_QUADS = "d11x00_s700,d11x00_05_s"
 EXACT_QUADS = [x for x in os.environ.get("LP1FX_EXACT_QUADS",
-               "d22x06_3,d22x06_5,d22x01_03_s," + COCKPIT_QUADS).lower().split(",") if x]
+               "d22x06_3,d22x06_5,d22x01_03_s," + COCKPIT_QUADS + "," + VISOR_QUADS + "," + WINDOW_QUADS).lower().split(",") if x]
 
 
 def still_quad(lel):
@@ -137,6 +150,18 @@ def still_quad(lel):
         return False
     mo = lel.motion
     return not any(struct.unpack_from("<3f", lel.b, mo)) and not any(struct.unpack_from("<8f", lel.b, mo + 0x10))
+
+
+def hold_forever(el2):
+    """the element's particles hold 0xFFFF ticks (bit 0 of the envelope flags off), and fade out once the set is ended"""
+    env = bytearray(el2.blocks[2])
+    L.setf(env, 0x004, "HH", 0xFFFF, 0)
+    env[0xE] &= 0xFE
+    el2.blocks[2] = bytes(env)
+    if HOLD_ENDS:
+        c = bytearray(el2.blocks[0])
+        L.setf(c, 0x1E0, "I", struct.unpack_from("<I", c, 0x1E0)[0] | 1)
+        el2.blocks[0] = bytes(c)
 
 
 def held_static(el2, lel=None):
@@ -301,10 +326,7 @@ def convert_demo(demo, game, log=print, lpc_out=None):
                     # only while the emitter emits): the one-slot pool's particle lived hold + fade-out ticks, faded, died
                     # and was re-emitted a tick later (07_h: dips every 4 ticks, the big glow sprite decayed over 14).
                     # As lp1_ak10_fx: envelope hold 0xFFFF ticks, flag off; the record's unit still ends it.
-                    env2 = bytearray(el2.blocks[2])
-                    L.setf(env2, 0x004, "HH", 0xFFFF, 0)
-                    env2[0xE] &= 0xFE
-                    el2.blocks[2] = bytes(env2)
+                    hold_forever(el2)
                     rep["held_static"] = rep.get("held_static", 0) + 1
                 # Cine7 2026-11-26: LP1 key curve 1 (emitter shape over the emit ticks) -> slices (shape_slices)
                 trail13 = s.elements[inst["elem"]].type == 13 and not TYPE13_TRAILS   # End13 (TYPE13_TRAILS)
@@ -321,10 +343,7 @@ def convert_demo(demo, game, log=print, lpc_out=None):
                 # held_static lamps (its LP1 fade 'hold 2 + out 2' blinked the 07_h visor halo, demo_visor_glow)
                 if lp1e.type == 13 and el2.kinds[1] == 1 and el2.blocks[2] and len(el2.blocks[2]) >= 0x10 and \
                         struct.unpack_from("<H", el2.blocks[0], 0xAC)[0] == 0 and struct.unpack_from("<H", el2.blocks[0], 0xB4)[0] == 0:
-                    env3 = bytearray(el2.blocks[2])
-                    L.setf(env3, 0x004, "HH", 0xFFFF, 0)
-                    env3[0xE] &= 0xFE
-                    el2.blocks[2] = bytes(env3)
+                    hold_forever(el2)
                     rep["held_static"] = rep.get("held_static", 0) + 1
                 if GLARE_HALO and lp1e.type == 13 and lp1e.b[lp1e.o + 0x158] and esl.split(B)[-1].lower() not in NO_HALO_SETS:
                     v = struct.unpack_from("<I", el2.blocks[1], 0x48)[0]
@@ -336,6 +355,7 @@ def convert_demo(demo, game, log=print, lpc_out=None):
                         e4 = None; why["glare halo: %s" % ex] = why.get("glare halo: %s" % ex, 0) + 1
                     if e4:
                         blk4 = bytearray(e4.blocks[0]); L.setf(blk4, 0, "I", 0xFFFFFFFF); e4.blocks[0] = bytes(blk4)
+                        hold_forever(e4)   # Cine14: the halo's envelope is 0xFFFF ticks too (lp1_effects force_sprite)
                         els.append(e4); kept.append((k_inst, e4))
                         by_joint.setdefault(max(joints[k_inst], 0), []).append(e4)
                         rep["glare_halos"] = rep.get("glare_halos", 0) + 1

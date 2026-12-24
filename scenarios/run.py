@@ -656,6 +656,17 @@ class PullQueue:
             pass
 
 
+def lpc_guard():
+    """gamecopy\\saveguard.py's lpc_guard(where, say) -> True on an alarm; None in a tree without it."""
+    try:
+        if os.path.join(WORK, "gamecopy") not in sys.path:
+            sys.path.append(os.path.join(WORK, "gamecopy"))
+        import saveguard
+        return saveguard.lpc_guard
+    except (ImportError, AttributeError):
+        return None
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("target", help="a scenario .py or a folder of them (e.g. work\\scenarios\\suite)")
@@ -728,6 +739,12 @@ def main():
         say("no scenarios")
         return 1
     res = {"copy": a.copy, "started": datetime.datetime.now().isoformat(timespec="seconds"), "results": []}
+    # Turbo3 2026-12-24: did something else than install.py write into Chris's game\\LP2 lpc data (through a copy's hard
+    # link)? Compared before and after the run, 0.4 s. In a train (LPC_RUN_CONTEXT) the train itself does it once.
+    guard = None if os.environ.get("LPC_RUN_CONTEXT") else lpc_guard()
+    if guard and guard("before the run on game\\%s, %s" % (a.copy, a.agent), say):
+        say("REFUSED: nothing was run (LPC ALARM above)")
+        return 9
     if q:
         res["pull"] = a.pull
     pid = None
@@ -862,12 +879,19 @@ def main():
         wd.stop = True
         if wd.notes:
             res["watchdog"] = wd.notes
+    if guard:
+        res["lpc_alarm"] = guard("after the run on game\\%s, %s: %s" % (a.copy, a.agent, ", ".join(
+            r["scenario"] for r in res["results"])[:300]), say)
+        if res["lpc_alarm"]:
+            res["verdict"] = "FAIL"
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w", encoding="utf-8") as f:
         json.dump(res, f, indent=1)
     if q and not res["results"]:
         say("no scenarios (the queue was empty)")
     say("\n%s: %s  (%s)" % (res["verdict"], " ".join("%s %d" % kv for kv in sorted(counts.items())), out))
+    if res.get("lpc_alarm"):
+        return 9
     if res.get("wedged"):
         return 4
     return 1 if bad else 0
