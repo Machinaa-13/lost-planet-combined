@@ -96,7 +96,7 @@ def run(s):
     s.cleanups.append(lambda: (s.call("time", "resume"), s.call("time", "scale", 1), s.call("demopost", "tune", "gl", 1),
                                s.call("mission", "demo", "skip")))
     a = _shots(s, "d22x00")
-    # white pixels of the ceiling (LP1 f3118 LAMP_LP1)
+    # white pixels of the ceiling (LP1 f3118: 17000)
     white = [_count(im, (400, 0, 1280, 200), lambda r, g, c: min(r, g, c) > 230) for im in a["lamps"]]
     s.check("ceiling lamps glow like LP1's stars", white[1] > 2.5 * white[0] and white[1] > 5000, off=white[0], on=white[1])
     red = [_count(im, (0, 150, 1280, 290), lambda r, g, c: r > 60 and r - g > 30) for im in a["goggles"]]
