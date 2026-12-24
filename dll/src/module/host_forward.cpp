@@ -64,6 +64,7 @@ namespace rb {
 void* CameraIfFresh() FWD(void*, nullptr, "rb::CameraIfFresh", (), ())
 void* Camera() FWD(void*, nullptr, "rb::Camera", (), ())
 void LogCameraState() FWDV("rb::LogCameraState", (), ())
+void NoteFrame() FWDV("rb::NoteFrame", (), ())   // Turbo3 2026-12-23
 
 std::vector<SwitchInfo> Switches() {
     std::vector<SwitchInfo> v(256);
