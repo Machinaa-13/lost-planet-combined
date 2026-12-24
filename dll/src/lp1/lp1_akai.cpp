@@ -269,7 +269,8 @@ bool Lp1RouteVeto(BYTE* unit, int mode, int step) {
         if (m != 0 || st < 0x70 || st > 0x7B || LpcTestNow() - g_run[i].at > 60.0) { g_run[i].unit = nullptr; return false; }
         // substep 3 = arrived (bit 21) or LP2's path search (0x00FB8EA0) failed: let it end. s121: group 51's #82 at
         // (-21163 -11402 76522) fails every time (on the nav mesh, same component as the node; asking again every frame
-        // or every 0.5 s, or a straight move (substep 2) did not move it: Squad7 2026-12-23, R8..R11). Open.
+        // or every 0.5 s, or a straight move (substep 2) did not move it: Squad7 2026-12-23, R8..R11). Cause: two crates
+        // marked the polygons around the node (lp1_objblock.cpp drops those marks on LP1 stages).
         if (sub >= 3) return false;
         InterlockedIncrement(&g_runVetoes);
         return true;
