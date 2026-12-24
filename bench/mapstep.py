@@ -24,6 +24,7 @@ def run(out, ref=None):
         data["games"][game], order = pack_game(game, title, ref)
         c = collections.Counter(f.state for f in order); n = len(order)
         print(f"{game}: {n} functions: " + ", ".join(f"{s} {c[s]} ({100 * c[s] / n:.2f} %)" for s in T.STATES))
+        print("  " + ", ".join(f"{k} {v} ({100 * v / n:.1f} %)" for k, v in T.parts(game, ref)))
     data["made"] = "Made %s. Names and numbers only, no game code." % datetime.datetime.now().strftime("%d %b %Y, %H:%M")
     with open(os.path.join(T.HERE, "map_template.html"), encoding="utf-8") as f:
         page = f.read()

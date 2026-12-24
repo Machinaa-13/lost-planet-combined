@@ -10,6 +10,7 @@ LP1 sources: work\\function-map\\lp1_names.csv, then harvest, then resolved.csv.
 Rule per address (decide()): an equal name is nothing; a name that extends the current one (vfunc_11 -> vfunc_11_getResource)
 or a better kind of name (FUN_ < vfunc_NN/shared_ < real name) replaces it; a worse or less specific one is ignored;
 two different names of the same kind are a CONFLICT: the current name stays, both go to conflicts.csv.
+A name with confidence "does" (it only says what the code does, the purpose is not known) gives way to any purpose name.
 
 Outputs (write()): merged_lp2.csv / merged_lp1.csv (address,kind,namespace,name,origin,confidence,evidence; non-default
 names only; what ApplySync.java applies to the main Ghidra projects) and conflicts.csv. gen_symbols.py uses merge().
@@ -64,6 +65,8 @@ def decide(cur, cand):
     if (cur.namespace, cur.name) == (cand.namespace, cand.name):
         return "same"
     qc, qn = cur.quality, cand.quality
+    if qc == qn == 2 and (cur.confidence == "does") != (cand.confidence == "does"):
+        return "take" if cur.confidence == "does" else "keep"
     if cand.name.startswith(cur.name + "_") and (cand.namespace == cur.namespace or qc < 2):
         return "take"
     if cur.name.startswith(cand.name + "_"):
@@ -115,6 +118,8 @@ def merge(game, use_harvest=True):
     def offer(cand, ctype):
         cur = funcs.get(cand.address)
         d = decide(cur, cand)
+        if d == "same" and cand.confidence and "does" in (cand.confidence, cur.confidence):
+            cur.confidence = cand.confidence      # function_map.csv has the name without its mark
         if d == "take":
             if cur is None:
                 stats["new"] += 1
@@ -278,7 +283,7 @@ def harvested_extras(game, conflicts):
     return comments, fields
 
 
-NOTE_RE = re.compile(r"^Names\w* [\d-]+ \((code only|automatic by its slot)[^)]*\): (.+?)(?: \[[^\[\]]*\])?$")
+NOTE_RE = re.compile(r"^Names\w* [\d-]+ \((code only|automatic by its slot|only what it does)[^)]*\): (.+?)(?: \[[^\[\]]*\])?$")
 
 
 def naming_notes(path, comments):
@@ -289,9 +294,9 @@ def naming_notes(path, comments):
         m = NOTE_RE.match(" ".join((r.get("evidence") or "").split()))
         a = int(r["address"], 16) if m else 0
         if m and (a, "plate") not in have:
-            how = "read from the code" if m.group(1) == "code only" else "automatic, by its slot"
-            comments.append(dict(address="0x%08x" % a, type="plate", origin="names",
-                                 text="%s  (%s, not checked in the game)" % (m.group(2), how)))
+            how = {"code only": "read from the code", "only what it does": "only what the code does, purpose not known"}
+            comments.append(dict(address="0x%08x" % a, type="plate", origin="names", text="%s  (%s, not checked in the game)" % (
+                m.group(2), how.get(m.group(1), "automatic, by its slot"))))
 
 
 FIELD_TYPE = re.compile(r"^(u8|s8|bool|u16|s16|u32|s32|f32|vec3|vec4|quat|ptr|(ptr|obj):[A-Za-z_][\w:]*)$")

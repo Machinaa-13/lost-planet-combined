@@ -11,6 +11,7 @@ What it does per row:
   function: looks the address up in function-map\function_map.csv (must be a function start).
     - default name (FUN_..., source DEFAULT)      -> replaced by namespace::name
     - structural MT name (vfunc_NN, shared_xxxx) -> becomes vfunc_NN_<name> (slot kept, namespace kept)
+    - a name marked "does" in names_to_apply.csv (only what the code does) -> replaced by a purpose name
     - anything else (ctor, getDTI, an earlier semantic name) -> left alone and reported
     then appends the row to names_to_apply.csv and updates the tracker's name column if it was default/structural.
   label: appended to names_to_apply.csv unless the same address already has that name.
@@ -94,6 +95,7 @@ def main():
     fidx = {r['address'].lower(): r for r in fmap}
     tidx = {r['address'].lower(): r for r in track}
     have = {(r['address'].lower(), r['namespace'], r['name']) for r in names}
+    does = {(r['address'].lower(), r['namespace'], r['name']) for r in names if r['confidence'] == 'does'}
     stats = dict(functions=0, labels=0, skipped=0, missing=0, tracker=0)
     for n in new:
         a = norm(n['address'])
@@ -117,6 +119,9 @@ def main():
             newns, newname = ns, nm
         elif STRUCTURAL.match(cur):
             newns, newname = (r['namespace'] or ns), (nm if nm.startswith(cur) else cur + '_' + nm)
+        elif (a, r['namespace'], cur) in does and n['confidence'] != 'does':
+            m = re.match(r'(vfunc_\d+|shared_[0-9a-f]+)_', cur)
+            newns, newname = (r['namespace'] or ns, nm if nm.startswith(m[0]) else m[0] + nm) if m else (ns, nm)
         else:
             if cur != nm:
                 print('kept existing name %s %s::%s (wanted %s::%s)' % (a, r['namespace'], cur, ns, nm))

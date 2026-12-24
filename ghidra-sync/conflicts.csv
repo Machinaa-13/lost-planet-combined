@@ -1,18 +1,4 @@
 game,address,kind,type,kept,kept_origin,kept_confidence,kept_evidence,candidate,cand_origin,cand_confidence,cand_evidence
-LP2,0x00879fc0,function,namespace,cArea::vfunc_13,function_map,,,aArea_TUTOREAL_01::vfunc_13,names_to_apply,high,vtable slot 13 of aArea_TUTOREAL_01
-LP2,0x0087a470,function,namespace,cArea::vfunc_13,function_map,,,aArea_1_00PROLOGUE::vfunc_13,names_to_apply,high,vtable slot 13 of aArea_1_00PROLOGUE
-LP2,0x0087a540,function,namespace,cArea::vfunc_13,function_map,,,aAreaEpisodeBase::vfunc_13,names_to_apply,medium,"shared by 2 classes (aArea_1_14, aArea_BE_1), slots 13"
-LP2,0x0087a560,function,namespace,cArea::vfunc_13,function_map,,,aArea_2_00PROLOGUE::vfunc_13,names_to_apply,high,vtable slot 13 of aArea_2_00PROLOGUE
-LP2,0x0087a620,function,namespace,cArea::vfunc_13,function_map,,,aArea_3_00PROLOGUE::vfunc_13,names_to_apply,high,vtable slot 13 of aArea_3_00PROLOGUE
-LP2,0x0087a690,function,namespace,cArea::vfunc_13,function_map,,,aArea_4_00PROLOGUE::vfunc_13,names_to_apply,high,vtable slot 13 of aArea_4_00PROLOGUE
-LP2,0x0087a770,function,namespace,cArea::vfunc_13,function_map,,,aArea_5_00PROLOGUE::vfunc_13,names_to_apply,high,vtable slot 13 of aArea_5_00PROLOGUE
-LP2,0x0087a7e0,function,namespace,cArea::vfunc_13,function_map,,,aArea_6_00PROLOGUE::vfunc_13,names_to_apply,high,vtable slot 13 of aArea_6_00PROLOGUE
-LP2,0x0087a9c0,function,namespace,cArea::vfunc_13,function_map,,,aArea_OP_1::vfunc_13,names_to_apply,high,vtable slot 13 of aArea_OP_1
-LP2,0x0087a9d0,function,namespace,cArea::vfunc_13,function_map,,,aArea_ST_1::vfunc_13,names_to_apply,high,vtable slot 13 of aArea_ST_1
-LP2,0x0087aa50,function,namespace,cArea::vfunc_13,function_map,,,aAreaEpisodeBase::vfunc_13,names_to_apply,medium,"shared by 2 classes (aArea_EN_1, aArea_ST_9), slots 13"
-LP2,0x0087aa60,function,namespace,cArea::vfunc_13,function_map,,,aArea_ONLINE_00::vfunc_13,names_to_apply,high,vtable slot 13 of aArea_ONLINE_00
-LP2,0x0087ab60,function,namespace,cArea::vfunc_13,function_map,,,aArea_BLOODY_00::vfunc_13,names_to_apply,high,vtable slot 13 of aArea_BLOODY_00
-LP2,0x0087d600,function,namespace,cArea::vfunc_07,function_map,,,aAreaEpisodeBase::vfunc_07,names_to_apply,medium,"shared by 35 classes (aArea_1_13, aArea_2_03, aArea_2_05, aArea_2_06...), slots 7"
 LP2,0x00882890,function,namespace,cArea::dtor,function_map,,,aArea_TUTOREAL_01::dtor,names_to_apply,high,vtable slot 0 of aArea_TUTOREAL_01
 LP2,0x008844b0,function,namespace,cArea::dtor,function_map,,,aArea_1_00PROLOGUE::dtor,names_to_apply,high,vtable slot 0 of aArea_1_00PROLOGUE
 LP2,0x00884ab0,function,namespace,cArea::dtor,function_map,,,aArea_2_00PROLOGUE::dtor,names_to_apply,high,vtable slot 0 of aArea_2_00PROLOGUE
@@ -27,15 +13,12 @@ LP2,0x00886e50,function,namespace,cArea::dtor,function_map,,,aArea_ONLINE_00::dt
 LP2,0x008875d0,function,namespace,cArea::dtor,function_map,,,aArea_BLOODY_00::dtor,names_to_apply,high,vtable slot 0 of aArea_BLOODY_00
 LP2,0x00887810,function,namespace,cArea::dtor,function_map,,,aArea_BE_1::dtor,names_to_apply,high,vtable slot 0 of aArea_BE_1
 LP2,0x008941d0,function,namespace,cArea::vfunc_08,function_map,,,aAreaEpisodeBase::vfunc_08,names_to_apply,medium,"shared by 132 classes (aArea_1_01, aArea_1_02, aArea_1_03, aArea_1_04...), slots 8"
-LP2,0x00894a40,function,namespace,cArea::vfunc_07,function_map,,,aArea_BLOODY_00::vfunc_07,names_to_apply,high,vtable slot 7 of aArea_BLOODY_00
 LP2,0x00894c30,function,namespace,cArea::vfunc_08,function_map,,,aArea_EN_1::vfunc_08,names_to_apply,high,vtable slot 8 of aArea_EN_1
-LP2,0x00899420,function,namespace,cArea::vfunc_07,function_map,,,aAreaEpisodeBase::vfunc_07,names_to_apply,medium,"shared by 67 classes (aArea_TUTOREAL_01, aArea_TUTOREAL_02, aArea_TUTOREAL_03, aArea_TUTOREAL_04...), slots 7"
 LP2,0x00899930,function,namespace,cArea::vfunc_06,function_map,,,aAreaEpisodeBase::vfunc_06,names_to_apply,medium,"shared by 68 classes (aArea_1_02, aArea_1_04, aArea_1_05, aArea_1_06...), slots 6"
 LP2,0x0089a490,function,namespace,cArea::dtor,function_map,,,aBattleInfluenceLobby::dtor,names_to_apply,high,vtable slot 0 of aBattleInfluenceLobby
 LP2,0x008a18f0,function,namespace,cArea::dtor,function_map,,,aEpisodeBase::dtor,names_to_apply,high,vtable slot 0 of aEpisodeBase
 LP2,0x008a1a40,function,namespace,aEpisode_TEST::vfunc_08,function_map,,,aEpisodeBase::vfunc_08,names_to_apply,medium,"shared by 14 classes (aEpisode_1, aEpisode_2, aEpisode_3, aEpisode_4...), slots 8"
 LP2,0x008a1bd0,function,namespace,aEpisode_TEST::vfunc_06,function_map,,,aEpisodeBase::vfunc_06,names_to_apply,medium,"shared by 14 classes (aEpisode_1, aEpisode_2, aEpisode_3, aEpisode_4...), slots 6"
-LP2,0x008a1c40,function,namespace,cArea::vfunc_07,function_map,,,aEpisodeBase::vfunc_07,names_to_apply,high,vtable slot 7 of aEpisodeBase
 LP2,0x00facee0,function,semantic,cScrAdj::vfunc_03_createProperty,function_map,medium,"from the LP1 twin 0x009C0AA0 cScrAdj::createProperty (pair high, unique_string 0.240; Names1 2026-12-23, the LP2 code itself was not read)",cScrAdj::createProperty,names_to_apply,high,vtable slot 3 of cScrAdj
 LP2,0x00f825c0,function,namespace,cObjSetControl::spawnHm,function_map,high,"cdecl (rec, &unit, &ctrl, -1, -1): controller + human + arms (Armory, tested via door)",cObjSet::spawnHm,names_to_apply,high,"cdecl (record, &unit, &ctrl, -1, -1): controller by kind, human 0x00F81980, then team 0x00836310 (Squad1 2026-11-02)"
 LP2,0x00f81550,function,semantic,cObjSetControl::createFromRecord,function_map,high,"cdecl (record, register, netIdx, kind): createUnitById from record class bytes, pos/angle/userData, move line by controlStatus, +0x1170 objset id (Armory)",cObjSet::createUnitFromRecord,names_to_apply,high,"unit +0xCD0 = record +8, +0xCE2/+0xCE3 from it or userData[12], +0xB88 userData[16], +0xCD1 group, +0x1170 (kind<<16)|(id+1000) (Squad1 2026-11-02)"

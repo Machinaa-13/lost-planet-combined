@@ -7722,3 +7722,420 @@ address,type,text,origin
 0x009f5e10,plate,"sets the marker's place  (read from the code, not checked in the game)",names
 0x009f69b0,plate,"whether a player slot takes part in the start of the online game  (read from the code, not checked in the game)",names
 0x00a00500,plate,"Sets the state machine back to the start  (read from the code, not checked in the game)",names
+0x0040b850,plate,"Empty body: does nothing. One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x0040c100,plate,"Always returns 1. One body for 6 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x0040c120,plate,"Always returns 0. One body for 4 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x00410950,plate,"Slot 9 of MtCollada::Element: 11 of 11 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00411740,plate,"Slot 9 of MtCollada::Element: 11 of 11 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x0041ebe0,plate,"File extension of this resource type (empty).  (read from the code, not checked in the game)",names
+0x0041f810,plate,"Slot 6 of cTrans::Element: 4 of 4 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x004204b0,plate,"Slot 6 of cTrans::Element: 4 of 4 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00443e50,plate,"Always returns 8 (0x8). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x00443e60,plate,"Always returns 30 (0x1e). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x004480b0,plate,"Slot 6 of cSystem: 30 of 34 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00467660,plate,"Always returns 0. One body for 4 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x00488700,plate,"Always returns the address 0x00c47546. One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x0048ad00,plate,"File extension of this resource type: ""arc"".  (read from the code, not checked in the game)",names
+0x0048ad30,plate,"Always returns 1. One body for 327 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x0048ad50,plate,"Returns its field 0xc (int / pointer). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x0048bc70,plate,"File extension of this resource type: ""cam.xml"".  (read from the code, not checked in the game)",names
+0x0048c320,plate,"File extension of this resource type: ""lcm"".  (read from the code, not checked in the game)",names
+0x0048c370,plate,"File extension of this resource type: ""lcm.xml"".  (read from the code, not checked in the game)",names
+0x0048d490,plate,"File extension of this resource type: ""chn"".  (read from the code, not checked in the game)",names
+0x0048d4b0,plate,"File extension of this resource type: ""ccl"".  (read from the code, not checked in the game)",names
+0x0048d760,plate,"File extension of this resource type: ""cdf"".  (read from the code, not checked in the game)",names
+0x0048d7a0,plate,"File extension of this resource type: ""cdf.xml"".  (read from the code, not checked in the game)",names
+0x0048ed00,plate,"Slot 11 of cResource: 30 of 34 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x0048fae0,plate,"File extension of this resource type: ""dae"".  (read from the code, not checked in the game)",names
+0x0048fc20,plate,"Slot 8 of cResource: 77 of 83 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x0048fc30,plate,"Slot 9 of cResource: 62 of 62 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x0048fc50,plate,"File extension of this resource type: ""sbc"".  (read from the code, not checked in the game)",names
+0x00491b60,plate,"File extension of this resource type: ""cfg"".  (read from the code, not checked in the game)",names
+0x00491ef0,plate,"File extension of this resource type: ""efa"".  (read from the code, not checked in the game)",names
+0x004924b0,plate,"File extension of this resource type: ""e2d"".  (read from the code, not checked in the game)",names
+0x00493170,plate,"File extension of this resource type: ""ean"".  (read from the code, not checked in the game)",names
+0x00493460,plate,"File extension of this resource type: ""esd"".  (read from the code, not checked in the game)",names
+0x00493480,plate,"File extension of this resource type: ""esl"".  (read from the code, not checked in the game)",names
+0x004948a0,plate,"File extension of this resource type: ""efl"".  (read from the code, not checked in the game)",names
+0x004984c0,plate,"File extension of this resource type: ""efs"".  (read from the code, not checked in the game)",names
+0x0049d380,plate,"File extension of this resource type: ""fca"".  (read from the code, not checked in the game)",names
+0x0049db90,plate,"File extension of this resource type: ""fcp"".  (read from the code, not checked in the game)",names
+0x0049e1f0,plate,"File extension of this resource type: ""fur"".  (read from the code, not checked in the game)",names
+0x0049e910,plate,"Slot 11 of cResource: 30 of 34 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x0049ea70,plate,"File extension of this resource type: ""lge"".  (read from the code, not checked in the game)",names
+0x004a1780,plate,"File extension of this resource type: ""mod"".  (read from the code, not checked in the game)",names
+0x004a2d20,plate,"Always returns 0. One body for 12 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x004a2f90,plate,"File extension of this resource type: ""mtg"".  (read from the code, not checked in the game)",names
+0x004a31f0,plate,"File extension of this resource type: ""mot"".  (read from the code, not checked in the game)",names
+0x004a5f20,plate,"File extension of this resource type: ""lmt"".  (read from the code, not checked in the game)",names
+0x004a6af0,plate,"File extension of this resource type: ""mem.wmv"".  (read from the code, not checked in the game)",names
+0x004a6b10,plate,"File extension of this resource type: ""wmv"".  (read from the code, not checked in the game)",names
+0x004a6f40,plate,"File extension of this resource type: ""rtex"".  (read from the code, not checked in the game)",names
+0x004a6f60,plate,"File extension of this resource type: ""tex2"".  (read from the code, not checked in the game)",names
+0x004a7810,plate,"File extension of this resource type: ""sdl"".  (read from the code, not checked in the game)",names
+0x004a7c10,plate,"File extension of this resource type: ""bfx"".  (read from the code, not checked in the game)",names
+0x004a98e0,plate,"File extension of this resource type: ""shp"".  (read from the code, not checked in the game)",names
+0x004a9900,plate,"File extension of this resource type: ""shw"".  (read from the code, not checked in the game)",names
+0x004aa5a0,plate,"File extension of this resource type: ""scv.xml"".  (read from the code, not checked in the game)",names
+0x004aab60,plate,"File extension of this resource type: ""scs"".  (read from the code, not checked in the game)",names
+0x004aaba0,plate,"File extension of this resource type: ""scs.xml"".  (read from the code, not checked in the game)",names
+0x004abd50,plate,"File extension of this resource type: ""sdc.xml"".  (read from the code, not checked in the game)",names
+0x004ac310,plate,"File extension of this resource type: ""sds"".  (read from the code, not checked in the game)",names
+0x004ac350,plate,"File extension of this resource type: ""sds.xml"".  (read from the code, not checked in the game)",names
+0x004ad3b0,plate,"File extension of this resource type: ""spc"".  (read from the code, not checked in the game)",names
+0x004ad400,plate,"File extension of this resource type: ""spc.xml"".  (read from the code, not checked in the game)",names
+0x004aee40,plate,"File extension of this resource type: ""srd"".  (read from the code, not checked in the game)",names
+0x004aee80,plate,"File extension of this resource type: ""srd.xml"".  (read from the code, not checked in the game)",names
+0x004b01f0,plate,"File extension of this resource type: ""srq"".  (read from the code, not checked in the game)",names
+0x004b0230,plate,"File extension of this resource type: ""srq.xml"".  (read from the code, not checked in the game)",names
+0x004b28e0,plate,"Always returns 0. One body for 9 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x004b2920,plate,"File extension of this resource type: ""sngw"".  (read from the code, not checked in the game)",names
+0x004b2950,plate,"File extension of this resource type: ""envw"".  (read from the code, not checked in the game)",names
+0x004b2980,plate,"File extension of this resource type: ""sew"".  (read from the code, not checked in the game)",names
+0x004b36c0,plate,"Slot 8 of cResource: 77 of 83 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x004b3790,plate,"File extension of this resource type: ""sss.xml"".  (read from the code, not checked in the game)",names
+0x004b5c80,plate,"File extension of this resource type: ""stq"".  (read from the code, not checked in the game)",names
+0x004b5cc0,plate,"File extension of this resource type: ""stq.xml"".  (read from the code, not checked in the game)",names
+0x004b9130,plate,"File extension of this resource type: ""tex"".  (read from the code, not checked in the game)",names
+0x004b9d10,plate,"File extension of this resource type: ""nls"".  (read from the code, not checked in the game)",names
+0x004cd4f0,plate,"Slot 9 of cUnit: 54 of 57 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x004d2f90,plate,"Empty body: does nothing. One body for 3 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x005165b0,plate,"Slot 14 of uCoord: 44 of 46 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00544db0,plate,"Always returns 0. One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x00544dc0,plate,"Returns its field 0x19c (int / pointer). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x0059c8b0,plate,"Slot 6 of cUnit: 60 of 66 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x0059d610,plate,"Always returns 0. One body for 171 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x005ba010,plate,"Slot 6 of cUnit: 60 of 66 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00647600,plate,"Writes its argument into its field 0x4 (value). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x0067fbd0,plate,"Slot 6 of cSystem: 30 of 34 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00686c10,plate,"Slot 6 of cSystem: 30 of 34 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00699970,plate,"Slot 307 of uCharacter: 3 of 3 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x006a01f0,plate,"Slot 6 of cUnit: 60 of 66 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x006a8a30,plate,"Slot 148 of uCharacter: 3 of 3 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x006a8a40,plate,"Slot 155 of uCharacter: 3 of 3 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x006a8a50,plate,"Slot 161 of uCharacter: 12 of 13 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x006a8a80,plate,"Empty body: does nothing. One body for 13 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x006a8ad0,plate,"Empty body: does nothing. One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x006a8af0,plate,"Always returns -1. One body for 3 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x006a8c40,plate,"Always returns 1.0. One body for 4 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x006aa160,plate,"Slot 6 of cUnit: 60 of 66 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x006c1030,plate,"Slot 15 of uControl: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x006c5f20,plate,"Always returns 0.0. One body for 86 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x006c5f30,plate,"Only jumps to slot 14 of the same object. One body for 131 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x006c5f60,plate,"Writes constants: 0x86 = 3; 0x87 = 0. One body for 131 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x006d9430,plate,"Slot 6 of cThink: 28 of 28 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x006d9bb0,plate,"Slot 15 of cThink: 21 of 26 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x006dca10,plate,"Slot 14 of cThink: 42 of 47 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x006dcd90,plate,"Slot 90 of cThinkPlVs: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x006e3960,plate,"Slot 17 of cThink: 3 of 3 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x006e41d0,plate,"Slot 15 of cThink: 21 of 26 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x006e6d10,plate,"Slot 22 of cThink: 29 of 35 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x006eb920,plate,"Slot 15 of cThink: 21 of 26 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x006ed2c0,plate,"Always returns 0. One body for 8 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x006ee030,plate,"Slot 14 of cThink: 42 of 47 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x006ee080,plate,"Slot 21 of cThink: 37 of 39 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x006ee570,plate,"Slot 17 of cThink: 3 of 3 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x006f1300,plate,"Slot 47 of cThinkEnemy: 3 of 3 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x006f2820,plate,"Slot 22 of cThink: 29 of 35 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00701690,plate,"Slot 146 of uCharacter: 32 of 32 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00718d70,plate,"Always returns -1. One body for 8 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x007197a0,plate,"Slot 14 of uCoord: 44 of 46 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007197b0,plate,"Slot 9 of cUnit: 54 of 57 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x0071e230,plate,"Slot 9 of cUnit: 54 of 57 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x0071e640,plate,"Slot 52 of uCharacter: 210 of 216 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x0071e750,plate,"Slot 52 of uCharacter: 210 of 216 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x0071e770,plate,"Slot 54 of uCharacter: 3 of 3 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00725ac0,plate,"Always returns 10. One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x00725ad0,plate,"Slot 148 of uCharacter: 3 of 3 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007283f0,plate,"Slot 53 of uCharacter: 129 of 138 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00733f40,plate,"Slot 14 of uCoord: 44 of 46 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007358a0,plate,"Empties the class's own static resource set and then releases one more set (FUN_007bb5f0).  (read from the code, not checked in the game)",names
+0x00736940,plate,"Slot 148 of uCharacter: 3 of 3 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007418b0,plate,"Always returns 13 (0xd). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x00743590,plate,"Slot 60 of uCharacter: 20 of 25 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00744a20,plate,"Always returns 8 (0x8). One body for 3 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x00746300,plate,"Empties the class's own static resource set and then releases one more set (FUN_0079bef0).  (read from the code, not checked in the game)",names
+0x0074a420,plate,"Always returns 15. One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x00762be0,plate,"Always returns 0. One body for 408 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x00763f50,plate,"Slot 53 of uCharacter: 129 of 138 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007640b0,plate,"Empties the class's own static resource set and then releases one more set (FUN_007bb5f0).  (read from the code, not checked in the game)",names
+0x00769300,plate,"Slot 52 of uCharacter: 210 of 216 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x0076e140,plate,"Always returns 200. One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x00783e60,plate,"Always returns 2.4. One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x0079ba30,plate,"Empties the class's own static resource set and then releases one more set (FUN_007bb5f0).  (read from the code, not checked in the game)",names
+0x0079bef0,plate,"Empties the class's own static resource set and then releases one more set (FUN_007bb5f0).  (read from the code, not checked in the game)",names
+0x0079c850,plate,"Always returns 25. One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x0079c880,plate,"Always returns 2.8. One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x007a9970,plate,"Slot 14 of uCoord: 44 of 46 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007b0170,plate,"Slot 14 of uCoord: 44 of 46 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007bb5f0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x007bb640,plate,"Slot 53 of uCharacter: 129 of 138 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007bc4d0,plate,"Always returns 2048 (0x800). One body for 3 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x007bc4e0,plate,"Always returns 30. One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x007bc5a0,plate,"Always returns 19 (0x13). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x007bc650,plate,"Always returns 99999 (0x1869f). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x007bc870,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x007ce220,plate,"Slot 509 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007ce970,plate,"Slot 481 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007d0bb0,plate,"Always returns 2160 (0x870). One body for 3 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x007d0bd0,plate,"Slot 458 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007d0c00,plate,"Returns its field 0x1c10 (byte). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x007d0c10,plate,"Writes a constant: 0x1c10 = 1. One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x007d0c20,plate,"Writes a constant: 0x1c11 = 1. One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x007d0cc0,plate,"Always returns 24 (0x18). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x007d0ce0,plate,"Always returns 14 (0xe). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x007d0d70,plate,"Slot 533 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007d2120,plate,"Slot 453 of uVitalSuit: 8 of 8 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007d3f60,plate,"Slot 509 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007d47d0,plate,"Slot 481 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007d5b00,plate,"Slot 205 of uCharacter: 5 of 5 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007d65a0,plate,"Always returns 2130 (0x852). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x007d65b0,plate,"Slot 456 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007d65d0,plate,"Slot 458 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007d66b0,plate,"Always returns 6 (0x6). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x007d66e0,plate,"Always returns 17 (0x11). One body for 3 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x007d6710,plate,"Always returns 6. One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x007d8240,plate,"Slot 509 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007dd6e0,plate,"Always returns 2194 (0x892). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x007e5a20,plate,"Slot 510 of uVitalSuit: 10 of 10 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007e8820,plate,"Slot 509 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007e8a50,plate,"Slot 481 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007ea690,plate,"Always returns 115 (0x73). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x007eac10,plate,"Slot 60 of uCharacter: 20 of 25 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007ec9d0,plate,"Slot 509 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007eca90,plate,"Slot 481 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007edd90,plate,"Slot 509 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007edf30,plate,"Slot 481 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007ef620,plate,"Slot 289 of uCharacter: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007f02c0,plate,"Slot 456 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007f02f0,plate,"Always returns 16 (0x10). One body for 8 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x007f0300,plate,"Always returns 5. One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x007f0670,plate,"Slot 60 of uCharacter: 20 of 25 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007f0d20,plate,"Slot 456 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007f0d40,plate,"Slot 458 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007f2490,plate,"Slot 509 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007f5a10,plate,"Slot 227 of uCharacter: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007f6390,plate,"Slot 289 of uCharacter: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007f7480,plate,"Always returns 15. One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x007fbae0,plate,"Slot 509 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x007fd6d0,plate,"Returns its field 0x1c11 (byte). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x007fd6f0,plate,"Returns its field 0x1c12 (byte). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x007fd700,plate,"Returns its field 0x1c13 (byte). One body for 3 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x007fd790,plate,"Always returns 21 (0x15). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x00800f70,plate,"Slot 307 of uCharacter: 3 of 3 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00801440,plate,"Slot 509 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x008019d0,plate,"Slot 509 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00802190,plate,"Always returns 15 (0xf). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x008021a0,plate,"Always returns 20 (0x14). One body for 5 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x00802af0,plate,"Slot 509 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00802b00,plate,"Slot 53 of uCharacter: 129 of 138 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00803100,plate,"Always returns 18 (0x12). One body for 4 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x00803a10,plate,"Slot 509 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00803b30,plate,"Slot 481 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00805440,plate,"Slot 509 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x008056c0,plate,"Slot 227 of uCharacter: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00807f70,plate,"Slot 509 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x008089b0,plate,"Slot 456 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x008089d0,plate,"Slot 458 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x008089f0,plate,"Always returns 194 (0xc2). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x008092e0,plate,"Slot 509 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00809d50,plate,"Slot 481 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x0080a2e0,plate,"Always returns 10. One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x0080c1d0,plate,"Slot 509 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x0080c790,plate,"Slot 354 of uFighter: 3 of 3 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x0080c7c0,plate,"Writes a constant: 0x1c17 = 1. One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x0080dab0,plate,"Slot 205 of uCharacter: 5 of 5 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x0080ddf0,plate,"Always returns 37 (0x25). One body for 5 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x0080dee0,plate,"Writes a constant: 0x1c12 = 1. One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x0080def0,plate,"Writes a constant: 0x1c13 = 1. One body for 3 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x00815600,plate,"Slot 509 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00818e60,plate,"Always returns 27 (0x1b). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x00820190,plate,"Slot 509 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00820650,plate,"Slot 481 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x008214e0,plate,"Slot 509 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00821520,plate,"Slot 481 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x008218c0,plate,"Slot 509 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00821950,plate,"Slot 481 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00821a20,plate,"Always returns 1 (0x1). One body for 7 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x00821eb0,plate,"Slot 53 of uCharacter: 129 of 138 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00821ec0,plate,"Slot 481 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00822ad0,plate,"Slot 509 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00822d60,plate,"Slot 148 of uCharacter: 3 of 3 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00823340,plate,"Empties the class's own static resource set and then releases one more set (cResMan::dtorBody).  (read from the code, not checked in the game)",names
+0x00823580,plate,"Slot 14 of uCoord: 44 of 46 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x008240c0,plate,"Always returns 4 (0x4). One body for 3 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x008268c0,plate,"Slot 52 of uCharacter: 210 of 216 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x0082bcb0,plate,"Slot 53 of uCharacter: 129 of 138 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x0082cc10,plate,"Always returns 11 (0xb). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x0082d340,plate,"Always returns 10 (0xa). One body for 4 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x0082dcb0,plate,"Always returns 12 (0xc). One body for 3 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x00842d70,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x0084fec0,plate,"Slot 333 of uWeapon: 10 of 12 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x0084fed0,plate,"Slot 336 of uWeapon: 15 of 16 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00853e40,plate,"Slot 337 of uWeapon: 3 of 3 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00853e60,plate,"Slot 342 of uWeapon: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00855040,plate,"Slot 52 of uCharacter: 210 of 216 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00855b40,plate,"Slot 52 of uCharacter: 210 of 216 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00856d90,plate,"Writes a constant: 0x17 = 1. One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x008589d0,plate,"Slot 337 of uWeapon: 3 of 3 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x008600c0,plate,"Slot 52 of uCharacter: 210 of 216 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x008612a0,plate,"Empties the class's own static resource set and then releases one more set (FUN_00842d70).  (read from the code, not checked in the game)",names
+0x00861360,plate,"Slot 336 of uWeapon: 15 of 16 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00861650,plate,"Empties the class's own static resource set and then releases one more set (FUN_00842d70).  (read from the code, not checked in the game)",names
+0x00862490,plate,"Slot 379 of uWeapon: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00863cd0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x00863d40,plate,"Slot 54 of uCharacter: 3 of 3 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x008648a0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x00864ac0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x008673c0,plate,"Always returns 134217737 (0x8000009). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x00867660,plate,"Always returns 34 (0x22). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x00867670,plate,"Always returns 117440516 (0x7000004). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x00867750,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x00867870,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x008678d0,plate,"Always returns 2 (0x2). One body for 7 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x008679b0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x00867b00,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x00868a80,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x00869aa0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x0086a8f0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x0086aa80,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x0086d320,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x0086dcb0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x0086ebc0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x0086ee30,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x0086f120,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x0086f260,plate,"Always returns 3. One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x0086f870,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x00871d10,plate,"Always returns 405504 (0x63000). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x008722e0,plate,"Always returns 0.0. One body for 4 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x008760e0,plate,"Slot 53 of uCharacter: 129 of 138 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x0087a3a0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x00880bc0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x00881990,plate,"Slot 52 of uCharacter: 210 of 216 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00887a30,plate,"Slot 53 of uCharacter: 129 of 138 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x008880a0,plate,"Slot 29 of uHavokModel: 19 of 22 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00891a80,plate,"Slot 32 of uCharacter: 340 of 341 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00891f40,plate,"Slot 52 of uCharacter: 210 of 216 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x008b58f0,plate,"Slot 53 of uCharacter: 129 of 138 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x008d34b0,plate,"Slot 32 of uCharacter: 340 of 341 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x008d36d0,plate,"Slot 53 of uCharacter: 129 of 138 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x008dd1c0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x008df8c0,plate,"Slot 6 of cThink: 28 of 28 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x008e26b0,plate,"Slot 6 of cThink: 28 of 28 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x008e2960,plate,"Slot 53 of uCharacter: 129 of 138 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x008f25c0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x008f4c90,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x008f5040,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x008f7180,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x008f78d0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x008f87d0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x008f9e30,plate,"Slot 6 of cUnit: 60 of 66 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x008fabc0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x008faf20,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x008fafb0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x008fb290,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x008fb320,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x00905470,plate,"Slot 11 of cUnit: 6 of 6 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x009054b0,plate,"Slot 18 of uEffectEdit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x0090de10,plate,"Slot 9 of cUnit: 54 of 57 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00911ab0,plate,"Slot 43 of uShellEffect: 8 of 10 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00916b70,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x0091b700,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x0091b710,plate,"Empty body: does nothing. One body for 4 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x009276b0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x0092a430,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x0092f730,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x00932530,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x00933de0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x009349d0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x00934b70,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x00934d10,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x00937f70,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x009395f0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x00939af0,plate,"Slot 177 of uCharacter: 14 of 16 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x0093c7d0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x0093d520,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x0093f9a0,plate,"Empties the class's own static resource set and then releases one more set (FUN_008fafb0).  (read from the code, not checked in the game)",names
+0x00941b30,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x00941b40,plate,"Slot 52 of uCharacter: 210 of 216 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00942960,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x00942a70,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x00944c90,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x00946970,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x00946a20,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x00946ad0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
+0x0094a120,plate,"Slot 13 of uSprLayout: 16 of 16 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00955d00,plate,"Slot 13 of uSprLayout: 16 of 16 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x009580d0,plate,"Slot 13 of uSprLayout: 16 of 16 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00961490,plate,"Slot 14 of uSprLayout: 22 of 23 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00975da0,plate,"Slot 13 of uSprLayout: 16 of 16 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00975dc0,plate,"Slot 16 of uSprLayout: 26 of 26 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00977f90,plate,"Slot 13 of uSprLayout: 16 of 16 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x0097d0e0,plate,"Slot 13 of uSprLayout: 16 of 16 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x0097d100,plate,"Slot 17 of uSprLayout: 27 of 28 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x0097ed50,plate,"Slot 14 of uSprLayout: 22 of 23 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x009867d0,plate,"Slot 13 of uSprLayout: 16 of 16 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00988ca0,plate,"Slot 13 of uSprLayout: 16 of 16 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00992520,plate,"Slot 16 of uSprLayout: 26 of 26 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x009925c0,plate,"Slot 13 of uSprLayout: 16 of 16 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00996b90,plate,"Slot 13 of uSprLayout: 16 of 16 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00999740,plate,"Slot 13 of uSprLayout: 16 of 16 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x0099a850,plate,"Slot 13 of uSprLayout: 16 of 16 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x009ae2e0,plate,"Always returns 1. One body for 7 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x009c55e0,plate,"Slot 6 of cScr: 12 of 12 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x009d6030,plate,"Slot 6 of cMissionBase: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x009dcbd0,plate,"File extension of this resource type: ""ahl"".  (read from the code, not checked in the game)",names
+0x009dcce0,plate,"File extension of this resource type: ""ahl.xml"".  (read from the code, not checked in the game)",names
+0x009ddc40,plate,"File extension of this resource type: ""asl"".  (read from the code, not checked in the game)",names
+0x009ddd50,plate,"File extension of this resource type: ""asl.xml"".  (read from the code, not checked in the game)",names
+0x009de1f0,plate,"File extension of this resource type: ""rCharaParam"".  (read from the code, not checked in the game)",names
+0x009de310,plate,"File extension of this resource type: ""rCharaParam.xml"".  (read from the code, not checked in the game)",names
+0x009df630,plate,"File extension of this resource type: ""hcl"".  (read from the code, not checked in the game)",names
+0x009df6f0,plate,"File extension of this resource type: ""hcl.xml"".  (read from the code, not checked in the game)",names
+0x009dff80,plate,"File extension of this resource type: ""hlc"".  (read from the code, not checked in the game)",names
+0x009e0040,plate,"File extension of this resource type: ""hlc.xml"".  (read from the code, not checked in the game)",names
+0x009e0840,plate,"File extension of this resource type: ""hvd.xml"".  (read from the code, not checked in the game)",names
+0x009e2280,plate,"File extension of this resource type: ""hvl.xml"".  (read from the code, not checked in the game)",names
+0x009e24d0,plate,"File extension of this resource type: ""hit"".  (read from the code, not checked in the game)",names
+0x009e2890,plate,"File extension of this resource type: ""hit.xml"".  (read from the code, not checked in the game)",names
+0x009e2fe0,plate,"File extension of this resource type: ""rHitParam"".  (read from the code, not checked in the game)",names
+0x009e3100,plate,"File extension of this resource type: ""rHitParam.xml"".  (read from the code, not checked in the game)",names
+0x009e3510,plate,"File extension of this resource type: ""hkx"".  (read from the code, not checked in the game)",names
+0x009e3530,plate,"File extension of this resource type: ""hkm"".  (read from the code, not checked in the game)",names
+0x009e35c0,plate,"File extension of this resource type: ""save"".  (read from the code, not checked in the game)",names
+0x009e3a50,plate,"File extension of this resource type: ""linkdata"".  (read from the code, not checked in the game)",names
+0x009e3b30,plate,"File extension of this resource type: ""linkdata.xml"".  (read from the code, not checked in the game)",names
+0x009e3e60,plate,"File extension of this resource type: ""msg"".  (read from the code, not checked in the game)",names
+0x009e3f00,plate,"File extension of this resource type: ""oba"".  (read from the code, not checked in the game)",names
+0x009e41c0,plate,"File extension of this resource type: ""oba.xml"".  (read from the code, not checked in the game)",names
+0x009e4920,plate,"File extension of this resource type: ""osf"".  (read from the code, not checked in the game)",names
+0x009e6830,plate,"File extension of this resource type: ""osf.xml"".  (read from the code, not checked in the game)",names
+0x009e74f0,plate,"File extension of this resource type: ""plt"".  (read from the code, not checked in the game)",names
+0x009e7ab0,plate,"File extension of this resource type: ""rev_win"".  (read from the code, not checked in the game)",names
+0x009e7c00,plate,"File extension of this resource type: ""rev_win.xml"".  (read from the code, not checked in the game)",names
+0x009e8cc0,plate,"File extension of this resource type: ""route"".  (read from the code, not checked in the game)",names
+0x009e8eb0,plate,"File extension of this resource type: ""route.xml"".  (read from the code, not checked in the game)",names
+0x009ea160,plate,"File extension of this resource type: ""sbl"".  (read from the code, not checked in the game)",names
+0x009ea360,plate,"File extension of this resource type: ""sbl.xml"".  (read from the code, not checked in the game)",names
+0x009eb350,plate,"File extension of this resource type: ""rse.xml"".  (read from the code, not checked in the game)",names
+0x009eb580,plate,"Slot 11 of cResource: 30 of 34 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x009eb950,plate,"File extension of this resource type: ""rsl"".  (read from the code, not checked in the game)",names
+0x009ebed0,plate,"File extension of this resource type: ""rShHitParam"".  (read from the code, not checked in the game)",names
+0x009ebff0,plate,"File extension of this resource type: ""rShHitParam.xml"".  (read from the code, not checked in the game)",names
+0x009ec410,plate,"File extension of this resource type: ""wed"".  (read from the code, not checked in the game)",names
+0x009ec4a0,plate,"File extension of this resource type: ""rrd"".  (read from the code, not checked in the game)",names
+0x009ec530,plate,"File extension of this resource type: ""seq"".  (read from the code, not checked in the game)",names
+0x009ed890,plate,"File extension of this resource type: ""seg"".  (read from the code, not checked in the game)",names
+0x009ed9a0,plate,"File extension of this resource type: ""seg.xml"".  (read from the code, not checked in the game)",names
+0x009edd60,plate,"File extension of this resource type: ""anm"".  (read from the code, not checked in the game)",names
+0x009ee120,plate,"File extension of this resource type: ""sprmap"".  (read from the code, not checked in the game)",names
+0x009ee260,plate,"File extension of this resource type: ""sprmap.xml"".  (read from the code, not checked in the game)",names
+0x009ef140,plate,"File extension of this resource type: ""rWepParam"".  (read from the code, not checked in the game)",names
+0x009ef260,plate,"File extension of this resource type: ""rWepParam.xml"".  (read from the code, not checked in the game)",names
+0x009fe850,plate,"Slot 5 of cFSM::Parameter: 5 of 5 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x009fe870,plate,"Slot 5 of cFSM::Parameter: 5 of 5 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00a01720,plate,"Slot 5 of rFSM::Parameter: 6 of 6 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00a03400,plate,"File extension of this resource type: ""fsm"".  (read from the code, not checked in the game)",names
+0x00a03410,plate,"Slot 11 of cResource: 30 of 34 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00a040a0,plate,"File extension of this resource type: ""fsm.xml"".  (read from the code, not checked in the game)",names
+0x00a0bc90,plate,"Always returns 3 (0x3). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
