@@ -199,6 +199,7 @@ bool GetLp1PickupMg(double* v) { return Lp1PickupsDoorGet("mgRounds", v); }
 LOADOUTF(rule) LOADOUTF(applied) LOADOUTF(applies) LOADOUTF(pending)
 LOADOUTF(keep) LOADOUTF(kept) LOADOUTF(carry)   // Roar6 2026-12-23: KEEP WEAPONS
 LOADOUTF(respawns)   // Roar7 2026-12-23
+LOADOUTF(throws)     // Nades 2026-12-23
 bool SetLp1LoadoutRule(double v) { ui::IniWrite(L"Rules", L"Loadout", v != 0 ? "Game" : "Custom"); return true; }
 bool GetLp1PickupOffers(double* v) { return Lp1PickupsDoorGet("offers", v); }
 bool GetLp1PickupGrenades(double* v) { return Lp1PickupsDoorGet("grenades", v); }
@@ -236,6 +237,7 @@ bool GetBanderoDamage(double* v) { return Lp1BanderoDoorGet("damage", v); }
 bool GetBanderoMagazine(double* v) { return Lp1BanderoDoorGet("magazine", v); }
 bool GetHudHandColor(double* v) { return ui::HudAmmoDoorGet("handColor", v); }   // AmmoHud 2026-11-28
 bool GetHudHandCount(double* v) { return ui::HudAmmoDoorGet("handCount", v); }
+bool GetHudLeftCount(double* v) { return ui::HudAmmoDoorGet("leftCount", v); }   // Nades 2026-12-23
 bool GetLp1FlowBusy(double* v) { *v = Lp1FlowBusy() ? 1 : 0; return true; }
 bool NoSet(double) { return false; }
 // Hint 2026-11-24: LP1's hint screens (lp1\lp1_hints.cpp); writes run at the safe point (game thread)
@@ -253,6 +255,9 @@ bool GetLp1AttackGranted1(double* v) { *v = (double)Lp1AttackWinCount(1, 1); ret
 bool GetLp1DiffLevel(double* v) { return Lp1DifficultyDoorGet("level", v); }
 bool GetLp1DiffFactor(double* v) { return Lp1DifficultyDoorGet("factor", v); }
 bool GetLp1DiffScaled(double* v) { return Lp1DifficultyDoorGet("scaled", v); }
+bool GetFpsSafe(double* v) { return FpsSafeDoorGet("safe", v); }   // Turbo3 2026-12-23: fpssafe.cpp
+bool GetFpsFactor(double* v) { return FpsSafeDoorGet("factor", v); }
+bool GetFpsSites(double* v) { return FpsSafeDoorGet("sites", v); }
 bool GetLp1DiffForced(double* v) { return Lp1DifficultyDoorGet("forced", v); }
 bool GetLp1DiffCalls(double* v) { return Lp1DifficultyDoorGet("calls", v); }
 bool GetLp1DiffEnemyCalls(double* v) { return Lp1DifficultyDoorGet("enemyCalls", v); }
@@ -262,6 +267,12 @@ bool GetLp1DemoSkipKeys(double* v) { *v = Lp1DemoSkipKeys(); return true; }
 bool SetLp1DemoSkipKeys(double v) { Lp1DemoSetSkipKeys((int)v); return true; }
 bool GetLp1DemoSkipTest(double* v) { *v = Lp1DemoSkipTest(); return true; }
 bool SetLp1DemoSkipTest(double v) { Lp1DemoSetSkipTest((int)v); return true; }
+bool GetLp1DemoShadowSoft(double* v) { *v = Lp1DemoShadowSoft(); return true; }
+bool SetLp1DemoShadowSoft(double v) { Lp1DemoSetShadowSoft(v != 0); return true; }
+bool GetLp1DemoShadowTwins(double* v) { *v = Lp1DemoShadowTwins(); return true; }
+bool GetLp1ShadowClean(double* v) { *v = Lp1ShadowClean(); return true; }
+bool SetLp1ShadowClean(double v) { Lp1SetShadowClean((int)v); return true; }
+bool GetLp1ShadowCleaned(double* v) { *v = Lp1ShadowCleaned(); return true; }
 bool GetLp1DemoSkips(double* v) { *v = Lp1DemoSkipCount(); return true; }
 bool GetLp1DiffAimLp1(double* v) { return Lp1DifficultyDoorGet("aimLp1", v); }
 bool GetLp1DiffAimTable(double* v) { return Lp1DifficultyDoorGet("aimTable", v); }
@@ -393,6 +404,9 @@ const Field kFields[] = {
     {"main.maxFps", "main", 0x3C, T::F32, 0, 0, false, "main", "sMain::mMaxFps: frame limiter (the game rewrites it every frame: a write doesn't stick)"},
     {"main.delta", "main", 0x68, T::F32, 0, 0, false, "main", "sMain::mDeltaTime (x mGlobalSpeed)"},
     {"main.trueDelta", "main", 0x14810, T::F32, 0, 0, false, "main", "sPlanetMain::mTrueDeltaTime"},
+    {"fps.safe", nullptr, 0, T::Fn, 0, 1, true, "main", "[General] FpsSafe: the exe's fixed values per call follow the frame time (Turbo3 2026-12-23; this run only)", GetFpsSafe, FpsSafeDoorSet},
+    {"fps.factor", nullptr, 0, T::Fn, 0, 0, false, "main", "this frame's time / a 60 fps frame's time (1 while fps.safe is 0)", GetFpsFactor, NoSet},
+    {"fps.sites", nullptr, 0, T::Fn, 0, 0, false, "main", "values patched by fpssafe.cpp", GetFpsSites, NoSet},
     // Clock 2026-11-06: door time control (change with `time ...`; these are read-only)
     {"time.paused", nullptr, 0, T::Fn, 0, 0, false, "time", "door time pause is on (1)", GetTm_paused, NoSet},
     {"time.scale", nullptr, 0, T::Fn, 0, 0, false, "time", "door time scale (1 = normal)", GetTm_scale, NoSet},
@@ -697,6 +711,10 @@ const Field kFields[] = {
     {"lp1.diffAimLp1", nullptr, 0, T::Fn, 0, 0, false, "lp1", "1 = the aim tables hold LP1's per-level values (an LP1 stage is up)", GetLp1DiffAimLp1, NoSet},
     {"lp1.demoSkipKeys", nullptr, 0, T::Fn, 0, 1, true, "lp1", "cut-scene skip keys: 0 = LP1's Esc / pad Start (real LP1 skips on nothing else), 1 = also Enter / Space / pad B ([LP1Test] DemoSkipKeys)", GetLp1DemoSkipKeys, SetLp1DemoSkipKeys},
     {"lp1.demoSkipTest", nullptr, 0, T::Fn, 0, 31, true, "lp1", "test input: skip keys held while set (1 Esc, 2 Enter, 4 Space, 8 pad Start, 16 pad B; 0 = the real keys / pad, which need focus)", GetLp1DemoSkipTest, SetLp1DemoSkipTest},
+    {"lp1.demoShadowSoft", nullptr, 0, T::Fn, 0, 1, true, "lp1", "LP1 cut-scenes: 1 = the cast shadow also dims the soft light on people, as in LP1 ([LP1Test] DemoShadowSoft)", GetLp1DemoShadowSoft, SetLp1DemoShadowSoft},
+    {"lp1.demoShadowTwins", nullptr, 0, T::Fn, 0, 0, false, "lp1", "shaders with an LP1 shadow twin (negative: so many got none)", GetLp1DemoShadowTwins, NoSet},
+    {"lp1.shadowClean", nullptr, 0, T::Fn, 0, 1, true, "lp1", "shadow passes start from LP2's default state, so hair and fur keep their shadow in every frame ([LP1Test] ShadowClean; 0 = LP2)", GetLp1ShadowClean, SetLp1ShadowClean},
+    {"lp1.shadowCleaned", nullptr, 0, T::Fn, 0, 0, false, "lp1", "shadow passes that had another job's leftover state so far", GetLp1ShadowCleaned, NoSet},
     {"lp1.demoSkips", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 cut-scenes skipped so far (any way)", GetLp1DemoSkips, NoSet},
     {"lp1.diffAimTable", nullptr, 0, T::Fn, 0, 0, false, "lp1", "aim threshold now (rand & 15 above it = miss): LP1 Easy 4, Normal 8, Hard 12, Extreme 16", GetLp1DiffAimTable, NoSet},
     // Hint 2026-11-24: LP1's hint screens
@@ -775,6 +793,8 @@ const Field kFields[] = {
     {"lp1.wp03Lp2Fx", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "LP2 effect requests of uWp03 / uShell04 replaced by LP1's since the start", GetLp1Wp03Lp2Fx, NoSet},
     {"hud.handColor", nullptr, 0, T::Fn, 0, 255, false, "ui", "the hand weapon slot colour LP2's weapon panel feed gives the HUDs (cockpit +0x97; 6 = unlimited: infinity sign)", GetHudHandColor, NoSet},
     {"hud.handCount", nullptr, 0, T::Fn, -1, 1e6, false, "ui", "the hand weapon rounds both HUDs show (cockpit +0xA0)", GetHudHandCount, NoSet},
+    {"hud.leftCount", nullptr, 0, T::Fn, -1, 1e6, false, "ui", "the grenade number both HUDs show (left slot, cockpit +0xB4)", GetHudLeftCount, NoSet},
+    {"lp1.loadoutThrows", nullptr, 0, T::Fn, -1, 1000, false, "lp1", "hand grenades you can still throw (weapon count / cost per throw, rounded up; -1 = none carried)", GetLp1Loadout_throws, NoSet},
     {"ui.lp2screens", nullptr, 0, T::Fn, 0, 1, false, "ui", "1 = LP2's own results scene without our Action Report over it (its old Flash screens would show)", GetUiLp2Screens, NoSet},
     {"ui.resultsstate", nullptr, 0, T::Fn, -1, 1e9, false, "ui", "aCampaignResult flow: state | sub-state << 8 | inner state << 16, -1 not in the results scene", GetUiResultsState, NoSet},
     {"ui.hint", nullptr, 0, T::Fn, 0, 20, true, "ui", "show LP2 message post N (0..20) as our hint card (needs [UI] NewHints=1); read = card on screen (-1 none)", GetUiHint, SetUiHint},

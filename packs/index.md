@@ -3,34 +3,34 @@
 Chris 2026-11-06: group all the functions in sections and pass them to whoever works on what. A teammate gets its pack instead of hunting through Ghidra. Regenerate: `python work\packs\packs.py` (after names change).
 Decompiles for a pack: `work\packs\pack.ps1 -System <slug> -For <teammate>` (main project, read-only, into scratch).
 
-Coverage: **34188 of 41001** game functions (83%) have a system, 1475 are shared utility code, 5338 have none yet (before: 12122 by class namespace, 22041 with function_map.csv's subsystem column).
+Coverage: **36176 of 41001** game functions (88%) have a system, 676 are shared utility code, 4149 have none yet (before: 19754 by class namespace, 22041 with function_map.csv's subsystem column).
 
 | pack | system | functions | high | medium | low | named | DLL touches | engine note |
 |---|---|---|---|---|---|---|---|---|
-| [camera](camera.md) | Camera | 290 | 182 | 33 | 75 | 153 | 28 | camera.md |
-| [input](input.md) | Input | 249 | 133 | 62 | 54 | 85 | 7 | input.md |
-| [hud](hud.md) | HUD | 196 | 176 | 15 | 5 | 110 | 12 | hud-flash.md |
-| [ui](ui.md) | UI/Flash (menus) | 2657 | 947 | 597 | 1113 | 525 | 25 | hud-flash.md |
-| [effects](effects.md) | Effects | 1143 | 407 | 698 | 38 | 217 | 5 | effects.md |
-| [collision](collision.md) | Collision/Havok glue | 1398 | 670 | 497 | 231 | 442 | 11 | collision.md, physics-havok.md |
-| [motion](motion.md) | Motion/Animation | 443 | 257 | 130 | 56 | 185 | 1 | units-and-characters.md, ../motion.md |
-| [vs](vs.md) | Vital Suits | 3755 | 3230 | 131 | 394 | 1320 | 1 | vital-suits.md |
-| [player-move](player-move.md) | Player movement | 348 | 339 | 2 | 7 | 199 | 9 | units-and-characters.md, ../sprint.md |
-| [player](player.md) | Player | 571 | 429 | 0 | 142 | 68 | 10 | units-and-characters.md |
-| [weapons](weapons.md) | Weapons | 2696 | 2257 | 35 | 404 | 785 | 5 | weapons.md |
-| [enemy](enemy.md) | Enemy | 4771 | 3182 | 26 | 1563 | 1402 | 20 | units-and-characters.md |
-| [objects](objects.md) | Stage objects (uOm) | 3886 | 3595 | 47 | 244 | 2095 | 17 | units-and-characters.md |
-| [ai](ai.md) | AI | 2098 | 1370 | 149 | 579 | 859 | 17 | ai-and-think.md |
-| [mission](mission.md) | Mission FSM | 594 | 490 | 7 | 97 | 357 | 2 | game-state.md |
-| [area](area.md) | Area loading | 2039 | 1446 | 260 | 333 | 952 | 25 | areas-and-loading.md |
-| [rendering](rendering.md) | Rendering | 2094 | 974 | 349 | 771 | 729 | 8 | rendering.md |
-| [sound](sound.md) | Sound | 1040 | 456 | 283 | 301 | 320 | 15 | sound.md |
-| [network](network.md) | Network | 2140 | 644 | 843 | 653 | 433 | 9 | network.md |
-| [save](save.md) | Save | 100 | 30 | 22 | 48 | 29 | 6 | save.md |
-| [core](core.md) | MT core/Resources | 1680 | 423 | 855 | 402 | 333 | 27 | mt-core.md, resources.md |
-| [lp1-glue](lp1-glue.md) | LP1 port glue | 114 | 78 | 13 | 5 | 82 | 114 | lp1.md |
-| [shared](shared.md) | Shared utility code | 1475 | 0 | 0 | 0 | 54 | 26 |  |
-| [none](none.md) | No system yet | 5338 | 0 | 0 | 0 | 602 | 4 |  |
+| [camera](camera.md) | Camera | 339 | 296 | 28 | 15 | 322 | 31 | camera.md |
+| [input](input.md) | Input | 245 | 215 | 14 | 16 | 226 | 11 | input.md |
+| [hud](hud.md) | HUD | 447 | 422 | 16 | 9 | 429 | 14 | hud-flash.md |
+| [ui](ui.md) | UI/Flash (menus) | 2843 | 2457 | 84 | 302 | 2597 | 57 | hud-flash.md |
+| [effects](effects.md) | Effects | 1211 | 1108 | 69 | 34 | 1112 | 19 | effects.md |
+| [collision](collision.md) | Collision/Havok glue | 1609 | 1440 | 62 | 107 | 1460 | 42 | collision.md, physics-havok.md |
+| [motion](motion.md) | Motion/Animation | 478 | 370 | 78 | 30 | 456 | 5 | units-and-characters.md, ../motion.md |
+| [vs](vs.md) | Vital Suits | 4084 | 3827 | 72 | 185 | 3325 | 32 | vital-suits.md |
+| [player-move](player-move.md) | Player movement | 434 | 407 | 19 | 8 | 372 | 25 | units-and-characters.md, ../sprint.md |
+| [player](player.md) | Player | 643 | 555 | 3 | 85 | 533 | 39 | units-and-characters.md |
+| [weapons](weapons.md) | Weapons | 3455 | 3151 | 148 | 156 | 3099 | 58 | weapons.md |
+| [enemy](enemy.md) | Enemy | 5325 | 4694 | 21 | 610 | 4476 | 77 | units-and-characters.md |
+| [objects](objects.md) | Stage objects (uOm) | 4423 | 4346 | 17 | 60 | 4288 | 42 | units-and-characters.md |
+| [ai](ai.md) | AI | 2182 | 1996 | 21 | 165 | 1947 | 62 | ai-and-think.md |
+| [mission](mission.md) | Mission FSM | 786 | 724 | 14 | 48 | 708 | 3 | game-state.md |
+| [area](area.md) | Area loading | 1875 | 1676 | 72 | 127 | 1577 | 119 | areas-and-loading.md |
+| [rendering](rendering.md) | Rendering | 1656 | 1474 | 68 | 114 | 1541 | 34 | rendering.md |
+| [sound](sound.md) | Sound | 1019 | 888 | 49 | 82 | 904 | 47 | sound.md |
+| [network](network.md) | Network | 1989 | 1057 | 504 | 428 | 1766 | 9 | network.md |
+| [save](save.md) | Save | 127 | 68 | 22 | 37 | 113 | 5 | save.md |
+| [core](core.md) | MT core/Resources | 1006 | 892 | 4 | 110 | 920 | 29 | mt-core.md, resources.md |
+| [lp1-glue](lp1-glue.md) | LP1 port glue | 479 | 362 | 31 | 23 | 462 | 479 | lp1.md |
+| [shared](shared.md) | Shared utility code | 676 | 0 | 0 | 0 | 474 | 53 |  |
+| [none](none.md) | No system yet | 4149 | 0 | 0 | 0 | 2175 | 35 |  |
 
 Confidence: high = the function's class (namespace / vtable) is in the system; medium = its name, a singleton it uses or its strings say so, or 2+ callers all in the system; low = one caller, callee-only or majority guesses.
 Method and rules: `classify.py` (CLASS_RULES / NAME_RULES / STRING_RULES). `systems.csv` = one row per function.

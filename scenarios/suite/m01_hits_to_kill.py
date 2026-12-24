@@ -2,7 +2,7 @@ r"""Tough2 2026-11-25 (m01 enemy toughness / weapons, notes\lp1-missions.md "Hit
 (Tough2)"): on LP1 stages every enemy takes LP1's hits to kill. Both games' machine gun: LP1 100 per body hit, ours 10,
 so ours life must be LP1 life / 10 (lp1_tough.cpp [Life] in lpc\lp1_toughness.ini). Weak spot: LP1 x5 (500), ours
 uAk09 back shape 0 50 ([Weak] 0.83338 x LP2's x6). Grenade: LP1 1300 per blast flat (6 to kill a Dongo), ours [Blast]
-uShellA3@120=130. Measured kills (work\scratch\tough2\ours_ttk2_*.json): uAk09 75 body / 15 weak, uAk0E 15, uAk0B 2,
+uShellA3@120=130. Measured kills (work\scratch\tough2\ours_ttk2_*.json): uAk09 75 body / 13 weak (Guns1; x6), uAk0E 15, uAk0B 2,
 uAk01 1, grenade 6. This scenario checks the table and the lives (deterministic); the live kills are in the notes.
 Checks (s104 after the warp, groups woken by their zones): Dongo 750, Sepia 18, nest uAk0E 150, nest uAk0D 150,
 Trilid 3, Chryatis 1800 (LP1 18000), rules [Weak] uAk09, [Blast] uShellA3@120=130, [Melee] uAk09 / uAk0B / uAk01."""
@@ -40,7 +40,9 @@ def run(s):
     if not st.get("ttk"):
         s.check("lpc/lp1_toughness.ini installed (python lp1-port/lp1_toughness.py)", False, status=st)
         return
-    s.check("[Weak] uAk09 on shape 0 (LP1 x5 = 50 per MG hit on its back)", str(st.get("weak", {}).get("uAk09", "")).startswith("0.833"),
+    # Guns1 2026-12-23: was "LP1 x5". Real LP1 (LP1b, s104, pinned Dongo): 600 on 13 of 13 machine gun hits on its back from
+    # 3.6-9 m = x6, LP2's own factor. The old single 500 was a hit from ~11 m, already cut by the distance falloff.
+    s.check("[Weak] uAk09 on shape 0 (LP1 x6 = 60 per MG hit on its back)", str(st.get("weak", {}).get("uAk09", "")).startswith("1.000"),
             weak=st.get("weak"))
     s.check("[Blast] and [Melee] rules loaded", (st.get("blast_rules") or 0) >= 1 and (st.get("melee_rules") or 0) >= 3,
             blast=st.get("blast_rules"), melee=st.get("melee_rules"))
