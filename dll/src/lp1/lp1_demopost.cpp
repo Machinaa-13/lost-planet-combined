@@ -40,6 +40,7 @@
 #include "../door/door_internal.h"
 #include "../lpc.h"
 #include "lp1_demo.h"
+#include "lp1_glare.h"
 #include <d3d11.h>
 #include <d3dcompiler.h>
 #include <algorithm>
@@ -55,8 +56,8 @@ using door::Json;
 
 namespace {
 
-enum Kind { kCS, kTV, kHSV, kRB, kFB, kLC, kHZ, kVN, kKinds };   // kLC: LP1's level correct (only demos with a pass before it)
-const char* kKindName[kKinds] = {"cs", "tv", "hsv", "rb", "fb", "lcg", "hz", "vn"};
+enum Kind { kCS, kTV, kHSV, kRB, kFB, kLC, kHZ, kVN, kGL, kKinds };   // kLC: LP1's level correct (only demos with a pass before it)
+const char* kKindName[kKinds] = {"cs", "tv", "hsv", "rb", "fb", "lcg", "hz", "vn", "gl"};   // gl: LP1 glare keys, drawn by lp1_glare.cpp before the grade (Room1 2026-12-23)
 constexpr int kMaxV = 17;
 
 struct Key { float f; int lerp; int on; float v[kMaxV]; };
@@ -73,7 +74,7 @@ struct Pass {
 std::mutex g_m;
 std::map<std::string, DemoPost> g_demos;
 int g_on = 1;
-int g_passOn[kKinds] = {1, 1, 1, 1, 1, 1, 1, 1};
+int g_passOn[kKinds] = {1, 1, 1, 1, 1, 1, 1, 1, 1};
 std::vector<Pass> g_passes;        // under g_m
 std::string g_demo;                // under g_m
 float g_frame = -1.f;
@@ -275,6 +276,17 @@ void VnTick(const float* v) {   // v: r g b a texScale bias easeX easeY depthCen
     if (cam) { memcpy(g_vnEye, eye, sizeof eye); g_vnEyeSet = true; }
 }
 
+// LP1 uToneMapFilter's glare keys (line in lp1_demo_post.py) for lp1_glare.cpp; null = none now
+void Glare(const float* v) {
+    if (!v) { Lp1GlareSet(nullptr); return; }
+    Lp1Glare s;
+    s.star = v[0] != 0.f; s.starThreshold = v[1]; s.starOffset = v[2];
+    s.starScale = v[6]; s.starInclination = v[7];
+    s.bloom = v[8] != 0.f; s.bloomThreshold = v[9]; s.bloomOffset = v[10]; s.bloomScale = v[14];
+    for (int c = 0; c < 3; c++) { s.starColor[c] = v[3 + c]; s.bloomColor[c] = v[11 + c]; }
+    Lp1GlareSet(&s);
+}
+
 // game thread (Lp1DemoFrame): the passes for the frames drawn until the next call
 void Compute() {
     char name[64] = {};
@@ -285,9 +297,10 @@ void Compute() {
     g_passes.clear();
     g_tvSkip = g_rbSkip = false;
     g_ownsGrade = false;
-    if (!g_on || !playing) { g_demo.clear(); g_frame = -1.f; g_tick = -1; return; }
+    if (!g_on || !playing) { Glare(nullptr); g_demo.clear(); g_frame = -1.f; g_tick = -1; return; }
     DemoPost& d = g_demos[name];
     if (!d.loaded) Load(name, d);
+    bool glare = false;
     if (g_demo != name) { g_demo = name; g_tick = -1; memset(g_vnOfs, 0, sizeof g_vnOfs); g_vnEyeSet = false; }
     g_ownsGrade = d.ownsGrade && g_passOn[kLC];
     g_frame = fr;
@@ -299,6 +312,10 @@ void Compute() {
         if (f.kind == kTV) g_tvSkip = g_passOn[kTV] != 0;      // LP2's TV draw goes for the whole demo (half height)
         if (f.kind == kRB) g_rbSkip = g_passOn[kRB] != 0;
         Key k;
+        if (f.kind == kGL) {   // before the grade, on LP2's tone map (lp1_glare.cpp), not in the Present list
+            if (g_passOn[kGL] && Eval(f.keys, fr, &k) && k.on) { Glare(k.v); glare = true; }
+            continue;
+        }
         // LP1 draws this one before its level correct (d22x06's HSV 20 < 32): ours would come after our grade, the
         // wrong order (measured: d22x06 f265 blue - red 14.6 -> 5.3, LP1 21.5), so it is left out
         if (!d.ownsGrade && d.lcPrio >= 0 && f.prio < d.lcPrio) continue;
@@ -328,6 +345,7 @@ void Compute() {
         }
         g_passes.push_back(p);
     }
+    if (!glare) Glare(nullptr);
 }
 
 // ---------------------------------------------------------------- D3D11 (Present thread)
@@ -514,8 +532,9 @@ bool Init(IDXGISwapChain* sc) {
     ID3DBlob* b = Compile("vs", "vs_4_0");
     if (!b || FAILED(g.dev->CreateVertexShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, &g.vs))) { if (b) b->Release(); return false; }
     b->Release();
-    const char* ps[kKinds] = {"ps_cs", "ps_tv", "ps_hsv", "ps_rb", "ps_fb", "ps_lc", "ps_hz", "ps_vn"};
+    const char* ps[kKinds] = {"ps_cs", "ps_tv", "ps_hsv", "ps_rb", "ps_fb", "ps_lc", "ps_hz", "ps_vn", nullptr};
     for (int i = 0; i < kKinds; i++) {
+        if (!ps[i]) continue;   // gl: lp1_glare.cpp's own shaders
         b = Compile(ps[i], "ps_4_0");
         if (!b || FAILED(g.dev->CreatePixelShader(b->GetBufferPointer(), b->GetBufferSize(), nullptr, &g.ps[i]))) { if (b) b->Release(); return false; }
         b->Release();
@@ -929,7 +948,7 @@ void Lp1DemoPostInstall() {
     g_on = IniInt(L"DemoPost", 1);
     g_mblur = IniInt(L"DemoMotionBlur", 1);
     const wchar_t* keys[kKinds] = {L"DemoPostCS", L"DemoPostTV", L"DemoPostHSV", L"DemoPostRB", L"DemoPostFB", L"DemoPostLC",
-                                   L"DemoPostHZ", L"DemoPostVN"};
+                                   L"DemoPostHZ", L"DemoPostVN", L"DemoGlare"};
     for (int i = 0; i < kKinds; i++) g_passOn[i] = IniInt(keys[i], 1);
     HookCode((void*)kTvDraw, (void*)hkTv, (void**)&oTv, "uTVNoiseFilter::vfunc_09 0x004677E0 (LP1 demo post)");
     HookCode((void*)kRbDraw, (void*)hkRb, (void**)&oRb, "uRadialBlurFilter::vfunc_09 0x0046C5C0 (LP1 demo post)");
@@ -953,7 +972,8 @@ Json DemoPostCommand(const std::vector<std::string>& args, const std::string& ag
         if (n == "vndebug") { g_vnDebug = v; ok = true; }   // Cine10
         if (n == "vnrev") { g_vnRev = v; ok = true; }
         for (int i = 0; i < kKinds; i++) if (n == kKindName[i]) { g_passOn[i] = v; ok = true; }
-        if (!ok) { j["ok"] = false; j["error"] = "demopost tune <on|mblur|cs|tv|hsv|rb|fb|lcg|hz|vn> <0|1>"; return j; }
+        if (Lp1GlareTune(n, v)) ok = true;   // Room1: gl, star, bloom, gldebug (lp1_glare.cpp)
+        if (!ok) { j["ok"] = false; j["error"] = "demopost tune <on|mblur|cs|tv|hsv|rb|fb|lcg|hz|vn|gl|star|bloom|gldebug> <0|1>"; return j; }
         Log("lp1 demopost: %s %s = %d", agent.c_str(), n.c_str(), v);
     } else if (sub == "reload") {
         g_demos.clear();
@@ -987,6 +1007,11 @@ Json DemoPostCommand(const std::vector<std::string>& args, const std::string& ag
     j["vn_dsv_last_other"] = std::string(g_dsvLast); j["vn_debug"] = g_vnDebug;
     j["vn_depth"] = (double)g_vnDepthSrc; j["vn_depth_info"] = std::string(g_vnDepthInfo); j["vn_camera_ok"] = g_vnCamOk;   // Cine10
     Json vo = Json::Array(); for (float x : g_vnOfs) vo.push(Json(x)); j["vn_offset"] = vo;
+    double gl[10];
+    Lp1GlareStatus(gl);
+    const char* gn[10] = {"gl_on", "gl_star", "gl_bloom", "gl_active", "gl_tm_shaders", "gl_add_shaders", "gl_tm_draws",
+                          "gl_star_draws", "gl_bloom_draws", "gl_lp2_bloom_skipped"};
+    for (int i = 0; i < 10; i++) j[gn[i]] = gl[i];
     j["size"] = std::to_string(g.w) + "x" + std::to_string(g.h);
     j["error"] = g_err;
     return j;
