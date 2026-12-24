@@ -3,10 +3,13 @@ Three causes, all in our effect layer:
 - mist (f391, f655): the timeline gives ik_core05 a pre-run at the cuts (mLoopFrame 50 / 60); LP2 read it only at the effect's first
   update, so after a cut the cave was empty ([LP1Test] DemoLoopFrames).
 - light (f655-785): ik_hm0002's three 5 m glow sprites have a depth offset of -120 .. -150 cm and the camera is 1.5 m away; LP2 shifts by
-  the full amount, behind the lens. LP1's rule never gets there ([LP1Test] DemoDepthOffset).
-- sparks (f530-785): our near fade and the weather setting took ik_hm0002's sparks away (lp1_demo_fx NO_FADE_SETS, NOT_WEATHER).
-Pictures at 960 x 540. LP1: f401 cave mouth 33; f700 / f725 green - red +19 / +23, blue - red +37 / +44; sparks f665 + f700 + f725 57.
-Without the changes: 9; -4 / -3; +8 / +10; 16. FAILs with fx test demoloop 0 (mist), fx test demodepth 0 (light), or data built with
+  the full amount, behind the lens. LP1's rule never gets there ([LP1Test] DemoDepthOffset; only sets marked lp1 in gpu.txt).
+- sparks (f530-785): our near fade and the weather setting took ik_hm0002's sparks away (lp1_demo_fx NO_FADE_SETS, NOT_WEATHER); their
+  size on the screen is LP1's whatever the lens.
+Pictures at 960 x 540. The mist's puffs are random, so it is measured on the wall (0, 20)-(560, 160), not in the small dark cave mouth
+(12 .. 29 in 8 runs, 9 without; LP1 33): wall 43.3 .. 49.7 in 8 runs, 36.6 .. 37.1 in 4 without the pre-run, bar 40, LP1 67 (GAP).
+LP1: f700 / f725 green - red +19 / +23, blue - red +37 / +44; sparks f665 + f700 + f725 57.
+Without the changes: -4 / -3; +8 / +10; 16. FAILs with fx test demoloop 0 (mist), fx test demodepth 0 (light), or data built with
 LP1FX_NO_FADE_SETS without ik_hm0002 (sparks). Data: lp1_demo_fx.py d11x00."""
 import time
 
@@ -88,8 +91,9 @@ def run(s):
         s.number("d11x00_f%d" % frame, fr)
         seen[frame] = _image(s.shot())
         s.call("time", "resume")
-    v = sum(_rgb(seen[401], (120, 180, 200, 300))) / 3.0
-    s.check("f401: mist in front of the cave's dark mouth", v > 18, mouth=round(v, 1), lp1=33)
+    v = sum(_rgb(seen[401], (0, 20, 560, 160))) / 3.0
+    mouth = sum(_rgb(seen[401], (120, 180, 200, 300))) / 3.0
+    s.check("f401: mist hangs in the cave", v > 40, wall=round(v, 1), lp1=67, mouth=round(mouth, 1), lp1_mouth=33)
     for f in (700, 725):
         r, g, b = _rgb(seen[f])
         s.check("f%d: the cave is lit blue-green" % f, g - r > 8 and b - r > 24, green_red=round(g - r, 1), blue_red=round(b - r, 1))
