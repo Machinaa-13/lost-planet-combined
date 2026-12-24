@@ -3,17 +3,18 @@ stand-ins in one flat grey, equally bright from every side; now lp1_doors.cpp dr
 shadow bits and material words ([LP1Test] DoorLit=1, lp1_doors.py LIT_UNITS).
 1. s223's gate: dark in front, bright behind (LP1 61 / 229; the flat stand-in 93 / 98), the glass hatch shines (193; 63)
 2. the gate opens: rises 5 m at LP1's 9 m/s, stays drawn, its light point goes with it, no push-out
-3. s104: the warehouse panel is dark outside (22; 88), the dead soldiers (uOm8200) cast no shadow, as in LP1
+3. s104: the dead soldiers (uOm8200) cast no shadow, as in LP1; the one in the shade is dark (52; 127)
 4. DoorLit=0 and a reload: the flat stand-ins again, and they fail the same picture rules.
 Pictures: camera on the middle of the object's box, real LP1 at the same pose (LP1d 2026-12-23, filter 1 / 1)."""
 import importlib.util
 import math
 import os
-import sys
 
 import numpy as np
 
-NAME = "LP1's gate, glass hatch, warehouse panels and dead soldiers are lit like LP1's"
+from lib import ScenarioError
+
+NAME = "LP1's gate, glass hatch and dead soldiers are lit like LP1's"
 NEEDS = None
 TAGS = ("lp1", "s223", "s104", "look", "objlight", "doorslit")
 XFAIL = None
@@ -24,7 +25,7 @@ BOX = (140, 76, 180, 104)   # of 320 x 180: the middle of the object
 GATE = (476.5, 2017.8, -52659.5)
 FRONT = ("gate, front", GATE, (0, 198.5, -1654.6), (626.5, 1774.8, -54564.1), 61.4)
 BACK = ("gate, behind", GATE, (0, 198.5, 1654.6), (326.5, 1774.8, -50754.9), 228.8)
-HATCH_CLS, PANEL_CLS = "uOm863f", "uOm8653"
+HATCH_CLS = "uOm863f"
 
 
 def _light():
@@ -60,8 +61,15 @@ def view_of(s, d, name, lp1):
     return (name, mid, (f[0] * dist, up, f[1] * dist), you, lp1)
 
 
+def soldier_view(s, d, name, lp1):
+    """a small object: you stand 500 out and 250 aside, as in the LP1 picture"""
+    name, mid, cam, you, lp1 = view_of(s, d, name, lp1)
+    n = math.hypot(cam[0], cam[2])
+    f = [cam[0] / n, cam[2] / n]
+    return (name, mid, cam, (mid[0] + f[0] * 500 - f[1] * 250, d["pos"][1] + 30, mid[2] + f[1] * 500 + f[0] * 250), lp1)
+
+
 def d_box(s, n):
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from lib import ROOT
     path = os.path.join(ROOT, "game", s.copy, "nativePC", "lpc", s.stage_now, "doors.txt")
     for l in open(path, encoding="latin1"):
@@ -91,7 +99,14 @@ def near(v, y):
 
 def load(s, stage, lit):
     s.write("ini:LP1Test.DoorLit", 1 if lit else 0)
-    s.warp("lp1 " + stage)
+    for i in range(20):
+        try:
+            s.warp("lp1 " + stage)
+            break
+        except ScenarioError as e:   # first scenario after a copy's start: the title is still loading the profile
+            if "loading your profile" not in str(e) or i == 19:
+                raise
+            s.sleep(1.0)
     s.stage_now = "s" + stage
     s.sleep(2.0)
     s.call("write", "shot.hideHud", 1)
@@ -130,39 +145,41 @@ def run(s):
     seq = s.event_seq()
     s.ok("mission", "door", str(n), "fire")
     o = s.wait_event("lp1_log", since=seq, timeout=5, text="*door %d open*" % n)
-    ys = []
-    for _ in range(40):
+    ys, ts = [], []   # height and game time (LPC.log's events come in 0.25 s steps, too coarse for this)
+    for _ in range(200):
+        t0 = float(s.read("time.gameSeconds"))
         ys.append(of(doors(s), "uOm8318")[0]["y"])
+        ts.append((t0 + float(s.read("time.gameSeconds"))) / 2)
         if ys[-1] >= y0 + 499.9:
             break
-        s.sleep(0.02)
     top = s.wait_event("lp1_log", since=seq, timeout=4, text="*door %d (uOm8318) is all the way open*" % n)
     d = of(doors(s), "uOm8318")[0]
     s.check("2. the gate rises LP1's 5 m", o.get("ok") and top.get("ok") and abs(d["y"] - y0 - 500) < 0.5, start=y0, end=d["y"])
     s.check("2. it moves up steadily, never back", all(q >= p - 0.01 for p, q in zip(ys, ys[1:])), heights=[round(y - y0) for y in ys][:20])
-    if o.get("ok") and top.get("ok"):
-        t = top["event"]["t"] - o["event"]["t"]
-        s.check("2. in LP1's 0.56 s", 0.45 <= t <= 0.75, seconds=round(t, 2))
+    mv = [(a, y - y0) for a, y in zip(ts, ys) if 0 < y - y0 < 499.9]
+    v = (mv[-1][1] - mv[0][1]) / (mv[-1][0] - mv[0][0]) if len(mv) > 4 and mv[-1][0] > mv[0][0] else 0
+    s.check("2. at LP1's 900 cm/s (5 m in 0.56 s)", 810 <= v <= 990, cm_per_s=round(v), samples=len(mv))
     s.check("2. open: still drawn, its light point went up with it, nobody is pushed",
             d["drawn"] and not d["blocking"] and abs(d["lp2_light_point"][1] - lp0[1] - 500) < 5, light=d["lp2_light_point"], drawn=d["drawn"])
     s.call("mission", "close")
 
     # --- s104, lit
     ds = load(s, "104", True)
-    panels, dead = of(ds, PANEL_CLS), of(ds, "uOm8200")
-    s.check("s104: two warehouse panels and five dead soldiers are lit units", len(panels) == 2 and len(dead) == 5 and all(d["lit"] for d in panels + dead))
-    if panels:
-        pv = view_of(s, panels[0], "warehouse panel, outside", 22.2)
-        p = luma(s, L, pv)
-        s.check("3. the warehouse panel is as dark outside as LP1's", near(pv, p), luma=p, lp1=pv[4])
+    dead = of(ds, "uOm8200")
+    s.check("s104: the five dead soldiers are lit units", len(dead) == 5 and all(d["lit"] for d in dead))
+    shade = [d for d in dead if d["n"] == 4]
+    if shade:
+        sv = soldier_view(s, shade[0], "dead soldier in the shade", 51.8)
+        y = luma(s, L, sv)
+        s.check("3. the soldier in the shade is as dark as LP1's", near(sv, y), luma=y, lp1=sv[4])
     bits = [int(s.call("read", "@0x%X:u32" % (int(d["unit"], 16) + 8)).get("value") or 0) for d in dead]
     s.check("3. LP1's dead soldiers cast no shadow and receive one (mTransMode 0x08 off, 0x04 on)", bits and all(x & 0xC == 4 for x in bits), bits=["0x%X" % x for x in bits])
 
     # --- the off case
-    if panels:
+    if shade:
         ds = load(s, "104", False)
-        off = luma(s, L, pv)
-        s.check("4. DoorLit=0: s104's panels are the flat stand-ins, and too bright", not any(d["lit"] for d in ds) and not near(pv, off), luma=off, lp1=pv[4])
+        off = luma(s, L, sv)
+        s.check("4. DoorLit=0: the soldier is the flat stand-in, and too bright", not any(d["lit"] for d in ds) and off is not None and not near(sv, off), luma=off, lp1=sv[4])
     ds = load(s, "223", False)
     f, b, h = luma(s, L, FRONT), luma(s, L, BACK), luma(s, L, hv)
     s.check("4. DoorLit=0: the gate is flat grey from both sides and the hatch dark", not any(d["lit"] for d in ds) and bool(f and b)

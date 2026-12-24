@@ -660,11 +660,12 @@ def lp1_obj_lights(stage, group=LP1_OBJ_GROUP):
 # the gate moves instead of playing a flipbook. joint= : LP1's light point, the model's joint (uOm8318: 342.6 to the side).
 # The stand-in stays in the table for [LP1Test] DoorLit=0. Later stages: not looked at yet.
 # class -> (LP1's mTransMode, read live in LP1d: 0x04 receives a shadow, 0x08 casts one; the mesh groups LP1 draws, None = all).
-# Not yet: uOm8604 (0x2D, (0, 1)): its dark sides come right (3..7 levels off), but the 0x2000 per-pixel sun's highlight adds
+# Not yet: uOm8653 (0x2F, None): works (s104's panel outside 33, LP1 22, flat 88); team/look9 bakes its light instead, one of
+# the two gets picked. uOm8604 (0x2D, (0, 1)): its dark sides come right (3..7 levels off), but the 0x2000 per-pixel sun's highlight adds
 # 41 levels to the +z faces, LP1 has next to none there (door 4 front 95 / LP1 51, door 5 behind 89 / 49; flat: 77 / 54).
 # uOm8637: LP1's group is 0x8002, the DLL gives them all 0x2000. uOm8300 (s111): SUN_PROPS above.
 # uOm863f: its constructor 0x0087CA30 leaves only group 0 on (the whole pane); 1..4 are the pieces of the break.
-LIT_UNITS = {"uOm8318": (0x2B, None), "uOm8200": (0x27, None), "uOm8653": (0x2F, None), "uOm863f": (0x27, (0,))}
+LIT_UNITS = {"uOm8318": (0x2B, None), "uOm8200": (0x27, None), "uOm863f": (0x27, (0,))}
 LIT_UNIT_STAGES = ("s223", "s104", "s111")
 
 
