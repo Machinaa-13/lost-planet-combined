@@ -1,6 +1,6 @@
 """Two hidden game copies host and join each other over System Link, nobody pressing keys (coopdoor, 2026-12-23).
 
-    python work\\xlive\\tools\\coop_pair.py up   --host LP2x --guest LP2y --name <Claimant> [--lp1 111] [--players 2]
+    python work\\xlive\\tools\\coop_pair.py up   --host LP2x --guest LP2y --name <Claimant> [--lp1 111] [--players 2] [--xlive <dll>]
     python work\\xlive\\tools\\coop_pair.py status --host LP2x --guest LP2y
     python work\\xlive\\tools\\coop_pair.py down --host LP2x --guest LP2y --name <Claimant>   (stop both, LPCNet.ini back)
 
@@ -9,13 +9,15 @@ up:
   2. each copy's LPCNet.ini gets Backend=Local (our xlive's one-PC network: shared memory + 127.0.0.1, nothing over
      Steam), MultiInstance=1, its own LocalSlot (kept; the player names are "<user> #<slot+1>"), and its own save:
      Dummy=0 + ProfileName=CoopHost / CoopGuest (our xlive's built-in profile layer; LP2 keeps the save in
-     Documents\\CAPCOM\\LOST PLANET 2\\<ProfileName>\\, a new folder; Player1 is never touched). The old file is kept as
+     Documents\\CAPCOM\\LOST PLANET 2\\<ProfileName>\\, a new folder, seeded once from a copy of Player1's save so
+     the campaign progress allows LP1's area; Player1 itself is only read). The old file is kept as
      LPCNet.ini.coop-bak; every write is a new file (temp + replace), never in place.
   3. starts both with start_copy.ps1 -Guard (no -Warp: the menus are the point), waits for each door, then
      door "coop host [lp1 <stage>]" / "coop join [lp1 <stage>]" (dll src\\dev\\coop.cpp)
   4. polls both "coop status" until both are in the mission, then checks the same area, the same LP1 stage and the
      member count on both, and prints "both in the same mission: ..." (exit 0) or what failed (exit 1)
-  The copies keep running (tests use them through the door); "down" stops them and restores LPCNet.ini.
+  The copies keep running (tests use them through the door); "down" stops them and restores LPCNet.ini (and
+  xlive.dll when --xlive put a test build in).
 """
 import argparse
 import json
@@ -128,13 +130,50 @@ def configure(copy, profile):
         f"Dummy=0, ProfileName={profile} (old file: LPCNet.ini.coop-bak)")
 
 
+SAVES = os.path.join(os.path.expanduser("~"), "Documents", "CAPCOM", "LOST PLANET 2")
+SAVE_FILE = "Lostplanet2.Lostplanet2Save-capcom"
+
+
+def seed_save(profile):
+    """The profile's save starts as a copy of Player1's (read only), once: a new save has campaign progress 77
+    (aArea_OP_1) and LP2 refuses to join a session in a later chapter (alert 0x85 "not yet completed the chapter
+    being played"; the LP1 stages run in aArea_1_08 = 78). A marker file says we made it; later runs keep it."""
+    import shutil
+    d = os.path.join(SAVES, profile)
+    mark = os.path.join(d, "coop_pair.seeded")
+    src = os.path.join(SAVES, "Player1", SAVE_FILE)
+    if os.path.exists(mark) or not os.path.isfile(src):
+        return
+    os.makedirs(d, exist_ok=True)
+    dst = os.path.join(d, SAVE_FILE)
+    shutil.copy2(src, dst + ".coop-tmp")
+    os.replace(dst + ".coop-tmp", dst)
+    with open(mark, "w") as f:
+        f.write("save copied from Player1 by work\\xlive\\tools\\coop_pair.py " + time.strftime("%Y-%m-%d %H:%M") + "\n")
+    say(f"{profile}: save seeded from Player1's (campaign progress as yours)")
+
+
+def install_xlive(copy, src):
+    """a test build of our xlive.dll into the copy (the old one kept as xlive.dll.coop-bak); a new file, never in place"""
+    import shutil
+    p = os.path.join(GAME, copy, "xlive.dll")
+    if not os.path.exists(p + ".coop-bak"):
+        shutil.copy2(p, p + ".coop-bak")
+    shutil.copy2(src, p + ".coop-tmp")
+    os.replace(p + ".coop-tmp", p)
+    say(f"{copy}: xlive.dll from {src} (old one: xlive.dll.coop-bak)")
+
+
 def restore(copy):
-    p = os.path.join(GAME, copy, "LPCNet.ini")
-    bak = p + ".coop-bak"
-    if os.path.exists(bak):
-        write_new(p, ini_read(bak))
-        os.remove(bak)
-        say(f"{copy}: LPCNet.ini restored")
+    import shutil
+    for name in ("LPCNet.ini", "xlive.dll"):
+        p = os.path.join(GAME, copy, name)
+        bak = p + ".coop-bak"
+        if os.path.exists(bak):
+            shutil.copy2(bak, p + ".coop-tmp")
+            os.replace(p + ".coop-tmp", p)
+            os.remove(bak)
+            say(f"{copy}: {name} restored")
 
 
 def start(copy):
@@ -192,13 +231,24 @@ def up(a):
         say(f"WARNING: running copies with Backend=Local (they hear our broadcasts): {', '.join(others)}")
     configure(a.host, "CoopHost")
     configure(a.guest, "CoopGuest")
+    seed_save("CoopHost")
+    seed_save("CoopGuest")
+    if a.xlive:
+        install_xlive(a.host, a.xlive)
+        install_xlive(a.guest, a.xlive)
     lp1 = ["lp1", str(a.lp1)] if a.lp1 else []
-    if not start(a.host) or not wait_door(a.host):
-        sys.exit(f"{a.host}: no door")
+    # both copies up first (one can take minutes to start on a busy PC), then host and join
+    for c in (a.host, a.guest):
+        if not start(c) or not wait_door(c):
+            sys.exit(f"{c}: no door")
     ans = door.call("coop", "host", *lp1, "players", str(a.players), instance=a.host, agent=AGENT)
     say(f"{a.host}: coop host -> {ans.get('ok')} {ans.get('error', '')}")
-    if not start(a.guest) or not wait_door(a.guest):
-        sys.exit(f"{a.guest}: no door")
+    # the join only once the host's session is up: a Quick Match that finds nothing makes LP2 host its own session
+    t0 = time.time()
+    while time.time() - t0 < 120 and status(a.host).get("scene") != "aCampaignLobby":
+        if status(a.host).get("phase") == "failed":
+            break
+        time.sleep(0.5)
     ans = door.call("coop", "join", *lp1, instance=a.guest, agent=AGENT)
     say(f"{a.guest}: coop join -> {ans.get('ok')} {ans.get('error', '')}")
     t0, last = time.time(), None
@@ -245,6 +295,7 @@ def main():
     ap.add_argument("--lp1", type=int, default=0, help="LP1 stage for both (e.g. 111); default: LP2's own first area")
     ap.add_argument("--players", type=int, default=2)
     ap.add_argument("--timeout", type=int, default=240)
+    ap.add_argument("--xlive", default="", help="a test build of our xlive.dll for both copies (down puts the old one back)")
     a = ap.parse_args()
     if a.what == "up":
         if not a.name:

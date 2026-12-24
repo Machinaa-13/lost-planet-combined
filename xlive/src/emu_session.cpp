@@ -47,6 +47,11 @@ struct Session {
     std::vector<XUID> members;
     std::vector<bool> memberPriv;
     int state = 0;           // 0 created, 1 started, 2 ended
+    // coopdoor 2026-12-23: a client that joined from a System Link answer (no search, no invite) looks the host's lobby
+    // up by session id, so it gets the lobby's data too (the host's [Rules]: LPC_HOST_RULES_IN below)
+    bool findLobby = false;
+    DWORD findAt = 0;
+    int findTries = 0;
 };
 static std::map<HANDLE, Session*> g_sess;
 static uint32_t g_nextHandle = 0x4C530001;
@@ -243,7 +248,11 @@ DWORD SessionCreate(DWORD flags, DWORD user, DWORD pub, DWORD priv, ULONGLONG* n
             for (int i = 0; i < n; i++) in |= m[i] == p->SelfId();
             if (!in) { s->wantLobby = true; p->LobbyJoin(l); }
         } else {
-            Logf("emu: joining session %s without a known lobby (System Link answer?)", KidStr(&info->sessionID).c_str());
+            Logf("emu: joining session %s without a known lobby (System Link answer?): looking it up", KidStr(&info->sessionID).c_str());
+            s->findLobby = true;   // coopdoor 2026-12-23
+            s->findAt = GetTickCount();
+            s->findTries = 1;
+            p->LobbyRequestList();
         }
     }
     if (nonce) *nonce = s->nonce;
@@ -601,6 +610,20 @@ void OnPlatformEvent(const PlatformEvent& e) {
         break;
     case PEvt::LobbyList:
         for (uint64_t l : e.lobbies) ReadLobby(l);
+        for (auto& kv : g_sess) {   // coopdoor 2026-12-23: a System Link client's lobby, by session id
+            Session* s = kv.second;
+            if (!s->findLobby) continue;
+            uint64_t l = LobbyForKid(&s->info.sessionID);
+            if (!l) continue;
+            s->findLobby = false;
+            s->lobby = l;
+            uint64_t m[64];
+            int n = p->LobbyMembers(l, m, 64);
+            bool in = false;
+            for (int i = 0; i < n; i++) in |= m[i] == p->SelfId();
+            if (!in) { s->wantLobby = true; p->LobbyJoin(l); }
+            Logf("emu: session %p (System Link client): the host's lobby is %016llx (try %d)", s->h, l, s->findTries);
+        }
         for (auto* q : g_searches)
             if (!q->done) { q->status = FillResults(q); q->done = true; }
         break;
@@ -656,6 +679,14 @@ void SessionsFrame() {
     static DWORD last;
     if (p && now - last > 1000) {
         last = now;
+        for (auto& kv : g_sess) {   // coopdoor 2026-12-23: ask again for a System Link client's lobby (every 3 s, 10 tries)
+            Session* s = kv.second;
+            if (!s->findLobby || now - s->findAt < 3000) continue;
+            if (s->findTries >= 10) { s->findLobby = false; Logf("emu: session %p: no lobby for the System Link host found (no host rules)", s->h); continue; }
+            s->findAt = now;
+            s->findTries++;
+            p->LobbyRequestList();
+        }
         for (auto& kv : g_sess) {
             Session* s = kv.second;
             if (s->host && s->lobby && p->LobbyOwner(s->lobby) == p->SelfId()) {

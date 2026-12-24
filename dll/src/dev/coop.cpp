@@ -45,7 +45,7 @@ struct State {
     Phase phase = Phase::Idle;
     std::string text, scene, lastScene, error;
     int lp1 = 0, ep = -1, ch = -1, players = 2;
-    double started = 0, sceneSince = 0, lastAct = 0, idleSince = 0, alertSince = 0, listSince = 0;
+    double started = 0, sceneSince = 0, lastAct = 0, idleSince = 0, alertSince = 0, listSince = 0, fullSince = 0;
     int alertId = -2, lastAlertId = -1, alerts = 0, acts = 0, searches = 0, starts = 0, answers = 0;
     int members = 0, conn = -1, page = -1, lobbyHost = -1, lobbyReady = -1;
     bool createForced = false;
@@ -183,7 +183,11 @@ void __fastcall hkLobbyInput(BYTE* self) {
         int mrno = U8(self + 0x18), sub = U8(self + 0x19);
         if (Driving() && g_s.role == Role::Host && mrno == 1) {
             if (sub == 1 && I32(self + 0x3CC) == 0 && U8(self + 0x60) == 1) {
-                if (g_s.members < g_s.players)
+                // the start closes the session (CloseSession): a guest still joining then leaves again (seen at once
+                // after the member count rose), so the room has to be full for a few seconds first
+                if (g_s.members < g_s.players) g_s.fullSince = 0;
+                else if (!g_s.fullSince) g_s.fullSince = now;
+                if (g_s.members < g_s.players || now - g_s.fullSince < 4.0)
                     SetPhase(Phase::Lobby, "waiting for players (" + std::to_string(g_s.members) + "/" + std::to_string(g_s.players) + ")");
                 else if (g_s.lobbyHost == 1 && now - g_s.lastAct > 1.5 && AlertUp() == -2) {
                     Or32(self + 0x190, 0x1);
@@ -204,7 +208,10 @@ void __fastcall hkLobbyInput(BYTE* self) {
                 }
             } else if (sub == 4 || sub == 5) SetPhase(Phase::Starting, "countdown");
         } else if (Driving() && g_s.role == Role::Guest) {
-            if (sub >= 4 && mrno == 1) SetPhase(Phase::Starting, "countdown (host started)");
+            // a Quick Match that finds no session makes LP2 host one itself (host lobby state 1 with the host flag)
+            if (mrno == 1 && g_s.lobbyHost == 1 && g_s.members <= 1 && now - g_s.sceneSince > 2.0) {
+                Fail("Quick Match found no session, so LP2 made this copy a host: send coop join once the host's lobby is up");
+            } else if (sub >= 4 && mrno == 1) SetPhase(Phase::Starting, "countdown (host started)");
             else SetPhase(Phase::Lobby, "in the lobby (mRno " + std::to_string(mrno) + "/" + std::to_string(sub) + "), waiting for the host's Start, " +
                                          std::to_string(g_s.members) + " players");
         }
@@ -268,7 +275,10 @@ void Frame() {
         g_s.listSince = 0;
     }
     if (!Driving()) return;
-    if (now - g_s.started > 180.0) { Fail("timed out in " + scene + " (" + g_s.text + ")"); return; }
+    // stuck = no new scene for 3 min; a host waiting in its lobby for the players waits up to 15 min (a second copy
+    // can take minutes to start on a busy PC)
+    double limit = g_s.role == Role::Host && scene == "aCampaignLobby" ? 900.0 : 180.0;
+    if (now - g_s.sceneSince > limit) { Fail("timed out in " + scene + " (" + g_s.text + ")"); return; }
 
     // LP2's alert box (a network error, "no session found", sign-in ...): log it, answer it as a press would
     int al = AlertUp();
