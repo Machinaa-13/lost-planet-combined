@@ -620,7 +620,7 @@ bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, flo
 
     // ---- the list
     int page = g_page, n = RowCount(page);
-    float helpH = compact ? (page == PHud ? H * 0.36f : H * 0.17f) : 0.f;   // HudScale2: room for the HUD preview
+    float helpH = compact ? (page == PHud ? H * 0.26f : H * 0.17f) : 0.f;   // HudScale2: room for the HUD preview (7+ rows stay visible)
     float y0 = stripBottom + (page == PKeybinds ? H * 0.045f : H * 0.02f), listBottom = bottom - helpH;
     float rowH = compact || page == PKeybinds ? H * 0.043f : H * 0.054f;
     int visible = (int)((listBottom - y0) / rowH);
