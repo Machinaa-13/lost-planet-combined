@@ -13,27 +13,45 @@ TAGS = ("lp1", "mission", "s223", "ak10", "odds")
 XFAIL = None
 
 
+def _life(s):
+    v = s.player().get("life")
+    return v if isinstance(v, (int, float)) else None
+
+
+def _you_killed(s):   # odds' event list: "<class> <ptr> (YOU) (group n) at ... killed by ..." (lp1_odds.cpp WatchHumans)
+    ev = s.ok("mission", "odds").get("events") or []
+    return sum(1 for e in ev if isinstance(e, str) and "(YOU)" in e and "killed by" in e)
+
+
 def run(s):
+    # Squad7 2026-12-24: the checks follow YOUR life. odds' lethal_hits counts every human the volume kills: on s105 the
+    # LP1 squad (uHm27 / uHm22, not parked by party off) stands next to you at the start, so one god-on lunge counted 3
+    # squad deaths (LP2f 14:27:57) and failed "god on: the lunge is not lethal" although you were never hit lethally.
     s.party(False)
     s.cleanups.append(lambda: s.party(True))
     s.warp("lp1 105")   # any LP1 stage with an Akrid to own the volume
     s.call("cheat", "god", "on")
     n0 = s.ok("mission", "odds").get("lethal_hits", 0)
+    life0 = _life(s)
+    k0 = _you_killed(s)
     s.ok("mission", "odds", "strike", "lunge", "2", "2")
     s.sleep(1.0)
-    s.check("god on: the lunge is not lethal", s.ok("mission", "odds").get("lethal_hits", 0) == n0)
+    life1 = _life(s)
+    s.check("god on: the lunge is not lethal (your life unchanged)", life0 is not None and life1 == life0, before=life0, after=life1)
     s.call("cheat", "god", "off")
     s.ok("mission", "odds", "strike", "stomp", "2", "2")
     s.sleep(1.0)
-    s.check("stomp: not lethal", s.ok("mission", "odds").get("lethal_hits", 0) == n0)
-    n1 = n0
+    life2 = _life(s)
+    s.check("stomp: not lethal (your life unchanged)", life2 is not None and life2 == life1, before=life1, after=life2)
+    dead = False
     for i in range(4):   # a hit only lands when you are not still reeling from the last one: try a few times
         s.sleep(3.0)
         s.ok("mission", "odds", "strike", "lunge", "2", "2")
         s.sleep(1.0)
-        n1 = s.ok("mission", "odds").get("lethal_hits", 0)
-        if n1 > n0:
+        life = _life(s)
+        if (life is not None and life <= 0) or _you_killed(s) > k0:
+            dead = True
             break
-    s.number("lethal_hits", n1 - n0)
-    s.check("lunge: lethal (LP1 takes the whole life)", n1 == n0 + 1, hits=n1 - n0)
+    s.number("lethal_hits_all_humans", s.ok("mission", "odds").get("lethal_hits", 0) - n0)
+    s.check("lunge: lethal (LP1 takes the whole life)", dead, life=life)
     s.sleep(8.0)   # respawn at the checkpoint
