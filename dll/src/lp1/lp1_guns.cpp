@@ -43,7 +43,8 @@ template <class T> bool Wr(void* p, T v) {
     __try { *(T*)p = v; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 
-constexpr DWORD kMg = 0x04300000, kSg = 0x04310000, kGat = 0x04410000, kRifle = 0x04330000;   // unit type ids (+0x1C): uWp30 / uWp31 / uWp41 / uWp33
+constexpr DWORD kMg = 0x04300000, kSg = 0x04310000, kGat = 0x04410000;   // unit type ids (+0x1C): uWp30 / uWp31 / uWp41
+constexpr DWORD kRifle = 0x04320000, kRocket = 0x04330000;   // uWp32 / uWp33
 constexpr int kRow = 0x2184, kRowSize = 0x54, kSide = 0xCD0;             // uWeapon: parameter row in use; control status
 constexpr uintptr_t kShellRows = 0x018946E8;                             // uShell00 shot rows, 0x58 each
 constexpr int kShellRowSize = 0x58, kShellRowPtr = 0xD54;
@@ -192,12 +193,13 @@ int __fastcall hkVsThink(u8* think, void* edx, void* ctx, u8* u) {
 }
 
 // Tank 2026-12-23: the camera kick of your own shot on foot (NamesZ5 read LP1's: uWeapon::shotShakeAndVib 0x008476A0 ->
-// uCtrlCamera::startBlowBack). LP1: the point you look at moves up by random 0..1 cm (x3 for the shotgun and the rifle: row byte +0x48) and
-// sideways by random +-0.5 cm, time 4, added on 3 ticks with 1 + 0.75 + 0.5 = 2.25 of it, never taken back. LP2's twin
+// uCtrlCamera::startBlowBack). LP1: the point you look at moves up by random 0..1 cm (x3 for the shotgun, the rifle and the
+// rocket launcher: row byte +0x48) and sideways by random +-0.5 cm, time 4, added on 3 ticks with 1 + 0.75 + 0.5 = 2.25 of it, never taken back. LP2's twin
 // applyRecoil 0x00C834B0 -> startRecoil 0x00C77A30 (its only caller) never kicks up by less than 0.6 and scales with the
 // row's TargetShake +0x38. LP2 adds the kick by frame time, so its sum depends on the frame rate: scaled to LP1's 2.25.
 // Measured on the camera (LP1b, s104, single shots): machine gun 0.19 deg a shot (0.02..0.40), sideways sd 0.11; shotgun 0.70
-// (0.06..1.17), sideways sd 0.12. The rifle's x3 is read in its row only (uWp04 0x00CAF850).
+// (0.06..1.17), sideways sd 0.12. The rifle's and
+// launcher's x3 is read in their rows only (0x00CAF850 "Rifle", 0x00CAFC00 "Anti-VS Gun").
 // [LP1Test] KickLp1=1 (0 = LP2's). Door `mission guns kick lp1|lp2|none` (none: test only).
 int g_kick = 1;
 long g_kicks;
@@ -219,7 +221,7 @@ StartRecoil_t oStartRecoil;
 void __fastcall hkStartRecoil(u8* cam, void* edx, float time, float* kick) {
     DWORD ty = 0;
     const bool mine = g_kick != 0 && g_on && g_stage && t_kickGun && Rd(t_kickGun + 0x1C, &ty) &&
-                      (ty == kMg || ty == kSg || ty == kRifle);
+                      (ty == kMg || ty == kSg || ty == kRifle || ty == kRocket);
     if (!mine) { oStartRecoil(cam, edx, time, kick); return; }
     g_kicks++;
     if (g_kick < 0) return;

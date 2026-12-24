@@ -126,6 +126,18 @@ def run(s):
     st = s.call("mission", "guns", "log", "on")
     s.check("LP1's guns are on ([LP1Test] GunsLp1) and hooked", bool(st.get("on") and st.get("hooked")), **{k: st.get(k) for k in ("on", "hooked", "stage")})
 
+    # camera kick of single shots (first: the camera is level here; it stays up, and stops at its upper limit)
+    # LP1 shotgun 0.70 deg a shot (7 shots, 0.06..1.17); its rifle has the same x3 in its row. LP2: shotgun 3.8, rifle 3.5
+    for gun in ("shotgun", "rifle"):
+        s.player()
+        s.ok("give", gun)
+        s.sleep(1.5)
+        s.teleport(*START, settle=1.0)
+        n0 = s.call("mission", "guns").get("kicks", 0)
+        k = kick(s, 6)
+        n = s.call("mission", "guns").get("kicks", 0) - n0
+        s.check("%s: a shot lifts the camera about as LP1's (0.7 deg; LP2 3.5-3.8)" % gun, n >= 4 and 0.1 < k < 1.6, deg=round(k, 3), kicks=n)
+
     # machine gun
     s.player()   # waits for the gameplay camera
     s.ok("give", "mg")

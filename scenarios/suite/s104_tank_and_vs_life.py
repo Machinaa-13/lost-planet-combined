@@ -59,7 +59,7 @@ def run(s):
     s.sleep(0.3)
     look()
     before = most = drops()
-    for _ in range(16):
+    for _ in range(26):   # the first taps only raise the gun
         s.call("write", "dev.fire", "1")
         s.sleep(0.12)
         s.call("write", "dev.fire", "0")
