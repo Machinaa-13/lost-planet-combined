@@ -6,6 +6,7 @@
 #include "feel/feel.h"
 #include "dev/quickstart.h"
 #include "dev/warp.h"  // Warp
+#include "dev/coop.h"  // coopdoor 2026-12-23
 #include "dev/cheats.h"  // god mode, infinite T-ENG (lead, job 08)
 #include "dev/photo.h"   // photo mode (lead, 2026-11-02)
 #include "dev/spawn.h"  // Armory 2026-11-02: spawn weapons / VS / enemies
@@ -129,7 +130,8 @@ static void Init() {
     { void QuarantineInstall(); QuarantineInstall(); }  // Crash 2026-11-28: [Dev] FreeQuarantine (src/dev/quarantine.cpp): use-after-free finder
     { void HeapGuardInstall(); HeapGuardInstall(); }  // Crash4 2026-12-03: [Dev] HeapGuard (src/dev/heapguard.cpp): overwritten joint / cEfcMotSync vtables caught live
     { void TracerInstall(); TracerInstall(); }  // Tracer 2026-11-29: who started a sound / effect, stale-pointer sweep (src/dev/tracer.cpp; test copies)
-    WarpInstall();        // Warp: load a level now (F11 picker, overlay "Load now", API for the main menu) (src/dev)
+    WarpInstall();
+    CoopInstall();        // coopdoor 2026-12-23: door coop host / join ([Dev] Door=1 only; src/dev/coop.cpp)        // Warp: load a level now (F11 picker, overlay "Load now", API for the main menu) (src/dev)
 #ifdef LPC_SPLIT_HOST
     ModuleHostInit();  // split build: lpc_game.dll (feel hooks, dev fly/speed, party, rebuilt functions) from a versioned copy (src/module)
 #else
