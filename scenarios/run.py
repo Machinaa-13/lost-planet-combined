@@ -35,6 +35,7 @@ import traceback
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lib  # noqa: E402
+import pcload  # noqa: E402
 
 door = lib.door
 WORK, ROOT = lib.WORK, lib.ROOT
@@ -496,10 +497,9 @@ def copy_health(copy, agent, hangs0):
     # of the last safe point (door status last_safe_point_s, read on the door's own thread) is what shows a hang.
     ages, ups = [], []
     for i in range(2):
-        try:
-            st = door.call("status", instance=copy, agent=agent, timeout=10)
-        except Exception as e:  # noqa: BLE001
-            return "door doesn't answer (%s)" % str(e)[:80]
+        st, why = Watchdog(copy, agent, None, start=False).ask(None, pcload.snap())   # Turbo3: asks a silent door again
+        if not st:
+            return why
         age = st.get("last_safe_point_s")
         ages.append(age)
         ups.append(st.get("game_updates_per_s") or 0)
@@ -541,32 +541,66 @@ class Watchdog:
     """Turbo2 2026-12-03 (--bail): checks the copy every 15 s WHILE a scenario runs. No game update for 60 s, or a
     warp held by an LP2 scene switch that doesn't move for 180 s = the copy is stuck: the scenario's result is written
     as ERROR ('copy hung during it'), the queue item marked, the JSON written, and the runner exits 4 at once (the
-    scenario itself could wait out its own timeouts for many minutes: audio_cues_s104 took 1,019 s on a hung copy)."""
+    scenario itself could wait out its own timeouts for many minutes: audio_cues_s104 took 1,019 s on a hung copy).
+    Turbo3 2026-12-24: one door call without an answer isn't a hang (12-23 22:00:15: the PC was at 100 % for 20 s, and one
+    try called LP2p hung). It is asked again: a second time after RETRY_S, and while the whole PC is BUSY every RETRY_S
+    for at most RETRY_BUSY_S. The log says how busy the PC was and which programs used it, for a hang too."""
+    RETRY_S = 5.0
+    RETRY_BUSY_S = 60.0
+    BUSY = 0.95
 
-    def __init__(self, copy, agent, finish):
+    def __init__(self, copy, agent, finish, start=True):
         import threading
+        self.notes = []          # what the log said about late answers (into the JSON)
         self.copy, self.agent, self.finish = copy, agent, finish
         self.cur = None          # (scenario file, queue item, t0)
         self.stop = False
         self.held_since, self.held_text = None, None
-        threading.Thread(target=self.run, daemon=True).start()
+        if start:
+            threading.Thread(target=self.run, daemon=True).start()
+
+    def ask(self, cur, last):
+        """the door's status -> (answer, None), or (None, why) when it stays silent. last = the snapshot before it"""
+        t0, tries = time.time(), 0
+        while True:
+            try:
+                tries += 1
+                st = door.call("status", instance=self.copy, agent=self.agent, timeout=10)
+                if tries > 1:
+                    self.note("game\\%s answered at try %d, after %.0f s: not hung" % (self.copy, tries, time.time() - t0))
+                return st, None
+            except Exception as e:  # noqa: BLE001
+                err = str(e)[:60]
+            now = pcload.snap()
+            load = pcload.busy(last, now)
+            self.note("game\\%s: no answer from the door (%s), try %d; %s" % (self.copy, err, tries, pcload.text(last, now)))
+            if tries >= 2 and (load < self.BUSY or time.time() - t0 >= self.RETRY_BUSY_S):
+                return None, "door doesn't answer (%s), %d tries in %.0f s; %s" % (err, tries, time.time() - t0,
+                                                                                   pcload.text(last, now))
+            last = now
+            time.sleep(self.RETRY_S)
+            if self.cur is not cur or self.stop:
+                return None, None      # the scenario ended meanwhile: nothing to judge
+
+    def note(self, text):
+        say("  watchdog: " + text)
+        self.notes.append(datetime.datetime.now().strftime("%H:%M:%S ") + text)
 
     def run(self):
+        last = pcload.snap()
         while not self.stop:
             time.sleep(15)
+            before, last = last, pcload.snap()
             cur = self.cur
             if not cur:
                 self.held_since = None
                 continue
-            why = None
-            try:
-                st = door.call("status", instance=self.copy, agent=self.agent, timeout=10)
+            st, why = self.ask(cur, last)
+            if st:
                 age = st.get("last_safe_point_s")
                 if isinstance(age, (int, float)) and age > 60:
-                    why = "no game update for %.0f s" % age
-            except Exception as e:  # noqa: BLE001
-                why = "door doesn't answer (%s)" % str(e)[:60]
-            if not why:
+                    why = "no game update for %.0f s; %s" % (age, pcload.text(before, last))
+            if st and not why:
                 ws = warp_stuck(self.copy, self.agent)
                 if ws:
                     if self.held_since is None:
@@ -727,6 +761,7 @@ def main():
             if item:
                 q.done(item, "ERROR")
             res["wedged"] = {"after": f, "why": why, "during": True}
+            res["watchdog"] = wd.notes
             res["counts"] = {}
             for x in res["results"]:
                 res["counts"][x["verdict"]] = res["counts"].get(x["verdict"], 0) + 1
@@ -825,6 +860,8 @@ def main():
     res["verdict"] = "FAIL" if bad else "PASS"
     if wd:
         wd.stop = True
+        if wd.notes:
+            res["watchdog"] = wd.notes
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w", encoding="utf-8") as f:
         json.dump(res, f, indent=1)
