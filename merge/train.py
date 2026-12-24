@@ -678,6 +678,7 @@ class Train:
         self.must_run = set()    # scenario files that failed twice in this train: run again on every later tip
         self.unconfirmed = []    # failures that didn't come back when the last member was about to be dropped
         self.stop_notes = []     # crashes / hangs at a level stop whose retry passed (never silent)
+        self.sides = []          # the failed scenarios' numbers on the tip and on main (both_sides)
         self.known_main = {}     # Turbo2 2026-12-03: scenarios failing ON MAIN now (flaketrack.known_failing)
         self.main_checked = set()   # failure keys this train already ran on main (the pre-bisect check)
         if getattr(a, "quarantine", False) or not getattr(a, "no_known_main", False):
@@ -1191,6 +1192,9 @@ class Train:
         plan = stp.plan(members)
         self.say("  install steps of %s: %d (%s), from the clean checkout %s" % (
             commit[:7], len(plan), ", ".join("%s %s" % (s.kind, s.key) for s in plan)[:400], sdir))
+        import install
+        for t in install.order_warnings([(m.branch, c) for m in members for c in (m.data, m.manual)], plan):
+            self.say("  WARN " + t)
         out = os.path.join(ml.GAME, prim, "nativePC", "lpc-train-data")
         fails = {}
         failed_br = set()
@@ -1786,7 +1790,20 @@ class Train:
                 keep.append(f)
         return keep
 
-    def main_precheck(self, kind, keys):
+    def both_sides(self, kind, tip, keys):
+        """The lead's idea (Turbo3 2026-12-24): the numbers of the failed scenarios on the tip and on main, next to each
+        other (merge\\bothsides.py). Only shown, never judged; an error in it never stops a train."""
+        try:
+            import bothsides
+            text = bothsides.lines(self.out, kind, tree_of(tip), tree_of(self.main), sorted(
+                k[5:] for k in keys if k.startswith("scen:")))
+        except Exception as e:  # noqa: BLE001
+            text = ["not available (%s: %s)" % (type(e).__name__, e)]
+        if text:
+            self.say("  both sides (tip %s, main %s):\n    %s" % (tip[:7], self.main[:7], "\n    ".join(text)))
+            self.sides = text
+
+    def main_precheck(self, kind, keys, tip=None):
         """Turbo2 2026-12-03: before any bisect, the tip's failed scenarios run ONCE on main, in parallel on the train's
         copies (main's build and main's data: the members' placed files go back first; Turbo3: twice, at the same time
         where copies are free: only what fails both times counts). Those that fail on main too are main's (main_fails, WARN; flaketrack records them as failing on main). Returns the keys left."""
@@ -1809,6 +1826,8 @@ class Train:
                 ", ".join(sorted(x[5:] for x in on_main)), len(set(keys) - on_main)))
         else:
             self.say("  all %d pass on main: the members' doing; bisecting" % len(scen))
+        if tip:
+            self.both_sides(kind, tip, scen)
         return set(keys) - on_main
 
     def quarantine_filter(self, failed, ukey):
@@ -2356,6 +2375,7 @@ class Train:
         self._attempts(tip, kind, tree, data, stage, self.build_dirs(tree)[kind], items, {}, lambda u: (
             kind, tree, data + "|confirm", u), twins=False, early=True, once=True)
         self.phase_mark(None)
+        self.both_sides(kind, tip, keys)
         if any(r["bad"] for i in items for r in i["runs"]) or not all(i["ok"] for i in items):
             self.say("  confirm: it fails on the tip again: the drop stands")
             return True
@@ -2516,7 +2536,7 @@ class Train:
                     self.merge_from(first)
                     return False
                 if keys and not getattr(a, "no_main_precheck", False):
-                    keys = self.main_precheck(kind, keys)
+                    keys = self.main_precheck(kind, keys, tip)
                 ok = not keys
                 det = "smoke %s FAIL (%s)" % (kind, "; ".join(dets[k] for k in sorted(keys))[:600]) if keys else ""
                 # the bisect judges only the tip's failures, and a scenario a prefix doesn't have can't fail there
@@ -2630,7 +2650,7 @@ class Train:
         self.verdict = "READY: %d branch(es), %d dropped" % (len(act), sum(m.status == "dropped" for m in self.members))
         res = self.save()
         res.update(merge_ps1=mp, ff_blockers=blockers, ncommits=ncommits, data=data, manual=manual,
-                   main_fails=sorted(self.main_fails), flaky=self.flaky, copies=self.copies or [a.copy])
+                   main_fails=sorted(self.main_fails), flaky=self.flaky, both_sides=self.sides, copies=self.copies or [a.copy])
         _write_json(os.path.join(self.out, "train.json"), res)
         _write_json(os.path.join(TRAIN_DIR, "last.json"), res)
         self.member_results(tip)

@@ -422,7 +422,7 @@ const Field kFields[] = {
     {"main.maxFps", "main", 0x3C, T::F32, 0, 0, false, "main", "sMain::mMaxFps: frame limiter (the game rewrites it every frame: a write doesn't stick)"},
     {"main.delta", "main", 0x68, T::F32, 0, 0, false, "main", "sMain::mDeltaTime (x mGlobalSpeed)"},
     {"main.trueDelta", "main", 0x14810, T::F32, 0, 0, false, "main", "sPlanetMain::mTrueDeltaTime"},
-    {"fps.lp1Scripts", nullptr, 0, T::Fn, 0, 1, true, "main", "[LP1Test] Lp1ScriptRate: on LP1 stages the scripts' WAITF and the boss counter run at LP1's 120 per second at any fps (Turbo3 2026-12-24; this run only)", GetFpsLp1, Lp1ScriptRateDoorSet},
+    {"fps.lp1Scripts", nullptr, 0, T::Fn, 0, 1, true, "main", "[LP1Test] Lp1ScriptRate: on LP1 stages the scripts' WAITF, the stage events' waits and the boss counter run at LP1's 120 per second at any fps (Turbo3 2026-12-24; this run only)", GetFpsLp1, Lp1ScriptRateDoorSet},
     {"fps.lp1Shakes", nullptr, 0, T::Fn, 0, 1, true, "main", "[LP1Test] Lp1ShakeTime: LP1's camera shakes and rumbles last n / 60 s as in LP1, not LP2's n / 30 s (Turbo3 2026-12-24; this run only)", GetFpsShakes, SetFpsShakes},
     {"fps.safe", nullptr, 0, T::Fn, 0, 1, true, "main", "[General] FpsSafe: the exe's fixed values per call follow the frame time (Turbo3 2026-12-23; this run only)", GetFpsSafe, FpsSafeDoorSet},
     {"fps.factor", nullptr, 0, T::Fn, 0, 0, false, "main", "this frame's time / a 60 fps frame's time (1 while fps.safe is 0)", GetFpsFactor, NoSet},

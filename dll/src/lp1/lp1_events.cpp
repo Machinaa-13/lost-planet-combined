@@ -36,6 +36,7 @@
 
 using door::Json;
 
+bool Lp1ScriptRateOn();   // fpssafe.cpp: [LP1Test] Lp1ScriptRate, on LP1 stages
 namespace {
 
 typedef unsigned char u8;
@@ -210,12 +211,18 @@ void Note(const char* fmt, ...) {
 }
 
 // ================================================================ uRealEventCtrl
-struct Ctx { unsigned pc = 0; int counter = 0; float timer = 0; u8 state = 0; bool cond = false; unsigned stack[4] = {}; int sp = 0; };
+struct Ctx { unsigned pc = 0; int counter = 0; float timer = 0; u8 state = 0; bool cond = false; unsigned stack[4] = {}; int sp = 0; unsigned held = 0; };
 struct Ctrl { int id = 0; std::string name; unsigned entry = 0; Ctx ctx[4]; bool dead = false; double started = 0; int ops = 0; };
 std::vector<std::unique_ptr<Ctrl>> g_ctrls;
 int g_nextId = 1;
 std::set<int> g_oneShot;      // kind 1 numbers fired this mission (LP1 mBulletSetFlag)
 int g_oneShotMission = -2;
+// LP1 runs its controllers once per frame and holds itself at 120 fps (uRealEventCtrl::update 0x006A9710: waitFrames n = n
+// frames). Ours ran them once per drawn frame, so at 60 fps s105's and s124's shell hits came half as fast (Turbo3
+// 2026-12-24). Now one drawn frame runs as many LP1 frames as have passed. [LP1Test] Lp1ScriptRate=0 = as before.
+constexpr float kLp1Frame = 0.25f;   // 1/120 s in the game's 1/30 s units
+float g_ctrlRest;                    // LP1 frames left over, -0.5 .. 0.5
+unsigned g_ctrlDrawn = 1;            // drawn frames, for Ctx::held
 
 void StartCtrl(unsigned addr, const std::string& name) {
     auto c = std::make_unique<Ctrl>();
@@ -241,8 +248,9 @@ bool RunCtx(Ctrl& c, int ci) {
         const unsigned* a = in.a;
         c.ops++;
         switch (in.op) {
-        case 0: Note("%s: end (controller %d, %d ops)", who, c.id, c.ops); return false;
-        case 1: x.counter = (int)a[0]; x.state = 0x80; x.pc = in.next; return true;
+        case 0: Note("%s: end (controller %d, %d ops, %.2f s)", who, c.id, c.ops, Now() - c.started); return false;
+        // waitFrames 1 = "the next frame" (a demo just started, a flag just set): never over within the same drawn frame
+        case 1: x.counter = (int)a[0]; x.state = 0x80; x.pc = in.next; x.held = a[0] <= 1 ? g_ctrlDrawn : 0; return true;
         case 2: {
             std::string nm = a[0] < g_d.demos.size() ? g_d.demos[a[0]] : "?";
             if (Lp1DemoPlay(nm.c_str(), who)) Note("%s: puppet demo %u (%s) playing", who, a[0], nm.c_str());   // Cine 2026-11-03
@@ -307,9 +315,9 @@ bool RunCtx(Ctrl& c, int ci) {
             Note("%s: camera reset behind you: %s", who, ok ? "LP2 uCtrlCamera 0x008F6390" : "not done (no gameplay camera / [LP1Test] EventCamReset)");
             break;
         }
-        case 0x1F: x.state = 0x40; x.pc = in.next; return true;   // wait for the demo: none plays here
+        case 0x1F: x.state = 0x40; x.pc = in.next; x.held = g_ctrlDrawn; return true;   // wait for the demo: none plays here
         case 0x20: x.cond = PlayerInVs(); x.pc = in.next; break;
-        case 0x21: x.timer = (float)(int)a[0]; x.state = 0x20; x.pc = in.next; return true;
+        case 0x21: x.timer = (float)(int)a[0]; x.state = 0x20; x.pc = in.next; x.held = 0; return true;
         default: Note("%s: unknown op %d at %s: controller stopped", who, in.op, HexS(x.pc).c_str()); return false;
         }
     }
@@ -317,18 +325,28 @@ bool RunCtx(Ctrl& c, int ci) {
     return true;
 }
 
-void UpdateCtrls(float dt30) {
+void StepCtrls(float dt30) {   // one LP1 frame
     for (auto& cp : g_ctrls) {
         Ctrl& c = *cp;
         for (int i = 0; i < 4 && !c.dead; i++) {
             Ctx& x = c.ctx[i];
-            if (x.state & 2) continue;
+            if ((x.state & 2) || ((x.state & 0xC0) && x.held == g_ctrlDrawn)) continue;
             if ((x.state & 0x80) && x.counter > 0) { if (--x.counter < 1) x.state = 1; }
             if ((x.state & 0x20) && x.timer > 0.f) { x.timer -= dt30; if (x.timer <= 0.f) x.state = 1; }
             if ((x.state & 0x40) && !Lp1DemoPlaying()) x.state = 1;   // system flag 0x8000000 (demo playing); Cine 2026-11-03: waits for lp1_demo
             if ((x.state & 1) && !RunCtx(c, i)) c.dead = true;
         }
     }
+}
+
+void UpdateCtrls(float dt30) {   // dt30: real time, 1/30 s units
+    g_ctrlDrawn++;
+    if (Lp1ScriptRateOn()) {
+        g_ctrlRest += dt30 / kLp1Frame;
+        int n = (int)(g_ctrlRest + 0.5f);
+        g_ctrlRest -= (float)n;
+        for (int i = 0; i < n; i++) StepCtrls(kLp1Frame);
+    } else StepCtrls(dt30);
     for (size_t i = 0; i < g_ctrls.size();) {
         if (g_ctrls[i]->dead) g_ctrls.erase(g_ctrls.begin() + i); else i++;
     }

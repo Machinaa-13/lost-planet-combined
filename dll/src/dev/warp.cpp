@@ -1257,6 +1257,40 @@ bool WarpCanStart(std::string* why) {
     return false;
 }
 
+static bool SceneToTitle() {   // sPlanetArea vtable +0x24 (0x0083C6D0, __thiscall, MtDTI*): the pause menu's quit uses it too
+    __try {
+        void* pa = *(void**)0x018D0CD4;
+        if (!pa) return false;
+        ((void(__thiscall*)(void*, void*))0x0083C6D0)(pa, (void*)0x01855294);   // aTitle::DTI
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+// LP2's campaign menu leaves its own rules behind: no AI partners (sNetRuleMediator aiSlot +0x72 = 0, so 1 player instead
+// of 4) and friendly fire 2 (+0x64). A game just started has 3 and 0 (initWork 0x00821D80); compared +0x20..+0x140.
+static void FreshRules() {
+    __try {
+        BYTE* rule = *g_ppSNetRule;
+        if (rule) { rule[0x72] = 3; *(unsigned*)(rule + 0x64) = 0; }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+// Turbo3 2026-12-24: out of LP2's campaign menus (a lost mission ends there) back to the title, where warps work again.
+// For the test runner (door "warp title"); game thread.
+bool WarpTitle(std::string* why) {
+    std::string scene = CurrentScene();
+    if (scene == "aTitle") return true;
+    static const char* from[] = {"aCampaign", "aCampaignList", "aCampaignLobby", "aCampaignLobbySplit", "aMainMenu"};
+    for (auto* f : from)
+        if (scene == f) {
+            bool ok = SceneToTitle();
+            if (ok) FreshRules();
+            Log("warp: %s -> title %s (door)", f, ok ? "requested" : "FAILED");
+            if (!ok) *why = "the scene change failed";
+            return ok;
+        }
+    *why = "warp title: only from the campaign menus; now in " + scene;
+    return false;
+}
+
 bool Lp1StageReady(int stage) {
     AcquireSRWLockExclusive(&g_readyLock);
     ReadyRefresh();
