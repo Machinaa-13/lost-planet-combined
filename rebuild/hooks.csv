@@ -21,6 +21,7 @@ address,target,file,effect,what
 0x0090ca60,cThink start weapon swap,dll/src/feel/swapmove.cpp,patch,SwapWhileMoving momentum carry / experimental upper-body swap
 0x00901c60,"cThink request action (thiscall, ret 0xC)",dll/src/feel/swapmove.cpp,observe,Diagnostics only: logs callers
 0x00901cc0,"cThink request action 2 (thiscall, ret 0xC)",dll/src/feel/swapmove.cpp,observe,Diagnostics only: logs callers
+0x00936090,"cThinkScript::runTable: thiscall (a, unit, table), RET 0xC",dll/src/lp1/lp1_akai.cpp,wrap,"LP1's Akrid scripts on LP1 stages (Lp1AkridAi); a scripted pause there runs at LP1's 120 per second ([LP1Test] Lp1ScriptRate)"
 0x009a9d70,"uCharacter::vfunc_58 set action request (thiscall, ret 8)",dll/src/feel/swapmove.cpp,observe,Diagnostics only
 0x009a9db0,"uCharacter::vfunc_59 set action request (thiscall, ret 8)",dll/src/feel/swapmove.cpp,observe,Diagnostics only
 0x0083c610,"sPlanetArea update (thiscall, plain ret)",dll/src/dev/warp.cpp,patch,"runs queued Warp level requests (requestArea) on the game thread, then the original"
@@ -178,5 +179,5 @@ address,target,file,effect,what
 0x00c401c0,"uHuman::createPartsForModel: thiscall uint(int weapon, int team) RET 8",dll/src/lp1/lp1_chars.cpp,patch,"on LP1 stages uHm43 / uHm42 / uHm40 wear LP1's hm40 / hm45 / hm62 parts (codes 100020 / 100021 / 110021); else the original (Pirate1 2026-12-23)"
 0x008535e0,"sPlanetMain::updateTrueDeltaTime: void(this), RET",dll/src/fpssafe.cpp,chain,after it: sets our 12 per-call values for this frame ([General] FpsSafe)
 0x00fbf460,"cVirtualCursor::moveCursor: thiscall(cursor, unit, think), RET 8",dll/src/fpssafe.cpp,wrap,sets mSpdRate (+4) and the far limit (+0x1C) for this call so that the AI aims at the 60 fps speed at any frame rate
-0x0095d8c0,"cThinkEmAk15::vfunc_07: thiscall (?, unit), RET 8",dll/src/fpssafe.cpp,wrap,the boss's fight counter +0x2200 grows 60 per second at any frame rate ([General] FpsSafe)
-0x0095de10,"cThinkEmAk40::vfunc_07: thiscall (?, unit), RET 8",dll/src/fpssafe.cpp,wrap,the boss's fight counter +0x2200 grows 60 per second at any frame rate ([General] FpsSafe)
+0x0095d8c0,"cThinkEmAk15::vfunc_07: thiscall (?, unit), RET 8",dll/src/fpssafe.cpp,wrap,the boss's fight counter +0x2200 grows 60 per second at any frame rate ([General] FpsSafe); on LP1 stages 120 = LP1's rate ([LP1Test] Lp1ScriptRate)
+0x0095de10,"cThinkEmAk40::vfunc_07: thiscall (?, unit), RET 8",dll/src/fpssafe.cpp,wrap,the boss's fight counter +0x2200 grows 60 per second at any frame rate ([General] FpsSafe); on LP1 stages 120 = LP1's rate ([LP1Test] Lp1ScriptRate)

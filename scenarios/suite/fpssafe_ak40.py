@@ -30,4 +30,6 @@ def run(s):
         r.step(fps, fps)
         return r.rd(t + 0x2200, "i32") - 100
 
+    s.write("fps.lp1Scripts", 0, undo=False)      # the plain 60 fps reference (LP2's); LP1's own rate: lp1_script_rate.py
+    s.cleanups.append(lambda: s.write("fps.lp1Scripts", 1, undo=False))
     F.compare(s, r, "ak40_counter", "per second", per_second, off=3.5, tol=0.02)
