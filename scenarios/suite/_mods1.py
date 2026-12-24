@@ -9,9 +9,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _aim  # noqa: E402
 
 RULES = {"EnemySenses": "Normal", "EnemySpeed": "Normal", "EnemyDamage": "Normal", "AkridSize": "Normal", "WeakSpots": "Normal",
-         "Ammo": "Normal", "FireRate": "Normal", "BlastSize": "Normal", "VsArmor": "Normal", "Gravity": "Normal", "LifeSteal": "Off"}
+         "Ammo": "Normal", "FireRate": "Normal", "BlastSize": "Normal", "VsArmor": "Normal", "Gravity": "Normal", "LifeSteal": "Off",
+         "RespawnTime": "Normal"}
 SHORT = {"EnemySenses": "senses", "EnemySpeed": "speed", "EnemyDamage": "damage", "AkridSize": "size", "WeakSpots": "weak",
-         "Ammo": "ammo", "FireRate": "rate", "BlastSize": "blast", "VsArmor": "armor", "Gravity": "gravity", "LifeSteal": "steal"}
+         "Ammo": "ammo", "FireRate": "rate", "BlastSize": "blast", "VsArmor": "armor", "Gravity": "gravity", "LifeSteal": "steal",
+         "RespawnTime": "respawn"}
 
 
 def setup(s, god=True):

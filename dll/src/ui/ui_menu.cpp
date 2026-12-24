@@ -241,6 +241,9 @@ const RuleDef kRules[] = {
     {L"LifeSteal", "LIFE STEAL", {"Off", "On"}, 2, true,
      "Damage you do to enemies gives a little of it (5%) back to you as health, or to the Vital Suit you ride. Both "
      "campaigns; can be changed during the game."},
+    {L"RespawnTime", "RESPAWN TIME", {"Normal", "Fast", "Slow"}, 3, true,
+     "How long you wait after a death before you can come back in: 3 seconds, 1 (Fast) or 10 (Slow). Only where a death "
+     "brings you back (Battle Gauge, co-op), not on the Mission Failed screen."},
 };
 constexpr int kRuleN = sizeof(kRules) / sizeof(kRules[0]);
 int g_rule[kRuleN];
@@ -649,7 +652,7 @@ constexpr int kModBack = kRuleN, kModReset = kRuleN + 1;   // g_modSel codes of 
 
 struct RuleCat { const char* name; const wchar_t* keys[14]; };
 constexpr RuleCat kCats[] = {
-    {"GENERAL", {L"MidGameRules", L"FriendlyFire", L"BattleGauge"}},
+    {"GENERAL", {L"MidGameRules", L"FriendlyFire", L"BattleGauge", L"RespawnTime"}},
     {"SQUAD", {L"Characters", L"Lp1Partners", L"SquadDrops"}},
     {"WEAPONS", {L"Arsenal", L"Loadouts", L"Loadout", L"KeepWeapons", L"ActiveReload", L"ReloadCancel", L"ReloadThroughJump",
                  L"SwapWhileMoving", L"WeakSpots", L"Ammo", L"FireRate", L"BlastSize"}},   // Mods1 2026-12-23

@@ -1,0 +1,91 @@
+r"""Mods1 2026-12-23: RESPAWN TIME (dll\src\mods.cpp): the wait after a death that LP2 brings you back from (Battle Gauge
+on, as in co-op): LP2's 3 s, 1 s on Fast, 10 s on Slow, 3 s again. Then a Vital Suit's guns with FIRE RATE and AMMO."""
+NAME = "Modifiers: respawn time; fire rate and bottomless ammo on a Vital Suit's guns"
+NEEDS = "lp1 104"
+TAGS = ("modifiers", "mods1", "respawn")
+XFAIL = None
+
+import math
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _mods1 as M  # noqa: E402
+
+
+def die(s):
+    """(the wait LP2 set, the wait in force, game seconds from the death until you live again)"""
+    n0 = s.read("mods.respawns")
+    s.ok("cheat", "god", "off")
+    s.ok("mission", "die")
+    s.wait("mods.respawns", ">", n0, timeout=20)
+    g0, t0 = s.gnow(), time.time()
+    back = 0
+    while time.time() - t0 < 60:
+        try:
+            if (s.read("player.mLife", 0) or 0) > 0:
+                back = round(s.gnow() - g0, 1)
+                break
+        except Exception:
+            pass
+        time.sleep(0.05)
+    was, now = round(s.read("mods.respawnWas"), 2), round(s.read("mods.respawnNow"), 2)
+    s.settle()
+    time.sleep(2)
+    return was, now, back
+
+
+def run(s):
+    M.setup(s)
+    s.cleanups.append(lambda: s.write("dev.keys2", 0, undo=False))
+    s.cleanups.append(lambda: s.call("mission", "gauge", "off"))
+    s.ok("mission", "gauge", "on")
+    r = {}
+    for i, (v, o) in enumerate((("Normal", 0), ("Fast", 1), ("Slow", 2), ("Normal", 0))):
+        M.rule(s, "RespawnTime", v, o)
+        r[i] = die(s)
+    s.check("the wait: LP2's 3 s, 1 s on Fast, 10 s on Slow, 3 s again", [x[1] for x in r.values()] == [r[0][0], 1.0, 10.0, r[0][0]] and
+            abs(r[0][0] - 3) < 0.05, waits=r)
+    s.check("you really come back sooner / later", 0 < r[1][2] < r[0][2] - 1 and r[2][2] > r[0][2] + 5 and abs(r[3][2] - r[0][2]) < 1, waits=r)
+    s.ok("mission", "gauge", "off")
+    # a Vital Suit's gun
+    s.warp("dev")
+    s.party(False)
+    s.ok("cheat", "god", "on")
+    s.ok("cheat", "notarget", "on")
+    q = s.ok("spawn", "uVs00")
+    x, _, z = [float(v) for v in q["new"].split(" at ")[1].split()[:3]]
+    p = s.pos()
+    d = math.hypot(x - p[0], z - p[2]) or 1.0
+    s.teleport(x - (x - p[0]) / d * 160, p[1], z - (z - p[2]) / d * 160, settle=1.0)
+    s.write("dev.keys", 128, undo=False)
+    time.sleep(1.2)
+    s.write("dev.keys", 0, undo=False)
+    time.sleep(5)
+    me = [u for u in s.units("--raw") if u.get("you")][0]
+    s.check("in the Vital Suit", me["class"] == "uVs00", you=me["class"])
+    a = int(me["addr"], 16)
+
+    def guns():
+        return [M.ammo(s, w)[0] for w in (M.raw(s, a + 0x1688 + 4 * i, "u32") for i in (0, 1)) if w]
+
+    def fire(sec=1.5):
+        g0, t0 = guns(), s.gnow()
+        s.write("dev.keys2", 8 + 16, undo=False)
+        while s.gnow() - t0 < sec:
+            time.sleep(0.01)
+        g1 = guns()
+        s.write("dev.keys2", 0, undo=False)
+        time.sleep(5)   # reloads
+        return sum(max(0, m - n) for m, n in zip(g0, g1))
+    f = {}
+    for name, ammo, ao, rate, ro in (("normal", "Normal", 0, "Normal", 0), ("fast", "Normal", 0, "Fast", 1),
+                                     ("bottomless + fast", "Bottomless", 1, "Fast", 1), ("normal again", "Normal", 0, "Normal", 0)):
+        M.rule(s, "Ammo", ammo, ao)
+        M.rule(s, "FireRate", rate, ro)
+        t = s.read("mods.rateTicks")
+        f[name] = fire(), s.read("mods.rateTicks") - t
+    s.check("a suit's guns: more shots on Fast, none spent on Bottomless, the same as before at Normal",
+            f["normal"][0] > 5 and f["fast"][0] > 1.2 * f["normal"][0] and f["bottomless + fast"][0] == 0 and f["bottomless + fast"][1] > 0 and
+            abs(f["normal again"][0] - f["normal"][0]) <= 2, spent_and_ticks=f)

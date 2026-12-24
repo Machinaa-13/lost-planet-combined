@@ -37,7 +37,7 @@ template <class T> bool Wr(void* p, T v) {
 }
 
 // ---------------------------------------------------------------- the rules
-enum { rSenses, rSpeed, rDamage, rSize, rWeak, rAmmo, rRate, rBlast, rArmor, rGravity, rSteal, rN };
+enum { rSenses, rSpeed, rDamage, rSize, rWeak, rAmmo, rRate, rBlast, rArmor, rGravity, rSteal, rRespawn, rN };
 struct Rule { const char* key; const char* names[3]; float f[3]; };
 const Rule kRule[rN] = {
     {"EnemySenses", {"Normal", "Dull", "Sharp"}, {1.f, 0.5f, 2.f}},
@@ -51,6 +51,7 @@ const Rule kRule[rN] = {
     {"VsArmor", {"Normal", "Sturdy", "Fragile"}, {1.f, 0.5f, 2.f}},
     {"Gravity", {"Normal", "Low", "Moon"}, {1.f, 0.6f, 0.35f}},
     {"LifeSteal", {"Off", "On", nullptr}, {0.f, 0.05f, 0.f}},
+    {"RespawnTime", {"Normal", "Fast", "Slow"}, {0.f, 1.f, 10.f}},   // seconds; 0 = LP2's own (3 s, some versus rules 10 s)
 };
 std::atomic<float> g_f[rN];
 std::atomic<int> g_opt[rN];
@@ -362,6 +363,25 @@ bool ModsBottomless(const void* weapon) {
     return Rd((const u8*)weapon + 0x24, &holder) && Side(holder) == 1;
 }
 
+// ---------------------------------------------------------------- respawn time
+// uCtrlPlayer::vfunc_17 0x008FF650 (thiscall, no arguments, RET): your death, step +0x19 0 -> 1 sets the shortest wait
+// +0x100 (ticks of 1/29.97 s, counts down on the true frame time) and the forced respawn +0xFC (33 s).
+using Reborn_t = void(__fastcall*)(u8*);
+Reborn_t oReborn;
+long g_reborns;
+float g_rebornWas, g_rebornNow;
+void __fastcall hkReborn(u8* c) {
+    u8 s0 = c[0x19];
+    oReborn(c);
+    if (s0 != 0 || c[0x19] != 1) return;
+    float* w = (float*)(c + 0x100);
+    g_rebornWas = *w / 29.97f;
+    float sec = F(rRespawn);
+    if (sec > 0.f && *w < 100000.f) *w = sec * 29.97f;   // (1,080,000 ticks: a versus rule's "no respawn", kept)
+    g_rebornNow = *w / 29.97f;
+    InterlockedIncrement(&g_reborns);
+}
+
 void ModsFrame() {
     if (!g_installed) return;
     ReadRules();
@@ -385,14 +405,15 @@ void ModsInstall() {
     HookCode((void*)0x00C7A790, (void*)hkTick, (void**)&oTick, "uWeapon::tickTimer 0x00C7A790 (FIRE RATE)");
     HookCode((void*)0x00E2B110, (void*)hkBlastInit, (void**)&oBlastInit, "uShellA3::init 0x00E2B110 (BLAST SIZE)");
     HookCode((void*)0x00F7BED0, (void*)hkJump, (void**)&oJump, "cJump::update 0x00F7BED0 (GRAVITY)");
+    HookCode((void*)0x008FF650, (void*)hkReborn, (void**)&oReborn, "uCtrlPlayer death / respawn 0x008FF650 (RESPAWN TIME)");
     g_installed = true;
-    Log("mods: gameplay modifiers installed (11 host rules, all Normal unless [Rules] says otherwise)");
+    Log("mods: gameplay modifiers installed (12 host rules, all Normal unless [Rules] says otherwise)");
 }
 
 bool ModsDoorGet(const char* n, double* v) {
     if (strncmp(n, "mods.", 5)) return false;
     n += 5;
-    static const char* const kOpt[rN] = {"senses", "speed", "damage", "size", "weak", "ammo", "rate", "blast", "armor", "gravity", "steal"};
+    static const char* const kOpt[rN] = {"senses", "speed", "damage", "size", "weak", "ammo", "rate", "blast", "armor", "gravity", "steal", "respawn"};
     for (int r = 0; r < rN; r++) if (!strcmp(n, kOpt[r])) { *v = g_opt[r]; return true; }
     if (!strcmp(n, "hitsEnemy")) { *v = g_dmgEnemy; return true; }
     if (!strcmp(n, "hitsArmor")) { *v = g_dmgArmor; return true; }
@@ -407,6 +428,9 @@ bool ModsDoorGet(const char* n, double* v) {
     if (!strcmp(n, "blastWas")) { *v = g_blastWas; return true; }
     if (!strcmp(n, "blastNow")) { *v = g_blastNow; return true; }
     if (!strcmp(n, "gravityCalls")) { *v = g_jumps; return true; }
+    if (!strcmp(n, "respawns")) { *v = g_reborns; return true; }
+    if (!strcmp(n, "respawnWas")) { *v = g_rebornWas; return true; }
+    if (!strcmp(n, "respawnNow")) { *v = g_rebornNow; return true; }
     if (!strcmp(n, "sized")) { *v = g_sizedNow; return true; }
     return false;
 }

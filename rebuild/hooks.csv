@@ -158,3 +158,4 @@ address,target,file,effect,what
 0x00c7a790,"uWeapon::tickTimer: per-frame shot timer",dll/src/mods.cpp,patch,"FIRE RATE. [Rules] FireRate (Mods1 2026-12-23)"
 0x00e2b110,"uShellA3::init: thiscall (13 args) RET 0x34",dll/src/mods.cpp,patch,"BLAST SIZE. [Rules] BlastSize (Mods1 2026-12-23)"
 0x00f7bed0,"cJump::update: thiscall (float* y, char) ",dll/src/mods.cpp,patch,"GRAVITY: your side's jumps and falls. [Rules] Gravity (Mods1 2026-12-23)"
+0x008ff650,"uCtrlPlayer::vfunc_17, a death and its respawn: thiscall, no arguments, plain RET",dll/src/mods.cpp,patch,"RESPAWN TIME: shortest wait +0x100. [Rules] RespawnTime (Mods1 2026-12-23)"
