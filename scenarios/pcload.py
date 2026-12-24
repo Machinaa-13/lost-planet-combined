@@ -3,9 +3,9 @@ scenarios\\run.py: on 2026-12-23 22:00:15 a copy was called hung while the PC sa
 used it. One snapshot is one system call (every process at once, no admin rights, ~2 ms).
     a = snap(); ...; b = snap(); busy(a, b) -> 0..1; top(a, b) -> "cl.exe x14 45 %, LP2DX11.exe x6 31 %"
     python pcload.py [seconds]      prints it for now"""
+import argparse
 import ctypes
 import struct
-import sys
 import time
 
 
@@ -76,6 +76,9 @@ def text(a, b):
 
 
 if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("seconds", type=float, nargs="?", default=2.0, help="how long to measure")
+    wait = ap.parse_args().seconds
     s0 = snap()
-    time.sleep(float(sys.argv[1]) if len(sys.argv) > 1 else 2.0)
+    time.sleep(wait)
     print(text(s0, snap()))
