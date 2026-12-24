@@ -29,14 +29,12 @@ LP2,0x008875d0,function,namespace,cArea::dtor,function_map,,,aArea_BLOODY_00::dt
 LP2,0x00887810,function,namespace,cArea::dtor,function_map,,,aArea_BE_1::dtor,names_to_apply,high,vtable slot 0 of aArea_BE_1
 LP2,0x00888b60,function,namespace,cArea::vfunc_08,function_map,,,aArea_1_00PROLOGUE::vfunc_08,names_to_apply,high,vtable slot 8 of aArea_1_00PROLOGUE
 LP2,0x008941d0,function,namespace,cArea::vfunc_08,function_map,,,aAreaEpisodeBase::vfunc_08,names_to_apply,medium,"shared by 132 classes (aArea_1_01, aArea_1_02, aArea_1_03, aArea_1_04...), slots 8"
-LP2,0x008949b0,function,namespace,cArea::vfunc_08,function_map,,,aArea_BE_1::vfunc_08,names_to_apply,high,vtable slot 8 of aArea_BE_1
 LP2,0x00894a40,function,namespace,cArea::vfunc_07,function_map,,,aArea_BLOODY_00::vfunc_07,names_to_apply,high,vtable slot 7 of aArea_BLOODY_00
 LP2,0x00894c30,function,namespace,cArea::vfunc_08,function_map,,,aArea_EN_1::vfunc_08,names_to_apply,high,vtable slot 8 of aArea_EN_1
 LP2,0x00899420,function,namespace,cArea::vfunc_07,function_map,,,aAreaEpisodeBase::vfunc_07,names_to_apply,medium,"shared by 67 classes (aArea_TUTOREAL_01, aArea_TUTOREAL_02, aArea_TUTOREAL_03, aArea_TUTOREAL_04...), slots 7"
 LP2,0x00899440,function,namespace,cArea::vfunc_06,function_map,,,aAreaEpisodeBase::vfunc_06,names_to_apply,medium,"shared by 26 classes (aArea_TUTOREAL_01, aArea_TUTOREAL_02, aArea_TUTOREAL_03, aArea_TUTOREAL_04...), slots 6"
 LP2,0x008994c0,function,namespace,cArea::vfunc_08,function_map,,,aAreaEpisodeBase::vfunc_08,names_to_apply,medium,"shared by 27 classes (aArea_TUTOREAL_01, aArea_TUTOREAL_02, aArea_TUTOREAL_03, aArea_TUTOREAL_04...), slots 8"
 LP2,0x00899930,function,namespace,cArea::vfunc_06,function_map,,,aAreaEpisodeBase::vfunc_06,names_to_apply,medium,"shared by 68 classes (aArea_1_02, aArea_1_04, aArea_1_05, aArea_1_06...), slots 6"
-LP2,0x0089a150,function,namespace,cArea::vfunc_05,function_map,,,aBattleInfluenceLobby::vfunc_05,names_to_apply,high,vtable slot 5 of aBattleInfluenceLobby
 LP2,0x0089a490,function,namespace,cArea::dtor,function_map,,,aBattleInfluenceLobby::dtor,names_to_apply,high,vtable slot 0 of aBattleInfluenceLobby
 LP2,0x008a0c10,function,namespace,cArea::vfunc_05,function_map,,,aEpisodeBase::vfunc_05,names_to_apply,high,vtable slot 5 of aEpisodeBase
 LP2,0x008a18f0,function,namespace,cArea::dtor,function_map,,,aEpisodeBase::dtor,names_to_apply,high,vtable slot 0 of aEpisodeBase
