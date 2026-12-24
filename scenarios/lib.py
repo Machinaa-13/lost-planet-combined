@@ -41,6 +41,9 @@ class S:
         # x times as fast where the PC keeps up). Then s.sleep / s.sample count GAME seconds, and every event's "t"
         # is its game time ("gt"; the wall time stays in "wt"), so the scenario's numbers mean the same at 1x and 3x.
         self.speed = 1.0
+        # Turbo3 2026-12-23: a GAME_CLOCK = True scenario runs under `time speed 1` (fixed step at normal speed): the
+        # same game time everywhere as under --speed, so a busy PC only makes it take longer, never measure differently
+        self.fixed = False
         # Turbo2 2026-12-02: wall seconds spent in warps (stage loads + the LP1 checkpoint settle), for run.py's
         # per-scenario phases (where scenario time goes: loading vs the test itself)
         self.warp_s = 0.0
@@ -53,7 +56,7 @@ class S:
             r = door.call(cmd, *[str(a) for a in args], instance=self.copy, agent=self.agent, **opts)
         except ConnectionError as e:
             raise ScenarioError("door: %s" % e)
-        if cmd == "events" and self.speed != 1.0 and isinstance(r, dict):   # Turbo: game time
+        if cmd == "events" and self.fixed and isinstance(r, dict):   # Turbo: game time
             self._gt(r.get("events"))
         return r
 
@@ -297,7 +300,7 @@ class S:
 
     def wait_event(self, kind, since=None, timeout=30.0, **match):
         r = door.wait_event(kind, match or None, since=since, timeout=timeout, instance=self.copy, agent=self.agent)
-        if self.speed != 1.0 and isinstance(r, dict) and isinstance(r.get("event"), dict):
+        if self.fixed and isinstance(r, dict) and isinstance(r.get("event"), dict):
             self._gt([r["event"]])
         return r
 
@@ -312,7 +315,7 @@ class S:
             pages += 1
             r = door.events(r["next"], kind, instance=self.copy, agent=self.agent)
             ev += r.get("events", [])
-        return self._gt(ev) if self.speed != 1.0 else ev
+        return self._gt(ev) if self.fixed else ev
 
     def snap(self, name, *targets):
         return door.snap(name, list(targets), instance=self.copy, agent=self.agent)
@@ -322,13 +325,13 @@ class S:
 
     # ---------------------------------------------------------------- time and sampling
     def sleep(self, s):
-        """s seconds of game time: wall time at 1x; under run.py --speed it waits on the game clock (time.gameSeconds),
+        """s seconds of game time: wall time at 1x; under run.py --speed or with GAME_CLOCK it waits on the game clock (time.gameSeconds),
         so it is exact whatever speed the copy really reaches (Turbo 2026-11-29/30: s223 makes ~2x of a 3x ask)"""
-        if self.speed == 1.0:
+        if not self.fixed:
             time.sleep(s)
             return
         g0, w0 = self.gnow(), time.time()
-        while time.time() - w0 < 2.0 * s + 10.0:
+        while time.time() - w0 < 5.0 * s + 10.0:   # (a busy PC under GAME_CLOCK: 0.2x still gets there)
             left = s - (self.gnow() - g0)
             if left <= 0:
                 return
@@ -337,13 +340,13 @@ class S:
     def sample(self, fn, seconds, every=0.05):
         """[(t, fn())] for `seconds` of game time (wall time at 1x; t = game seconds on the game clock under --speed)"""
         out, t0 = [], time.time()
-        if self.speed == 1.0:
+        if not self.fixed:
             while time.time() - t0 < seconds:
                 out.append((time.time() - t0, fn()))
                 time.sleep(every)
             return out
         g0 = self.gnow()
-        while time.time() - t0 < 2.0 * seconds + 10.0:
+        while time.time() - t0 < 5.0 * seconds + 10.0:
             g = self.gnow() - g0
             if g >= seconds:
                 break

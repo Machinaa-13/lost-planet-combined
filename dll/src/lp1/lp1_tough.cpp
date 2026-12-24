@@ -1001,6 +1001,8 @@ void Lp1ToughInstall() {
     Log("lp1 tough: [LP1Test] Toughness=%d (LP1 stages only: lpc\\lp1_toughness.ini + co-op health per unit)", g_on);
 }
 
+long Lp1CasingsMade();   // lp1_casings.cpp (Turbo3 2026-12-23)
+
 namespace door {
 Json ToughCommand(const std::vector<std::string>& args, const std::string&) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
@@ -1086,6 +1088,7 @@ Json ToughCommand(const std::vector<std::string>& args, const std::string&) {
         j["ok"] = true; j["on"] = g_throwOn; j["hooked"] = oShell52 != nullptr; j["lift"] = g_throwLift; j["fuse"] = g_throwFuse;
         j["throws"] = (double)g_throws; j["seen"] = (double)g_throwsSeen; j["last_in"] = a; j["last_out"] = b; j["last_cam"] = f;
         j["mg_scale"] = g_mgScale; j["mg_shots"] = (double)g_mgShots;   // Tough3: MG rate
+        j["cases_made"] = (double)::Lp1CasingsMade();   // Turbo3 2026-12-23 (lp1_casings.cpp)
         j["mg_carry"] = g_mgCarry; j["mg_carried"] = (double)g_mgCarried;   // Regress1 2026-12-08
         { const long n = g_mgGapN < 32 ? g_mgGapN : 32; double sum = 0; for (long i = 0; i < n; i++) sum += g_mgGap[i];
           j["mg_gaps"] = (double)g_mgGapN; j["mg_gap_units"] = n ? sum / n : 0.0; }

@@ -27,15 +27,17 @@ def motion_rate(s, a, sec=2.0):
 
 
 def fall(s, a):
-    """lifts it 15 m: seconds until it is down, enemy updates left alone meanwhile"""
+    """lifts it 15 m: seconds until it has fallen 12 m, enemy updates left alone meanwhile. Turbo3 2026-12-23: a height in
+    the air, not the landing: it walks while it falls and may land on something higher or sink into its landing pose
+    (3.25 s against 1.27 in train 26: it never came within 5 cm of its old height)"""
     y, n0 = M.raw(s, a + 0x34, "f32"), s.read("mods.speedOwn")
     s.call("write", "@0x%X:f32" % (a + 0x34), y + 1500, unsafe=True)
     g0 = s.gnow()
-    while s.gnow() - g0 < 5:
-        if s.gnow() - g0 > 0.3 and M.raw(s, a + 0x34, "f32") - y < 5:
-            break
-        time.sleep(0.01)
-    return round(s.gnow() - g0, 2), s.read("mods.speedOwn") - n0
+    while s.gnow() - g0 < 5 and M.raw(s, a + 0x34, "f32") > y + 300:
+        time.sleep(0.005)
+    t = s.gnow() - g0
+    s.sleep(1.0)   # down and standing before the next one
+    return round(t, 2), s.read("mods.speedOwn") - n0
 
 
 def seen(s, a, d, ang, secs=2.0):
