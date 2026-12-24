@@ -946,10 +946,16 @@ void OnFrame(const char* stage, double now, float) {
                 }
             }
             if (Enemy(u)) {
-                if (auto d = g_vsDone.find(u); d != g_vsDone.end()) {   // Tank: the enemy took a suit we scaled: LP2's own life back first
-                    Tracked b;
-                    b.baseMax = d->second.base;
-                    if (b.baseMax > 0.f) Apply(u, b, 1.f, true);
+                if (auto d = g_vsDone.find(u); d != g_vsDone.end()) {
+                    // Tank: the enemy took a suit we scaled: tracked from here as it is (a new enemy would get full life
+                    // back: 250 of 500 -> 500); the co-op factor follows below, its share of life kept
+                    DWORD ty = 0;
+                    auto c = g_ttk.find(ClassName(u));
+                    if (d->second.base > 0.f && c != g_ttk.end() && Rd(u + 0x1C, &ty) && ty == d->second.type) {
+                        Tracked b;
+                        b.type = ty; b.baseMax = d->second.base; b.ttk = c->second;
+                        g_units[u] = b;
+                    }
                     g_vsDone.erase(d);
                 }
                 auto it = g_units.find(u);

@@ -70,7 +70,11 @@ def climb(shots):
 
 
 def cam_pitch(s):
-    c = s.ok("read", "camera")
+    for _ in range(20):   # right after a warp the camera can be away for a moment
+        c = s.ok("read", "camera")
+        if "pos" in c:
+            break
+        s.sleep(0.25)
     d = [b - a for a, b in zip(c["pos"], c["target"])]
     return math.degrees(math.asin(d[1] / math.sqrt(sum(v * v for v in d))))
 

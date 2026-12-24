@@ -37,6 +37,17 @@ def run(s):
     vs = [(u.get("life"), u.get("lifeMax")) for u in units() if u["class"] == "uVs05"]
     s.check("the Vital Suit has LP1's life (500 of 500; LP2's 600)", vs == [(500, 500)], got=vs)
 
+    # the suit changes hands (control status +0xCD0: 3 = enemy) at half life: LP1's life stays, nothing scaled twice or healed
+    s.write("unit:%s.mLife" % [u for u in units() if u["class"] == "uVs05"][0]["ref"], 250, unsafe=True)
+    side = "@0x%X:u8" % (int([u for u in units() if u["class"] == "uVs05"][0]["addr"], 16) + 0xCD0)
+    own, hands = s.read(side), []
+    for who in (3, own, 3, own):
+        s.write(side, who, unsafe=True)
+        s.sleep(0.6)
+        hands.append((s.read(side), [(u.get("life"), u.get("lifeMax")) for u in units() if u["class"] == "uVs05"]))
+    s.check("the suit changed hands four times", [h[0] for h in hands] == [3, own, 3, own], got=[h[0] for h in hands])
+    s.check("it keeps its 250 of 500 whoever has it", all(h[1] == [(250, 500)] for h in hands), got=hands)
+
     tank = [u for u in units() if u["class"] == "uOm8607" and math.dist(u["pos"], TANK) < 100]
     if not s.check("the tank by the start is there", len(tank) == 1, n=len(tank)):
         return
