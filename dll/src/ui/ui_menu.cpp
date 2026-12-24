@@ -2102,10 +2102,8 @@ bool PauseRulesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, float 
                      float bottom, float H, bool active) {
     bool ro = false;
     PauseRulesShown(&ro);
-    static ULONGLONG s_drawn;   // Roar6 2026-12-22: the page shown again (pause opened, page picked): the categories first
-    ULONGLONG now = GetTickCount64();
-    if (now - s_drawn > 300) PauseRulesOpen();
-    s_drawn = now;
+    // Mods1 2026-12-24: the page goes back to its category list when the pause menu opens or the page is picked
+    // (ui_ingame.cpp), never by time: a hitch over 0.3 s closed the open category and the next Left / Right was lost
     return RulesList(dl, in, nav, a, dt, x, y, w, bottom, H, false, ro, active);
 }
 void PauseRulesOpen() { g_modEdit = -1; g_modTop = 0; g_modCat = -1; g_catSel = 0; g_resetAsk = -1; g_rulesRead = false; if (g_modSel >= kRuleN) g_modSel = 0; }   // (Roar6: LPC.ini read again: it may have changed behind the menu)

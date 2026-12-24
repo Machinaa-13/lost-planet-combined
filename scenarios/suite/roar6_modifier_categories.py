@@ -10,8 +10,12 @@ RulesList as the lobby's MODIFIERS and a guest's read-only view.
   5. RESET ALL (asks first), then one value changed in each category (Right / pad Right): LPC.ini [Rules] has the new value for exactly that key,
      the list's counts say "changed"; a fresh read of LPC.ini (menu.modReread: what a restart does) gives the same;
   6. RESET <category>: the YES / NO box first (NO keeps the value), YES puts the category back to its defaults;
-  7. all values put back as they were.
+  7. a hitch while a category is open (the game's process paused for 0.6 s): the category stays open and the next Right
+     changes its rule (Mods1 2026-12-24: the page took a gap over 0.3 s for a new opening and went back to the list);
+     closing and opening the pause menu still starts at the category list;
+  8. all values put back as they were.
 The restart itself (copy stopped and started) was checked by hand for Roar6 (notes\\new-ui.md)."""
+import ctypes
 import time
 NAME = "Modifiers: 9 categories first, every rule reachable by keyboard and controller, a change per category saved"
 NEEDS = "lp1 104"
@@ -54,6 +58,24 @@ def frames(n=3):
 def nav(s, bits, pad=False):
     s.write("menu.padNav" if pad else "menu.nav", bits, undo=False)
     frames(3)
+
+
+def hitch(s, seconds):
+    """Pauses this copy's own process (pid from its door) for that long: one long frame, as on a busy PC."""
+    pid = int(s.call("status")["pid"])
+    k32, nt = ctypes.windll.kernel32, ctypes.windll.ntdll
+    k32.OpenProcess.restype = ctypes.c_void_p
+    h = k32.OpenProcess(0x0800, False, pid)   # PROCESS_SUSPEND_RESUME
+    if not h:
+        return False
+    h = ctypes.c_void_p(h)
+    try:
+        ok = nt.NtSuspendProcess(h) == 0
+        time.sleep(seconds)
+    finally:
+        nt.NtResumeProcess(h)
+        k32.CloseHandle(h)
+    return ok
 
 
 def ini(s, key):
@@ -201,3 +223,30 @@ def run(s):
             asked=asked, kept=kept, after=s.read("menu.modCatChanged%d" % sp), omni=ini(s, "SprintOmni"))
     nav(s, BACK)
     nav(s, BACK)
+
+    # 7. a hitch with a category open; then the pause menu closed and opened
+    s.write("ui.tab", T_MOD, undo=False)   # (the Backs above left the page)
+    frames(3)
+    nav(s, ACCEPT)
+    c = [n for n, _ in CATS].index("MOVEMENT")
+    s.write("menu.modCat", c, undo=False)
+    frames(2)
+    for _ in range(3):   # to GRAVITY
+        nav(s, DOWN)
+    row, v0 = s.read("menu.modSel"), s.read("menu.modValue")
+    paused = hitch(s, 0.6)
+    frames(3)
+    cat, row1 = s.read("menu.modCat"), s.read("menu.modSel")
+    nav(s, RIGHT)
+    s.check("a 0.6 s hitch: the category stays open and the next Right changes its rule",
+            paused and cat == c and row1 == row and s.read("menu.modValue") != v0,
+            paused=paused, cat=cat, want=c, rows=[row, row1], value=[v0, s.read("menu.modValue")])
+    nav(s, LEFT)
+    s.write("ui.pause", 0, undo=False)
+    frames(6)
+    s.write("ui.pause", 1, undo=False)
+    frames(6)
+    s.write("ui.tab", T_MOD, undo=False)
+    frames(3)
+    s.check("the pause menu opened again: the page starts at the category list", s.read("menu.modCat") == -1,
+            cat=s.read("menu.modCat"))
