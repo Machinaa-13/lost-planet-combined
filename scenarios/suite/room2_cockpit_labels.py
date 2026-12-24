@@ -3,6 +3,7 @@ r"""Room1 2026-12-23 (m01-CS33 / CS31 / CS06): three things that were black, dar
   flag 0x100); our stage converter writes LP2's alpha test (0x80000103), which only draws right as the stage's own scenery. As a
   demo's rModel it is solid black. lp1_demo BLEND_MARKS gives the demo its own .mod with LP2's blend word 0x80000083.
 - Keypad and dials (d22x00 f5702): LP1 quads of plane 1 (side panels) stood edge-on; lp1_demo_fx COCKPIT_QUADS = LP1's own planes.
+- The door itself: lp1_demo.set_moves. LP2 drops a moving set that carries LP1's draw mode (cast-shadow work, 2026-12-23).
 - Tubes and monitor (d22x02 f126): the sets vs00r3 / vs00r4 died after 14 ticks (HOLD_WORLD_SETS), so the tubes were dull and the
   monitor a flat bright green.
 Regions at 1280x720, LP1 / before / now: label "36" (125, 156, 177) / (36, 48, 55) / (95, 119, 135); key (28, 102, 78) /
@@ -17,8 +18,8 @@ NAME = "d22x00 / d22x02: door labels in colour, keypad lit, tubes and monitor as
 NEEDS = "lp1 223"
 TAGS = ("room2", "demo")
 XFAIL = None
-TUBE, TUBE_LP1, TUBE_OLD = (1110, 105, 1270, 150), (213, 97, 34), (43, 31, 17)
-MONITOR, MON_LP1, MON_OLD = (980, 370, 1040, 470), (38, 133, 89), (64, 254, 114)
+TUBE, TUBE_LP1, TUBE_OLD = (1110, 105, 1270, 150), (213, 97, 34), (119, 68, 26)
+MONITOR, MON_LP1, MON_OLD = (980, 370, 1040, 470), (38, 133, 89), (61, 252, 110)
 ROOT = _os.path.normpath(_os.path.join(_HERE, "..", "..", ".."))
 
 
@@ -114,6 +115,8 @@ def run(s):
     s.write("shot.hideParty", 1)
     s.cleanups.append(lambda: (s.call("time", "resume"), s.call("time", "scale", 1), s.call("mission", "demo", "skip")))
     a, b = _play(s, "d22x00", (1386, 5702))
+    door = _mean(a, (400, 200, 850, 500))
+    s.check("the big door is there (59, 74, 76), not a black hole (4, 8, 8)", door[1] > 40, door=door)
     label, key = _mean(a, (768, 300, 820, 330)), _mean(b, (142, 502, 176, 522))
     s.check("door number light like LP1 (125, 156, 177), not black (36, 48, 55)", min(label) > 75, label=label)
     s.check("keypad key teal like LP1 (28, 102, 78), not dark (3, 6, 4)", key[1] > 60 and key[1] > key[0] + 30, key=key)

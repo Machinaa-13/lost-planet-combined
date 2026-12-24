@@ -1295,6 +1295,11 @@ def scenery_poses(s, i):
     return (fs, out) if any(any(a) for a in out) else None
 
 
+def set_moves(s, i):
+    """Room1 2026-12-23: a set LP1 moves or turns between keys (d22x00's big door, d70000's sky dome s131_8): off the origin with no pose to bake"""
+    return scenery_poses(s, i) is None and any(any(abs(a) > 1e-3 for a in x[:3]) for nm in ("mPos", "mAngle") for x in s.field(i, nm)[0] or [])
+
+
 def write(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
@@ -1858,7 +1863,9 @@ def build(name, models_done):
                               [keys] * len(scs)), None))
                 lm_copies[i] = scs
                 print("    %s: lightmap scales %s" % (s.name(i), " ".join("%.2f/%.2f/%.2f" % tuple(x[:3]) for x in scs)))
-        if scenery and name in SHADOW_DEMOS:           # Cine9 2026-12-23 (see SHADOW_CASTER)
+        # Room1 2026-12-23: not a moving set: LP2 drops a jointless model off the origin once it has LP1's draw mode (see BAKE_POSE),
+        # and d22x00's door (f0-1593) and d70000's sky were missing. It keeps LP2's default mode; LP1's door (mode 0x23) takes no shadow anyway.
+        if scenery and name in SHADOW_DEMOS and not set_moves(s, i):   # Cine9 2026-12-23 (see SHADOW_CASTER)
             k, v = shadow_keys(s, i, "mTransMode", 0x35)
             n = len(lm_copies.get(i, [0]))
             cv = [CASTER_MODE] if any(x & 8 for x in v) and SHADOW_CASTER else []
