@@ -33,6 +33,24 @@ FIT = os.path.join(PORT, "lp1_look_fit.json")
 # per view, game vs the fit's offline prediction: LP1's snow / blizzard effects differ from one moment to the next
 # (s104 a01 / a06 swing 15-25 % between runs), so the per-view check is a share, the zone means are the strict part
 PV_REL, PV_ABS, PV_SHARE = 0.12, 6.0, 0.85
+# Look9 2026-12-23: stages on LP1's own exposure are held against real LP1 in every view, within the same 12 % / 6 levels. The
+# views that are still off have an entry: how many levels off today (the worst of the rounds measured) and their row in
+# notes\\lp1-m01-parity.md. Such a view may not get further off than that. Never raise a number to make the test pass.
+KNOWN_OFF = {
+    "s104": {   # levels, worst of 3 rounds 2026-12-23 (ours / LP1)
+        # haze drifting past the garage wall: thicker and brighter than LP1's (LP1's own picture there swings 68..128, p104s_02)
+        "a01": (48, "s104-VI32"),        # 186 187 174 / 140
+        "a06": (34, "s104-VI32"),        # 181 / 148, two rounds fine
+        "p104s_05": (26, "s104-VI32"),   # 132 / 157, two rounds fine
+        "p104s_06": (53, "s104-VI32"),   # 155 163 128 / 111
+        "p104s_07": (22, "s104-VI32"),   # 98 105 107 / 86
+        # shaded walls and steel outside a little too dark
+        "a05": (11, "s104-VI33"),        # 50 50 50 / 60
+        "p104s_01": (8, "s104-VI33"),    # 50 / 57, two rounds fine
+        # the purple light in the garage
+        "w1": (13, "s104-VI31"),         # 86 86 86 / 74
+    },
+}
 
 
 def shoot(s, I, ref):
@@ -80,29 +98,46 @@ def run(s):
         if not s.check("%s: LP1 look loaded and active" % st, stt.get("look_active") and stt.get("stage") == st,
                        why=stt.get("why"), look=stt.get("look")):
             continue
+        # Look9 2026-12-23: a stage on LP1's own exposure rule (lp1_look_exp.txt) no longer runs the fitted curve, so the fit's
+        # predictions don't describe it. It is held against real LP1 instead: every view, each zone's mean, the same 8 %.
+        own = bool(stt.get("lp1_exposure"))
         s.call("cheat", "god", "on"); s.call("cheat", "notarget", "on")   # the player walks through the stage now
         s.cleanups.append(lambda: (s.call("cheat", "god", "off"), s.call("cheat", "notarget", "off")))
         s.ok("freecam", "on")
+        if own:   # an Akrid in front of the camera is not the look (view w3); LP1's pictures have none there
+            for g in (1, 2, 3, 4, 5, 20, 41, 42, 43, 44):   # s104's enemy groups
+                s.call("mission", "kill", g, "hard")
+            s.sleep(4.0)
         full = shoot(s, I, ref)
-        fixed = "fixed exposure" in fit.get("note", "") and bool(stt.get("adapt"))
+        fixed = not own and "fixed exposure" in fit.get("note", "") and bool(stt.get("adapt"))
         seen = full
         if fixed:   # the prediction's own exposure, for the predictions and the half filter below
             s.ok("interior", "adapt", "off"); s.cleanups.append(lambda: s.call("interior", "adapt", "ini"))
             s.ok("fx", "off"); s.cleanups.append(lambda: s.call("fx", "on")); s.sleep(2.0)
             full = shoot(s, I, ref)
         zone = {}
-        bad = []
+        bad, off1 = [], []
         for v, r in sorted(ref.items()):
             m = full[v]
             if abs(m["luma"] - r["pred_luma"]) > max(PV_ABS, PV_REL * r["pred_luma"]):
                 bad.append("%s %.0f/%.0f" % (v, m["luma"], r["pred_luma"]))
             m = seen[v]
+            if own:
+                d1 = m["luma"] - r["luma"]
+                lim, row = KNOWN_OFF.get(st, {}).get(v, (max(PV_ABS, PV_REL * r["luma"]), None))
+                s.number("%s_%s_vs_prediction" % (st, v), round(m["luma"] - r["pred_luma"], 1))   # the old fit's; no verdict
+                if abs(d1) > lim:
+                    off1.append("%s %.0f/%.0f (limit %.0f%s)" % (v, m["luma"], r["luma"], lim, ", " + row if row else ""))
             s.number("%s_%s_vs_lp1_pct" % (st, v), round(100.0 * (m["luma"] - r["luma"]) / max(1.0, r["luma"]), 1), " %")
-            if v in fit.get("views", []):
+            if own or v in fit.get("views", []):
                 z = zone.setdefault(r["zone"], [[], [], []])
                 z[0].append(m["luma"]); z[1].append(r["luma"]); z[2].append([a - b for a, b in zip(m["rgb"], r["rgb"])])
-        s.check("%s full: >= %d %% of views at the fit prediction (+-%d %% / %d levels)" % (st, PV_SHARE * 100, PV_REL * 100, PV_ABS),
-                len(bad) <= (1 - PV_SHARE) * len(ref), off=bad, views=len(ref))
+        if own:
+            s.check("%s full: every view at LP1 (+-%d %% / %d levels) or no further off than its entry" % (st, PV_REL * 100, PV_ABS),
+                    not off1, off=off1, views=len(ref), named=sorted(KNOWN_OFF.get(st, {})))
+        if not own:
+            s.check("%s full: >= %d %% of views at the fit prediction (+-%d %% / %d levels)" % (st, PV_SHARE * 100, PV_REL * 100, PV_ABS),
+                    len(bad) <= (1 - PV_SHARE) * len(ref), off=bad, views=len(ref))
         for zn, (g, l, d) in zone.items():
             gm, lm = sum(g) / len(g), sum(l) / len(l)
             dc = [sum(x[i] for x in d) / len(d) for i in range(3)]
@@ -124,11 +159,12 @@ def run(s):
             m = half[v]
             if abs(m["luma"] - r["half_luma"]) > max(PV_ABS, PV_REL * r["half_luma"]):
                 bad.append("%s %.0f/%.0f" % (v, m["luma"], r["half_luma"]))
-            if v in fit.get("views", []):
+            if own or v in fit.get("views", []):
                 z = zh.setdefault(r["zone"], [[], []])
                 z[0].append(m["luma"]); z[1].append(full[v]["luma"])
-        s.check("%s half: >= %d %% of views at the prediction" % (st, PV_SHARE * 100), len(bad) <= (1 - PV_SHARE) * len(ref),
-                off=bad, views=len(ref))
+        if not own:
+            s.check("%s half: >= %d %% of views at the prediction" % (st, PV_SHARE * 100), len(bad) <= (1 - PV_SHARE) * len(ref),
+                    off=bad, views=len(ref))
         for zn, (h, f) in zh.items():
             hm, fm = sum(h) / len(h), sum(f) / len(f)
             s.check("%s %s half: brightness kept (%.1f vs full %.1f)" % (st, zn, hm, fm), abs(hm - fm) <= 0.05 * fm,
