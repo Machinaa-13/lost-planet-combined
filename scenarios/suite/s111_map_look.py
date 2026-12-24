@@ -10,8 +10,8 @@ r"""Map111 2026-12-02 (s111 map 1:1, batch 1): two things a player saw everywher
 3. The eggs uOm860f: solid orange-gold in LP1. Hive8 2026-12-22: LP2's own egg effect (an orange halo and a dark card that
    always faces you) is LP1's om861002 now (lp1_fxtwin.py), over LP1's _BM / _MM and LP1's material words (lp1_boss.py;
    before: a bake made for LP2's effect and a quarter of LP1's sun).
-4. The five glowing pits in the boss hall's ceiling (look view b07; s111-VI28, Hive10 2026-12-23): a sheet LP1 never shows lay
-   over them, mean brightness 102 against LP1's 185.
+4. The five glowing pits in the boss hall's ceiling (look view b07; s111-VI28, Hive10 2026-12-23): the pit's 20 m haze sheet was
+   drawn over their glows, mean brightness 102. LP1: 185 from the stage entrance (no haze yet), 163 .. 211 with the player in the hall.
 Data: python lp1-port/lp1_doors.py s111 (after env_mod, the usual order); python lp1-port/lp1_boss.py;
 python lp1-port/lp1_fxtwin.py."""
 import math
