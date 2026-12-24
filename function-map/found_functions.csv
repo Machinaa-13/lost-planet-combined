@@ -2399,41 +2399,65 @@ LP2,0x0089e860,new,was swallowed by 0x0089ff30
 LP2,0x008a1f10,new,was swallowed by 0x008a2090
 LP2,0x008ab240,new,was swallowed by 0x008ab5a0
 LP2,0x009caab0,new,was swallowed by 0x009caba0
+LP2,0x009e1760,new,was swallowed by 0x009e8070
 LP2,0x009f2870,new,was swallowed by 0x00a04470
 LP2,0x009f2a30,new,was swallowed by 0x00a04470
 LP2,0x009f2c20,new,was swallowed by 0x00a04470
 LP2,0x009fe920,new,was swallowed by 0x00a04470
 LP2,0x00a04840,new,was swallowed by 0x00a0ba50
+LP2,0x00a07630,new,was swallowed by 0x00a0b8c0
+LP2,0x00a10040,new,was swallowed by 0x00a118b0
 LP2,0x00a10470,new,was swallowed by 0x00a118b0
 LP2,0x00a11ea0,new,was swallowed by 0x00a134d0
 LP2,0x00a190d0,new,was swallowed by 0x00a20a50
+LP2,0x00a25a90,new,was swallowed by 0x00a2c1d0
 LP2,0x00a2ebb0,new,was swallowed by 0x00a32790
 LP2,0x00a37af0,new,was swallowed by 0x00a43860
+LP2,0x00a3c230,new,was swallowed by 0x00a43660
 LP2,0x00a43de0,new,was swallowed by 0x00a454e0
+LP2,0x00a45480,new,was swallowed by 0x00a454e0
 LP2,0x00a4dfb0,new,was swallowed by 0x00a56e40
+LP2,0x00a54d70,new,was swallowed by 0x00a574d0
 LP2,0x00a59310,new,was swallowed by 0x00a60110
+LP2,0x00a5fb80,new,was swallowed by 0x00a60110
 LP2,0x00a60e60,new,was swallowed by 0x00a6be60
 LP2,0x00a63120,new,was swallowed by 0x00a6b7d0
+LP2,0x00a64e50,new,was swallowed by 0x00a6bb30
 LP2,0x00a6a670,new,was swallowed by 0x00a6bb30
+LP2,0x00a6a910,new,was swallowed by 0x00a6bb30
+LP2,0x00a6bc00,new,was swallowed by 0x00a6be60
 LP2,0x00a7eaa0,new,was swallowed by 0x00a83950
+LP2,0x00a8b250,new,was swallowed by 0x00a96630
+LP2,0x00a8f220,new,was swallowed by 0x00a965d0
 LP2,0x00a97180,new,was swallowed by 0x00a9b0f0
 LP2,0x00a9ac30,new,was swallowed by 0x00a9aec0
 LP2,0x00aa4130,new,was swallowed by 0x00aa9060
+LP2,0x00aa7330,new,was swallowed by 0x00aa8f90
+LP2,0x00aadb00,new,was swallowed by 0x00aaed20
 LP2,0x00ab28b0,new,was swallowed by 0x00ab8090
 LP2,0x00ab3fe0,new,was swallowed by 0x00ab8130
 LP2,0x00ab66c0,new,was swallowed by 0x00ab8090
 LP2,0x00ab6dd0,new,was swallowed by 0x00ab8090
 LP2,0x00ab70b0,new,was swallowed by 0x00ab8530
+LP2,0x00ab75f0,new,was swallowed by 0x00ab8530
+LP2,0x00ab78c0,new,was swallowed by 0x00ab8530
 LP2,0x00ab7b50,new,was swallowed by 0x00ab8530
 LP2,0x00ab8200,new,was swallowed by 0x00ab8530
 LP2,0x00ab8300,new,was swallowed by 0x00ab8530
 LP2,0x00ac42b0,new,was swallowed by 0x00adbd00
 LP2,0x00ad49c0,new,was swallowed by 0x00adbd00
+LP2,0x00ad7720,new,was swallowed by 0x00adbd00
+LP2,0x00afa2b0,new,was swallowed by 0x00b06640
 LP2,0x00afd550,new,was swallowed by 0x00b065b0
+LP2,0x00b02780,new,was swallowed by 0x00b065b0
 LP2,0x00b0a1b0,new,was swallowed by 0x00b12340
+LP2,0x00b0b1a0,new,was swallowed by 0x00b124a0
 LP2,0x00b988e0,new,was swallowed by 0x00b9a600
 LP2,0x00ba4250,new,was swallowed by 0x00bade10
 LP2,0x00bac1d0,new,was swallowed by 0x00bade10
+LP2,0x00bb9820,new,was swallowed by 0x00bbd150
+LP2,0x00bd8810,new,was swallowed by 0x00bddbf0
+LP2,0x00bdddb0,new,was swallowed by 0x00be3130
 LP2,0x00c3a430,new,was swallowed by 0x00c3e8f0
 LP2,0x00c94090,new,was swallowed by 0x00c95a70
 LP2,0x00c94130,new,was swallowed by 0x00c95a70
@@ -2458,6 +2482,7 @@ LP2,0x00ea5360,new,was swallowed by 0x00ea6c10
 LP2,0x00ea5390,new,was swallowed by 0x00ea6c10
 LP2,0x00eb5e40,new,was swallowed by 0x00eb64f0
 LP2,0x00eb5f60,new,was swallowed by 0x00eb64f0
+LP2,0x00eb60c0,new,was swallowed by 0x00eb64f0
 LP2,0x00eb6260,new,was swallowed by 0x00eb64f0
 LP2,0x00eb6810,new,was swallowed by 0x00eb6c30
 LP2,0x00eb6890,new,was swallowed by 0x00eb6c30
@@ -2471,7 +2496,9 @@ LP2,0x00ee7ec0,new,was swallowed by 0x00eec640
 LP2,0x00ee8070,new,was swallowed by 0x00eec640
 LP2,0x00ee8210,new,was swallowed by 0x00eec640
 LP2,0x00eee250,new,was swallowed by 0x00ef39e0
+LP2,0x00ef0ba0,new,was swallowed by 0x00ef39e0
 LP2,0x00ef1f90,new,was swallowed by 0x00ef39e0
+LP2,0x00ef32d0,new,was swallowed by 0x00ef37e0
 LP2,0x00f19f10,new,was swallowed by 0x00f1b510
 LP2,0x00f1a140,new,was swallowed by 0x00f1b510
 LP2,0x00f1a3a0,new,was swallowed by 0x00f1b510
@@ -2479,6 +2506,7 @@ LP2,0x00f1a520,new,was swallowed by 0x00f1b510
 LP2,0x00f28b90,new,was swallowed by 0x00f295a0
 LP2,0x00f28ea0,new,was swallowed by 0x00f295a0
 LP2,0x00f29050,new,was swallowed by 0x00f295a0
+LP2,0x0100c640,new,was swallowed by 0x0100d360
 LP2,0x00408c90,left out,"a jump table, not code"
 LP2,0x0045a6a0,left out,"a jump table, not code"
 LP2,0x004636b0,left out,"a jump table, not code"
@@ -2489,50 +2517,23 @@ LP2,0x005e30a0,left out,"a jump table, not code"
 LP2,0x0083dd40,left out,"inside a function, not a separate stretch: 0x0083ea00"
 LP2,0x00882730,left out,"a jump table, not code"
 LP2,0x0094b3e0,left out,"a jump table, not code"
-LP2,0x009e1760,left out,"inside a function, not a separate stretch: 0x009e8070"
 LP2,0x009f0cb0,left out,"a jump table, not code"
-LP2,0x00a07630,left out,"inside a function, not a separate stretch: 0x00a0b8c0"
-LP2,0x00a10040,left out,"inside a function, not a separate stretch: 0x00a118b0"
-LP2,0x00a25a90,left out,"inside a function, not a separate stretch: 0x00a2c1d0"
 LP2,0x00a30900,left out,"a jump table, not code"
-LP2,0x00a3c230,left out,"inside a function, not a separate stretch: 0x00a43660"
-LP2,0x00a45480,left out,"inside a function, not a separate stretch: 0x00a454e0"
-LP2,0x00a54d70,left out,"inside a function, not a separate stretch: 0x00a574d0"
-LP2,0x00a5fb80,left out,"inside a function, not a separate stretch: 0x00a60110"
 LP2,0x00a60900,left out,"a jump table, not code"
-LP2,0x00a64e50,left out,"inside a function, not a separate stretch: 0x00a6bb30"
-LP2,0x00a6a910,left out,"inside a function, not a separate stretch: 0x00a6bb30"
-LP2,0x00a8b250,left out,"inside a function, not a separate stretch: 0x00a96630"
-LP2,0x00a8f220,left out,"inside a function, not a separate stretch: 0x00a965d0"
-LP2,0x00aa7330,left out,"inside a function, not a separate stretch: 0x00aa8f90"
-LP2,0x00aadb00,left out,"inside a function, not a separate stretch: 0x00aaed20"
-LP2,0x00ab75f0,left out,"inside a function, not a separate stretch: 0x00ab8530"
-LP2,0x00ab78c0,left out,"inside a function, not a separate stretch: 0x00ab8530"
-LP2,0x00ad7720,left out,"inside a function, not a separate stretch: 0x00adbd00"
-LP2,0x00afa2b0,left out,"inside a function, not a separate stretch: 0x00b06640"
-LP2,0x00b02780,left out,"inside a function, not a separate stretch: 0x00b065b0"
-LP2,0x00b0b1a0,left out,"inside a function, not a separate stretch: 0x00b124a0"
 LP2,0x00b100b0,left out,"a jump table, not code"
 LP2,0x00b21810,left out,"a jump table, not code"
 LP2,0x00b4d090,left out,"a jump table, not code"
 LP2,0x00b62fe0,left out,"a jump table, not code"
 LP2,0x00b79650,left out,"a jump table, not code"
-LP2,0x00bb9820,left out,"inside a function, not a separate stretch: 0x00bbd150"
 LP2,0x00bd33b0,left out,"a jump table, not code"
-LP2,0x00bd8810,left out,"inside a function, not a separate stretch: 0x00bddbf0"
-LP2,0x00bdddb0,left out,"inside a function, not a separate stretch: 0x00be3130"
 LP2,0x00c4b0c0,left out,"a jump table, not code"
 LP2,0x00c4b0d0,left out,"a jump table, not code"
 LP2,0x00dfc760,left out,"a jump table, not code"
 LP2,0x00e40400,left out,"a jump table, not code"
-LP2,0x00eb60c0,left out,"inside a function, not a separate stretch: 0x00eb64f0"
 LP2,0x00ec31b0,left out,"a jump table, not code"
-LP2,0x00ef0ba0,left out,"inside a function, not a separate stretch: 0x00ef39e0"
-LP2,0x00ef32d0,left out,"inside a function, not a separate stretch: 0x00ef37e0"
 LP2,0x00f0f0f0,left out,"a jump table, not code"
 LP2,0x00f35140,left out,"a jump table, not code"
 LP2,0x01002500,left out,"a jump table, not code"
-LP2,0x0100c640,left out,"inside a function, not a separate stretch: 0x0100d360"
 LP2,0x0103e2a0,left out,"library or start-up stub, only its address is taken"
 LP2,0x0103e2e0,left out,"library or start-up stub, only its address is taken"
 LP2,0x0103e530,left out,"library or start-up stub, only its address is taken"
@@ -5001,14 +5002,27 @@ LP1,0x00727cc0,new,was swallowed by 0x00735650
 LP1,0x00727e20,new,was swallowed by 0x00735650
 LP1,0x00727f30,new,was swallowed by 0x00735650
 LP1,0x00727ff0,new,was swallowed by 0x00735650
+LP1,0x007318d0,new,was swallowed by 0x007343e0
 LP1,0x0073ce50,new,was swallowed by 0x00741140
+LP1,0x007411b0,new,was swallowed by 0x00741720
 LP1,0x007415c0,new,was swallowed by 0x00741720
 LP1,0x00741ca0,new,was swallowed by 0x00742f10
 LP1,0x00749540,new,was swallowed by 0x00750f40
+LP1,0x0074ae20,new,was swallowed by 0x00751010
+LP1,0x0074b750,new,was swallowed by 0x00753a40
+LP1,0x0076a580,new,was swallowed by 0x0076cf30
+LP1,0x0076cc50,new,was swallowed by 0x0076cf30
+LP1,0x00786530,new,was swallowed by 0x0078a9f0
+LP1,0x00788c20,new,was swallowed by 0x0078a9f0
 LP1,0x0078bf40,new,was swallowed by 0x00792ea0
 LP1,0x0078c7a0,new,was swallowed by 0x00792ea0
 LP1,0x00793900,new,was swallowed by 0x0079b780
+LP1,0x00798440,new,was swallowed by 0x0079b310
 LP1,0x00798da0,new,was swallowed by 0x0079b310
+LP1,0x00799010,new,was swallowed by 0x0079b310
+LP1,0x007997f0,new,was swallowed by 0x0079b310
+LP1,0x00799c60,new,was swallowed by 0x0079b310
+LP1,0x0079b3e0,new,was swallowed by 0x0079b780
 LP1,0x007ac9b0,new,was swallowed by 0x007ae3d0
 LP1,0x007aca90,new,was swallowed by 0x007ae3d0
 LP1,0x007ad060,new,was swallowed by 0x007ae450
@@ -5026,6 +5040,7 @@ LP1,0x00851850,new,was swallowed by 0x00852f10
 LP1,0x0091ce70,new,was swallowed by 0x00922740
 LP1,0x00932380,new,was swallowed by 0x00932500
 LP1,0x0094a380,new,was swallowed by 0x0094bf60
+LP1,0x0094b770,new,was swallowed by 0x0094bf60
 LP1,0x0098ed00,new,was swallowed by 0x0098ee50
 LP1,0x00990400,new,was swallowed by 0x00992530
 LP1,0x00999250,new,was swallowed by 0x00999690
@@ -5041,17 +5056,6 @@ LP1,0x00a15e50,new,was swallowed by 0x00a15e40
 LP1,0x00ad1aa0,new,was swallowed by 0x00ad1a90
 LP1,0x0051b010,left out,"a jump table, not code"
 LP1,0x00652d70,left out,"library or start-up stub, only its address is taken"
-LP1,0x007318d0,left out,"inside a function, not a separate stretch: 0x007343e0"
-LP1,0x0074ae20,left out,"inside a function, not a separate stretch: 0x00751010"
-LP1,0x0074b750,left out,"inside a function, not a separate stretch: 0x00753a40"
-LP1,0x0076a580,left out,"inside a function, not a separate stretch: 0x0076cf30"
-LP1,0x0076cc50,left out,"inside a function, not a separate stretch: 0x0076cf30"
-LP1,0x00786530,left out,"inside a function, not a separate stretch: 0x0078a9f0"
-LP1,0x00788c20,left out,"inside a function, not a separate stretch: 0x0078a9f0"
-LP1,0x00798440,left out,"inside a function, not a separate stretch: 0x0079b310"
-LP1,0x00799010,left out,"inside a function, not a separate stretch: 0x0079b310"
-LP1,0x007997f0,left out,"inside a function, not a separate stretch: 0x0079b310"
-LP1,0x00799c60,left out,"inside a function, not a separate stretch: 0x0079b310"
 LP1,0x007b13d0,left out,"inside a function, not a separate stretch: 0x007b4b70"
 LP1,0x007e9260,left out,"a jump table, not code"
 LP1,0x007f5430,left out,"a jump table, not code"
@@ -5061,7 +5065,6 @@ LP1,0x008375d0,left out,"a jump table, not code"
 LP1,0x00929140,left out,"a jump table, not code"
 LP1,0x00929150,left out,"a jump table, not code"
 LP1,0x00932440,left out,"inside a function, not a separate stretch: 0x00932500"
-LP1,0x0094b770,left out,"inside a function, not a separate stretch: 0x0094bf60"
 LP1,0x0094e1b0,left out,"a jump table, not code"
 LP1,0x00a072e0,left out,only used by code nobody uses
 LP1,0x00a07320,left out,only used by code nobody uses
