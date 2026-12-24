@@ -69,6 +69,8 @@ def convert(d, tex_prefix, lp1_words=False, groups=None):
                 w[3 + s] = tex_map[t - 1] + 1 if t else 0
             if lp1_words:
                 w[16:29] = m[16:29]
+                if w[0] & 0x100:   # LP1: blended (s124's frosted panes). LP2 reads it as an alpha test and drops the glass (Room1, d22x00)
+                    w[0] = (w[0] & ~0x1C0) | 0x80
             materials.append(w)
     # vertices: one run, meshes in LP1 order
     verts, meshes, indices = [], [], []
