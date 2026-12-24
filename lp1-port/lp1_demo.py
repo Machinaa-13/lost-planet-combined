@@ -352,31 +352,8 @@ LIGHT_ATTR = os.environ.get("LP1DEMO_LIGHT_ATTR", "1") == "1"
 # if a balance-aware path ever draws them). The Green Eye's matte look is AK_CUBE's (f712: 59.6 -> 62.2 mean).
 # LP1DEMO_ATTR2_K=0.5 = Cine11's halving.
 ATTR2_K = float(os.environ.get("LP1DEMO_ATTR2_K", "1.0"))
-# LP1'S SHADE ON PEOPLE BY CUT (Room1 2026-12-22, lead: "until the bloom step"; the bloom is in since, and with it these
-# halves give LP1's own values): people our lights hit about twice as hard as LP1's in a cut. NOT the cast shadow (Cine9 2026-12-23: with
-# LP1's shadows in, 1.0 is still too bright: d70000 f3028 mean 98 against LP1 75, halved 72; d11x00 f1483 166 / 106 / 149). Cause open;
-# at full light they are blown out white (d11x00 f1221 Luka: face 224, LP1 140; d70000 f2307, f4859, f6116).
-# (demo, light): [(first, last frame of the cut, factor)], on the light's colour. 
-# LP1DEMO_SHADE_UNTIL_BLOOM=0 = off.
-SHADE_UNTIL_BLOOM = {
-    # Luka 1171-1706 (two cuts), Yuri 114-195
-    ("d11x00", "hm_front_Light"): [(114, 195, 0.6), (1171, 1706, 0.5)],
-    ("d11x00", "hm_bakc_Light"): [(114, 195, 0.6)],
-    ("d11x00", "hm_sabu_Light"): [(114, 195, 0.6)],
-    ("d11x00", "yuri_G3_Light"): [(114, 195, 0.6), (1171, 1437, 0.5)],
-    # everybody 2263-2446, Wayne 2447-2644 / 5426-5915 / 6066-6373, Yuri 2983-3232 / 4810-5115
-    ("d70000", "hm_mainLight"): [(2263, 2446, 0.5), (2703, 2982, 0.6), (2983, 3232, 0.5)],
-    ("d70000", "hm_backLight"): [(2703, 2982, 0.6), (2983, 3232, 0.5)],
-    ("d70000", "hm_subLight"): [(2703, 2982, 0.6), (2983, 3232, 0.5)],
-    ("d70000", "yuri_mainLight"): [(2263, 2446, 0.5), (2983, 3232, 0.5), (4810, 5115, 0.5)],
-    ("d70000", "byon_mainLight"): [(2263, 2548, 0.5), (2703, 2982, 0.6), (6066, 6373, 0.5)],
-    ("d70000", "byon_backLight"): [(2263, 2446, 0.5), (2447, 2548, 0.6), (2549, 2644, 0.5), (2703, 2982, 0.6), (2983, 3232, 0.5), (5426, 5915, 0.5), (6066, 6373, 0.5)],
-    ("d70000", "byon_subLight"): [(2263, 2548, 0.5), (5426, 5915, 0.5), (6066, 6373, 0.5)],
-    ("d70000", "subLight"): [(2263, 2548, 0.5)],
-    ("d70000", "PointLight"): [(2263, 2446, 0.4), (2447, 2548, 0.5), (2549, 2644, 0.4), (2703, 2982, 0.5), (2983, 3232, 0.6)],   # the lantern on Yuri and the bed
-}
-if os.environ.get("LP1DEMO_SHADE_UNTIL_BLOOM", "1") != "1":
-    SHADE_UNTIL_BLOOM = {}
+# (Room1's fitted halves of the people's lights by cut, 2026-12-22 .. 12-23, are gone: the cause was LP2's shadow leaving out the
+# soft light, now the DLL's [LP1Test] DemoShadowSoft; rendering.md "LP1's cast shadows in the cut-scenes".)
 # End12 2026-12-22 (d22x06 f421, the opening: ours near black where LP1 shows the VS squad half faded in): LP1 blends its
 # black image-plane fades on the displayed picture, LP2 draws the plane into the scene before the tone curve, so a
 # fade at alpha a leaves (1 - a)^2.2 of the picture instead of 1 - a (measured d22x06 410-445: ours / full = 0.04, 0.21,
@@ -1968,9 +1945,7 @@ def build(name, models_done):
             # (hm_bakc_Light as the key, half the face black) instead of from the front as in LP1.
             vals = b"".join(struct.pack("<4f", -a, -b, -c, d) for a, b, c, d in s.values(j))
         elif t == 7 and oc == "uPointLight" and nm == "mColor":   # Room1 2026-12-22 (POINT_LIGHT)
-            cuts = SHADE_UNTIL_BLOOM.get((name, s.name(s.recs[j][1])), ())   # its keys sit on the cuts
-            vals = b"".join(struct.pack("<4f", *([c * POINT_LIGHT_K * next((x for f0, f1, x in cuts if f0 <= f & 0xFFFFFF <= f1), 1.0)
-                                                  for c in v[:3]] + [LIGHT_ALPHA])) for v, f in zip(s.values(j), s.keys(j) or [0]))
+            vals = b"".join(struct.pack("<4f", *([c * POINT_LIGHT_K for c in v[:3]] + [LIGHT_ALPHA])) for v in s.values(j))
         elif t == 7 and oc in ("uInfiniteLight", "uHemiSphereLight") and nm in ("mColor", "mRevColor"):
             vals = b"".join(struct.pack("<4f", a * LIGHT_SCALE, b * LIGHT_SCALE, c * LIGHT_SCALE, LIGHT_ALPHA)
                             for a, b, c, d in s.values(j))
@@ -1989,18 +1964,6 @@ def build(name, models_done):
                     elif at_ & 2:
                         k = ATTR2_K   # End11 2026-12-22 (was 0.5, see ATTR2_K)
                     out.append(struct.pack("<4f", a * LIGHT_SCALE * k, b * LIGHT_SCALE * k, c * LIGHT_SCALE * k, LIGHT_ALPHA))
-                cuts = SHADE_UNTIL_BLOOM.get((name, s.name(obj)))
-                if cuts and keys:                      # Room1 2026-12-22: the cut's first and next frame get a key
-                    ks = {x & 0xFFFFFF: (x & 0xFF000000, struct.unpack("<4f", o)) for x, o in zip(s.keys(j), out)}
-                    for f in [f for f0, f1, _ in cuts for f in (f0, f1 + 1) if f not in ks and f < s.frames]:
-                        nx = min((x for x in ks if x > f), default=None)
-                        assert nx is None or not ks[nx][0], "SHADE_UNTIL_BLOOM: %s %d inside an interpolated stretch" % (s.name(obj), f)
-                        ks[f] = (0, ks[max(x for x in ks if x < f)][1])
-                    fs = sorted(ks)
-                    fac = [next((x for f0, f1, x in cuts if f0 <= f <= f1), 1.0) for f in fs]
-                    out = [struct.pack("<4f", *([c * x for c in ks[f][1][:3]] + [ks[f][1][3]])) for f, x in zip(fs, fac)]
-                    kind = (kind & 0xFFFF) | (len(fs) << 16)
-                    keys = struct.pack("<%dI" % len(fs), *[f | ks[f][0] for f in fs])
                 vals = b"".join(out)
         elif t == 8 and oc == "uInfiniteLight" and nm == "mDiffuseFactor" and LIGHT_ATTR:   # Cine11 2026-12-04
             av, af = s.field(s.recs[j][1], "mAttr")

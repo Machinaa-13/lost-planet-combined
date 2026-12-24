@@ -5,15 +5,15 @@ Full list: `sound.csv`. Decompiles of these functions from the main Ghidra proje
 
 | | |
 |---|---|
-| Functions | 1014 (high 884, medium 48, low 82) |
-| With a real name | 899 |
-| Code size | 222.0 KB |
+| Functions | 1019 (high 888, medium 49, low 82) |
+| With a real name | 904 |
+| Code size | 222.5 KB |
 | Engine manual | `notes\engine\sound.md` |
 | Our DLL touches | 47 functions (13 hooked) |
 
 ## Classes (64)
 
-`sSound` (221), `sPlanet2Sound` (121), `uSoundSubMixer` (34), `uSoundSeGenerator` (27), `uPlanet2SeGenerator` (23), `uSoundSequenceSe` (18), `sSound::MultiBandEQ` (16), `rSoundSeGenerator::LayoutInfo` (16), `rSoundSeGenerator` (16), `uSoundStream` (14), `rSoundSource` (12), `rSoundMotionSe` (12), `rSoundPackage` (11), `uSoundControl` (11), `rSoundRequest` (10), `sSectionList` (10), `uPlanet2Stream` (10), `rSoundStreamRequest` (9), `rSoundCurveSet` (9), `rSoundSourceOggVorbis` (9), `rSoundReverb` (9), `rSoundDirectionalCurveXml` (9), `uSoundSe` (9), `rPlanetEQ` (9), `rSoundPhysicalSe` (9), `rSoundSubMixer` (9), `rSoundRandom` (8), `rSoundSpeakerSetXml` (8), `uPlanet2SoundControl` (8), `uPlanet2SubMixer` (8), `rPlanetReverb` (8), `rSoundDirectionalSet` (7), `sSectionList::cNodeList` (7), `rSoundEQ` (6), `sSectionList::uSectionListUpdator` (6), `rSoundSequenceSe` (6), `rSoundEQ::cEQData` (5), `rSoundReverb::cSoundReverbData` (5), `uPlanet2SequenceSe` (5), `rPlanetReverb::cSoundReverbData` (5), `rSoundMotionSe::cSoundMotionSeData` (5), `rSoundSequenceSe::SequenceSe` (5), `rSoundDirectionalCurveXml::Curve` (4), `uPlanet2Se` (4), `rSoundPhysicalSe::RequestList` (4), `rSoundPhysicalSe::RequestPhysics` (4), `rSoundSourceADPCM` (3), `sPlanet2Sound::cSoundResource` (3), `uSoundSubMixer::SubMixer` (3), `rPlanetEQ::cEQData` (3), `rSoundPhysicalSe::RequestFix` (3), `rSoundSubMixer::Param` (3), `rSoundSourceMusic` (2), `rSoundSourceEnvironment` (2), `rSoundSourceSE` (2), `rSoundDirectionalCurveXml::Element` (2), `sSectionList::cSectionHeader` (2), `rPlanetReverb::cReverbParam` (2), `rSoundSeGenerator::BigBoxInfo` (2), `rSoundSequenceSe::SequenceSe::Command` (2), `rSoundSourceMusicInterMediate` (1), `rSoundSourceEnvironmentInterMediate` (1), `rSoundSourceSEInterMediate` (1), `sSectionList::cNode` (1)
+`sSound` (221), `sPlanet2Sound` (124), `uSoundSubMixer` (34), `uSoundSeGenerator` (27), `uPlanet2SeGenerator` (23), `uSoundSequenceSe` (18), `sSound::MultiBandEQ` (16), `rSoundSeGenerator::LayoutInfo` (16), `rSoundSeGenerator` (16), `uSoundStream` (14), `rSoundMotionSe` (13), `rSoundSource` (12), `rSoundPackage` (11), `uSoundControl` (11), `rSoundRequest` (10), `sSectionList` (10), `uPlanet2Stream` (10), `rSoundStreamRequest` (9), `rSoundCurveSet` (9), `rSoundSourceOggVorbis` (9), `rSoundReverb` (9), `rSoundDirectionalCurveXml` (9), `uSoundSe` (9), `rPlanetEQ` (9), `rSoundPhysicalSe` (9), `rSoundSubMixer` (9), `rSoundRandom` (8), `rSoundSpeakerSetXml` (8), `uPlanet2SoundControl` (8), `uPlanet2SubMixer` (8), `rPlanetReverb` (8), `rSoundDirectionalSet` (7), `sSectionList::cNodeList` (7), `rSoundEQ` (6), `sSectionList::uSectionListUpdator` (6), `rSoundSequenceSe` (6), `rSoundEQ::cEQData` (5), `rSoundReverb::cSoundReverbData` (5), `uPlanet2SequenceSe` (5), `rPlanetReverb::cSoundReverbData` (5), `rSoundMotionSe::cSoundMotionSeData` (5), `rSoundSequenceSe::SequenceSe` (5), `rSoundDirectionalCurveXml::Curve` (4), `uPlanet2Se` (4), `rSoundPhysicalSe::RequestList` (4), `rSoundPhysicalSe::RequestPhysics` (4), `rSoundSourceADPCM` (3), `sPlanet2Sound::cSoundResource` (3), `uSoundSubMixer::SubMixer` (3), `rPlanetEQ::cEQData` (3), `rSoundPhysicalSe::RequestFix` (3), `rSoundSubMixer::Param` (3), `rSoundSourceMusic` (2), `rSoundSourceEnvironment` (2), `rSoundSourceSE` (2), `rSoundDirectionalCurveXml::Element` (2), `sSectionList::cSectionHeader` (2), `rPlanetReverb::cReverbParam` (2), `rSoundSeGenerator::BigBoxInfo` (2), `rSoundSequenceSe::SequenceSe::Command` (2), `rSoundSourceMusicInterMediate` (1), `rSoundSourceEnvironmentInterMediate` (1), `rSoundSourceSEInterMediate` (1), `sSectionList::cNode` (1)
 
 ## Singletons
 
@@ -121,7 +121,7 @@ From `rebuild\hooks.csv`:
 | `0x00fe8040` | `rSoundSeGenerator::getInfo` | 10 | 35 | high |
 | `0x006de2f0` | `rSoundSource::rSoundSource` | 9 | 222 | high |
 | `0x0082b2a0` | `sPlanet2Sound::setEqPreset` | 9 | 290 | high |
-| `0x00832f70` | `sPlanet2Sound::playMenuSeByName` | 9 | 138 | high |
+| `0x0082d040` | `sPlanet2Sound::isDeepWeatherAt` | 9 | 51 | high |
 
 ## Biggest functions without a real name (start here)
 
