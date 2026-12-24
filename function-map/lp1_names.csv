@@ -1297,3 +1297,5 @@ address,kind,namespace,name,confidence,evidence
 0x0062ACF0,function,uShadow,createShadowMaps,high,allocates the depth maps +0x18.. (three for cascade) (Cine9 2026-12-23)
 0x0062AC60,function,uShadow,releaseShadowMaps,high,releases +0x18..+0x2C (Cine9 2026-12-23)
 0x00624CC0,function,uShadow,setReceiverConstants,high,writes XfShadowColor from +0x60 and the light matrices (Cine9 2026-12-23)
+0x00622520,function,uShadow,drawUniform,high,"type 2: light box of mShadowViewSize (+0x90 / +0x94) to each side of the camera target (Cine9 2026-12-23)"
+0x00620340,function,uShadow,drawByType,high,"vfunc_09: +0xE8 0 -> 0x00621540, 1 -> 0x00620470, 2 -> 0x00622520, 3 -> 0x00623780 (Cine9 2026-12-23)"
