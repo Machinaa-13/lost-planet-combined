@@ -87,11 +87,17 @@ def run(s):
     s.warp("lp2 1 3")                     # a fresh kit: a gun you hold already only gives ammo
     s.call("cheat", "notarget", "on")
     s.cleanups.append(lambda: s.call("cheat", "notarget", "off"))
-    s.sleep(2.0)
+    s.ini("Dev.HudLp1", 1)
+    # 1-3 opens with LP2's briefing, which hides every HUD: wait until the life bar is really there
+    t0 = time.time()
+    while time.time() - t0 < 150:
+        s.sleep(2.0)
+        if _share(take("start", paused=False), (118, 54, 278, 66), green) > 0.9:
+            break
+    s.number("hud_after", round(time.time() - t0, 1), " s")
 
     # 1. on / off
-    s.ini("Dev.HudLp1", 1)
-    s.sleep(1.8)
+    s.sleep(1.0)
     on = take("on")
     bar = _share(on, (118, 54, 278, 66), green)
     s.number("life_bar_green", round(bar, 3))
