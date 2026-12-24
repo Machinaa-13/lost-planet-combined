@@ -47,6 +47,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scenarios"))  # depmap.py
 import mergelib as ml  # noqa: E402
 import hooks  # noqa: E402
+import notes_snapshot  # noqa: E402
 
 QUEUE = os.path.join(ml.SCRATCH, "queue")
 TRAIN_DIR = os.path.join(ml.SCRATCH, "train")
@@ -2963,6 +2964,7 @@ def _run(t):
     if not t.main:
         print("gate.py --train: base %s not found" % a.base)
         return 2
+    notes_snapshot.auto(t.say)   # Doors1 2026-12-24: notes is in no repo
     t.step("1. members (main %s)" % t.main[:7])
     t.members, skipped = pick_members(a, t.main)
     for s in skipped:

@@ -474,6 +474,8 @@ def run(a):
     mode = "DRY RUN (nothing is built, installed, run or relinked)" if a.dry_run else "install"
     say("==== install.py %s: main %s into game\\%s%s" % (mode, main[:7], target,
                                                         "" if target == "LP2" else "  (TEST target)"))
+    if not a.dry_run:
+        train.notes_snapshot.auto(say)   # Doors1 2026-12-24: notes is in no repo
     if running.get(target):
         say("REFUSED: game\\%s runs (pid %s)%s. Nothing done." % (
             target, running[target], ": Chris is playing" if target == "LP2" else ""))

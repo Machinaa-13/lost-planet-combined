@@ -13,13 +13,15 @@ stand (~790 / ~935 cm). Cause (Squad7 2026-12-23, job "objblock"): two uOm8639 n
 them 0x400000 (cObjAdj::updatePush), which soldiers may not enter; LP1 has no such marking. lp1_objblock.cpp drops
 those marks on LP1 stages ([LP1Test] Lp1ObjNavBlock=0): both must be within 3 m at 20 s, and neither may stall (under
 20 cm/s for 1.5 s) more than 3 m from the node, i.e. run into a crate on the way.
+Squad7 2026-12-24: one pirate still stood in about half the runs: both thinks run their scripts at the same moment
+(two threads) and lp1_akai.cpp's route-run list took a slot without a lock, so one pirate's run step was not kept;
+locked now (20 of 20).
 Checks: the node data is loaded for s121, both pirates are up with kind 0x30, and both get the node as path goal
 (cmd 0x60000019, route marks log, unit +0x1810). [LP1Test] Lp1RouteMarks=0 = the old standing."""
 NAME = "s121: group 51's start-0x30 pirates run to their 0x200000 route node (LP1 0x00C83198)"
 NEEDS = None
 TAGS = ("lp1", "mission", "s121", "routemarks")
-XFAIL = ("one of the two pirates stands in about half the runs: its run step 0x78 becomes step 0 within 0.1 s of "
-         "the found path (Squad7 2026-12-24, open)")
+XFAIL = None
 
 import math
 import time
