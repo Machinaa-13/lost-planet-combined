@@ -37,6 +37,7 @@
 #include "lp1_demo.h"  // Cine 2026-11-03: LP1 cut-scenes (Lp1DemoInstall, Lp1DemoOverlayWanted / Draw)
 #include "lp1_ak10.h"  // Ak10 2026-11-03: LP1 uAk10 in s223 (Lp1Ak10Install, Lp1Ak10Prefix)
 #include "lp1_radio_ui.h"  // Callsign 2026-11-05: the radio line's caller name (Lp1RadioDraw)
+#include "lp1_doors.h"  // CoopSync 2026-12-23: Lp1DoorStatesText / Lp1DoorFollowHost
 #include "lp1_hints.h"  // Hint 2026-11-24: LP1's hint screens (Lp1HintsFrame, Lp1HintHolding)
 #include "imgui.h"
 #include "../ui/ui_internal.h"  // the LPC UI fonts (ui::GetFont), when [UI] NewMenus loaded them
@@ -46,6 +47,7 @@
 #include <cmath>
 #include <cstdio>
 #include <deque>
+int Lp1CoopFast();   // lp1_coop.cpp (CoopSync): 0 no co-op, 1 host, 2 guest following a host's LP1 game (no lock)
 #include <map>
 #include <mutex>
 #include <set>
@@ -198,6 +200,7 @@ int g_settleTries;
 float g_tpPos[3], g_tpAngle;
 bool g_tpHasAngle;
 bool g_dead;
+bool t_hostZone;   // CoopSync 2026-12-23: a co-op guest runs one of the host's zones / takes its groups (game thread only)
 int g_deaths, g_respawns;
 std::deque<Subtitle> g_subs;
 Subtitle g_cur;
@@ -512,6 +515,10 @@ void Spawn(int g, const char* who, float floorY = NAN) {
     if (!GroupAct(g, 0, &why)) { Event("%s: group %d wake FAILED: %s", who, g, why.c_str()); return; }
     g_spawned.insert(g);
     Event("%s: group %d %s", who, g, already ? "already awake in LP2 (bit set)" : "woken (LP2 group wake 0x007E1210)");
+    if (t_hostZone && !standIns.empty()) {   // CoopSync: the host's stand-in boss comes across as LP2 unit: no second one
+        Event("%s: stand-in boss: the host's (co-op guest)", who);
+        standIns.clear();
+    }
     for (Boss* b : standIns) {
         void *unit = nullptr, *ctrl = nullptr;
         std::string what;
@@ -721,8 +728,13 @@ bool ChecksPass(Zone& z, u8* me) {
 }
 
 // returns false when the zone list must stop for this frame (an area jump)
+// CoopSync 2026-12-23 (step 3): the host's zone executions, for its guests (they run the same zones once: messages,
+// radio, groups, flags), and t_hostZone while a guest runs one of them (no stage jump: the host's order brings that)
+unsigned g_zev;                      // zone executions so far on this stage load (host)
+std::deque<std::string> g_zevList;   // the last 32 ("h5", "s3", ...), newest last
 bool Execute(Zone& z, const char* how) {
     z.fires++;
+    if (!t_hostZone) { g_zev++; g_zevList.push_back(z.Name()); if (g_zevList.size() > 32) g_zevList.pop_front(); }
     if (z.src == 's' && !(z.success & 0x40) && (!how || !*how)) {   // a spawn zone whose groups are all done: say nothing
         bool change = false;
         for (int g : z.groups) change |= z.objCtrl == 0 ? !g_spawned.count(g) && !g_spent.count(g) : !g_deleted.count(g);
@@ -739,6 +751,7 @@ bool Execute(Zone& z, const char* how) {
     }
     if (S & 0x100) Event("%s: filter frames %d / %d (visual, not applied yet)", who, z.filter[0], z.filter[1]);
     if (S & 0x200) SetCheckpoint(z.contPos, z.contAngle, z.Name());
+    if ((S & 0x2) && t_hostZone) { Event("%s: stage jump: the host's order brings it (co-op guest)", who); return false; }
     if (S & 0x2) {
         if (CProfileMissionNow()) {   // Forge9m 2026-12-22: Construct MISSION: the stage crossing ends the level here
             Event("%s: stage jump to %s: Construct MISSION profile: the level ends here (end callback, no warp)", who, z.jumpStage.c_str());
@@ -774,12 +787,33 @@ bool Execute(Zone& z, const char* how) {
     return true;
 }
 
+// CoopSync 2026-12-23: the other PCs' players (their characters run here as puppets: isNetPuppet 0x009AAF00 = +0xD7C bit
+// 17, line 13), so the host's zones fire for every player of the session (no fixed count). Players riding a VS: open.
+struct OtherPlayer { u8* unit; float p[3]; };
+std::vector<OtherPlayer> g_others;
+void FindOtherPlayers(u8* me) {
+    g_others.clear();
+    u8* su = Ptr(kPlanetUnit);
+    if (!su) return;
+    u8* u = nullptr;
+    Rd(su + 0x20 + 13 * 0x18 + 0xC, &u);
+    for (int n = 0; u && n < 64; n++) {
+        DWORD d7c = 0, st = 0;
+        OtherPlayer o{u, {}};
+        if (u != me && Rd(u + 0xD7C, &d7c) && ((d7c >> 17) & 1) && Rd(u + 4, &st) && ((st & 7) == 1 || (st & 7) == 2) && MePos(u, o.p))
+            g_others.push_back(o);
+        u8* next = nullptr;
+        if (!Rd(u + 0xC, &next)) break;
+        u = next;
+    }
+}
 void CheckZones(std::vector<Zone>& list, u8* me, const float p[3], bool* stop) {
     for (auto& z : list) {
         if (*stop) return;
         bool in = Inside(z, p);
         if (in != z.inside) z.inside = in;
         bool pass = in && !z.fired && ChecksPass(z, me);
+        for (auto& o : g_others) if (!pass && !z.fired && Inside(z, o.p) && ChecksPass(z, o.unit)) pass = true;   // another player
         if (pass && !z.passed) {
             z.passed = true;
             if (!Execute(z, "")) { *stop = true; return; }
@@ -939,6 +973,8 @@ void OnStageLoaded(const std::string& stage, unsigned exits, double now) {
     g_loaded = true;
     g_loadedAt = now;
     g_spawned.clear();
+    g_zev = 0;   // CoopSync: the host's zone executions count per load
+    g_zevList.clear();
     g_deleted.clear();
     g_rearm.clear();
     g_postGroup.clear();   // lead 2026-11-02: data posts (WatchPosts)
@@ -1068,6 +1104,7 @@ void Lp1MissionInstall() {
     Lp1AuditInstall();     // Audit 2026-11-06: s104 roof Akrid SE / effects / flags (lp1_audit.cpp), [LP1Test] Entrances
     Lp1DifficultyInstall();   // Diff1 2026-12-09: LP1 enemy senses per level, [LP1Test] DifficultySenses
     { void Lp1AttackWinInstall(); Lp1AttackWinInstall(); }   // AttackWin 2026-12-23: LP1 attack tickets (lp1_attackwin.cpp), [LP1Test] AttackWindow
+    { void Lp1EnemyLifeInstall(); Lp1EnemyLifeInstall(); }   // EnemyLife 2026-12-23: LP1 enemy life per level (lp1_enemylife.cpp), [LP1Test] EnemyLifeLevel
     Lp1MatchInstall();     // Match 2026-11-07: LP1 difficulty sets userData[15] (lp1_match.cpp), [LP1Test] DifficultySets
     { void Lp1ObjWakeInstall(); Lp1ObjWakeInstall(); }   // Objects 2026-11-26: LP1 objects of a group made at its wake (lp1_objwake.cpp), [LP1Test] ObjWakeSpawn
     Lp1ObjectivesInstall(); // Brief 2026-11-07: LP1 objective steps (lp1_objectives.cpp, lpc\lp1_objectives.json)
@@ -1279,8 +1316,14 @@ void Lp1MissionFrame() {
     const bool hintHold = Lp1HintHolding();   // LP1: SYS_EXPOSITION_NOW pauses sUnit lines 0..24 (events, NPCs, enemies); zones still fire
 
     bool stop = false;
-    CheckZones(g_st.hit, me, p, &stop);
-    if (!stop) CheckZones(g_st.set, me, p, &stop);
+    // CoopSync 2026-12-23 (step 3): a co-op host checks the zones for every player; a guest in the host's LP1 game
+    // checks none: it runs the zones the host ran (Lp1MissionCoopApplyState), so each fires once for the team
+    const int coop = Lp1CoopFast();   // 0 none, 1 host, 2 guest following a host
+    if (coop == 1) FindOtherPlayers(me); else g_others.clear();
+    if (coop != 2) {
+        CheckZones(g_st.hit, me, p, &stop);
+        if (!stop) CheckZones(g_st.set, me, p, &stop);
+    }
     if (stop) return;
     if (hintHold) { if (ClearBit() && !g_cleared) EnterClear(now); return; }   // Hint 2026-11-24: radio, hooks, bosses wait for the hint
     WatchPosts();   // lead 2026-11-02: data post capture -> LP1's radio request (Mission 1: message 42)
@@ -1936,4 +1979,110 @@ bool Lp1MissionCoopClear(const char* why, std::string* err) {
     if (!Lp1MissionFlagNow(15, 31, 1, &o, &n, &w)) { if (err) *err = w; return false; }
     Event("co-op: the host cleared the mission (%s): the clear here too", why);
     return true;
+}
+
+// CoopSync 2026-12-23 (step 3): the host's live mission state for its guests, full every time (a guest that loads late,
+// comes back or missed a change ends up the same): stage, flags (global / mission / other), the zone executions (count +
+// the last 32, which a guest runs once: messages, radio, groups), awake groups, checkpoint, doors. "s.key=value" lines.
+std::string Lp1MissionCoopLive() {
+    std::string doors = Lp1DoorStatesText();
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    if (!g_loaded) return std::string();
+    std::string s;
+    auto kv = [&](const char* k, const std::string& v) { s += std::string("s.") + k + "=" + v + "\n"; };
+    kv("stage", g_st.name);
+    kv("age", std::to_string((int)(Now() - g_loadedAt)));   // seconds since the host's load (a late joiner replays nothing)
+    kv("global", HexWords(g_flags.global, 8));
+    kv("flags", HexWords(g_flags.mission, 16));
+    std::string o;
+    for (auto& e : g_flags.other) { char b[32]; _snprintf_s(b, _TRUNCATE, "%s%d:%08X", o.empty() ? "" : ",", e.first, e.second); o += b; }
+    kv("other", o);
+    kv("zev", std::to_string(g_zev));
+    std::string zl;
+    for (auto& z : g_zevList) zl += (zl.empty() ? "" : ",") + z;
+    kv("zevl", zl);
+    std::string aw;
+    for (int g : g_spawned) aw += (aw.empty() ? "" : ",") + std::to_string(g);
+    kv("awake", aw);
+    if (g_cp.valid) kv("cp", g_cp.stage + "|" + g_cp.from + "|" + Fl(g_cp.pos[0]) + "," + Fl(g_cp.pos[1]) + "," + Fl(g_cp.pos[2]) + "," + Fl(g_cp.angle));
+    kv("doors", doors);
+    return s;
+}
+
+namespace { unsigned g_zevApplied; std::string g_zevStage; }
+int Lp1MissionCoopApplyLive(const std::map<std::string, std::string>& m, std::string* what) {
+    auto get = [&](const char* k) { auto it = m.find(std::string("s.") + k); return it == m.end() ? std::string() : it->second; };
+    int changes = 0;
+    {
+        std::lock_guard<std::recursive_mutex> l(g_lock);
+        if (!g_loaded || get("stage") != g_st.name || g_dead) return 0;
+        // 1. the host's zone executions this guest hasn't run: run them once (messages, radio, groups, flag ops)
+        unsigned zev = (unsigned)strtoul(get("zev").c_str(), nullptr, 10);
+        if (g_zevStage != g_st.name + "@" + std::to_string(g_loadedAt)) {   // a new load of ours
+            g_zevStage = g_st.name + "@" + std::to_string(g_loadedAt);
+            // both start together (LP2's area-start sync): what the host ran so far, run here too; a guest that comes in
+            // later (rejoin) takes the host's flags / groups / checkpoint instead of replaying old messages
+            g_zevApplied = Now() - g_loadedAt < 15.0 && atoi(get("age").c_str()) < 25 ? 0 : zev;
+        }
+        if (zev > g_zevApplied) {
+            std::vector<std::string> list;
+            std::string zl = get("zevl");
+            for (size_t i = 0; i < zl.size();) { size_t e = zl.find(',', i); if (e == std::string::npos) e = zl.size(); list.push_back(zl.substr(i, e - i)); i = e + 1; }
+            size_t n = zev - g_zevApplied;
+            if (n > list.size()) n = list.size();   // more than 32 behind: the flags below carry the rest
+            for (size_t i = list.size() - n; i < list.size(); i++) {
+                for (auto* zs : {&g_st.hit, &g_st.set})
+                    for (auto& z : *zs) if (z.Name() == list[i]) { t_hostZone = true; Execute(z, "the host's"); t_hostZone = false; changes++; }
+            }
+            g_zevApplied = zev;
+        }
+        // 2. flags: the host's (after its zones, so a guest's own changes never stay apart)
+        unsigned gw[8] = {}, mw[16] = {};
+        ReadWords(get("global"), gw, 8);
+        ReadWords(get("flags"), mw, 16);
+        if (memcmp(gw, g_flags.global, sizeof(gw)) || memcmp(mw, g_flags.mission, sizeof(mw))) {
+            memcpy(g_flags.global, gw, sizeof(gw));
+            memcpy(g_flags.mission, mw, sizeof(mw));
+            changes++;
+        }
+        std::map<int, unsigned> other;
+        std::string o = get("other");
+        for (const char* p = o.c_str(); *p;) {
+            int k = (int)strtol(p, (char**)&p, 10);
+            if (*p != ':') break;
+            unsigned v = (unsigned)strtoul(p + 1, (char**)&p, 16);
+            other[k] = v;
+            if (*p == ',') p++; else break;
+        }
+        if (other != g_flags.other) { g_flags.other = other; changes++; }
+        // 3. groups the host has awake (a late or missed wake)
+        std::string aw = get("awake");
+        for (const char* p = aw.c_str(); *p;) {
+            int g = (int)strtol(p, (char**)&p, 10);
+            if (!g_spawned.count(g)) { t_hostZone = true; Spawn(g, "the host's group (co-op)"); t_hostZone = false; changes++; }
+            if (*p == ',') p++; else break;
+        }
+        // 4. the checkpoint
+        std::string cp = get("cp");
+        if (!cp.empty()) {
+            size_t a = cp.find('|'), b = cp.find('|', a + 1);
+            if (a != std::string::npos && b != std::string::npos) {
+                std::string st = cp.substr(0, a), from = cp.substr(a + 1, b - a - 1);
+                if (!g_cp.valid || g_cp.stage != st || g_cp.from != from) {
+                    g_cp.valid = true;
+                    g_cp.stage = st;
+                    g_cp.from = from;
+                    sscanf_s(cp.c_str() + b + 1, "%f,%f,%f,%f", &g_cp.pos[0], &g_cp.pos[1], &g_cp.pos[2], &g_cp.angle);
+                    g_cp.flags = g_flags;
+                    g_cp.woken = g_spawned;
+                    Event("co-op: the host's checkpoint %s (%s)", from.c_str(), st.c_str());
+                    changes++;
+                }
+            }
+        }
+    }
+    // 5. doors the host opened (outside our lock: the doors have their own)
+    int opened = Lp1DoorFollowHost(get("doors"));
+    if (what && (changes || opened)) *what = std::to_string(changes) + " change(s), " + std::to_string(opened) + " door(s)";
+    return changes + opened;
 }

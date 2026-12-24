@@ -71,6 +71,9 @@ QUAD_STAND = tuple(tuple(float(v) for v in p.split(",")) for p in
 # Room1 2026-12-23: 0.18 was fitted under the old demo exposure and left the tubes orange (f5702 (245, 204, 4), LP1
 # (243, 237, 6)). 0.5 = LP1's own: its sprite shader halves the colour (XfPrim x 0.5) before the exposure 1 / 0.45, ours has
 # the same exposure (lum 2.222) without the half.
+# End13 2026-12-23 (m01-CS04, d22x00 f899, under Room1's star filter): the same 0.5 on the troopers' lens sprites (d22x00_07_h)
+# was measured and is NOT LP1's: lens mean colour (233, 139, 132) in LP1, (234, 133, 118) at 1.0, (159, 79, 77) at 0.5 (red
+# area 1161 / 1733 / 497). These sprites stay at 1.0 (scenario end13_goggle_streak).
 SET_BRIGHT = {k.lower(): float(v) for k, v in (e.split(":") for e in
               os.environ.get("LP1FX_SET_BRIGHT", "d22x00_03b_v:0.5,d22x02_vs00r4:0.5").split(",") if e)}
 def _per_set(name, default):
@@ -117,6 +120,8 @@ FLOOR_MODE = os.environ.get("LP1FX_FLOOR_MODE", "lp2")
 # pixels (LP1 1161, before ~500, test limit 150), so the lens layers stay at 1.0. The white glow beside the lenses in
 # close-ups (f4682) was the type-13 glare halo: NO_HALO_SETS leave it out for these sets (f899 red 209 with or without
 # it; f4682 white halo gone). LP1FX_DEMO_NO_HALO="" = halo everywhere.
+# End13 2026-12-23: with LP1's star filter in (Room1, threshold 0.55 for f761-1040) the f899 streak is LP1's; the lens layers
+# stay at 1.0 (see SET_BRIGHT above). The halo adds nothing at f899 (573 / 627 red with / without, 0.5 lenses).
 NO_HALO_SETS = [x for x in os.environ.get("LP1FX_DEMO_NO_HALO", "d22x00_07_h").lower().split(",") if x]
 # Room1 2026-12-23 (m01-CS31, d22x00 f5702: keypad and dials dark): the cockpit's side panels (x +-40: keypad lights, dial
 # glows, warning lamps) are LP1 quads of plane 1 (YZ, mirrored); QUAD_STAND's turn for plane 1 was never checked and showed them

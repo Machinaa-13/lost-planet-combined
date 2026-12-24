@@ -5,9 +5,9 @@ Full list: `none.csv`. Decompiles of these functions from the main Ghidra projec
 
 | | |
 |---|---|
-| Functions | 4149 (high 0, medium 0, low 0) |
-| With a real name | 2175 |
-| Code size | 1016.8 KB |
+| Functions | 4123 (high 0, medium 0, low 0) |
+| With a real name | 2178 |
+| Code size | 1013.3 KB |
 | Engine manual | (none yet) |
 | Our DLL touches | 35 functions (10 hooked) |
 
@@ -36,7 +36,7 @@ Full list: `none.csv`. Decompiles of these functions from the main Ghidra projec
 | `0x007e1750` | `sGameManager::evSetGravity` | calls | src/dev/construct.cpp |
 | `0x00871d90` | `sSlipDamageManager::MyDTI::newInstance` | calls | src/lp1/lp1_tengland.cpp |
 | `0x008794d0` | `areaEventSchedulerSet` | calls | src/lp1/lp1_demo.cpp |
-| `0x008c2000` | `uPlanetModel::MyDTI::newInstance` | calls | src/dev/construct_kit.cpp, src/lp1/lp1_crumble_live.cpp |
+| `0x008c2000` | `uPlanetModel::MyDTI::newInstance` | calls | src/dev/construct_kit.cpp, src/lp1/lp1_crumble_live.cpp, src/lp1/lp1_doors.cpp |
 | `0x008cd2a0` | `uCharacterBase::vfunc_116` | calls | src/lp1/lp1_vsmove.cpp |
 | `0x008dbf90` | `uControl::vfunc_06_update` | calls | src/ui/ui_obit.cpp |
 | `0x0099d0f0` | `uTeamAI::update` | calls | src/lp1/lp1_squad.cpp |
@@ -68,13 +68,17 @@ From `rebuild\hooks.csv`:
 | `0x00442910` | `PatInterface::readIdValueList` | 17 | 226 |  |
 | `0x007de870` | `sGameManager::getNicknameState` | 14 | 34 |  |
 | `0x00442510` | `PatInterface::readLong` | 8 | 83 |  |
+| `0x00443070` | `PatInterface::readLayerInfo` | 8 | 630 |  |
+| `0x00443c00` | `PatInterface::readMessageInfo` | 7 | 330 |  |
 | `0x00f6acb0` | `initFixedString128` | 7 | 77 |  |
 | `0x00402cb0` | `NetworkSessionManager::release` | 6 | 64 |  |
 | `0x00443460` | `PatInterface::readLayerUserInfo` | 6 | 327 |  |
 | `0x004435d0` | `PatInterface::readLayerPath` | 6 | 208 |  |
+| `0x004437d0` | `PatInterface::readCircleInfo` | 6 | 575 |  |
 | `0x007c34c0` | `mt_cacheLocalTime` | 6 | 99 |  |
 | `0x0041d440` | `NetworkRanking::clear` | 5 | 103 |  |
 | `0x00553370` | `isEqualGuid` | 5 | 100 |  |
+| `0x00555330` | `uMovie::PlayerThread::close` | 5 | 203 |  |
 | `0x008c4860` | `uPlanetModel::updateDirtyMaterials` | 5 | 82 |  |
 | `0x004426c0` | `PatInterface::getFo` | 4 | 546 |  |
 | `0x00443d70` | `PatInterface::readSenderInfo` | 4 | 248 |  |
@@ -83,14 +87,10 @@ From `rebuild\hooks.csv`:
 | `0x007974a0` | `mt_testAABBAABB` | 4 | 78 |  |
 | `0x007ca460` | `mt_xmlWriteEscaped` | 4 | 838 |  |
 | `0x0080f320` | `sInfoManager::checkTotalCountAward` | 4 | 106 |  |
-| `0x0080ff70` | `pushAwardNotice` | 4 | 118 |  |
 | `0x009e8680` | `rGlobalProperty::addS16` | 4 | 164 |  |
 | `0x009e8940` | `rGlobalProperty::addU16` | 4 | 164 |  |
 | `0x00f48190` | `sprMap::init` | 4 | 176 |  |
 | `0x00fe0390` | `rSceneBox2::CONTENTS_DATA_FIELD::dtorBody` | 4 | 117 |  |
-| `0x0041d3a0` | `NetworkRanking::dtorBody` | 3 | 116 |  |
-| `0x004424b0` | `PatInterface::getItemWord` | 3 | 85 |  |
-| `0x00442ef0` | `PatInterface::readTextChunk` | 3 | 174 |  |
 
 ## Biggest functions without a real name (start here)
 

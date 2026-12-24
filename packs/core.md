@@ -5,15 +5,15 @@ Full list: `core.csv`. Decompiles of these functions from the main Ghidra projec
 
 | | |
 |---|---|
-| Functions | 1006 (high 892, medium 4, low 110) |
-| With a real name | 920 |
-| Code size | 199.3 KB |
+| Functions | 1009 (high 894, medium 4, low 111) |
+| With a real name | 923 |
+| Code size | 200.1 KB |
 | Engine manual | `notes\engine\mt-core.md`, `notes\engine\resources.md` |
 | Our DLL touches | 29 functions (8 hooked) |
 
 ## Classes (58)
 
-`sPlanetMain` (100), `sArchiveManager` (61), `cResMan` (59), `MtObject` (32), `sMain` (29), `sUnit` (20), `cUnit` (19), `cResource` (18), `sArchiveManager::Loader` (17), `sPlanetBenchmark` (17), `uScheduler` (16), `sPlanetUnit` (16), `sCapture` (14), `MtFileStream` (14), `MtFile` (13), `MtMemoryStream` (13), `sApp` (12), `sBenchmark` (12), `MtArray` (12), `MtVirtualAllocator` (12), `MtClipboardStream` (10), `MtMemoryCachedStream` (10), `MtHeapAllocator` (9), `uGlobalScheduler` (9), `sApp::Item` (8), `rScheduler` (8), `sSyncPoint` (8), `sCaptureModel` (8), `cSystem` (7), `sToolBase` (7), `MtBlockAllocator` (7), `sDesktopTrace` (7), `cResItem` (7), `MtAllocator` (6), `uPlanetScheduler` (6), `MtFile::FileInfo` (5), `MtThread` (5), `MtFCurve` (5), `uCustomFrameScheduler` (5), `LpDefaultAllocator` (5), `MtDefaultAllocator` (4), `MtStream` (4), `MtRegistry` (3), `MtPerformance` (3), `cTinyRandom` (3), `sUnit::MoveLine` (2), `sBenchmark::BenchmarkInfo` (2), `sTool` (2), `sSyncPoint::syncPointElement` (2), `MtFCurve::Key` (2), `sDesktopTrace::uDesktopLogUnit` (2), `sPlanetTool` (2), `uCustomFrameScheduler::CustomParam` (2), `uSchedulerEdit` (1), `MtHeapArray` (1), `MtPerformanceCounter` (1), `MtPerformanceTimer` (1), `U32Class` (1)
+`sPlanetMain` (100), `sArchiveManager` (61), `cResMan` (60), `MtObject` (32), `sMain` (29), `sUnit` (20), `cUnit` (19), `cResource` (18), `sArchiveManager::Loader` (17), `sPlanetBenchmark` (17), `uScheduler` (16), `sPlanetUnit` (16), `sCapture` (14), `MtFileStream` (14), `MtFile` (13), `MtMemoryStream` (13), `sApp` (12), `sBenchmark` (12), `MtArray` (12), `MtVirtualAllocator` (12), `MtClipboardStream` (10), `MtMemoryCachedStream` (10), `MtHeapAllocator` (9), `sCaptureModel` (9), `uGlobalScheduler` (9), `sApp::Item` (8), `rScheduler` (8), `sSyncPoint` (8), `cSystem` (7), `sToolBase` (7), `MtBlockAllocator` (7), `sDesktopTrace` (7), `cResItem` (7), `MtAllocator` (6), `uPlanetScheduler` (6), `MtFile::FileInfo` (5), `MtThread` (5), `MtFCurve` (5), `uCustomFrameScheduler` (5), `LpDefaultAllocator` (5), `MtDefaultAllocator` (4), `MtStream` (4), `MtRegistry` (3), `MtPerformance` (3), `cTinyRandom` (3), `sUnit::MoveLine` (2), `sBenchmark::BenchmarkInfo` (2), `sTool` (2), `sSyncPoint::syncPointElement` (2), `MtFCurve::Key` (2), `sDesktopTrace::uDesktopLogUnit` (2), `sPlanetTool` (2), `uCustomFrameScheduler::CustomParam` (2), `uSchedulerEdit` (1), `MtHeapArray` (1), `MtPerformanceCounter` (1), `MtPerformanceTimer` (1), `U32Class` (1)
 
 ## Singletons
 
@@ -145,5 +145,5 @@ From `rebuild\hooks.csv`:
 - (resources.md) Seen when** aArea_1_08 is requested before the boot archives are loaded (a `direct` warp in aInit / aPowerOn / aLogo). The area's resources that normally come from those archives are then asked for as files: `detail\windows\aArea_1_08.tde`, `flash\common\Icon_PC.arc`, `tool\FSM\aArea_1_08\areafsm.arc`, `flash\cockpit\radermap\rader_map_1_07.arc`. None of them exist loose, not even in Steam's install.
 - (resources.md) In test copies our DLL never shows that box (`crash.cpp`, `[Dev] SilentFatal`). It writes the report + dump and `crash\last-fatal.txt`, then exits with 0x4C504601. See `notes\door.md` (Hush, 2026-11-08).
 - (resources.md) Rule for our own loads (Safety, 2026-11-26):** `__try` doesn't help here: the fatal is `exit(1)`, not an exception. Before every `getResource(..., 1)` of an `lpc\` file a converter writes, check the file on disk (`GetFileAttributesW(g_gameDir + "\nativePC\" + path + ext)`), including each texture a `.mod` lists (`<path>.tex`), and skip the feature with one LPC.log line when it's missing. Done in lp1_casings.cpp (Tough2), lp1_voice.cpp, lp1_fx.cpp, lp1_doorsfx / lp1_objsfx / lp1_doorlamps / lp1_crumble*, ui_music.cpp, and now lp1_squadlook.cpp (LP1 VS models `lpc\vs\vs08\vs08_full`, `lpc\vs\vs00\vs00_full`: a copy without lp1_vs08.py's output died at the s223 warp; now `lp1 squadlook: lpc\vs\vs08\vs08_full.mod MISSING (run work\lp1-port\lp1_vs08.py): LP2's vs00 look stays`). Loads driven by a converter's own table (lp1_doors.cpp `doors.txt`, lp1_odds.cpp `spin.txt`) only name models the same converter run wrote next to the table, so they don't check each one.
-- 110 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 111 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.
