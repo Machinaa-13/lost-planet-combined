@@ -7,7 +7,10 @@
 //              default/analysis primary.
 //   comments   optional comments_<game>.csv (address,type,text,origin): set only where that comment type is empty.
 //   fields     optional fields_<game>.csv (struct,offset,name,origin): names an existing component of an existing struct
-//              when it has no name or a default one (field_0x..).
+//              when it has no name or a default one (field_0x..). Rows from structure/field_names_<game>.csv also carry
+//              type,count,comment: such a field is created in the class struct when its bytes are still undefined, and
+//              renamed when it is one of ours (component comment starts with "LPC:"). A field the game itself names,
+//              an offset inside the parent class or across another field is never touched (counted, listed in the log).
 // Every applied name gets an "LPC sync" bookmark (origin, confidence, evidence). No pruning.
 // Args: <merged.csv> [comments.csv|-] [fields.csv|-]
 // @category LPC
@@ -101,13 +104,22 @@ public class ApplySync extends GhidraScript {
                 cSet++;
             }
         }
-        int dRen = 0, dSkip = 0;
+        int dRen = 0, dSkip = 0, dNew = 0, dSame = 0;
         if (args.length > 2 && !args[2].equals("-") && Files.exists(Paths.get(args[2]))) {
             DataTypeManager dtm = currentProgram.getDataTypeManager();
             List<String> dl = Files.readAllLines(Paths.get(args[2]), StandardCharsets.UTF_8);
             for (int i = 1; i < dl.size(); i++) {
                 List<String> c = parse(dl.get(i));
                 if (c.size() < 3) continue;
+                if (c.size() >= 7 && !c.get(4).isEmpty()) {
+                    String res;
+                    try { res = typedField(dtm, c); } catch (Exception e) { res = "failed: " + e.getMessage(); }
+                    if (res.equals("new")) dNew++;
+                    else if (res.equals("renamed")) dRen++;
+                    else if (res.equals("same")) dSame++;
+                    else { dSkip++; println("LPC_FIELD " + c.get(0) + "+" + c.get(1) + " " + c.get(2) + ": " + res); }
+                    continue;
+                }
                 DataType dt = dtm.getDataType(c.get(0));
                 if (!(dt instanceof Structure)) { dSkip++; continue; }
                 DataTypeComponent comp = ((Structure) dt).getComponentAt(Integer.decode(c.get(1)));
@@ -120,7 +132,67 @@ public class ApplySync extends GhidraScript {
         println("LPC_SYNC functions_renamed=" + fRen + " functions_same=" + fSame + " functions_thunk=" + fThunk + " functions_created=" + fCreated
             + " functions_skipped_foreign=" + fForeign + " functions_failed=" + fFail
             + " labels_added=" + lAdd + " labels_same=" + lSame + " labels_failed=" + lFail
-            + " comments_set=" + cSet + " comments_skipped=" + cSkip + " fields_named=" + dRen + " fields_skipped=" + dSkip);
+            + " comments_set=" + cSet + " comments_skipped=" + cSkip + " fields_new=" + dNew + " fields_same=" + dSame + " fields_named=" + dRen + " fields_skipped=" + dSkip);
+    }
+
+    /** one hand-named field: struct (a class, A::B for inner ones), offset, name, origin, type, count, comment */
+    String typedField(DataTypeManager dtm, List<String> c) throws Exception {
+        Namespace ns = currentProgram.getGlobalNamespace();
+        for (String part : c.get(0).split("::")) {
+            ns = currentProgram.getSymbolTable().getNamespace(part, ns);
+            if (ns == null) return "no such class";
+        }
+        Structure s = ns instanceof GhidraClass ? VariableUtilities.findExistingClassStruct((GhidraClass) ns, dtm) : null;
+        if (s == null) return "class without a struct";
+        int off = Integer.decode(c.get(1)), n = c.get(5).isEmpty() ? 1 : Integer.parseInt(c.get(5));
+        String name = c.get(2), note = "LPC: " + c.get(6);
+        DataType t = fieldType(dtm, c.get(4));
+        if (t == null) return "unknown type " + c.get(4);
+        if (n > 1) t = new ArrayDataType(t, n, t.getLength());
+        int len = t.getLength();
+        if (off + len > s.getLength()) return "past the end of the struct";
+        DataTypeComponent at = s.getComponentContaining(off);
+        if (at != null && at.getOffset() == off && name.equals(at.getFieldName()) && at.getLength() == len) {
+            if (note.equals(at.getComment()) && at.getDataType().isEquivalent(t)) return "same";
+            if (at.getComment() == null || !at.getComment().startsWith("LPC: ")) return "the game names it";
+        }
+        boolean old = false;
+        for (DataTypeComponent d : s.getDefinedComponents()) {
+            if (d.getOffset() >= off + len || d.getOffset() + d.getLength() <= off) continue;
+            boolean ours = d.getComment() != null && d.getComment().startsWith("LPC: ");
+            if (!ours) return "bytes taken by " + d.getFieldName() + " at 0x" + Integer.toHexString(d.getOffset());
+            old = true;
+        }
+        for (DataTypeComponent d : s.getDefinedComponents())
+            if (name.equals(d.getFieldName()) && (d.getOffset() >= off + len || d.getOffset() + d.getLength() <= off))
+                return "name already used at 0x" + Integer.toHexString(d.getOffset());
+        s.replaceAtOffset(off, t, len, name, note);
+        return old ? "renamed" : "new";
+    }
+
+    DataType fieldType(DataTypeManager dtm, String t) {
+        switch (t) {
+            case "u8": return UnsignedCharDataType.dataType;
+            case "s8": return SignedCharDataType.dataType;
+            case "bool": return BooleanDataType.dataType;
+            case "u16": return UnsignedShortDataType.dataType;
+            case "s16": return ShortDataType.dataType;
+            case "u32": return UnsignedIntegerDataType.dataType;
+            case "s32": return IntegerDataType.dataType;
+            case "f32": return FloatDataType.dataType;
+            case "vec3": return dtm.getDataType("/MT/MtVector3");
+            case "vec4": return dtm.getDataType("/MT/MtVector4");
+            case "quat": return dtm.getDataType("/MT/MtQuaternion");
+            case "ptr": return new PointerDataType(VoidDataType.dataType, dtm);
+        }
+        if (!t.startsWith("ptr:")) return null;
+        Namespace ns = currentProgram.getGlobalNamespace();
+        for (String part : t.substring(4).split("::")) {
+            ns = currentProgram.getSymbolTable().getNamespace(part, ns);
+            if (ns == null) return new PointerDataType(VoidDataType.dataType, dtm);
+        }
+        Structure s = ns instanceof GhidraClass ? VariableUtilities.findExistingClassStruct((GhidraClass) ns, dtm) : null;
+        return new PointerDataType(s == null ? VoidDataType.dataType : s, dtm);
     }
 
     boolean isOurs(BookmarkManager bm, Address a) {
