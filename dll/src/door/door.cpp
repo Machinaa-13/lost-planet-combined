@@ -494,7 +494,7 @@ Json Handle(const Json& req) {
         if (path.empty()) return Err("capture failed (LPC.log has the reason)");
         Json j = Ok();
         j["file"] = Narrow(g_gameDir) + "\\shots\\" + path;
-        j["note"] = "PNG is written by a worker thread; it is complete about 0.5 s after this answer";
+        j["note"] = "PNG is written by a worker thread; the file appears, complete, about 0.5 s after this answer";
         return j;
     }
 

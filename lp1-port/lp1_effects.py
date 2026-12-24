@@ -543,11 +543,12 @@ MIST_GAIN = {("s111", "s11106"): float(os.environ.get("LP1FX_MIST_GAIN", "1.7"))
 # (s10400 alone hidden in both: mean +22.1 vs +28.3 levels, p90 73 vs 108; LP1 adds them before its convex level
 # correct, ours after our grade): the sprites' brightness (draw +0x18; alpha changed nothing on these additive sprites)
 # x gain, by measurement (LP1FX_LAMP_GAIN overrides; 1 = off)
-BRIGHT_GAIN = {("s104", "s10400"): float(os.environ.get("LP1FX_LAMP_GAIN", "1.3"))}
+# Look9 2026-12-23: 1.3 -> 1. The missing 1.2 was the scenery around them being 1.2 too bright (stage_mod.LP1_OWN_LM_STAGES).
+BRIGHT_GAIN = {("s104", "s10400"): float(os.environ.get("LP1FX_LAMP_GAIN", "1"))}
 # Lumen17 2026-12-04: s104's core00 GPU flakes (type 9) read fainter than LP1's at the same resolution and size (real LP1
 # LP1t 1600x900 at s1 / s4 / s2: flake top-hat height +42 / +40 / +33 levels over the snow, ours +32 / +33 / +30). Their
 # brightness (draw +0x18) x gain per stage (LP1FX_FLAKE_BRIGHT overrides; 1 = off). x1.4 gave +40 / +44 / +42 (mean 41.8
-# vs LP1 38.8, ours 33.0 at x1): 1.25. Size in LP1 mode already matches LP1 at 1600x900 (blob area p90 19-21 vs 22-35).
+# vs LP1 38.8, ours 33.0 at x1): 1.25 (Look9 2026-12-23: still needed with LP1's own scenery light: s1 cover 1.1 % at x1, LP1 2.6-4.4). Size in LP1 mode already matches LP1 at 1600x900 (blob area p90 19-21 vs 22-35).
 FLAKE_BRIGHT = {"s104": float(os.environ.get("LP1FX_FLAKE_BRIGHT", "1.25"))}
 # Lumen17 2026-12-04: generator sets (ESL +0x0E != 0: the ScrList row makes a uPlanetEffectFieldGenerator, LP1
 # 0x00679A70 / 0x009023A0) have their instances at (0, 0, 0); LP1 spawns one uPlanetEffectField per emitter point. For

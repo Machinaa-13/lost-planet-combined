@@ -35,6 +35,7 @@
 #include <vector>
 
 bool Lp1BossStageUp();   // lp1_boss.cpp
+int Lp1ScriptStep();     // fpssafe.cpp
 
 namespace {
 
@@ -139,6 +140,20 @@ void __fastcall hkTick(u8* think, void* edx, void* a, u8* unit) {
     oTick(think, edx, a, unit);
 }
 
+// The scripts' WAITF n (ops 8, 0x13, 0x26) puts n - 1 in the context's +0xDEC and every call takes 1 off: n frames, whatever
+// their length. LP1 runs at 120 fps (measured in real LP1, s111 and s223: 120 per second), so on LP1 stages a call takes
+// off as many LP1 frames as this frame is worth; 0 or 1 at 240 fps, 2 at 60. [LP1Test] Lp1ScriptRate (Turbo3 2026-12-24)
+uint32_t RunAtLp1Rate(u8* ctx, void* edx, void* a, u8* unit, uintptr_t table) {
+    const int step = Lp1ScriptStep();
+    if (step == 1 || !ctx || !unit || !table || !*(void**)(ctx + 8) || ctx[0xF43]) return oRun(ctx, edx, a, unit, table);
+    int* wait = (int*)(ctx + 0xDEC);
+    const int before = *(uintptr_t*)(ctx + 0xDCC) == table ? *wait : 0;   // another table: the runner starts it, no wait left
+    uint32_t op = oRun(ctx, edx, a, unit, table);
+    if (before > 0) *wait = before > step ? before - step : 0;
+    else if (op == 8 || op == 0x13 || op == 0x26) { int n = *wait + 1 - step; *wait = n > 0 ? n : 0; }   // the WAITF just ran
+    return op;
+}
+
 uint32_t __fastcall hkRun(u8* ctx, void* edx, void* a, u8* unit, uintptr_t table) {
     if (g_on > 0 && g_buf && g_stageNo >= 0 && Lp1BossStageUp()) {
         for (const Pair& p : g_pairs) {
@@ -148,7 +163,7 @@ uint32_t __fastcall hkRun(u8* ctx, void* edx, void* a, u8* unit, uintptr_t table
             }
         }
     }
-    return oRun(ctx, edx, a, unit, table);
+    return RunAtLp1Rate(ctx, edx, a, unit, table);
 }
 
 uint32_t __fastcall hkCond(u8* think, void* edx, u8* unit, uint32_t cond, uint32_t arg) {
@@ -240,8 +255,8 @@ void Lp1AkridAiInstall() {
     g_cls[0x00] = GetPrivateProfileIntW(L"LP1Test", L"Lp1Ak00Ai", 1, ini.c_str()) > 0;
     g_cls[0x0B] = GetPrivateProfileIntW(L"LP1Test", L"Lp1Ak0BAi", 1, ini.c_str()) > 0;
     g_route = GetPrivateProfileIntW(L"LP1Test", L"Lp1RouteMarks", 1, ini.c_str());
+    HookCode((void*)kRunScript, (void*)hkRun, (void**)&oRun, "think script runner 0x00936090 (LP1's Akrid scripts, Foes2; LP1's WAITF rate, Turbo3)");
     if (g_on > 0) {
-        HookCode((void*)kRunScript, (void*)hkRun, (void**)&oRun, "think script runner 0x00936090 (LP1's Akrid scripts, Foes2)");
         HookCode((void*)kThinkTick, (void*)hkTick, (void**)&oTick, "cThinkEnemy::vfunc_133 0x00989B30 (ported Akrid keep LP1's script path, Foes2)");
     }
     if (g_on > 0 || g_route > 0)
@@ -269,7 +284,8 @@ bool Lp1RouteVeto(BYTE* unit, int mode, int step) {
         if (m != 0 || st < 0x70 || st > 0x7B || LpcTestNow() - g_run[i].at > 60.0) { g_run[i].unit = nullptr; return false; }
         // substep 3 = arrived (bit 21) or LP2's path search (0x00FB8EA0) failed: let it end. s121: group 51's #82 at
         // (-21163 -11402 76522) fails every time (on the nav mesh, same component as the node; asking again every frame
-        // or every 0.5 s, or a straight move (substep 2) did not move it: Squad7 2026-12-23, R8..R11). Open.
+        // or every 0.5 s, or a straight move (substep 2) did not move it: Squad7 2026-12-23, R8..R11). Cause: two crates
+        // marked the polygons around the node (lp1_objblock.cpp drops those marks on LP1 stages).
         if (sub >= 3) return false;
         InterlockedIncrement(&g_runVetoes);
         return true;

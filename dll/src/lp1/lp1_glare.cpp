@@ -17,7 +17,8 @@
 //   composite (PS 0x52960): picture + BloomScale x bloom + StarScale x star, BEFORE the level correct (priority 1 < 5).
 // All targets are 8-bit, as in LP1 (the clamping is part of the look).
 //
-// Where: ID3D11DeviceContext::Draw is watched only while a demo keys it. The draw with LP2's tone-map pixel shader
+// Where: ID3D11DeviceContext::Draw is watched only while a demo keys it (a layer of d3d11hooks.h D3dDraw, which LP1's
+// exposure meter shares: the meter reads the picture first, as LP1 does). The draw with LP2's tone-map pixel shader
 // (known by its bytecode's own hash) has the unclipped scene in t0 and the exposure in b0: the glare is made there. It is
 // added to the picture right before LP2's colour correct reads it, so the grade comes after, as in LP1. (Not at the tone
 // map: LP2's depth of field follows and pastes a blurred copy taken before it, so the glare was lost wherever the picture
@@ -121,9 +122,6 @@ ID3D11RasterizerState* g_rs = nullptr;
 ID3D11DepthStencilState* g_ds = nullptr;
 Target g_tg[kTgN];
 int g_gpu = 0;                      // 0 not made, 1 ready, -1 failed
-
-using Draw_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT);
-Draw_t oDraw = nullptr;
 
 template <class T> void Rel(T*& p) { if (p) { p->Release(); p = nullptr; } }
 
@@ -233,7 +231,7 @@ void Pass(Ps ps, const Params& p, ID3D11RenderTargetView* to, UINT n, ID3D11Shad
     for (int i = 0; i < nFrom; i++) srv[i] = from[i];
     c->PSSetShaderResources(0, 4, srv);
     c->PSSetShader(g_ps[ps], nullptr, 0);
-    oDraw(c, 3, 0);
+    D3dDraw::Direct(c, 3, 0);
 }
 void Pass(Ps ps, const Params& p, Tg to, Tg from) { Pass(ps, p, g_tg[to].rtv, kSize[to], &g_tg[from].srv, 1); }
 
@@ -369,7 +367,7 @@ bool Is(ID3D11PixelShader* ps, ID3D11PixelShader* volatile* list, LONG n) {
     return false;
 }
 
-void STDMETHODCALLTYPE hkDraw(ID3D11DeviceContext* c, UINT n, UINT start) {
+void LayerDraw(const D3dDraw::Next& oDraw, ID3D11DeviceContext* c, UINT n, UINT start) {
     if (!g_active || c != g_ctx || n != 4) { oDraw(c, n, start); return; }
     ID3D11PixelShader* ps = nullptr;
     c->PSGetShader(&ps, nullptr, nullptr);
@@ -418,15 +416,15 @@ void Lp1GlareSet(const Lp1Glare* s) {   // lp1_demopost.cpp, game thread, each f
         g_now = *s;
         ReleaseSRWLockExclusive(&g_lock);
     }
-    if (on && !oDraw && g_ctx) {   // hooked the first time a demo wants it
+    if (on && g_ctx) {   // hooked the first time a demo wants it
         static bool tried = false;
         if (!tried) {
             tried = true;
-            if (!HookCode((*(void***)g_ctx)[13], (void*)hkDraw, (void**)&oDraw, "ID3D11DeviceContext::Draw (LP1 glare)"))
+            if (!D3dDraw::Add(D3D_DRAW_GLARE, LayerDraw, "lp1 glare") || !D3dDraw::Hooked())
                 Log("lp1 glare: ERROR: Draw hook failed: off");
         }
     }
-    InterlockedExchange(&g_active, on && oDraw ? 1 : 0);
+    InterlockedExchange(&g_active, on && D3dDraw::Hooked() ? 1 : 0);
 }
 
 bool Lp1GlareTune(const std::string& name, int v) {
