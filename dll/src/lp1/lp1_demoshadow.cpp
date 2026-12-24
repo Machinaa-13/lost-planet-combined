@@ -6,8 +6,8 @@
 // (1 - mask x that light's own strength): per-pixel lights, reflection, vertex light, but never the soft light (spherical harmonics,
 // fSHCoef). LP1's scenes light people almost only with soft lights (mAttr 2), so ours stood fully lit in their own shadow (d11x00
 // f272, f2369: Wayne's fur white, LP1's dark; f1483: Luka's face burnt out).
-// Every material shader of the player's own LP2 that reads the mask and has soft light gets a twin, made in memory at
-// CreatePixelShader and used only while an LP1 cut-scene plays: each fSHCoef term x (1 - mask x fEnvMapMask). fEnvMapMask is the
+// Every material shader of the player's own LP2 that reads the mask and has soft light can get a twin, made in memory: the ones
+// the scenes are known to draw at load (lp1_demoshadow_known.inc), any other at its first draw. Used only there: each fSHCoef term x (1 - mask x fEnvMapMask). fEnvMapMask is the
 // strength the scene's uAmbientLight sets from LP1's alpha, so the sum of all lights is LP1's formula. Shaders are recognised by
 // their own names and instructions, not by a hash; one that doesn't fit keeps LP2's (counted, door; 0 of the 27,751 in LP2's packages).
 // LPC.ini [LP1Test] DemoShadowSoft=1 (0 = no twins are made at all); door lp1.demoShadowSoft (live, only with 1 in the ini),
@@ -24,15 +24,17 @@
 
 namespace {
 
-// {6E0B6C52-6C0C-4C2E-9D3B-1B0E5C1D22A0}
-const GUID kSoft = {0x6e0b6c52, 0x6c0c, 0x4c2e, {0x9d, 0x3b, 0x1b, 0x0e, 0x5c, 0x1d, 0x22, 0xa1}};   // soft
+// private data on LP2's shaders
+const GUID kSoft = {0x6e0b6c52, 0x6c0c, 0x4c2e, {0x9d, 0x3b, 0x1b, 0x0e, 0x5c, 0x1d, 0x22, 0xa1}};   // the twin
+const GUID kCode = {0x6e0b6c52, 0x6c0c, 0x4c2e, {0x9d, 0x3b, 0x1b, 0x0e, 0x5c, 0x1d, 0x22, 0xa2}};   // the shader's code
 
 int g_want = 1;                       // [LP1Test] DemoShadowSoft
 bool g_live = false;                  // the PSSetShader hook is enabled (Present thread)
 void* g_target = nullptr;             // ID3D11DeviceContext::PSSetShader
 ID3D11DeviceContext* g_ctx = nullptr; // the game's immediate context (kept for the process)
-volatile LONG g_twins = 0, g_failed = 0, g_swaps = 0;
+volatile LONG g_kept = 0, g_late = 0, g_twins = 0, g_failed = 0, g_swaps = 0;
 volatile LONG64 g_ticks = 0;          // time spent making twins
+thread_local bool g_making = false;    // our own CreatePixelShader call: a twin keeps no code
 
 typedef void(STDMETHODCALLTYPE* PsSet)(ID3D11DeviceContext*, ID3D11PixelShader*, ID3D11ClassInstance* const*, UINT);
 PsSet oPsSet = nullptr;
@@ -279,36 +281,80 @@ int PatchSoft(std::vector<BYTE>* v) {
     return -1;
 }
 
+// The materials LP1's six Mission 0 / 1 scenes draw with, by the first 4 bytes of the shader's own checksum (logged below when one
+// is missing). Their twins are made while LP2 loads, where the driver compiles in the background; made at the first draw one costs
+// about 15 ms, a stutter at a cut. A checksum that isn't here is made at the first draw all the same.
+const UINT kKnown[] = {
+#include "lp1_demoshadow_known.inc"
+};
+
+bool Known(const BYTE* code) {
+    for (UINT k : kKnown) if (k && k == *(const UINT*)(code + 4)) return true;
+    return false;
+}
+
+// the twin of ps from its code, attached to it; null = none. The caller owns the reference.
+ID3D11PixelShader* MakeTwin(ID3D11PixelShader* ps, std::vector<BYTE> v) {
+    LARGE_INTEGER t0, t1;
+    QueryPerformanceCounter(&t0);
+    ID3D11PixelShader* twin = nullptr;
+    HRESULT hr = S_OK;
+    UINT size = (UINT)v.size();
+    int p = PatchSoft(&v);
+    if (p > 0) {
+        ID3D11Device* dev = nullptr;
+        ps->GetDevice(&dev);
+        g_making = true;
+        hr = dev->CreatePixelShader(v.data(), v.size(), nullptr, &twin);
+        g_making = false;
+        dev->Release();
+        if (SUCCEEDED(hr) && twin && FAILED(hr = ps->SetPrivateDataInterface(kSoft, twin))) { twin->Release(); twin = nullptr; }
+    }
+    if (twin) InterlockedIncrement(&g_twins);
+    else if (p && InterlockedIncrement(&g_failed) <= 3) Log("lp1 demoshadow: WARNING: a material shader got no twin (%u bytes, 0x%08lX)", size, hr);
+    QueryPerformanceCounter(&t1);
+    InterlockedExchangeAdd64(&g_ticks, t1.QuadPart - t0.QuadPart);
+    return twin;
+}
+
+// A material that isn't known keeps its code (private data, freed when its twin is made or can't be). All 2,400 twins at once took 1 s
+// of the start and 300 MB of the game's 4 GB address space; a scene needs about 20.
 HRESULT LayerPs(const D3dCreatePixelShader::Next& next, ID3D11Device* dev, const void* code, SIZE_T size, ID3D11ClassLinkage* link,
                 ID3D11PixelShader** out) {
     HRESULT hr = next(dev, code, size, link, out);
-    if (FAILED(hr) || !out || !*out || !code || size > 0x20000 || !Has((const BYTE*)code, size, "tLightMaskMap")) return hr;
-    LARGE_INTEGER t0, t1;
-    QueryPerformanceCounter(&t0);
-    std::vector<BYTE> v((const BYTE*)code, (const BYTE*)code + size);
-    ID3D11PixelShader* twin = nullptr;
-    HRESULT h2 = E_FAIL;
-    int p = PatchSoft(&v);
-    if (p > 0 && SUCCEEDED(h2 = next(dev, v.data(), v.size(), link, &twin)) && twin) {
-        h2 = (*out)->SetPrivateDataInterface(kSoft, twin);
-        twin->Release();
-    }
-    QueryPerformanceCounter(&t1);
-    InterlockedExchangeAdd64(&g_ticks, t1.QuadPart - t0.QuadPart);
-    if (!p) return hr;
-    if (SUCCEEDED(h2)) InterlockedIncrement(&g_twins);
-    else if (InterlockedIncrement(&g_failed) <= 3) Log("lp1 demoshadow: WARNING: a material shader got no twin (%zu bytes, 0x%08lX)", (size_t)size, h2);
+    const BYTE* b = (const BYTE*)code;
+    if (FAILED(hr) || !out || !*out || !code || size < 32 || size > 0x20000 || link || g_making || !Has(b, size, "tLightMaskMap") || !Has(b, size, "fSHCoef")) return hr;
+    if (Known(b)) {
+        if (ID3D11PixelShader* t = MakeTwin(*out, std::vector<BYTE>(b, b + size))) t->Release();
+    } else (*out)->SetPrivateData(kCode, (UINT)size, code);
+    InterlockedIncrement(&g_kept);
     return hr;
 }
 
+// a material's first use in an LP1 cut-scene that kKnown doesn't have
+ID3D11PixelShader* LateTwin(ID3D11PixelShader* ps) {
+    UINT size = 0;
+    if (FAILED(ps->GetPrivateData(kCode, &size, nullptr)) || size < 32) return nullptr;
+    std::vector<BYTE> v(size);
+    if (FAILED(ps->GetPrivateData(kCode, &size, v.data()))) return nullptr;
+    UINT sum = *(UINT*)(v.data() + 4);
+    ps->SetPrivateData(kCode, 0, nullptr);
+    ID3D11PixelShader* twin = MakeTwin(ps, std::move(v));
+    if (twin && InterlockedIncrement(&g_late) <= 200) Log("lp1 demoshadow: late twin 0x%08X", sum);
+    return twin;
+}
+
 void STDMETHODCALLTYPE hkPsSet(ID3D11DeviceContext* c, ID3D11PixelShader* ps, ID3D11ClassInstance* const* inst, UINT n) {
-    ID3D11PixelShader* twin = nullptr;
-    UINT size = sizeof(twin);
-    if (ps && g_want && SUCCEEDED(ps->GetPrivateData(kSoft, &size, &twin)) && twin) {
-        InterlockedIncrement(&g_swaps);
-        oPsSet(c, twin, inst, n);
-        twin->Release();
-        return;
+    if (ps && g_want) {
+        ID3D11PixelShader* twin = nullptr;
+        UINT size = sizeof(twin);
+        if (FAILED(ps->GetPrivateData(kSoft, &size, &twin)) || !twin) twin = LateTwin(ps);
+        if (twin) {
+            InterlockedIncrement(&g_swaps);
+            oPsSet(c, twin, inst, n);
+            twin->Release();
+            return;
+        }
     }
     oPsSet(c, ps, inst, n);
 }
@@ -316,10 +362,45 @@ void STDMETHODCALLTYPE hkPsSet(ID3D11DeviceContext* c, ID3D11PixelShader* ps, ID
 }  // namespace
 
 // window.cpp, right after LP2's device exists (before it loads shaders)
+// Cut-out parts (hair, fur) lost their shadow in single frames. LP2's render workers keep the state of the job they did before.
+// When a worker draws a shadow right after a material job, the material's functions are still chosen; the cut-out shaders of the
+// two shadow passes exist only for the default ones, sShader2::findShader (0x00670A40) finds none and LP2 drops the draw. So both
+// passes start from LP2's defaults: ShadowCast 0x00557920, ShadowRecv 0x005584C0 (cDraw in esi).
+// 1 = the material functions a cut-out reads; 0 = LP2's own behaviour.
+static volatile LONG g_shadowClean = 1, g_shadowCleaned = 0;
+int Lp1ShadowClean() { return g_shadowClean; }
+void Lp1SetShadowClean(int v) { g_shadowClean = v; }
+int Lp1ShadowCleaned() { return g_shadowCleaned; }
+static void *oShadowCast, *oShadowRecv;
+static void __stdcall ShadowClean(uint8_t* draw) {
+    static const int kFirst = 996;                                       // FMaterialAlbedo
+    static const int kMore[] = {1005, 1017, 1018, 1019, 1020, 1087, 1172};  // fresnel, four lights, parallax, legacy lighting
+    if (!g_shadowClean) return;
+    const uint64_t* def = *(const uint64_t**)(draw + 0x10);
+    uint64_t* now = (uint64_t*)(draw + 0x1A4);
+    bool hit = false;
+    auto reset = [&](int i) { if (now[i] != def[i]) { now[i] = def[i]; hit = true; } };
+    if (g_shadowClean & 1) reset(kFirst);
+    if (g_shadowClean & 2) for (int i : kMore) reset(i);
+    if (hit) { *(uint32_t*)(draw + 0x124) |= 3; InterlockedIncrement(&g_shadowCleaned); }
+}
+static __declspec(naked) void hkShadowCast() { __asm { pushad
+    push esi
+    call ShadowClean
+    popad
+    jmp oShadowCast } }
+static __declspec(naked) void hkShadowRecv() { __asm { pushad
+    push esi
+    call ShadowClean
+    popad
+    jmp oShadowRecv } }
 void Lp1DemoShadowAttachDevice(IDXGISwapChain* sc) {
     static bool done = false;
     if (done || !sc) return;
     done = true;
+    g_shadowClean = GetPrivateProfileIntW(L"LP1Test", L"ShadowClean", 1, (g_gameDir + L"\\LPC.ini").c_str());
+    HookCode((void*)0x00557920, (void*)hkShadowCast, &oShadowCast, "ShadowCast starts from the default state");
+    HookCode((void*)0x005584C0, (void*)hkShadowRecv, &oShadowRecv, "ShadowRecv starts from the default state");
     g_want = GetPrivateProfileIntW(L"LP1Test", L"DemoShadowSoft", 1, (g_gameDir + L"\\LPC.ini").c_str());
     if (!g_want) { Log("lp1 demoshadow: off (DemoShadowSoft=0): no twins, LP2's own materials"); return; }
     ID3D11Device* dev = nullptr;
@@ -333,7 +414,7 @@ void Lp1DemoShadowAttachDevice(IDXGISwapChain* sc) {
 
 // overlay.cpp hkPresent, every frame of any scene: the hook lives from a cut-scene's start to its end
 void Lp1DemoShadowPresent() {
-    bool on = g_want && g_twins > 0 && g_ctx && Lp1DemoPlaying();
+    bool on = g_want && g_kept > 0 && g_ctx && Lp1DemoPlaying();
     if (on == g_live) return;
     if (on && !g_target) {
         void* t = (*(void***)g_ctx)[9];
@@ -346,7 +427,7 @@ void Lp1DemoShadowPresent() {
     g_live = on;
     LARGE_INTEGER f;
     QueryPerformanceFrequency(&f);
-    Log("lp1 demoshadow: %s (%ld materials, %ld without a twin, made in %.0f ms since the start, %ld draws so far)", on ? "on" : "off", g_twins, g_failed,
+    Log("lp1 demoshadow: %s (%ld twins, %ld of them late, of %ld materials; %ld failed, %.1f ms, %ld draws so far)", on ? "on" : "off", g_twins, g_late, g_kept, g_failed,
         1000.0 * g_ticks / f.QuadPart, g_swaps);
 }
 

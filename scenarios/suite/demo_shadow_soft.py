@@ -1,8 +1,8 @@
 r"""Cine9 2026-12-23 (m01-CS34). LP1 darkens the finished surface by its cast shadow; LP2's materials leave the soft light (spherical
 harmonics) out, and LP1's scenes light people almost only with it: people stood fully lit in their own shadow. The DLL's twins of LP2's
 material shaders ([LP1Test] DemoShadowSoft, lp1_demoshadow.cpp) dim it too. One paused picture each with the switch off and on:
-d11x00 f272 Wayne's fur collar, f1483 Luka's face, d70000 f2308 Yuri; the wall beside them must not change. Before that,
-every material shader that was loaded must have its twin.
+d11x00 f272 Wayne's fur collar, f1483 Luka's face, d70000 f2308 Yuri; the wall beside them must not change. In the end
+every material drawn must have got its twin.
 Numbers: LP1 (work\scratch\cine2\audit) and ours at neutral grade. Data: lp1_demo.py build d11x00 d70000."""
 import time
 
@@ -37,8 +37,6 @@ def run(s):
                                s.call("mission", "demo", "skip")))
     s.warp("lp1 111")
     s.write("shot.hideParty", 1)
-    n = s.read("lp1.demoShadowTwins")
-    s.check("every loaded material with soft light has its LP1 twin (negative: so many have none)", n > 500, twins=n)
     demo = None
     for d, frame, what, box, lp1, off, limit, wall in SHOTS:
         if d != demo:
@@ -78,3 +76,5 @@ def run(s):
                 abs(fr - frame) < 4 and v[1][0] < limit < v[0][0], frame=round(fr, 1), on=round(v[1][0], 1), off=round(v[0][0], 1))
         s.check("%s f%d: the wall keeps its light (switch off / on within 6 %%)" % (d, frame), abs(v[1][1] / max(v[0][1], 1) - 1) < 0.06,
                 on=round(v[1][1], 1), off=round(v[0][1], 1))
+    n = s.read("lp1.demoShadowTwins")
+    s.check("every material drawn has its LP1 twin (negative: so many got none)", n > 10, twins=n)

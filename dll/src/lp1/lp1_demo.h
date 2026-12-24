@@ -32,6 +32,9 @@ void Lp1DemoSetSkipTest(int bits);
 int Lp1DemoShadowSoft();                     //   the soft light on people is shaded too ([LP1Test] DemoShadowSoft; door lp1.demoShadowSoft)
 void Lp1DemoSetShadowSoft(int v);
 int Lp1DemoShadowTwins();                    //   receive shaders with a twin (negative: some got none)
+int Lp1ShadowClean();                       //   shadow passes start from LP2's default state, so cut-outs keep their shadow ([LP1Test] ShadowClean)
+void Lp1SetShadowClean(int v);
+int Lp1ShadowCleaned();                     //   shadow passes that had a leftover state so far
 int Lp1DemoSkipCount();                      // Cine2 2026-11-08: skips so far (any thread; ui_cutscene.cpp)
 bool Lp1DemoHas(const char* name);           // the converted demo exists (lpc\demo\<name>\demo.json)
 bool Lp1DemoPlayList(const char* names, const char* who);   // "d22x02;d70000": one after another from black
