@@ -9,6 +9,8 @@
 //   qos           hex of the host's XNetQosListen data (LP2 can carry session details there)
 //   host          host's display name
 //   rules         the host's LPC.ini [Rules] ("Key=Value\n...", host rules such as THERMAL ENERGY; Thermal 2026-11-24)
+//   sync          the host's co-op order for LP1 missions (CoopSync 2026-12-23: stage, mission state; dinput8.dll's
+//                 lp1_coop.cpp writes it, guests follow it)
 // Joining: XSessionCreate without the HOST flag (LP2 does this after a search or an invite) joins the lobby whose
 // session id matches. LP2's own member protocol, host migration and drop handling run unchanged on top.
 // Invites: platform JoinRequested -> join the lobby -> XN_LIVE_INVITE_ACCEPTED -> XInviteGetAcceptedInfo.
@@ -16,6 +18,9 @@
 // LPC_HOST_RULES_OUT; a host publishes it as lobby data "rules" (WriteLobby, and again when it changes). A client
 // in a session with a lobby gets LPC_HOST_RULES_IN = "v1\n" + the host's rules (removed when it isn't one), which
 // dinput8.dll reads (src\lp1\lp1_teng.cpp HostRule). Environment variables: no extra exports or ordinals.
+// Co-op sync (CoopSync 2026-12-23), the same way: LPC_HOST_SYNC_OUT -> lobby data "sync" -> a client's
+// LPC_HOST_SYNC_IN ("v1\n" + it). LPC_NET_ROLE tells dinput8.dll what we are: "host <members>" while we host a session,
+// "client <members>" in someone else's, absent otherwise. Checked every 100 ms (lobby data reads are local).
 // System Link over Steam: LAN broadcasts go to the other members of our lobbies, so a friend who accepted an invite
 // also finds the host through LP2's System Link search.
 #include "emu.h"
@@ -148,6 +153,14 @@ static std::string HostRulesOut() {   // Thermal 2026-11-24: set by dinput8.dll
 }
 static std::string g_rulesPublished;   // Thermal 2026-11-24: what our host lobbies carry
 static std::string g_rulesIn = "-";    // Thermal 2026-11-24: what LPC_HOST_RULES_IN holds ("-" = never set)
+static std::string EnvOut(const char* name) {   // CoopSync 2026-12-23
+    static char buf[16384];
+    DWORD n = GetEnvironmentVariableA(name, buf, sizeof(buf));
+    return n > 0 && n < sizeof(buf) ? std::string(buf, n) : std::string();
+}
+static std::string g_syncPublished;    // CoopSync 2026-12-23: what our host lobbies carry as "sync"
+static std::string g_syncIn = "-";     // what LPC_HOST_SYNC_IN holds ("-" = never set)
+static std::string g_role = "-";       // what LPC_NET_ROLE holds
 
 static void WriteLobby(Session* s) {
     IPlatform* p = P();
@@ -180,6 +193,8 @@ static void WriteLobby(Session* s) {
     p->LobbySetData(s->lobby, "host", p->SelfName());
     g_rulesPublished = HostRulesOut();   // Thermal 2026-11-24: host rules
     p->LobbySetData(s->lobby, "rules", g_rulesPublished);
+    g_syncPublished = EnvOut("LPC_HOST_SYNC_OUT");   // CoopSync 2026-12-23
+    p->LobbySetData(s->lobby, "sync", g_syncPublished);
     std::string qos = LocalQosBlob(&s->info.sessionID);
     p->LobbySetData(s->lobby, "qos", Hex(qos.data(), qos.size()));
 }
@@ -699,16 +714,46 @@ void SessionsFrame() {
                 }
             }
         }
-        // Thermal 2026-11-24: a client hands the host's rules to dinput8.dll
-        std::string in;
+    }
+    // Thermal 2026-11-24 / CoopSync 2026-12-23: every 100 ms, a host publishes its co-op order; a client hands the
+    // host's rules and order to dinput8.dll; both say what they are (LPC_NET_ROLE)
+    static DWORD lastSync;
+    if (p && now - lastSync >= 100) {
+        lastSync = now;
+        std::string in, sync, role;
         bool client = false;
-        for (auto& kv : g_sess)
-            if (!kv.second->host && kv.second->lobby) { client = true; in = "v1\n" + p->LobbyGetData(kv.second->lobby, "rules"); break; }
-        if (!client) in.clear();
+        for (auto& kv : g_sess) {
+            Session* s = kv.second;
+            if (s->host && s->lobby && p->LobbyOwner(s->lobby) == p->SelfId()) {
+                std::string out = EnvOut("LPC_HOST_SYNC_OUT");
+                if (out != g_syncPublished) {
+                    g_syncPublished = out;
+                    p->LobbySetData(s->lobby, "sync", out);
+                    Logf("emu: co-op order published (%u bytes)", (unsigned)out.size());
+                }
+            }
+            if (role.empty()) role = (s->host ? "host " : "client ") + std::to_string(s->members.size());
+            if (!s->host && s->lobby && !client) {
+                client = true;
+                in = "v1\n" + p->LobbyGetData(s->lobby, "rules");
+                sync = "v1\n" + p->LobbyGetData(s->lobby, "sync");
+            }
+        }
+        if (!client) { in.clear(); sync.clear(); }
         if (in != g_rulesIn) {
             SetEnvironmentVariableA("LPC_HOST_RULES_IN", client ? in.c_str() : nullptr);
             if (client || g_rulesIn != "-") Logf("emu: host rules for dinput8: %s (%u bytes)", client ? "the host's" : "none (not a client)", (unsigned)in.size());
             g_rulesIn = in;
+        }
+        if (sync != g_syncIn) {
+            SetEnvironmentVariableA("LPC_HOST_SYNC_IN", client ? sync.c_str() : nullptr);
+            if (client || g_syncIn != "-") Logf("emu: co-op order for dinput8: %s (%u bytes)", client ? "the host's" : "none (not a client)", (unsigned)sync.size());
+            g_syncIn = sync;
+        }
+        if (role != g_role) {
+            SetEnvironmentVariableA("LPC_NET_ROLE", role.empty() ? nullptr : role.c_str());
+            Logf("emu: net role for dinput8: %s", role.empty() ? "none" : role.c_str());
+            g_role = role;
         }
     }
 }

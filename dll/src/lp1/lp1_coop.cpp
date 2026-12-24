@@ -1,0 +1,386 @@
+// LP1 missions in co-op (CoopSync 2026-12-23; notes\engine\network.md "LP1 missions in a real session").
+//
+// Host authority. LP2's session knows only "aArea_1_08" for every LP1 stage, so our stage changes (a local warp: the
+// same area with another stage's tables) never reach the others by themselves. This module carries them:
+//   host:  every warp it makes in a session (stage jump s104 -> s111, next mission, checkpoint / mission restart, a
+//          menu or door warp) becomes an "order": the level (tables, area) plus mission.cpp's load decision state
+//          (mission number, flags, checkpoint, the jump's start point). It goes out as process environment variable
+//          LPC_HOST_SYNC_OUT, which our xlive.dll publishes as lobby data "sync" (Steam lobby or the Local backend).
+//          Between warps the order is the host's current stage ("kind=stage"), so guests in the lobby set the same tables
+//          and the lobby's Start loads the same LP1 stage everywhere.
+//   guest: xlive hands the host's order over as LPC_HOST_SYNC_IN; a newer one is applied on the game thread: the
+//          mission state first, then the same warp (WarpToFromHost). A guest's own warps are refused while it is in
+//          someone's session (a clear message instead of a dropped connection).
+//   both:  LP2's area-start sync (cNetGameManager update 0x0100E1A0 -> 0x01007FD0: each machine says "I am there"
+//          0x00FF9C40 after its load, the others wait until all are, 0x00FF9CD0) holds everyone's spawn until all are
+//          loaded: the real readiness. Its limit was 3600 frames (2 min; whoever is missing then is marked "start
+//          later" (+0x1F2E) and drops out with a connection error when it loads). We cap it at [Coop] SpawnWaitSeconds
+//          (default 45) and log who it waited for.
+// LP2's own campaign co-op is untouched: orders exist only for LP1 levels, and LP2's chapter changes don't use Warp.
+// Solo: no session, no role, nothing here runs (the area-sync hook passes straight through).
+// Version: "lpcsync=<kSyncVersion>" in every order; a guest with another version follows nothing and says why.
+#include "../lpc.h"
+#include "../dev/warp.h"
+#include "../ui/ui.h"
+#include "mission.h"
+#include "lp1_coop.h"
+#include <windows.h>
+#include <map>
+#include <mutex>
+#include <string>
+
+bool Lp1TablesLoaded();   // lp1_redirect.cpp: an LP1 stage's tables are loaded (true during its area set-up)
+
+namespace {
+
+constexpr int kSyncVersion = 1;
+constexpr DWORD kAddrAreaSyncStep = 0x01007FD0;   // area-start sync step (__fastcall this = cNetGameManager, plain ret)
+constexpr DWORD kAddrMemberAtPhase = 0x00FF9C60;  // bool cdecl (member, phase): that member reached the phase (true for absent ones)
+BYTE** const g_ppNet = (BYTE**)0x01852144;        // g_sPlanetNetwork (members: +0x28D98, 16 x 12 bytes, +0 == 1)
+
+std::recursive_mutex g_lock;
+double g_lastPoll;
+Lp1CoopRole g_role = Lp1CoopRole::None;
+int g_members;
+// host
+unsigned g_seq;                // orders published by this host (each change its own number)
+std::string g_published;       // what LPC_HOST_SYNC_OUT holds
+std::string g_curTable;        // the host's tables at the last idle publish
+std::string g_lastOrder;       // the last warp order, kept while the stage is the same
+// guest
+unsigned g_appliedSeq;         // the last host order this guest followed (or found itself already on)
+bool g_seenOrder;
+std::string g_inText;          // LPC_HOST_SYNC_IN as last parsed
+std::string g_hostTable;       // the host's tables in its latest order
+unsigned g_hostSeq;
+int g_hostVersion;
+bool g_versionWarned;
+bool g_clearSent;   // step 2: the host sent this load's clear
+int g_clears;        // step 2: host clears taken (guest)
+int g_followed, g_refused, g_tablesSet;
+double g_refusedNoteAt;
+std::string g_lastText;        // status line
+thread_local bool t_fromHost;
+// area-start sync
+float g_waitLimit = 45.f;
+double g_waitSince;
+int g_waits, g_waitTimeouts;
+double g_lastWaitSeconds;
+std::string g_lastWaitMissing;
+
+double NowS() {
+    LARGE_INTEGER f, c;
+    QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&c);
+    return (double)c.QuadPart / (double)f.QuadPart;
+}
+
+int MembersNow() {   // LP2's member records (16; no 4 anywhere)
+    int n = 0;
+    __try {
+        BYTE* net = *g_ppNet;
+        if (!net) return 0;
+        for (int i = 0; i < 16; i++) if (*(int*)(net + 0x28D98 + i * 12) == 1) n++;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    return n;
+}
+
+bool MemberAtPhase(int i, int phase, bool* at) {
+    __try { *at = ((bool(__cdecl*)(int, char))kAddrMemberAtPhase)(i, (char)phase); return true; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+
+std::string Env(const char* name) {
+    static char buf[32768];
+    DWORD n = GetEnvironmentVariableA(name, buf, sizeof(buf));
+    return n > 0 && n < sizeof(buf) ? std::string(buf, n) : std::string();
+}
+
+std::map<std::string, std::string> Parse(const std::string& text) {
+    std::map<std::string, std::string> m;
+    size_t i = 0;
+    while (i < text.size()) {
+        size_t e = text.find('\n', i);
+        if (e == std::string::npos) e = text.size();
+        std::string line = text.substr(i, e - i);
+        size_t q = line.find('=');
+        if (q != std::string::npos) m[line.substr(0, q)] = line.substr(q + 1);
+        i = e + 1;
+    }
+    return m;
+}
+
+void Poll() {   // under g_lock: role and members, at most 10 times a second
+    double now = NowS();
+    if (now - g_lastPoll < 0.1) return;
+    g_lastPoll = now;
+    std::string r = Env("LPC_NET_ROLE");
+    g_members = MembersNow();
+    Lp1CoopRole role = Lp1CoopRole::None;
+    if (r.rfind("host", 0) == 0) role = Lp1CoopRole::Host;
+    else if (r.rfind("client", 0) == 0) role = Lp1CoopRole::Guest;
+    if (role != g_role) {
+        Log("coop sync: role %s -> %s (LP2 members %d)", Lp1CoopRoleName(g_role), Lp1CoopRoleName(role), g_members);
+        g_role = role;
+        if (role != Lp1CoopRole::Guest) { g_seenOrder = false; g_appliedSeq = 0; g_inText.clear(); g_hostTable.clear(); g_versionWarned = false; }
+        if (role != Lp1CoopRole::Host) { g_published.clear(); SetEnvironmentVariableA("LPC_HOST_SYNC_OUT", nullptr); g_curTable.clear(); }
+    }
+}
+
+void Publish(const std::string& text) {   // under g_lock
+    if (text == g_published) return;
+    g_published = text;
+    SetEnvironmentVariableA("LPC_HOST_SYNC_OUT", text.c_str());
+}
+
+std::string Header(unsigned seq, const WarpLevel& l) {
+    char b[64];
+    std::string s = "lpcsync=" + std::to_string(kSyncVersion) + "\n";
+    s += "seq=" + std::to_string(seq) + "\n";
+    s += "label=" + l.label + "\n";
+    s += "table=" + l.table + "\n";
+    _snprintf_s(b, _TRUNCATE, "area=%d,%d\nstage=%d\ntest=%d\n", l.episode, l.chapter, l.lp1Stage, l.test ? 1 : 0);
+    s += b;
+    return s;
+}
+
+bool IsLp1(const WarpLevel& l) { return !l.table.empty(); }
+
+void HostIdle() {   // under g_lock: the current stage as an order ("kind=stage") when it changed without a warp (lobby, session start)
+    std::string t = Lp1CurrentTable();
+    if (!g_lastOrder.empty() && WarpSameTables(t, g_curTable)) { Publish(g_lastOrder); return; }
+    if (!g_published.empty() && WarpSameTables(t, g_curTable)) return;
+    g_curTable = t;
+    g_lastOrder.clear();
+    WarpLevel l;
+    g_seq++;   // every change gets its own number; "kind=stage" carries no mission state (a guest just goes there)
+    if (t.empty() || !WarpLevelForTable(t, &l)) { Publish("lpcsync=" + std::to_string(kSyncVersion) + "\nseq=" + std::to_string(g_seq) + "\nkind=stage\ntable=\n"); return; }
+    Publish(Header(g_seq, l) + "kind=stage\n");
+    Log("coop sync: host: current stage %s published (guests set the same tables)", l.label.c_str());
+}
+
+void GuestFrame() {   // under g_lock, game thread
+    std::string in = Env("LPC_HOST_SYNC_IN");
+    if (in.size() < 3 || in.compare(0, 3, "v1\n") != 0) return;
+    std::string text = in.substr(3);
+    auto m = Parse(text);
+    if (text != g_inText) {
+        g_inText = text;
+        g_hostVersion = atoi(m["lpcsync"].c_str());
+        g_hostSeq = (unsigned)strtoul(m["seq"].c_str(), nullptr, 10);
+        g_hostTable = m["table"];
+    }
+    if (m.empty() || m["lpcsync"].empty()) return;   // a host without our sync (older build): nothing to follow
+    if (g_hostVersion != kSyncVersion) {
+        if (!g_versionWarned) {
+            g_versionWarned = true;
+            char b[160];
+            _snprintf_s(b, _TRUNCATE, "The host runs another version of Lost Planet Combined (co-op %d, yours %d): update to play together", g_hostVersion, kSyncVersion);
+            UiNotify(b, UiNotifyKind::Error);
+            Log("coop sync: %s", b);
+            g_lastText = b;
+        }
+        return;
+    }
+    if (g_hostTable.empty()) return;   // the host is on an LP2 level: LP2's own co-op
+    WarpLevel l;
+    if (!WarpLevelForTable(g_hostTable, &l)) {
+        if (g_lastText.find("not here") == std::string::npos) {
+            g_lastText = "the host's stage is not here: " + g_hostTable;
+            Log("coop sync: %s", g_lastText.c_str());
+            UiNotify("The host's stage isn't converted on this PC: run Setup again", UiNotifyKind::Error);
+        }
+        return;
+    }
+    bool inArea = Lp1CoopInCampaign();
+    if (!inArea) {   // lobby / menus: the same tables, so the lobby's Start loads the host's stage here too
+        if (!WarpSameTables(Lp1CurrentTable(), g_hostTable)) {
+            if (WarpApplyLevelTables(l)) { g_tablesSet++; Log("coop sync: guest: tables set to the host's %s (for the session's start)", l.label.c_str()); }
+        }
+        g_appliedSeq = g_hostSeq;   // what loads next is the host's stage: nothing left to follow
+        g_seenOrder = true;
+        return;
+    }
+    if (!g_seenOrder) {   // first sight in a level: already on the host's stage = nothing to follow
+        g_seenOrder = true;
+        if (WarpSameTables(Lp1CurrentTable(), g_hostTable)) { g_appliedSeq = g_hostSeq; Log("coop sync: guest: on the host's stage %s already (order %u)", l.label.c_str(), g_hostSeq); return; }
+    }
+        if (g_hostSeq == g_appliedSeq) return;   // followed already; the reload is under way
+    std::string why;
+    if (m["kind"] == "clear" && WarpSameTables(Lp1CurrentTable(), g_hostTable)) {   // step 2: on the host's stage: its clear here too
+        g_appliedSeq = g_hostSeq;
+        if (Lp1MissionCoopClear(("mission " + m["clear.mission"] + " in " + m["clear.stage"]).c_str(), &why)) {
+            g_clears++;
+            g_lastText = "the host cleared mission " + m["clear.mission"] + ": cleared here too";
+        } else g_lastText = "couldn't take the host's clear: " + why;
+        Log("coop sync: guest: order %u: %s", g_hostSeq, g_lastText.c_str());
+        return;
+    }
+    if (!WarpCanStart(&why)) return;         // a load or a menu step in progress: next frame
+    if (m["kind"] == "warp") Lp1MissionCoopApply(m, l.label.c_str());
+    t_fromHost = true;
+    bool ok = WarpTo(l, &why);
+    t_fromHost = false;
+    if (ok) {
+        g_appliedSeq = g_hostSeq;
+        g_followed++;
+        g_lastText = "followed the host to " + l.label;
+        Log("coop sync: guest: order %u: following the host to %s", g_hostSeq, l.label.c_str());
+    } else {
+        g_lastText = "couldn't follow the host to " + l.label + ": " + why;
+        Log("coop sync: guest: order %u: %s", g_hostSeq, g_lastText.c_str());
+        g_appliedSeq = g_hostSeq;   // don't retry every frame; the next order tries again
+    }
+}
+
+// ---------------------------------------------------------------- area-start sync limit
+using SyncStep_t = char(__fastcall*)(BYTE*);
+SyncStep_t oSyncStep;
+
+unsigned g_missingMask;   // members not at phase 0 right before the step's last call (the step clears the flags when all are in)
+void SyncWaitEnded(bool timedOut) {   // the area-start sync step left its waiting state
+    std::string missing;
+    for (int i = 0; i < 16; i++) if (g_missingMask & (1u << i)) missing += (missing.empty() ? "" : ",") + std::to_string(i);
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    g_lastWaitSeconds = NowS() - g_waitSince;
+    g_lastWaitMissing = missing;
+    g_waitSince = 0;
+    if (timedOut) g_waitTimeouts++;
+    Log("coop sync: area-start sync: %s after %.1f s%s%s", timedOut ? "gave up waiting" : "everyone is in", g_lastWaitSeconds,
+        missing.empty() ? "" : ", not in: member(s) ", missing.c_str());
+}
+
+char __fastcall hkSyncStep(BYTE* self) {
+    BYTE st = 0, after = 0, timedOut = 0;
+    bool track = false;
+    __try { st = self[5]; } __except (EXCEPTION_EXECUTE_HANDLER) { st = 0xFF; }
+    if (st == 3 && g_role != Lp1CoopRole::None) {
+        track = true;
+        if (!g_waitSince) { g_waitSince = NowS(); g_waits++; }
+        unsigned mask = 0;
+        for (int i = 0; i < 16; i++) { bool at = true; if (MemberAtPhase(i, 0, &at) && !at) mask |= 1u << i; }
+        g_missingMask = mask;
+        // the limit only on LP1 stages: LP2's own areas keep LP2's 2 minutes (its co-op stays exactly as it is); the
+        // log line comes on both
+        if (Lp1TablesLoaded()) {
+            __try {
+                float* t = (float*)(self + 0x14);
+                float lim = g_waitLimit * 30.f;   // the timer counts frames at 30 a second (3600 = LP2's 2 minutes)
+                if (*t > lim) *t = lim;
+            } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        }
+    }
+    char r = oSyncStep(self);
+    if (track) {
+        __try { after = self[5]; timedOut = self[0x182]; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        if (after != 3) SyncWaitEnded(timedOut != 0);
+    }
+    return r;
+}
+
+}  // namespace
+
+const char* Lp1CoopRoleName(Lp1CoopRole r) { return r == Lp1CoopRole::Host ? "host" : r == Lp1CoopRole::Guest ? "guest" : "none"; }
+
+Lp1CoopRole Lp1CoopRoleNow() {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    Poll();
+    return g_role;
+}
+
+bool Lp1CoopInCampaign() {
+    const char* sc = CurrentScene();
+    return sc && (strncmp(sc, "aArea_", 6) == 0 || strcmp(sc, "aEvent") == 0);
+}
+
+bool Lp1CoopBlocksWarp(const WarpLevel& level, std::string* why) {
+    if (t_fromHost) return false;
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    Poll();
+    if (g_role != Lp1CoopRole::Guest) return false;
+    if (g_inText.empty() || Parse(g_inText)["lpcsync"].empty()) return false;   // a host without our sync: as before
+    g_refused++;
+    if (why) *why = "you are a guest in the host's game: the host decides where the team goes";
+    double now = NowS();
+    if (now - g_refusedNoteAt > 3.0) {
+        g_refusedNoteAt = now;
+        UiNotify("The host starts the next stage: you follow along", UiNotifyKind::Info);
+    }
+    Log("coop sync: guest: own warp to %s refused (the host leads)", level.label.c_str());
+    return true;
+}
+
+void Lp1CoopHostWarping(const WarpLevel& level) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    Poll();
+    if (g_role != Lp1CoopRole::Host || !IsLp1(level)) return;
+    g_seq++;
+    std::string text = Header(g_seq, level) + "kind=warp\n" + Lp1MissionCoopState();
+    g_lastOrder = text;
+    g_curTable = level.table;
+    Publish(text);
+    g_lastText = "order " + std::to_string(g_seq) + ": " + level.label;
+    Log("coop sync: host: order %u: %s (%d members)", g_seq, level.label.c_str(), g_members);
+}
+
+// Step 2: the host's mission clear as an order ("kind=clear"): its guests' missions clear too (their own Action Report,
+// demos and InterMission as solo); the host's next mission start is the next order and takes them along (a guest's
+// own START MISSION is refused like any guest warp). Sent once per clear; a new load arms it again.
+void HostClear(bool cleared, int mission, const std::string& stage) {   // under g_lock
+    if (!cleared) { g_clearSent = false; return; }
+    if (g_clearSent) return;
+    g_clearSent = true;
+    WarpLevel l;
+    if (!WarpLevelForTable(Lp1CurrentTable(), &l)) return;
+    g_seq++;
+    std::string text = Header(g_seq, l) + "kind=clear
+clear.mission=" + std::to_string(mission) + "
+clear.stage=" + stage + "
+";
+    g_lastOrder = text;
+    g_curTable = Lp1CurrentTable();
+    Publish(text);
+    g_lastText = "order " + std::to_string(g_seq) + ": mission " + std::to_string(mission) + " cleared in " + stage;
+    Log("coop sync: host: order %u: mission %d cleared in %s (%d members)", g_seq, mission, stage.c_str(), g_members);
+}
+
+void Lp1CoopFrame() {
+    int mission = -1;
+    std::string stage;
+    bool cleared = false;
+    if (g_role == Lp1CoopRole::Host) cleared = Lp1MissionCoopCleared(&mission, &stage);   // outside g_lock (mission's own lock)
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    Poll();
+    if (g_role == Lp1CoopRole::Host) { HostIdle(); HostClear(cleared, mission, stage); }
+    else if (g_role == Lp1CoopRole::Guest) GuestFrame();
+}
+
+std::string Lp1CoopStatusJson() {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    Poll();
+    auto q = [](const std::string& s) { std::string o = "\""; for (char c : s) { if (c == '"' || c == '\\') o += '\\'; if (c == '\n') { o += "\\n"; continue; } o += c; } return o + "\""; };
+    char b[512];
+    _snprintf_s(b, _TRUNCATE,
+                "{\"ok\":true,\"role\":\"%s\",\"members\":%d,\"version\":%d,\"host_seq\":%u,\"applied_seq\":%u,\"published_seq\":%u,"
+                "\"followed\":%d,\"clears\":%d,\"refused\":%d,\"tables_set\":%d,\"host_version\":%d,\"waits\":%d,\"wait_timeouts\":%d,"
+                "\"last_wait_s\":%.1f,\"wait_limit_s\":%.0f,\"waiting\":%s,",
+                Lp1CoopRoleName(g_role), g_members, kSyncVersion, g_hostSeq, g_appliedSeq, g_seq, g_followed, g_clears, g_refused, g_tablesSet,
+                g_hostVersion, g_waits, g_waitTimeouts, g_lastWaitSeconds, g_waitLimit, g_waitSince ? "true" : "false");
+    std::string s = b;
+    s += "\"last_wait_missing\":" + q(g_lastWaitMissing) + ",\"host_table\":" + q(g_hostTable) + ",\"text\":" + q(g_lastText) +
+         ",\"current_table\":" + q(Lp1CurrentTable()) + "}";
+    return s;
+}
+
+void Lp1CoopInstall() {
+    wchar_t ini[MAX_PATH];
+    GetModuleFileNameW(nullptr, ini, MAX_PATH);
+    std::wstring p(ini);
+    p = p.substr(0, p.find_last_of(L"\\/") + 1) + L"LPC.ini";
+    int s = GetPrivateProfileIntW(L"Coop", L"SpawnWaitSeconds", 45, p.c_str());
+    if (s < 5) s = 5;
+    if (s > 120) s = 120;
+    g_waitLimit = (float)s;
+    HookCode((void*)kAddrAreaSyncStep, (void*)hkSyncStep, (void**)&oSyncStep,
+             "area-start sync step 0x01007FD0 (coop sync: spawn wait limit, who it waited for)");
+}
