@@ -16,6 +16,7 @@ python lp1_xfs.py <lp1 file> <out file> [<lp2 sample of the same class>]
 """
 import os, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lpcio
 import mtlib
 
 _names = None
@@ -87,7 +88,7 @@ if __name__ == "__main__":
     safeargs.check(__doc__)
     src = open(sys.argv[1], "rb").read()
     out, names = convert(src)
-    open(sys.argv[2], "wb").write(out)
+    lpcio.write(sys.argv[2], out)
     print("classes:", names)
     if len(sys.argv) > 3:
         for l in report(src, open(sys.argv[3], "rb").read())[1]:

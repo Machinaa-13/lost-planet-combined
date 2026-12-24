@@ -24,6 +24,10 @@ never touched.
                                                           Documents\\CAPCOM\\LOST PLANET 2, one level of folders) and
                                                           LP1's (AppData\\Local\\capcom\\lostplanet); verify exits 1
                                                           and names every file that changed (the train's guard)
+    python work\\gamecopy\\saveguard.py lpc-check          game\\LP2\\nativePC\\lpc against what install.py wrote last: exit 1
+                                                          and every file that something else changed (below)
+    python work\\gamecopy\\saveguard.py lpc-accept --by <you> <file ...|all>
+                                                          the lead, after looking: these files are right as they are
 Never writes under Documents or AppData; never writes game\\LP2.
 """
 import argparse
@@ -237,6 +241,188 @@ def diff(before, after):
     return [(k, before.get(k), after.get(k)) for k in keys if before.get(k) != after.get(k)]
 
 
+# ---------------------------------------------------------------- the lpc alarm (Turbo3 2026-12-24)
+# The copies' lpc files are hard links to game\\LP2's, so a tool that writes one in place changes Chris's game and every
+# copy (lp1_hud.py --copy LP2x, 2026-12-24). lp1-port\\lpcio.py is how our tools write; this notices the ones that don't.
+# The reference (game\\lpc-guard\\reference.json: size, date, hash of every file) is written by install.py at its end.
+# scenarios\\run.py and the train compare before and after: size and date of all files (0.4 s), the hash only where one
+# of them moved, and LPC_SAMPLE files at random. os.stat on every path, never os.scandir's cached entry: NTFS keeps the
+# old size and date in a folder's listing when the file is written through ANOTHER of its links - this very accident.
+LPC_ROOT = os.path.join(GAME, "LP2", "nativePC", "lpc")
+LPC_GUARD = os.path.join(GAME, "lpc-guard")
+LPC_REF = os.path.join(LPC_GUARD, "reference.json")
+LPC_LOG = os.path.join(LPC_GUARD, "alarm.log")
+INSTALL_LOCK = os.path.join(ROOT, "work", "scratch", "merge", "install.lock")
+LPC_SKIP = ("construct/",)      # the game itself writes here (Construct: maps, prefabs, bakes)
+LPC_SAMPLE = 40
+
+
+def _lpc_hash(p):
+    try:
+        with open(p, "rb") as f:
+            return hashlib.file_digest(f, lambda: hashlib.blake2b(digest_size=12)).hexdigest()
+    except OSError as e:
+        return "unreadable: %s" % e
+
+
+def _lpc_hashes(root, rels):
+    from concurrent.futures import ThreadPoolExecutor
+    rels = list(rels)
+    with ThreadPoolExecutor(8) as ex:
+        return dict(zip(rels, ex.map(lambda r: _lpc_hash(os.path.join(root, r)), rels)))
+
+
+def lpc_scan(root=None):
+    """{relative path: (size, date in ns)}"""
+    root = root or LPC_ROOT
+    out = {}
+    for dp, _, fns in os.walk(root):
+        for f in fns:
+            p = os.path.join(dp, f)
+            rel = os.path.relpath(p, root).replace("\\", "/")
+            if rel.lower().startswith(LPC_SKIP) or rel.lower().endswith(".tmp"):
+                continue
+            try:
+                st = os.stat(p)
+            except OSError:
+                continue
+            out[rel] = (st.st_size, st.st_mtime_ns)
+    return out
+
+
+def _lpc_load():
+    try:
+        with open(LPC_REF, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def lpc_reference_at():
+    return (_lpc_load() or {}).get("at") or ""
+
+
+def _lpc_save(files, by):
+    os.makedirs(LPC_GUARD, exist_ok=True)
+    tmp = "%s.%d.tmp" % (LPC_REF, os.getpid())
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"at": time.strftime("%Y-%m-%d %H:%M:%S"), "by": by, "files": files}, f)
+    os.replace(tmp, LPC_REF)
+
+
+def lpc_reference(by, root=None):
+    """The state now becomes the reference (install.py's last act). Only files whose size or date moved are read
+    (the first time: all of them, 12 s). Returns (files, read)."""
+    root = root or LPC_ROOT
+    old = (_lpc_load() or {}).get("files") or {}
+    now = lpc_scan(root)
+    h = _lpc_hashes(root, [r for r, st in now.items() if tuple(old.get(r, ())[:2]) != st])
+    _lpc_save({r: [st[0], st[1], h.get(r) or old[r][2]] for r, st in now.items()}, by)
+    return len(now), len(h)
+
+
+def install_running():
+    """pid of a running merge\\install.py (it changes game\\LP2's lpc rightly), or None."""
+    try:
+        with open(INSTALL_LOCK) as f:
+            pid = int(f.read().split()[0])
+    except (OSError, ValueError, IndexError):
+        return None
+    import pool
+    return pid if pool.pid_alive(pid) else None
+
+
+def lpc_check(root=None, own_install=False):
+    """(changed, note). changed = [(file, what happened)] that install.py did not do; note = why nothing was compared
+    ("" when it was). own_install: install.py itself asks (its own lock is not a reason to wait)."""
+    root = root or LPC_ROOT
+    import random
+    for _ in range(3):
+        if not own_install and install_running():
+            return [], "install.py is running (pid %s): not compared" % install_running()
+        ref = _lpc_load()
+        if not ref:
+            return [], "no reference yet (merge\\install.py writes it): not compared"
+        old, now = ref["files"], lpc_scan(root)
+        moved = [r for r, st in now.items() if r in old and tuple(old[r][:2]) != st]
+        same = [r for r in now if r in old and tuple(old[r][:2]) == now[r]]
+        h = _lpc_hashes(root, moved + random.sample(same, min(LPC_SAMPLE, len(same))))
+        out = []
+        for r in sorted(set(old) | set(now)):
+            when = time.strftime("%m-%d %H:%M:%S", time.localtime(now[r][1] / 1e9)) if r in now else ""
+            if r not in now:
+                out.append((r, "is gone (%d bytes)" % old[r][0]))
+            elif r not in old:
+                out.append((r, "is new (%d bytes, written %s)" % (now[r][0], when)))
+            elif r in h and h[r] != old[r][2]:
+                out.append((r, "other content (%d -> %d bytes, written %s, %d hard links)" % (
+                    old[r][0], now[r][0], when, os.stat(os.path.join(root, r)).st_nlink)))
+        # an install that started or ended while we looked: look again
+        if out and not own_install and (install_running() or (_lpc_load() or {}).get("at") != ref.get("at")):
+            continue
+        return out, ""
+    return [], "install.py kept changing it: not compared"
+
+
+def lpc_alarm(where, changed, show=30):
+    """Loud: prints the files, and one entry in game\\lpc-guard\\alarm.log. Returns the text."""
+    ref = _lpc_load() or {}
+    lines = ["LPC ALARM %s (%s): %d file(s) of Chris's game\\LP2\\nativePC\\lpc were changed, and not by install.py "
+             "(reference: %s, %s):" % (time.strftime("%Y-%m-%d %H:%M:%S"), where, len(changed), ref.get("by"), ref.get("at"))]
+    lines += ["  %s  %s" % c for c in changed[:show]]
+    if len(changed) > show:
+        lines.append("  ... and %d more" % (len(changed) - show))
+    lines += ["Somebody wrote through a copy's hard link, or straight into game\\LP2. The time above says when: whose tool ran then?",
+              "Tell the lead now, repair nothing yourself. Right as it is: the lead runs  python work\\gamecopy\\saveguard.py "
+              "lpc-accept --by <name> <file ...|all>"]
+    text = "\n".join(lines)
+    print("\n" + "!" * 100 + "\n" + text + "\n" + "!" * 100, flush=True)
+    try:
+        os.makedirs(LPC_GUARD, exist_ok=True)
+        with open(LPC_LOG, "a", encoding="utf-8") as f:
+            f.write(text + "\n\n")
+    except OSError:
+        pass
+    return text
+
+
+def lpc_guard(where, say=print):
+    """Compare and shout. True = something else than install.py changed game\\LP2's lpc. Never raises: a broken guard
+    says so and stops nobody."""
+    try:
+        changed, note = lpc_check()
+    except Exception as e:  # noqa: BLE001
+        say("WARN lpc guard (%s): %s: %s" % (where, type(e).__name__, e))
+        return False
+    if changed:
+        lpc_alarm(where, changed)
+        return True
+    if note:
+        say("lpc guard (%s): %s" % (where, note))
+    return False
+
+
+def lpc_accept(names, by):
+    ref = _lpc_load()
+    if not ref:
+        print("no reference yet: nothing to accept")
+        return 1
+    changed = dict(lpc_check()[0])
+    want = sorted(changed) if names == ["all"] else [n.replace("\\", "/") for n in names]
+    files, now = ref["files"], lpc_scan()
+    for n in want:
+        if n not in changed:
+            print("  %s: not changed, nothing to accept" % n)
+            continue
+        if n in now:
+            files[n] = [now[n][0], now[n][1], _lpc_hash(os.path.join(LPC_ROOT, n))]
+        else:
+            files.pop(n, None)
+        print("  accepted: %s  %s" % (n, changed[n]))
+    _lpc_save(files, "%s; accepted by %s %s" % ((ref.get("by") or "").split(";")[0], by, time.strftime("%m-%d %H:%M")))
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -245,6 +431,11 @@ def main(argv=None):
     sub.add_parser("publish-xlive").add_argument("dll")
     sub.add_parser("snapshot").add_argument("file")
     sub.add_parser("verify").add_argument("file")
+    sub.add_parser("lpc-check")
+    sub.add_parser("lpc-reference").add_argument("--by", required=True)
+    p = sub.add_parser("lpc-accept")
+    p.add_argument("--by", required=True)
+    p.add_argument("files", nargs="+")
     a = ap.parse_args(argv)
     if a.cmd in ("ensure", "check") and a.copy in ("--all", "all"):
         import pool
@@ -264,6 +455,19 @@ def main(argv=None):
         print("saveguard: game\\%s %s" % (a.copy, "ok: own save and config.ini under %s" % SAVE_ROOT if not why
                                           else "REFUSED: " + why))
         return 0 if not why else 1
+    if a.cmd == "lpc-check":
+        t = time.time()
+        if lpc_guard("lpc-check"):
+            return 1
+        print("saveguard: lpc compared in %.1f s: no alarm" % (time.time() - t))
+        return 0
+    if a.cmd == "lpc-reference":
+        t = time.time()
+        n, h = lpc_reference(a.by)
+        print("saveguard: %d file(s) are the reference now (%d read, %.1f s)" % (n, h, time.time() - t))
+        return 0
+    if a.cmd == "lpc-accept":
+        return lpc_accept(a.files, a.by)
     if a.cmd == "publish-xlive":
         return publish_xlive(a.dll)
     if a.cmd == "snapshot":
