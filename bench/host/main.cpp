@@ -118,6 +118,7 @@ static void useRec(const Item* it) { g_setup.rec = it && it->rec; if (g_setup.re
 static Run original(Case& c, int& restarts) {
     static const int order[] = {0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5, -6, -7, -8, 6};
     for (int k = 0; k < 600; k++) {
+        if (GetTickCount64() > g_deadline) { Run r; r.why = "ran out of time"; return r; }
         Run r = Exec((void*)g_setup.fn, c, 1, true, false); restarts++;
         for (size_t i = r.bail.size(); i-- > 0;) c.ov.erase(c.ov.begin() + r.bail[i]);
         if (r.ok) { for (auto& s : g_stubs) if (!s.second.confirmed) for (auto& e : r.ev) if (e.target == s.first) s.second.confirmed = true; return r; }
@@ -126,7 +127,7 @@ static Run original(Case& c, int& restarts) {
         bool again = false;
         if (!r.system) for (auto& s : g_stubs) {
             Stub& t = s.second; if (t.confirmed) continue; bool used = false; for (auto& e : r.ev) used |= e.target == s.first; if (!used) continue;
-            while (++t.tried < 15) { int g = t.guess + order[t.tried] * 4; if (g >= 0 && g <= 40) { t.pop = g; again = true; break; } }
+            while (++t.tried < 15) { int g = t.guess + order[t.tried] * 4; if (g >= 0 && g <= 40) { t.pop = g; again = true; for (int r : g_hidden) g_role.erase(REGLOC + 4 * r); g_hidden.clear(); break; } /* what the wrong guess taught about registers goes too */ }
             if (again) break; t.tried = 0; t.pop = t.guess;
         }
         if (!again) return r;
@@ -145,6 +146,7 @@ static std::string outs(const std::set<Outcome>& s, const std::map<Outcome, std:
 
 static void check(u32 fn, u32 size, bool cmp, int maxCases, int ms, u32 seed, int okUlp, const std::vector<Item>& recs, bool state) {
     auto t0 = std::chrono::steady_clock::now(); auto el = [&] { return (int)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count(); };
+    g_deadline = GetTickCount64() + ms;
     Reset(); g_rnd = seed; Scan sc; ScanFn(fn, fn, fn + size, sc, 0);
     Entry* e = nullptr; for (int i = 0; i < g_nEntries; i++) if (g_entries[i].address == fn) e = &g_entries[i];
     u16 cw = g_setup.fcw; g_setup = Setup(); g_setup.fcw = cw; g_setup.fn = fn; g_setup.retN = sc.retN < 0 ? 0 : sc.retN; g_setup.own = &sc.ins; g_setup.known = e != nullptr; g_setup.thisCall = !e || e->thisCall;
@@ -176,7 +178,7 @@ static void check(u32 fn, u32 size, bool cmp, int maxCases, int ms, u32 seed, in
         Diff u = compare(a, a2, ret, true); if (u.any) { unstable++; whys["depends on something outside its inputs: " + u.text.substr(1, 120)]++; for (auto& g : edges) if (!seen.count(g.first)) blocked[g.first] = "result not repeatable"; return; }
         good++; if (ex) exoCases++; okRun = true; path = it.path;
         u32 h = 17; for (auto& x : a.ch) h = mix(h ^ x.addr, x.after); if (ret && ret != 'v') h = mix(h, ret == 'f' || ret == 'D' ? asU((float)a.st0) : ret == 'b' ? a.eax & 0xFF : ret == 'w' ? a.eax & 0xFFFF : a.eax); h = mix(h, (u32)a.ev.size()); results.insert(h);
-        if (!a.ch.empty() || !a.ev.empty() || (ret && ret != 'v')) effect = true;
+        if (!a.ch.empty() || !a.ev.empty() || (ret && ret != 'v') || (!cmp && a.eax == a2.eax)) effect = true;      // eax alike from two different starts: it returns something
         bool fresh = false; for (auto& g : edges) { u32 n = g.second, b = n < 4 ? n : n < 8 ? 4 : n < 16 ? 5 : n < 32 ? 6 : n < 128 ? 7 : 8; if (cov.insert(((u64)g.first.ip << 32 ^ (u64)g.first.to << 4) ^ b).second) fresh = true; if (!ex) seen.insert(g.first); }
         if (cmp) {
             bool stepOurs = fresh || good < 40; Run b = Exec(e->entry, c, 3, stepOurs, true);

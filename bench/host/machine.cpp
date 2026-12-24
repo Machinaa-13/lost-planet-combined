@@ -7,7 +7,8 @@ std::map<u32, Stub> g_stubs;
 std::set<int> g_hidden;
 std::vector<Read> g_reads; std::vector<Cmp> g_cmps; std::map<Outcome, u32> g_edges; u32 g_steps;
 
-u32 g_oursFrom, g_oursTo; int g_learned;
+size_t g_stateLost;
+u32 g_oursFrom, g_oursTo; int g_learned; volatile ULONGLONG g_deadline;
 namespace {
 u32 g_dataLo, g_dataHi;                       // .data
 std::vector<u8> g_data;                       // its content before anything ran
@@ -15,6 +16,7 @@ struct StPage { u64 off; };
 std::unordered_map<u32, StPage> g_state;      // recorded pages: page address -> offset in the state file
 HANDLE g_stateFile = INVALID_HANDLE_VALUE;
 std::map<u32, u32> g_objOf;                   // location -> object number
+std::vector<u8> g_objDepth;                   // how many pointers away from the arguments
 std::vector<u32> g_objLoc;                    // object number -> location that points to it
 std::unordered_map<u32, u32> g_ovl;           // byte overlays of the current case: address -> byte
 std::unordered_set<u32> g_ovPages;
@@ -27,7 +29,7 @@ u32 g_cur;                                    // instruction being executed (ste
 Origin g_reg[8], g_regH[4], g_xmm[8], g_st[8]; std::unordered_map<u32, Origin> g_stk;
 Origin g_callFrom; u32 g_pushRun; int g_lastStub = -1;
 std::map<u32, int> g_stubCalls;
-constexpr u32 STEP_LIMIT = 400000;
+constexpr u32 STEP_LIMIT = 100000;
 
 // ---- registers for the thunk
 struct Regs { u32 vA, vC, vD, vB, vSP, vBP, vSI, vDI; } g_in, g_out;
@@ -156,7 +158,8 @@ u32 objPtr(u32 loc) {
     auto it = g_objOf.find(loc);
     u32 n;
     if (it != g_objOf.end()) n = it->second;
-    else { n = (u32)g_objLoc.size(); if (n >= ARENA_SIZE / OBJ) n = 0; else { g_objLoc.push_back(loc); g_objOf[loc] = n; } }
+    else { n = (u32)g_objLoc.size(); if (n >= ARENA_SIZE / OBJ) n = 0; else { g_objLoc.push_back(loc); g_objOf[loc] = n; u32 up = inArena(loc) ? (loc - ARENA) / OBJ : ~0u; g_objDepth.push_back(up < g_objDepth.size() ? (u8)min(250, g_objDepth[up] + 1) : 0); } }
+    if (n < g_objDepth.size() && g_objDepth[n] > 12) return 0;                                     // a list that never ends: end it here
     return ARENA + n * OBJ + OBJ_BASE;
 }
 u32 base(u32 a, const Case& c) {           // a: dword aligned or an argument / pseudo location
@@ -223,7 +226,7 @@ void decode(CONTEXT* c, u32 ip, Op& o) {
 bool safeRead(u32 a, int n, u32* v) {      // only pages that are there already, or managed ones (made live)
     if (!a || a + n < a) return false;
     if (managed(a)) { for (u32 p = a & ~0xFFFu; p <= ((a + n - 1) & ~0xFFFu); p += 4096) if (managed(p) && !g_live.count(p)) makeLive(p); }
-    else if (!(inStack(a) || (a >= IMG && a < g_dataLo)) && !readable(a, n)) return false;
+    else if (!(inStack(a) || (a >= IMG + 0x1000 && a < g_dataLo)) && !readable(a, n)) return false;
     *v = 0; memcpy(v, (void*)a, n); return true;
 }
 Origin loadOrigin(u32 ea, int size) {
@@ -445,17 +448,29 @@ bool learnPtr(CONTEXT* c, u32 fault) {
     return false;
 }
 
+// a loop that goes on and on: the number it is compared with most often is a count, and counts are small
+bool shortLoop() {
+    std::map<u32, int> n; for (auto& m : g_cmps) if (m.kind == 'c' && usable(m.o)) { auto r = g_role.find(m.o.addr); if (r == g_role.end() || r->second == R_NONE) n[m.o.addr]++; }
+    u32 best = 0; int bn = 50; for (auto& x : n) if (x.second > bn && LocValue(x.first, g_case) > 64) { bn = x.second; best = x.first; }
+    return best && teach(best, R_SMALL);
+}
 void onCall(CONTEXT* c, u32 target) {
-    if (target >= TRAP && target < TRAP + TRAP_SIZE) {
+    bool known = false; int knownPop = 0;
+    if (target >= TRAP && target < VSLOT) {            // harmless questions to Windows get an answer, like a virtual call
+        static const std::map<std::string, int> ask = {{"TlsGetValue", 4}, {"GetCurrentThreadId", 0}, {"GetCurrentProcessId", 0}, {"GetTickCount", 0}, {"timeGetTime", 0}, {"GetLastError", 0}, {"SetLastError", 4}, {"TlsSetValue", 8}};
+        u32 i = (target - TRAP) / 16; if (i < g_imports.size()) { auto it = ask.find(g_imports[i].substr(g_imports[i].find('!') + 1)); if (it != ask.end()) { known = true; knownPop = it->second; } }
+    }
+    if (target >= TRAP && target < VSLOT && !known) {
         u32 i = (target - TRAP) / 16; g_run->system = true;
         stop(c, "system call: " + (i < g_imports.size() ? g_imports[i] : std::string("?")), false); return;
     }
-    if (!inArena(target)) {
+    if (!inArena(target) && !known && !(target >= VSLOT && target < TRAP + TRAP_SIZE)) {
         if (g_step && usable(g_callFrom) && teach(g_callFrom.addr, R_PTR)) { stop(c, "learned a function pointer", true); return; }
         char b[64]; sprintf_s(b, "jumped to 0x%08x", target); stop(c, b, false); return;
     }
     Stub& s = g_stubs[target]; if (!s.addr) { s.addr = target; s.idx = (int)g_stubs.size() - 1; }
     u32 ret = *(u32*)c->Esp; u8* q = (u8*)ret;
+    if (known) { s.pop = s.guess = knownPop; s.confirmed = true; }
     if (s.pop < 0) {
         bool cd = false; if (readable(ret, 4)) cd = (q[0] == 0x83 && q[1] == 0xC4) || (q[0] == 0x81 && q[1] == 0xC4);
         s.guess = s.pop = cd ? 0 : (int)min(g_pushRun, 8u) * 4; s.confirmed = cd;
@@ -472,18 +487,42 @@ void onCall(CONTEXT* c, u32 target) {
 }
 
 LONG WINAPI Crashed(EXCEPTION_POINTERS* p);
+static bool g_traceOn = getenv("BENCH_TRACE") != nullptr; static u32 g_tr[64], g_tr2[64], g_trn; static HANDLE g_traceH;
+bool isStep(DWORD code) { return code == EXCEPTION_SINGLE_STEP || code == 0x4000001E; }      // the second is its name for 32-bit code on 64-bit Windows
+// after a wrong guess at how many arguments an answered call takes off the stack, the function would return to nowhere
+// or set its stack pointer to nonsense; Windows then ends the process without asking anybody. Stop before that.
+bool lost(CONTEXT* c) {
+    const u8* q = (const u8*)c->Eip;
+    if ((q[0] == 0x8B && q[1] == 0xE5) || q[0] == 0xC9) return !inStack(c->Ebp);
+    if (q[0] != 0xC3 && q[0] != 0xC2) return false;
+    if (!inStack(c->Esp)) return true;
+    u32 r = *(u32*)c->Esp; if (r < IMG + 0x1010 || r >= g_dataLo) return false;      // our own return point, or it faults anyway
+    const u8* b = (const u8*)r; if (!readable(r - 7, 8)) return true;
+    if (b[-5] == 0xE8) return false;
+    for (int n : {2, 3, 4, 6, 7}) if (b[-n] == 0xFF && ((b[-n + 1] >> 3) & 7) == 2) return false;
+    return true;
+}
+bool invented(u32 loc) {
+    if (g_case.profile == 9) return false;
+    auto r = g_role.find(loc); if (r != g_role.end() && r->second == R_PTR) return false;
+    if (!inData(loc)) return true;
+    u32 v; memcpy(&v, &g_data[loc - g_dataLo], 4); return v == 0;
+}
 LONG CALLBACK Handler(EXCEPTION_POINTERS* p) {
-    if (g_active && g_inHandler && p->ExceptionRecord->ExceptionCode != EXCEPTION_SINGLE_STEP) Crashed(p);        // our own bug, inside this handler: say so and stop
-    if (!g_active) { if (p->ExceptionRecord->ExceptionCode != EXCEPTION_SINGLE_STEP) return EXCEPTION_CONTINUE_SEARCH; p->ContextRecord->EFlags &= ~0x100u; return EXCEPTION_CONTINUE_EXECUTION; }
+    if (g_active && g_inHandler && !isStep(p->ExceptionRecord->ExceptionCode)) Crashed(p);        // our own bug, inside this handler: say so and stop
+    if (!g_active) { if (!isStep(p->ExceptionRecord->ExceptionCode)) return EXCEPTION_CONTINUE_SEARCH; p->ContextRecord->EFlags &= ~0x100u; return EXCEPTION_CONTINUE_EXECUTION; }
     CONTEXT* c = p->ContextRecord; EXCEPTION_RECORD* e = p->ExceptionRecord;
     g_inHandler = 1;
-    if (e->ExceptionCode == EXCEPTION_SINGLE_STEP) {
+    if (isStep(e->ExceptionCode)) {
         u32 ip = c->Eip;
         if (ip == (u32)&Ret) { c->EFlags &= ~0x100u; g_inHandler = 0; return EXCEPTION_CONTINUE_EXECUTION; }
         c->EFlags |= 0x100u;
+        if (g_traceOn) { g_tr[g_trn++ & 63] = ip; g_tr2[(g_trn - 1) & 63] = c->Esp; if (!g_traceH) g_traceH = CreateFileA(getenv("BENCH_TRACE"), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, 0, nullptr); if (HANDLE h = g_traceH) { DWORD w; char b[40]; int n = sprintf_s(b, "%08x %08x\n", ip, (u32)c->Esp); WriteFile(h, b, n, &w, nullptr); } }
         if (!(ip >= TRAP && ip < TRAP + TRAP_SIZE) && !inArena(ip) && ip != (u32)&StubInt && ip != (u32)&StubFp && !(ip > (u32)&StubInt && ip < (u32)&StubInt + 0x60)) {
-            if (++g_steps > STEP_LIMIT) { g_run->timeout = true; stop(c, "runs too long", false); }
-            else if ((ip >= IMG && ip < g_dataLo) || (g_ours && ip >= g_oursFrom && ip < g_oursTo)) { g_cur = ip; look(c); if (g_run->retry) { std::string w = g_run->why; stop(c, w, true); } }
+            if (++g_steps > STEP_LIMIT) { if (shortLoop()) { stop(c, "learned a count", true); } else { g_run->timeout = true; stop(c, "runs too long", false); } }
+            // the last instruction called or jumped through a value we made up, and that number happens to lie in real code
+            else if (!g_ours && g_callFrom.ok && ip != g_cur && ip < g_dataLo && usable(g_callFrom) && invented(g_callFrom.addr) && teach(g_callFrom.addr, R_PTR)) stop(c, "learned a function pointer", true);
+            else if ((ip >= IMG && ip < g_dataLo) || (g_ours && ip >= g_oursFrom && ip < g_oursTo)) { g_cur = ip; g_callFrom = Origin(); if (lost(c)) { stop(c, "loses its stack", false); g_inHandler = 0; return EXCEPTION_CONTINUE_EXECUTION; } look(c); if (g_run->retry) { std::string w = g_run->why; stop(c, w, true); } }
         }
         g_inHandler = 0; return EXCEPTION_CONTINUE_EXECUTION;
     }
@@ -507,7 +546,9 @@ LONG WINAPI Crashed(EXCEPTION_POINTERS* p) {
 }
 DWORD WINAPI Watchdog(void*) {
     for (;;) {
-        Sleep(100); DWORD t = g_started; static DWORD seen; static u64 cpu0;
+        Sleep(100);
+        if (g_deadline && GetTickCount64() > g_deadline + 10000) { printf("{\"fatal\":\"bench_host itself crashed: ran far over its time in 0x%08x\"}\n", g_setup.fn); fflush(stdout); TerminateProcess(GetCurrentProcess(), 4); }
+        DWORD t = g_started; static DWORD seen; static u64 cpu0;
         // the thread's own processor time, not the clock: on a busy PC a run may just be waiting for its turn
         FILETIME a, b, k, u; if (!t || !GetThreadTimes(g_mainThread, &a, &b, &k, &u)) continue;
         u64 cpu = (((u64)k.dwHighDateTime << 32 | k.dwLowDateTime) + ((u64)u.dwHighDateTime << 32 | u.dwLowDateTime)) / 10000;
@@ -537,12 +578,14 @@ std::string LocName(u32 a) {
         if (r.find('+') != std::string::npos || r.find(' ') != std::string::npos) r = "[" + r + "]";
         sprintf_s(b, off < 0 ? "-0x%x" : "+0x%x", off < 0 ? -off : off); return r + b;
     }
+    if (a >= VSLOT && a < TRAP + TRAP_SIZE) { sprintf_s(b, "virtual%u", (a - VSLOT) / 16); return b; }
+    if (a >= TRAP && a < VSLOT && (a - TRAP) / 16 < g_imports.size()) return g_imports[(a - TRAP) / 16];
     sprintf_s(b, "0x%08x", a); return b;
 }
 
 void Reset() {
     DWORD old; for (u32 p : g_live) VirtualProtect((void*)p, 4096, PAGE_NOACCESS, &old);
-    g_live.clear(); g_role.clear(); g_stubs.clear(); g_objOf.clear(); g_objLoc.clear(); g_hidden.clear();
+    g_live.clear(); g_role.clear(); g_stubs.clear(); g_objOf.clear(); g_objLoc.clear(); g_objDepth.clear(); g_hidden.clear();
 }
 
 Run Exec(void* fn, const Case& cs, int variant, bool step, bool ours) {
@@ -649,6 +692,12 @@ void MachineInit(const char* exe, const char* state) {
             *iat = v;
         }
     }
+    if (TRAP + 16 * (u32)g_imports.size() > VSLOT) die("too many imports");
+    // Global objects such as the memory allocators get their real function table when the game starts. In the file they
+    // have the abstract one, whose empty slots all lead to the runtime's crash routine (__purecall). Each empty slot
+    // becomes an unknown virtual function of its own, answered like the others.
+    { u32 n0 = 0; for (int i = 0; i < nt->FileHeader.NumberOfSections; i++) if (!memcmp(sec[i].Name, ".rdata", 7))
+        for (u32* q = (u32*)(IMG + sec[i].VirtualAddress), *e = q + sec[i].Misc.VirtualSize / 4; q < e; q++) if (*q == 0x01224E1D && VSLOT + 16 * n0 < TRAP + TRAP_SIZE) *q = VSLOT + 16 * n0++; }
     DWORD old;
     for (int i = 0; i < nt->FileHeader.NumberOfSections; i++) {
         u32 va = IMG + sec[i].VirtualAddress, vs = max(sec[i].Misc.VirtualSize, sec[i].SizeOfRawData);
@@ -662,8 +711,9 @@ void MachineInit(const char* exe, const char* state) {
         for (u32 i = 0; i < hd[1]; i++) for (u32 p = 0; p < tab[2 * i + 1]; p += 4096, off += 4096) {
             u32 a = tab[2 * i] + p;
             if (inData(a)) { LARGE_INTEGER o; o.QuadPart = off; SetFilePointerEx(g_stateFile, o, nullptr, FILE_BEGIN); ReadFile(g_stateFile, &g_data[a - g_dataLo], min(4096u, g_dataHi - a), &n, nullptr); }
-            else { MEMORY_BASIC_INFORMATION m; VirtualQuery((void*)a, &m, sizeof m); if (m.State == MEM_RESERVE) g_state[a] = {off}; }
+            else { MEMORY_BASIC_INFORMATION m; VirtualQuery((void*)a, &m, sizeof m); if (m.State == MEM_RESERVE && m.AllocationProtect == PAGE_NOACCESS) g_state[a] = {off}; else g_stateLost++; }      // NOACCESS: the launcher's; anything else is in use by this program itself
         }
+        if (g_stateLost * 20 > g_state.size()) die("more than 5 % of the recorded memory does not fit into this process");
         g_setup.fcw = (u16)(hd[3] & 0xFFFF) ? (u16)(hd[3] & 0xFFFF) : 0x027F;
     }
     DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &g_mainThread, 0, FALSE, DUPLICATE_SAME_ACCESS);

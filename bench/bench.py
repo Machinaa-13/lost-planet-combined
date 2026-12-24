@@ -8,7 +8,7 @@
   python bench\\bench.py loop 0x008dea90                build, check, first difference: repeat until it says PASS
   python bench\\bench.py map [--out FILE] [--names-ref team/x] [--pictures]
         the page with all functions; --pictures: also one tall phone-wide picture per game
-  python bench\\bench.py survey [--n 300] [--seed 1]    which share of the game's functions could CHECK handle at all?
+  python bench\\bench.py survey [--n 200] [--seed 1]    which share of the game's functions could CHECK handle at all?
   python bench\\bench.py record <copy> 0x008dea90 [...]   real calls and memory of a running game copy, for --state
 
 check, compare and loop end with exit code 0 only when every function says PASS."""
@@ -82,14 +82,14 @@ def do_check(args, loop=False):
 def do_survey(args):
     """the game's own code alone: can CHECK feed it, run it repeatably and reach every branch?"""
     import check as C, collections, csv
-    n, seed = opt(args, "--n", 300, int), opt(args, "--seed", 1, int)
+    n, seed = opt(args, "--n", 200, int), opt(args, "--seed", 1, int)
     cases = opt(args, "--cases", 6000, int)
     fs = T.functions("LP2")[0]
     pick = random.Random(seed).sample(sorted(fs), n)
     t, res = time.time(), {}
     from concurrent.futures import ThreadPoolExecutor
     C.host()
-    C.LIMIT_MS = 20000
+    C.LIMIT_MS = 25000
     parts = [pick[i::3] for i in range(3)]
     with ThreadPoolExecutor(3) as ex:
         for r in ex.map(lambda p: C.run([(a, "orig", cases, 1, 0, None) for a in p]), [p for p in parts if p]):

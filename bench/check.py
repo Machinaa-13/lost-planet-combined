@@ -110,7 +110,7 @@ def run(jobs, dll=None, state=None):
                                timeout=len(left) * LIMIT_MS / 1000 + 60)
             text, err, rc = r.stdout, r.stderr, r.returncode & 0xFFFFFFFF
         except subprocess.TimeoutExpired as e:
-            text, err, rc = (e.stdout or b"").decode(errors="replace"), "it took too long", 0
+            text, err, rc = e.stdout if isinstance(e.stdout, str) else (e.stdout or b"").decode(errors="replace"), "it took too long", 0
         os.remove(path)
         n, fatal = 0, ""
         for line in text.splitlines():
