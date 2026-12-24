@@ -68,6 +68,9 @@ def run(s):
         if not s.check("%s: LP1 look loaded and active" % st, stt.get("look_active") and stt.get("stage") == st,
                        why=stt.get("why"), look=stt.get("look")):
             continue
+        # Look9 2026-12-23: a stage on LP1's own exposure rule (lp1_look_exp.txt) no longer runs the fitted curve, so the fit's
+        # predictions don't describe it. It is held against real LP1 instead: every view, each zone's mean, the same 8 %.
+        own = bool(stt.get("lp1_exposure"))
         s.ok("freecam", "on")
         full = shoot(s, I, ref)
         zone = {}
@@ -77,11 +80,12 @@ def run(s):
             if abs(m["luma"] - r["pred_luma"]) > max(PV_ABS, PV_REL * r["pred_luma"]):
                 bad.append("%s %.0f/%.0f" % (v, m["luma"], r["pred_luma"]))
             s.number("%s_%s_vs_lp1_pct" % (st, v), round(100.0 * (m["luma"] - r["luma"]) / max(1.0, r["luma"]), 1), " %")
-            if v in fit.get("views", []):
+            if own or v in fit.get("views", []):
                 z = zone.setdefault(r["zone"], [[], [], []])
                 z[0].append(m["luma"]); z[1].append(r["luma"]); z[2].append([a - b for a, b in zip(m["rgb"], r["rgb"])])
-        s.check("%s full: >= %d %% of views at the fit prediction (+-%d %% / %d levels)" % (st, PV_SHARE * 100, PV_REL * 100, PV_ABS),
-                len(bad) <= (1 - PV_SHARE) * len(ref), off=bad, views=len(ref))
+        if not own:
+            s.check("%s full: >= %d %% of views at the fit prediction (+-%d %% / %d levels)" % (st, PV_SHARE * 100, PV_REL * 100, PV_ABS),
+                    len(bad) <= (1 - PV_SHARE) * len(ref), off=bad, views=len(ref))
         for zn, (g, l, d) in zone.items():
             gm, lm = sum(g) / len(g), sum(l) / len(l)
             dc = [sum(x[i] for x in d) / len(d) for i in range(3)]
@@ -103,11 +107,12 @@ def run(s):
             m = half[v]
             if abs(m["luma"] - r["half_luma"]) > max(PV_ABS, PV_REL * r["half_luma"]):
                 bad.append("%s %.0f/%.0f" % (v, m["luma"], r["half_luma"]))
-            if v in fit.get("views", []):
+            if own or v in fit.get("views", []):
                 z = zh.setdefault(r["zone"], [[], []])
                 z[0].append(m["luma"]); z[1].append(full[v]["luma"])
-        s.check("%s half: >= %d %% of views at the prediction" % (st, PV_SHARE * 100), len(bad) <= (1 - PV_SHARE) * len(ref),
-                off=bad, views=len(ref))
+        if not own:
+            s.check("%s half: >= %d %% of views at the prediction" % (st, PV_SHARE * 100), len(bad) <= (1 - PV_SHARE) * len(ref),
+                    off=bad, views=len(ref))
         for zn, (h, f) in zh.items():
             hm, fm = sum(h) / len(h), sum(f) / len(f)
             s.check("%s %s half: brightness kept (%.1f vs full %.1f)" % (st, zn, hm, fm), abs(hm - fm) <= 0.05 * fm,
