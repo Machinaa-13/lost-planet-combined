@@ -55,6 +55,10 @@ void MouseClipRelease();       // crash handler, process exit
 void MouseClipInstall();       // Mouse 2026-11-07: main.cpp, before BgCopyInstall (the exe's ClipCursor / ShowCursor imports)
 bool FpsSafeDoorGet(const char* name, double* v);  // Turbo3 2026-12-23: fpssafe.cpp, door fps.safe / factor / sites
 bool FpsSafeDoorSet(double v);
+bool Lp1ScriptRateDoorSet(double v);
+bool AreaExitDoorGet(const char* name, double* v);  // Cine14 2026-12-23: areaexit.cpp, door area.exitSafe / exits / exitStale / exitReused
+bool AreaExitDoorSet(double v);
+bool AreaExitPoisonSet(double v);
 bool MouseClipDoorGet(const char* name, double* v);  // Mouse 2026-11-07: door input.clip* / show* / cursor* / lp2* fields
 bool MouseClipDoorSet(const char* name, double v);   // Mouse 2026-11-07: input.confine / simulateActive / simulateLoss / clipTest
 void SaveBackupInstall();   // savebak.cpp: rolling backups of Documents\CAPCOM\LOST PLANET 2 at start ([General] SaveBackups=10)

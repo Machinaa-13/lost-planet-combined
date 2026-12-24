@@ -146,14 +146,16 @@ def main():
     ap.add_argument("--lp2", action="store_true", help="LP2's own campaign co-op (coop_pair up without --lp1): nothing of ours acts")
     ap.add_argument("--drop", action="store_true", help="after the run: the guest hangs (suspended) during the host's next "
                     "load: the host shows who it waits for and goes on after the life signs stop (ends the session)")
+    ap.add_argument("--drop-only", action="store_true", help="only the drop case, on the stage both are on now")
     a = ap.parse_args()
     H, G = lib.S(a.host, AGENT, log=say), lib.S(a.guest, AGENT, log=say)
     for s in (H, G):
         s.cleanups.append(lambda s=s: s.call("cheat", "notarget", "off"))
         s.cleanups.append(lambda s=s: s.call("cheat", "god", "off"))
     try:
-        (run_lp2 if a.lp2 else run)(H, G)
-        if a.drop:
+        if not a.drop_only:
+            (run_lp2 if a.lp2 else run)(H, G)
+        if a.drop or a.drop_only:
             run_drop(H, G, a.guest)
     except Exception as e:   # noqa: BLE001
         check("ran to the end", False, error=str(e))
@@ -177,8 +179,10 @@ def run_lp2(H, G):
           hc.get("members") == 2 == gc.get("members"), host=hc.get("area"), guest=gc.get("area"))
     none = (None, "", "(none)")
     check("LP2 co-op: no LP1 stage on either side", mstat(H)[0] in none and mstat(G)[0] in none, host=mstat(H), guest=mstat(G))
-    check("LP2 co-op: the host's order names no LP1 stage; the guest did nothing with it",
-          not gs.get("host_table") and not gs.get("followed") and not gs.get("tables_set") and not gs.get("refused"),
+    # tables_set may be 1: in the lobby a host publishes the LP1 tables its copy has set ([LP1Test] Redirect), what its
+    # Start would load on 1-08; they only act on 1-08, so an LP2 chapter loads the same (2026-12-23, LP2d's ini had s223)
+    check("LP2 co-op: the host's order names no LP1 stage; the guest followed nothing",
+          not gs.get("host_table") and not gs.get("followed") and not gs.get("refused") and gs.get("fast") != 2,
           host_table=gs.get("host_table"), followed=gs.get("followed"), tables_set=gs.get("tables_set"))
     check("LP2 co-op: no time-out of LP2's area-start wait", not hs.get("wait_timeouts"), waits=hs.get("waits"),
           last=hs.get("last_wait_s"))

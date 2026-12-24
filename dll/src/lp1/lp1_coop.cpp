@@ -21,6 +21,12 @@
 // LP2's own campaign co-op is untouched: orders exist only for LP1 levels, and LP2's chapter changes don't use Warp.
 // Solo: no session, no role, nothing here runs (the area-sync hook passes straight through).
 // Version: "lpcsync=<kSyncVersion>" in every order; a guest with another version follows nothing and says why.
+// Step 3, the mission (2026-12-23): on an LP1 stage the host checks the zones for every player of the session (the
+// others' characters run on its PC as net puppets) and publishes its live mission state (mission.cpp
+// Lp1MissionCoopLive: flags, the zones it ran, awake groups, checkpoint, doors; always the full state) as
+// LPC_HOST_LIVE_OUT -> lobby data "live" -> a guest's LPC_HOST_LIVE_IN. A guest following the host checks no zones of
+// its own; it runs each zone the host ran once (messages, radio, groups), takes the host's flags and checkpoint and
+// opens the doors the host opened. LP2 itself carries enemies: woken units, deaths and the guests' hits (measured).
 #include "../lpc.h"
 #include "../dev/warp.h"
 #include "../ui/ui.h"
@@ -28,16 +34,19 @@
 #include "mission.h"
 #include "lp1_coop.h"
 #include <windows.h>
+#include <atomic>
 #include <map>
 #include <mutex>
 #include <string>
 #include <vector>
 
 bool Lp1TablesLoaded();   // lp1_redirect.cpp: an LP1 stage's tables are loaded (true during its area set-up)
+int PostGroups(int* out);   // ui_tab.cpp: uOm7100 +0x20AC (owning group, -1 free) of each registered data post
+unsigned PostsMask();       // below: this PC's captured data posts (bit per post)
 
 namespace {
 
-constexpr int kSyncVersion = 1;
+constexpr int kSyncVersion = 2;   // 2: step 3's live mission state ("live")
 constexpr DWORD kAddrAreaSyncStep = 0x01007FD0;   // area-start sync step (__fastcall this = cNetGameManager, plain ret)
 constexpr DWORD kAddrMemberAtPhase = 0x00FF9C60;  // bool cdecl (member, phase): that member reached the phase (true for absent ones)
 BYTE** const g_ppNet = (BYTE**)0x01852144;        // g_sPlanetNetwork (members: +0x28D98, 16 x 12 bytes, +0 == 1)
@@ -65,10 +74,19 @@ int g_followed, g_refused, g_tablesSet;
 double g_refusedNoteAt;
 std::string g_lastText;        // status line
 thread_local bool t_fromHost;
+std::atomic<int> g_fast;       // Lp1CoopFast: 0 none, 1 host, 2 guest following a host with our sync
+std::string g_livePublished;   // host: LPC_HOST_LIVE_OUT
+double g_livePubAt;
+std::string g_liveIn;          // guest: the host's live state last taken
+double g_liveAppliedAt;
+int g_liveApplies, g_liveChanges;
+std::string g_liveWhat;
+double g_aloneSince;           // step 4: a guest in an area whose LP2 session has nobody else (LP2 dropped it; xlive's lobby stays)
+bool g_cutOff;                 // ... for 5 s: told once, follows nothing until it is a guest again
 // area-start sync
 float g_waitLimit = 120.f;     // lead 2026-12-23: a slow disk or a first load needs time; life signs drop a silent guest sooner
 // life signs (lobby member data "state" through xlive: LPC_GUEST_STATE_OUT -> the host's LPC_NET_MEMBERS)
-struct NetMember { std::string name, st; unsigned seq = 0, beat = 0; bool alive = true, reported = false; double beatAt = 0; };
+struct NetMember { std::string name, st; unsigned seq = 0, beat = 0, posts = 0; bool alive = true, reported = false; double beatAt = 0; };
 std::vector<NetMember> g_net;   // host: the other lobby members
 volatile bool g_localIn;        // this copy's own area start passed "I am there" (phase 0 sent) since its last load
 double g_waitNoteAt;
@@ -149,6 +167,7 @@ void ReadMembers(double now) {
             if (k == "st") { m.st = v; m.reported = true; }
             else if (k == "seq") m.seq = (unsigned)strtoul(v.c_str(), nullptr, 10);
             else if (k == "beat") m.beat = (unsigned)strtoul(v.c_str(), nullptr, 10);
+            else if (k == "posts") m.posts = (unsigned)strtoul(v.c_str(), nullptr, 16);   // step 3: the data posts it captured
         }
         m.beatAt = now;
         for (auto& o : g_net)
@@ -172,7 +191,9 @@ void Poll() {   // under g_lock: role and members, at most 10 times a second
         if (g_role == Lp1CoopRole::Guest && role == Lp1CoopRole::None) g_droppedNote = true;
         g_role = role;
         if (role != Lp1CoopRole::Guest) { g_seenOrder = false; g_appliedSeq = 0; g_inText.clear(); g_hostTable.clear(); g_versionWarned = false; }
-        if (role != Lp1CoopRole::Host) { g_published.clear(); SetEnvironmentVariableA("LPC_HOST_SYNC_OUT", nullptr); g_curTable.clear(); }
+        if (role != Lp1CoopRole::Host) { g_published.clear(); SetEnvironmentVariableA("LPC_HOST_SYNC_OUT", nullptr); g_curTable.clear();
+                                         g_livePublished.clear(); SetEnvironmentVariableA("LPC_HOST_LIVE_OUT", nullptr); }
+        if (role != Lp1CoopRole::Guest) g_liveIn.clear();
     }
     if (g_role == Lp1CoopRole::Host) ReadMembers(now);
     else g_net.clear();
@@ -302,6 +323,34 @@ void GuestFrame() {   // under g_lock, game thread
     }
 }
 
+// ---------------------------------------------------------------- late join (step 4)
+// LP2's host locks its session in some areas (cNetGameManager::stepLockSession 0x01006EB0: 1-08 among them, so every
+// LP1 stage), and nobody can join a running LP1 stage. [Coop] LateJoin=1: on an LP1 stage (tables loaded) the host's
+// session stays open instead; the joiner lands in the host's stage (its lobby tables are the host's) and takes the
+// host's full live state. LP2's own areas: the original decides, unchanged.
+using LockStep_t = char(__fastcall*)(BYTE*);
+LockStep_t oLockStep;
+int g_lateJoin;
+int g_lockKept;
+char __fastcall hkLockStep(BYTE* self) {
+    if (g_lateJoin > 0 && self[5] == 0 && g_role == Lp1CoopRole::Host && OnLp1StageNow()) {
+        __try {
+            BYTE* net = *g_ppNet;
+            if (!net) return oLockStep(self);
+            bool locked = ((char(__thiscall*)(BYTE*))0x007DDAE0)(net) != 0;   // sGameNetwork::isSessionLocked
+            if (!locked) return 1;
+            self[5]++;
+            ((void(__thiscall*)(BYTE*, int))0x007DDA60)(net, 0);              // sGameNetwork::requestLockSession(0), RET 4
+            g_lockKept++;
+            Log("coop sync: host: session left open on this LP1 stage ([Coop] LateJoin=1)");
+            int a = *(int*)(net + 0xA1F8), b = *(int*)(net + 0xCC90);
+            if (a == -1 || b == -1 || b == 1) { self[5] = 0; return 1; }
+            return 0;
+        } __except (EXCEPTION_EXECUTE_HANDLER) { return oLockStep(self); }
+    }
+    return oLockStep(self);
+}
+
 // ---------------------------------------------------------------- area-start sync limit
 using SyncStep_t = char(__fastcall*)(BYTE*);
 SyncStep_t oSyncStep;
@@ -408,7 +457,7 @@ bool Lp1CoopBlocksWarp(const WarpLevel& level, std::string* why) {
     if (t_fromHost) return false;
     std::lock_guard<std::recursive_mutex> l(g_lock);
     Poll();
-    if (g_role != Lp1CoopRole::Guest) return false;
+    if (g_role != Lp1CoopRole::Guest || g_cutOff) return false;   // cut off from the host: its own game again
     if (g_inText.empty() || Parse(g_inText)["lpcsync"].empty()) return false;   // a host without our sync: as before
     g_refused++;
     if (why) *why = "you are a guest in the host's game: the host decides where the team goes";
@@ -463,20 +512,94 @@ void GuestState() {   // under g_lock
     if (!area) g_localIn = false;
     const char* st = !area ? "menu" : g_localIn ? "in" : "loading";
     char b[96];
-    _snprintf_s(b, _TRUNCATE, "st=%s;seq=%u;beat=%u", st, g_appliedSeq, beat);
+    _snprintf_s(b, _TRUNCATE, "st=%s;seq=%u;beat=%u;posts=%x", st, g_appliedSeq, beat, g_fast.load() == 2 ? PostsMask() : 0u);
     SetEnvironmentVariableA("LPC_GUEST_STATE_OUT", b);
+}
+
+// step 3, data posts: LP2's capture check (uOm7100 0x00878960) asks only the local player, and a capture stays on the PC
+// that made it (measured: the guest's post owned, the host's free). So each PC reports what it captured (the guest in
+// its member state "posts=", the host in "live") and the other side captures the same post through the post's own
+// handler (ui_tab.cpp TapPost: the local player taps it until it is taken), one at a time, each at most every 15 s.
+unsigned PostsMask() {
+    int g[16];
+    int n = PostGroups(g);
+    unsigned m = 0;
+    for (int i = 0; i < n; i++) if (g[i] >= 0) m |= 1u << i;
+    return m;
+}
+double g_postAskAt[16];
+int g_postFollows;
+void TakePosts(unsigned want, const char* whose) {   // capture here the posts in <want> that are free here
+    unsigned have = PostsMask();
+    double now = NowS();
+    for (int i = 0; i < 16; i++) {
+        if (!(want & (1u << i)) || (have & (1u << i)) || now - g_postAskAt[i] < 15.0) continue;
+        g_postAskAt[i] = now;
+        if (TabPostTest(i)) { g_postFollows++; Log("coop sync: data post %d captured by %s: captured here too", i + 1, whose); }
+        return;   // one tap run at a time
+    }
+}
+
+// step 3: the host's live mission state, at most 5 times a second and only when it changed (under g_lock)
+void HostLive(const std::string& live) {
+    std::string text;
+    if (!live.empty() && OnLp1StageNow()) {
+        char pm[32];
+        _snprintf_s(pm, _TRUNCATE, "s.posts=%x\n", PostsMask());
+        text = "lpcsync=" + std::to_string(kSyncVersion) + "\nseq=" + std::to_string(g_seq) + "\n" + live + pm;
+        unsigned guests = 0;
+        for (auto& m : g_net) if (m.alive) guests |= m.posts;
+        if (guests) TakePosts(guests, "a guest");
+    }
+    if (text == g_livePublished) return;
+    double now = NowS();
+    if (!text.empty() && now - g_livePubAt < 0.2) return;
+    g_livePubAt = now;
+    g_livePublished = text;
+    SetEnvironmentVariableA("LPC_HOST_LIVE_OUT", text.empty() ? nullptr : text.c_str());
+}
+// guest: the host's live state to take now ("" = nothing): when it changed, and once a second anyway (a flag of ours that
+// went its own way is put back); only while following the host (same tables, no order pending, same version)
+std::string GuestLiveText() {   // under g_lock
+    if (g_fast.load() != 2) return std::string();
+    std::string in = Env("LPC_HOST_LIVE_IN");
+    if (in.size() < 3 || in.compare(0, 3, "v1\n") != 0) return std::string();
+    in = in.substr(3);
+    double now = NowS();
+    if (in == g_liveIn && now - g_liveAppliedAt < 1.0) return std::string();
+    g_liveIn = in;
+    g_liveAppliedAt = now;
+    return in;
 }
 
 void Lp1CoopFrame() {
     g_frameThread = GetCurrentThreadId();
     int mission = -1;
-    std::string stage;
+    std::string stage, live, liveIn;
     bool cleared = false;
-    if (g_role == Lp1CoopRole::Host) cleared = Lp1MissionCoopCleared(&mission, &stage);   // outside g_lock (mission's own lock)
+    if (g_role == Lp1CoopRole::Host) {   // outside g_lock (mission's own lock)
+        cleared = Lp1MissionCoopCleared(&mission, &stage);
+        live = Lp1MissionCoopLive();
+    }
+    {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     Poll();
-    if (g_role == Lp1CoopRole::Host) { HostIdle(); HostClear(cleared, mission, stage); }
-    else if (g_role == Lp1CoopRole::Guest) { GuestFrame(); GuestState(); }
+    int fast = 0;
+    if (g_role == Lp1CoopRole::Guest && g_localIn && Lp1CoopInCampaign() && g_members <= 1) {   // step 4 (the drop test's resumed guest; not while loading)
+        double now = NowS();
+        if (!g_aloneSince) g_aloneSince = now;
+        if (!g_cutOff && now - g_aloneSince > 5.0) {
+            g_cutOff = true;
+            g_droppedNote = true;
+            Log("coop sync: guest: LP2's session has nobody else for 5 s: cut off from the host (follows nothing now)");
+        }
+    } else { g_aloneSince = 0; if (g_role != Lp1CoopRole::Guest || g_members > 1) g_cutOff = false; }
+    if (g_role == Lp1CoopRole::Host) fast = 1;
+    else if (g_role == Lp1CoopRole::Guest && !g_cutOff && g_hostVersion == kSyncVersion && !g_hostTable.empty() && g_seenOrder &&
+             g_appliedSeq == g_hostSeq && WarpSameTables(Lp1CurrentTable(), g_hostTable)) fast = 2;
+    g_fast.store(fast);
+    if (g_role == Lp1CoopRole::Host) { HostIdle(); HostClear(cleared, mission, stage); HostLive(live); }
+    else if (g_role == Lp1CoopRole::Guest && !g_cutOff) { GuestFrame(); GuestState(); liveIn = GuestLiveText(); }
     if (g_droppedNote) {
         g_droppedNote = false;
         g_lastText = "left the host's game";
@@ -485,7 +608,21 @@ void Lp1CoopFrame() {
                      "You can join again when the host is back in the campaign lobby", UiNotifyKind::Error);
         Log("coop sync: guest: left the host's game (role gone)");
     }
+    }
+    if (!liveIn.empty()) {   // outside g_lock: mission.cpp and the doors take their own locks
+        auto m = Parse(liveIn);
+        if (atoi(m["lpcsync"].c_str()) == kSyncVersion) {
+            std::string what;
+            int n = Lp1MissionCoopApplyLive(m, &what);
+            std::lock_guard<std::recursive_mutex> l(g_lock);
+            TakePosts((unsigned)strtoul(m["s.posts"].c_str(), nullptr, 16), "the host");
+            g_liveApplies++;
+            if (n) { g_liveChanges += n; g_liveWhat = what; Log("coop sync: guest: the host's mission state: %s", what.c_str()); }
+        }
+    }
 }
+
+int Lp1CoopFast() { return g_fast.load(); }
 
 std::string Lp1CoopStatusJson() {
     std::lock_guard<std::recursive_mutex> l(g_lock);
@@ -500,7 +637,9 @@ std::string Lp1CoopStatusJson() {
                 g_hostVersion, g_waits, g_waitTimeouts, g_lastWaitSeconds, g_waitLimit, g_waitSince ? "true" : "false");
     std::string s = b;
     s += "\"last_wait_missing\":" + q(g_lastWaitMissing) + ",\"host_table\":" + q(g_hostTable) + ",\"text\":" + q(g_lastText) +
-         ",\"current_table\":" + q(Lp1CurrentTable()) + ",\"silent_cuts\":" + std::to_string(g_silentCuts) + ",\"local_in\":" + (g_localIn ? "true" : "false");
+         ",\"current_table\":" + q(Lp1CurrentTable()) + ",\"silent_cuts\":" + std::to_string(g_silentCuts) + ",\"local_in\":" + (g_localIn ? "true" : "false") +
+         ",\"fast\":" + std::to_string(g_fast.load()) + ",\"live_bytes\":" + std::to_string(g_role == Lp1CoopRole::Host ? g_livePublished.size() : g_liveIn.size()) +
+         ",\"live_applies\":" + std::to_string(g_liveApplies) + ",\"live_changes\":" + std::to_string(g_liveChanges) + ",\"live_last\":" + q(g_liveWhat) + ",\"post_follows\":" + std::to_string(g_postFollows) + ",\"cut_off\":" + (g_cutOff ? "true" : "false") + ",\"late_join\":" + std::to_string(g_lateJoin) + ",\"lock_kept_open\":" + std::to_string(g_lockKept);
     s += ",\"net_members\":[";
     for (size_t i = 0; i < g_net.size(); i++) {
         const NetMember& m = g_net[i];
@@ -521,6 +660,9 @@ void Lp1CoopInstall() {
     if (s < 5) s = 5;
     if (s > 600) s = 600;
     g_waitLimit = (float)s;
+    g_lateJoin = GetPrivateProfileIntW(L"Coop", L"LateJoin", 0, p.c_str());
+    HookCode((void*)0x01006EB0, (void*)hkLockStep, (void**)&oLockStep,
+             "stepLockSession 0x01006EB0 (coop sync: [Coop] LateJoin=1 keeps LP1 stages open to late joiners)");
     HookCode((void*)kAddrAreaSyncStep, (void*)hkSyncStep, (void**)&oSyncStep,
              "area-start sync step 0x01007FD0 (coop sync: spawn wait limit, who it waited for)");
 }

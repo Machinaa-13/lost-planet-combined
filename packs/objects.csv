@@ -62,7 +62,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00d4e320,uOm8657::uOm8657,226,5,2,high,class uOm8657 (class rule),
 0x00d4f170,uOm8657::dtorBody,118,5,3,high,class uOm8657 (class rule),
 0x00db3d60,uOmGroundShipParts::vfunc_52_setup,123,5,4,high,class uOmGroundShipParts (class rule),
-0x00f81550,cObjSetControl::createFromRecord,1047,5,5,high,class cObjSetControl (class rule),calls src/lp1/lp1_squad.cpp
+0x00f81550,cObjSetControl::createFromRecord,1047,5,5,high,class cObjSetControl (class rule),calls src/lp1/lp1_chars.cpp;src/lp1/lp1_squad.cpp
 0x00f83db0,cObjSetControl::spawnVs,691,5,16,high,class cObjSetControl (class rule),calls src/dev/spawn.cpp;src/lp1/lp1_match.cpp
 0x00ce0120,uOm::packDirection,213,4,0,high,class uOm (class rule),
 0x00ce3970,uOm::unpackDirection,272,4,0,high,class uOm (class rule),
@@ -3750,7 +3750,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00daf7f0,uOmEvRing::MyDTI::newInstance,34,0,2,high,class uOmEvRing::MyDTI (class rule),
 0x00daf890,uOmEvRing::createProperty,906,0,2,high,class uOmEvRing (class rule),
 0x00dafc20,uOmEvRing::vfunc_52_setup,222,0,3,high,class uOmEvRing (class rule),
-0x00db0360,uOmEvRing::vfunc_336,22,0,1,high,class uOmEvRing (class rule),
+0x00db0360,uOmEvRing::vfunc_336_hideWeaponParts,22,0,1,high,class uOmEvRing (class rule),
 0x00db0380,uOmEvRing::dtor,35,0,2,high,class uOmEvRing (class rule),
 0x00db03b0,uOmEvRing::vfunc_53_update,837,0,7,high,class uOmEvRing (class rule),
 0x00db0700,uOmEvRing::vfunc_153_damageFilter,29,0,1,high,class uOmEvRing (class rule),

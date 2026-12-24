@@ -28,7 +28,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x008a24b0,aEvent::resetSkipState,105,4,3,high,class aEvent (subsystem_classes.csv),
 0x00fc3440,rAreaHitLayout::get_mpLayoutInfoList,16,4,0,high,class rAreaHitLayout (subsystem_classes.csv),
 0x0049dc00,sResource::sResource,818,3,14,high,class sResource (subsystem_classes.csv),
-0x0049ea30,sResource::vfunc_05,33,3,0,high,class sResource (subsystem_classes.csv),
+0x0049ea30,sResource::vfunc_05_reset,33,3,0,high,class sResource (subsystem_classes.csv),
 0x0049f5a0,sResource::setRootDirectory,237,3,4,high,class sResource (subsystem_classes.csv),
 0x004a05c0,sResource::makeKey,121,3,2,high,class sResource (subsystem_classes.csv),
 0x0083b910,sPlanetArea::getAreaLink0,30,3,0,high,class sPlanetArea (subsystem_classes.csv),
@@ -91,6 +91,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x004a0560,sResource::unregisterResource,81,1,1,high,class sResource (subsystem_classes.csv),
 0x004a0640,rArchive::resetLoadWork,71,1,1,high,class rArchive (subsystem_classes.csv),
 0x004a0690,sResource::queueArchiveEntry,80,1,1,high,class sResource (subsystem_classes.csv),
+0x004a06e0,sResource::streamArchiveIn,506,1,6,high,class sResource (subsystem_classes.csv),
 0x004a1d40,sArea::vfunc_08_reload,157,1,0,high,class sArea (subsystem_classes.csv),
 0x004a1df0,sArea::createProperty,188,1,1,high,class sArea (subsystem_classes.csv),
 0x004a1f10,sArea::vfunc_06_update,145,1,1,high,class sArea (subsystem_classes.csv),calls src/dev/warp.cpp
@@ -373,7 +374,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00862e80,sPlanetResource::skipsMaterialTexture,417,0,4,high,class sPlanetResource (subsystem_classes.csv),
 0x00863130,sPlanetResource::dtor,41,0,2,high,class sPlanetResource (subsystem_classes.csv),
 0x00863160,sPlanetResource::createProperty,303,0,2,high,class sPlanetResource (subsystem_classes.csv),
-0x00863310,sPlanetResource::vfunc_11_getResource,55,0,2,high,class sPlanetResource (subsystem_classes.csv),
+0x00863310,sPlanetResource::vfunc_11_getResource,55,0,2,high,class sPlanetResource (subsystem_classes.csv),calls src/lp1/lp1_chars.cpp
 0x00863350,sPlanetResource::MyDTI::newInstance,73,0,3,high,class sPlanetResource::MyDTI (outer class),
 0x00878170,aLost2::vfunc_05_prepareScene,36,0,2,high,class aLost2 (subsystem_classes.csv),
 0x008781a0,cArea::createProperty,5,0,1,high,class cArea (subsystem_classes.csv),
@@ -1771,7 +1772,6 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00fca4d0,FUN_00fca4d0,156,2,1,low,job 02: all 2 callers are Area loading,
 0x0041ea20,FUN_0041ea20,7,1,0,low,job 02: all 1 callers are Area loading,
 0x0049d300,FUN_0049d300,81,1,5,low,all 1 callers are Area loading,
-0x004a06e0,FUN_004a06e0,506,1,6,low,job 02: all 1 callers are Area loading,
 0x004d3f60,FUN_004d3f60,19,1,0,low,job 02: all 1 callers are Area loading,
 0x004d6dc0,FUN_004d6dc0,48,1,1,low,job 02: all 1 callers are Area loading,
 0x004d6df0,FUN_004d6df0,67,1,1,low,job 02: all 1 callers are Area loading,
