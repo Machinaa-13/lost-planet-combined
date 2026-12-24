@@ -521,6 +521,10 @@ TRAIL_BLOCK = 0x1C0
 # (stage sets too: s223 lamp glows, s111 hive, s123, ak1040) | 0 (skipped as before).
 # Lumen10 2026-12-02: default all (s223 / s111 stage sets checked in game; static beams: lp1_fxtypes.trail_mode2_fixed)
 TRAIL2 = os.environ.get("LP1FX_TRAIL2", "all")
+# Cine14 2026-12-24: a mode-2 ribbon whose particle starts at the element's own offset p0 (d22x02's gun flame, 238 cm):
+# LP1's ribbon ends at the instance point, without p0. The converter leaves p0 at draw +0x1B8, the DLL takes it off.
+SWAP_UV = os.environ.get("LP1FX_SWAP", "1") != "0"   # Cine14 2026-12-24: muzzle flash petals, blood, breath (LP1 +0x114 bit 2, never carried over before)
+RIBBON_TAIL = os.environ.get("LP1FX_RIBBON_TAIL", "demo")   # demo | all | 0
 TYPE6 = os.environ.get("LP1FX_TYPE6", "demo")   # Cine14 2026-12-24: LP1 type 6 as LP2's chain ribbon: demo = cut-scene sets | all | 0 = off
 # Cine9 2026-12-02 (d22x06 bolt colour): LP1 blend SRC_COLOR / ONE = out = src.rgb x src.rgb + dst (the element colour
 # x texture, squared: (255, 210, 192) x a white bolt cell -> orange-red, white where it clips). LP2 index 2 names the
@@ -1095,6 +1099,7 @@ class Converter:
             anim |= 1
             anim |= 8 if (efa and efa.oneshot(seq)) else 2
         if sf & 0x01: anim |= 4
+        if sf & 0x02 and SWAP_UV: anim |= 0x1000   # Cine14 2026-12-24: both games: primitive flag 0x8000 = the picture turned 90 degrees
         if sf & 0x04: anim |= 0x100
         if sf & 0x08: anim |= 0x200
         if rm & 0x04: anim |= 0x400
@@ -1278,6 +1283,10 @@ class Converter:
                     d, c, why = r2
                     if d is None:
                         return None, why
+                elif el.points and (RIBBON_TAIL == "all" or (RIBBON_TAIL == "demo" and getattr(self, "demo_sets", False))):
+                    d = bytearray(d)
+                    if max(abs(v) for v in el.points[0]) >= 1.0:   # DLL RibbonInitDetour takes it off the tail again
+                        L.setf(d, 0x1B8, "H3h", 0x4C50, *(max(-32767, min(32767, int(round(v)))) for v in el.points[0]))
             warn = "; ".join(w for w in (warn or "").split("; ") if w and "drawn as sprites" not in w) or None
             el2 = L.Element([2, 1, ek, lk], [bytes(c), bytes(d), bytes(env) if ek else None, bytes(m)])
             return el2, warn

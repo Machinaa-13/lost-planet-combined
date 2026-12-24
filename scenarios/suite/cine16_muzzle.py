@@ -1,0 +1,101 @@
+r"""Cine14 2026-12-24 (parity m01-CS03). LP1's muzzle flashes hang together with the gun; two rules of LP1:
+1. +0x114 bit 2 = the picture turned 90 degrees on its ribbon / sprite (primitive flag 0x8000, LP2 animation word 0x1000).
+   Without it only the outer half of the star's rays showed: loose blobs around the soldier (d22x00 f4436-4447).
+2. A mode-2 ribbon ends at the instance point without the element's own offset (DLL RibbonInitDetour, [LP1Test]
+   FxRibbonTail): d22x02's gun flame started twice as far out as the muzzle.
+Number: bright pixels (grey >= 190, 320 x 180) that do not touch the biggest bright area, mean of 12 frames:
+before 2824 (worst 4884), now 184 (worst 673), LP1 24 (its one picture, f4431). The rays are random per shot.
+Data: lp1_demo.py build / lp1_demo_fx.py / lp1_demo.py build for d22x00 and d22x02."""
+import time
+
+NAME = "muzzle flashes: the star's rays and the VS gun's flame start at the muzzle (d22x00, d22x02)"
+NEEDS = "lp1 223"
+TAGS = ("cine16", "cine9", "demo")
+XFAIL = None
+
+
+def _detached(path, box=(.3, .05, 1, 1), lim=190, w=320):
+    from PIL import Image
+    for k in range(40):   # the door writes the shot after its reply
+        try:
+            im = Image.open(path).convert("L")
+            ww = im.height * 16 // 9   # the 16:9 middle
+            x0 = (im.width - ww) // 2
+            im = im.crop((x0, 0, x0 + ww, im.height)).resize((w, w * 9 // 16))
+            break
+        except Exception:
+            if k == 39:
+                raise
+            time.sleep(0.1)
+    px = im.load()
+    on = {(x, y) for x in range(int(box[0] * im.width), int(box[2] * im.width))
+          for y in range(int(box[1] * im.height), int(box[3] * im.height)) if px[x, y] >= lim}
+    areas = []
+    while on:
+        todo, n = [on.pop()], 0
+        while todo:
+            x, y = todo.pop()
+            n += 1
+            for q in [(x + i, y + j) for i in (-1, 0, 1) for j in (-1, 0, 1)]:
+                if q in on:
+                    on.remove(q)
+                    todo.append(q)
+        areas.append(n)
+    areas.sort(reverse=True)
+    return (areas[0], sum(areas[1:])) if areas else (0, 0)
+
+
+def _on_to(s, frame):
+    s.call("time", "resume")
+    t0, fr = time.time(), 0
+    while time.time() - t0 < 240:
+        d = s.call("mission", "demo", "status")
+        fr = d.get("frame", 0) or 0
+        if d.get("state") == "playing":
+            if fr >= frame - 0.8:
+                break
+            s.call("time", "scale", 1 if fr >= frame - 200 else 6)
+        s.sleep(0.01)
+    s.pause()
+    s.sleep(0.3)
+    return fr
+
+
+def _idle(s):
+    quiet = 0
+    for i in range(160):
+        st = s.call("mission", "demo", "status").get("state")
+        quiet = quiet + 1 if st == "idle" else 0
+        if quiet >= 10:
+            break
+        if st == "playing":
+            s.call("mission", "demo", "skip")
+        s.sleep(0.5)
+
+
+def run(s):
+    s.warp("lp1 223")
+    _idle(s)
+    s.write("shot.hideParty", 1)
+    s.cleanups.append(lambda: (s.call("time", "resume"), s.call("time", "scale", 1), s.call("mission", "demo", "skip")))
+    t0 = s.call("fx", "status").get("ribbon_tails", 0)
+    s.ok("mission", "demo", "play", "d22x02")
+    _on_to(s, 180)
+    tails = s.call("fx", "status").get("ribbon_tails", 0) - t0
+    s.number("ribbon_tails", tails)
+    s.check("the guns' flames end at the gun joint (>= 20 ribbons by f180)", tails >= 20, tails=tails)
+    s.call("time", "resume")
+    s.call("time", "scale", 1)
+    s.call("mission", "demo", "skip")
+    _idle(s)
+    s.ok("mission", "demo", "play", "d22x00")
+    res = []
+    for f in range(4436, 4448):
+        _on_to(s, f)
+        res.append(_detached(s.shot()))
+    loose = sum(r[1] for r in res) / len(res)
+    s.number("detached_mean", loose)
+    s.number("detached_worst", max(r[1] for r in res))
+    s.number("flash_biggest", max(r[0] for r in res))
+    s.check("the star shows in at least one of 12 frames (>= 3000 px; LP1 6246)", max(r[0] for r in res) >= 3000, res=res)
+    s.check("no loose blobs around the soldier: mean <= 800 (LP1 24, before 2824)", loose <= 800, mean=round(loose))
