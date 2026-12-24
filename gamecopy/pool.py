@@ -30,6 +30,14 @@ game\\LP2 not counted; while it runs the old cap of MAX_WHILE_CHRIS = 2 holds). 
 starts first (prio train: the copy's CLAIM.txt says merge-train, or LPC_SLOT_PRIO=train), then everyone else by request
 time. A running train also holds slots for its shards (train.py writes scratch\\slots\\train.json): teammates' starts
 wait while the train still needs them. Nothing is ever closed or killed: the budget only delays new starts.
+
+First in the queue (Turbo3, 2026-12-24): a claimed copy can be marked "first", with a reason. Its starts then wait only
+behind the merge train and older "first" ones, and every list shows it. It works on a start that already waits.
+    python work\\gamecopy\\pool.py first <copy> --by <Name> --why "<reason>"    by the copy's user, or --by Lead
+    python work\\gamecopy\\pool.py first <copy> --by <Name> --off               take it back when the urgent part is done
+    python work\\gamecopy\\pool.py first                                      who is first, since when and why
+    python work\\gamecopy\\pool.py claim <Name> --first "<reason>"             claim and mark in one go
+The mark belongs to this claim: releasing the copy ends it.
 """
 import argparse
 import datetime
@@ -399,6 +407,38 @@ class _Lock:
             pass
 
 
+FIRST = os.path.join(SLOTS, "first.json")   # {copy: {"claim": its CLAIM.txt, "by", "why", "at"}}
+
+
+def first_marks():
+    """{copy: mark} of the copies marked first. A mark counts only for the claim it was given to."""
+    return {c: m for c, m in (_read_json(FIRST) or {}).items() if m.get("claim") and m["claim"] == read_claim(c)}
+
+
+def set_first(copy, by, why=None, off=False):
+    """(ok, message). Marks a claimed copy first in the slot queue (or takes the mark back). by: the claim's own name,
+    or Lead; a reason is needed, others see it in the queue."""
+    if not COPY_RX.match(copy or ""):
+        return False, "%s is not a test copy" % copy
+    cl = read_claim(copy)
+    if cl is None:
+        return False, "game\\%s has no claim: claim it first" % copy
+    if not by or (by.lower() != "lead" and not cl.lower().startswith(by.lower() + " ")):
+        return False, "game\\%s is claimed by someone else: %s (only its user or the lead marks it)" % (copy, cl)
+    if not off and not (why or "").strip():
+        return False, "first needs a reason (--why): the others in the queue see it"
+    with _Lock():
+        marks = first_marks()   # drops the marks of ended claims as well
+        had = marks.pop(copy, None)
+        if not off:
+            marks[copy] = {"claim": cl, "by": by, "why": why.strip(),
+                           "at": datetime.datetime.now().isoformat(timespec="seconds")}
+        _write_json(FIRST, marks)
+    if off:
+        return True, "game\\%s is %s first" % (copy, "no longer" if had else "not marked")
+    return True, "game\\%s is first in the slot queue now (behind the merge train): %s" % (copy, why.strip())
+
+
 def auto_prio(copy):
     """train when LPC_SLOT_PRIO=train or the copy's CLAIM.txt is the merge train's; else team."""
     p = (os.environ.get("LPC_SLOT_PRIO") or "").strip().lower()
@@ -434,7 +474,7 @@ def slot_state(clean=True):
                 chris.append(pid)
             elif COPY_RX.match(n) or n.upper().startswith("LP1"):
                 run[n] = pid
-    tickets = []
+    tickets, first = [], first_marks()
     td = os.path.join(SLOTS, "tickets")
     for f in (sorted(os.listdir(td)) if os.path.isdir(td) else []):
         if not f.endswith(".json"):
@@ -455,6 +495,7 @@ def slot_state(clean=True):
                 except OSError:
                     pass
             continue
+        t["first"] = first.get(t.get("copy"), {}).get("why")
         tickets.append(t)
     train = _read_json(os.path.join(SLOTS, "train.json"))
     if train and not pid_alive(train.get("pid")):
@@ -471,7 +512,9 @@ def slot_state(clean=True):
 
 
 def _order(t):
-    return (PRIO_RANK.get(t.get("prio"), 1), t.get("t", 0.0))
+    """train starts, then copies marked first, then the rest; each group by request time"""
+    rank = PRIO_RANK.get(t.get("prio"), 1)
+    return (0.5 if rank > 0.5 and t.get("first") else rank, t.get("t", 0.0))
 
 
 LIGHT_WEIGHT = 0.6   # Turbo2 2026-12-02: a light copy (gamecopy\light.py, LightFps=60) costs ~0.5 (s223) - 0.9 (s104) of a
@@ -632,8 +675,9 @@ def slot_lines(st=None):
                                                                    now - t.get("granted_at", now)))
     for i, t in enumerate(waiting):
         ok, why = slot_decide(st, t["copy"])
-        out.append("  waiting %d. %s (%s, %s) for %.0f s%s" % (i + 1, t["copy"], t.get("who"), t.get("prio"),
-                                                              now - t.get("t", now), "  (next: may start)" if ok else ""))
+        out.append("  waiting %d. %s (%s, %s) for %.0f s%s%s" % (
+            i + 1, t["copy"], t.get("who"), t.get("prio"), now - t.get("t", now),
+            "  FIRST: " + t["first"] if t.get("first") else "", "  (next: may start)" if ok else ""))
     if not waiting:
         out.append("  queue: empty")
     return out
@@ -658,6 +702,12 @@ def main(argv=None):
     c.add_argument("--why", default="")
     c.add_argument("--prefer")
     c.add_argument("--json", action="store_true")
+    c.add_argument("--first", metavar="WHY", help="mark the claim first in the slot queue, with the reason")
+    f = sub.add_parser("first", help="mark a claimed copy first in the slot queue (behind the merge train)")
+    f.add_argument("copy", nargs="?")
+    f.add_argument("--by", help="the copy's user, or Lead")
+    f.add_argument("--why")
+    f.add_argument("--off", action="store_true")
     r = sub.add_parser("release")
     r.add_argument("copy")
     r.add_argument("--name")
@@ -704,7 +754,18 @@ def main(argv=None):
         else:
             print("\n".join(slot_lines(st)))
         return 0
+    if a.cmd == "first":
+        if a.copy:
+            ok, msg = set_first(a.copy, a.by, a.why, a.off)
+            print(msg, file=None if ok else sys.stderr)
+            return 0 if ok else 1
+        for c_, m in sorted(first_marks().items(), key=lambda x: x[1]["at"]):
+            print("%s (%s) since %s, set by %s: %s" % (c_, auto_who(c_), m["at"].replace("T", " "), m["by"], m["why"]))
+        return 0
     if a.cmd == "claim":
+        if a.first is not None and not a.first.strip():
+            print("pool.py: --first needs a reason", file=sys.stderr)
+            return 2
         try:
             got = claim(a.name, a.why, a.prefer)
         except PoolBusy as e:
@@ -715,6 +776,8 @@ def main(argv=None):
             return 1
         print("claimed game\\%s for %s: install with -Claimant %s, release with: python %s release %s --name %s" % (
             got, a.name, a.name, os.path.join(HERE, "pool.py"), got, a.name), file=sys.stderr)
+        if a.first:
+            print(set_first(got, a.name, a.first)[1], file=sys.stderr)
         print(json.dumps({"copy": got}) if a.json else got)
         return 0
     if a.cmd == "release":
