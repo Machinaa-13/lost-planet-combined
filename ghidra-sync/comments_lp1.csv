@@ -274,7 +274,7 @@ address,type,text,origin
 0x006c83c0,plate,"Starts taking a weapon (or the item order in +0x84 / +0x40) into slot n: posts order 1 and plays act (2, 0 / 3 / 5 / 7 / 8 / 0x15); LP2 cThink::pickUpWeapon  (read from the code, not checked in the game)",names
 0x006c9d90,plate,"Base think step: timers, dead references, hit reaction (slot 11), else the task or slot 28; true = nothing more to do this frame  (read from the code, not checked in the game)",names
 0x006c9e50,plate,"Dying: marks the unit dead (+0xBEC bit 1), picks the death act (slots 15 / 16, or 7 / 10 / 0xB) from the last hit. LP2 name 0x00916BC0  (read from the code, not checked in the game)",names
-0x006ca1b0,plate,"Looks for a way (requestPath) to the local player  (read from the code, not checked in the game)",names
+0x006ca1b0,plate,"was called requestPathToPlayer: looks for a way (0x006C9860, mode 2) to a node farther from the local player than the unit itself and not on the far side of the player  (read from the code, not checked in the game)",names
 0x006cccd0,plate,"Starts a think script: program pointer and start at +0x20 / +0x24, first word at +0x2C, call depth 0  (read from the code, not checked in the game)",names
 0x006ce070,plate,"Per-frame think of a unit another player owns: follows the received position, aim and acts  (read from the code, not checked in the game)",names
 0x006d10a0,plate,"centre point of the player's camera  (read from the code, not checked in the game)",names
@@ -612,13 +612,13 @@ address,type,text,origin
 0x007ccb70,plate,"copies the arm motions of layers 4 / 5 to 6 / 7 (motion, frame, weight) for the cross-fade  (read from the code, not checked in the game)",names
 0x007cfb60,plate,"starts the body effects  (read from the code, not checked in the game)",names
 0x007d0500,plate,"stops all loop SE  (read from the code, not checked in the game)",names
-0x007d05e0,plate,"stops loop slot 1 (uVs00, uVs01)  (read from the code, not checked in the game)",names
+0x007d05e0,plate,"sound of turning the aim, not of a shot: stops loop slot 1 (uVs00, uVs01)  (read from the code, not checked in the game)",names
 0x007d0aa0,plate,"constructor of the engine sound state (volume table, 16 voice flags)  (read from the code, not checked in the game)",names
 0x007d0af0,plate,"destructor of the engine sound state  (read from the code, not checked in the game)",names
 0x007d3a00,plate,"the VS's frame; ride effect only within 500 cm of the player  (read from the code, not checked in the game)",names
 0x007d47e0,plate,"pilot's climb motion and start point by side: 0x851 / 0x853, 0x854 when mRideWaitType is 2  (read from the code, not checked in the game)",names
-0x007d4c20,plate,"loop SE 0x14 in loop slot 1  (read from the code, not checked in the game)",names
-0x007d4c50,plate,"stops loop slot 1 and plays the end SE  (read from the code, not checked in the game)",names
+0x007d4c20,plate,"sound of turning the aim, not of a shot: loop SE 0x14 in loop slot 1  (read from the code, not checked in the game)",names
+0x007d4c50,plate,"sound of turning the aim, not of a shot: stops loop slot 1 and plays the end SE  (read from the code, not checked in the game)",names
 0x007d58b0,plate,"counts +0x1C3C down  (read from the code, not checked in the game)",names
 0x007d5920,plate,"asks for a shot (mShotReq bit 7) and adds 120 frames to the timer  (read from the code, not checked in the game)",names
 0x007d5990,plate,"uVs01 version  (read from the code, not checked in the game)",names
@@ -646,7 +646,7 @@ address,type,text,origin
 0x007eb5b0,plate,"breaks off the requested parts: shape off, debris, effects, SE  (read from the code, not checked in the game)",names
 0x007ec760,plate,"the VS's frame  (read from the code, not checked in the game)",names
 0x007eca60,plate,"pilot climbs in; resets the engine SE state first  (read from the code, not checked in the game)",names
-0x007ed770,plate,"uVs04 / uVs05: stops the loop, plays VS_0400 SE 1  (read from the code, not checked in the game)",names
+0x007ed770,plate,"sound of turning the aim, not of a shot: uVs04 / uVs05: stops the loop, plays VS_0400 SE 1  (read from the code, not checked in the game)",names
 0x007ee010,plate,"pilot's motion follows the VS's  (read from the code, not checked in the game)",names
 0x007eee10,plate,"mode 0 step 2  (read from the code, not checked in the game)",names
 0x007f0340,plate,"destructor body  (read from the code, not checked in the game)",names
@@ -1401,3 +1401,801 @@ address,type,text,origin
 0x00a04920,plate,"Dtor body of cWordID  (read from the code, not checked in the game)",names
 0x00a04940,plate,"Text of the word id from sWordIDManager; empty when unknown  (read from the code, not checked in the game)",names
 0x00a04ec0,plate,"Sets the id from a text: looks the word up, else adds it; -1 for none  (read from the code, not checked in the game)",names
+0x00403670,plate,"stores an MtString in a string property: releases the old one, counts the new one up, or calls the setter when it has one  (read from the code, not checked in the game)",names
+0x00404b40,plate,"Start, end and radius  (read from the code, not checked in the game)",names
+0x00404b80,plate,"Matrix and half size  (read from the code, not checked in the game)",names
+0x0040bfc0,plate,"joins a text onto a string (empty: takes it over), frees the old one  (read from the code, not checked in the game)",names
+0x0040d650,plate,"constructor (unit ""meter"", scale 1)  (read from the code, not checked in the game)",names
+0x00417fd0,plate,"Adds one pointer at the end; grows to 2n + 2 when full (count +4, capacity +8, data +0x10)  (read from the code, not checked in the game)",names
+0x00419880,plate,"Segment (start, end) against an oriented box (matrix, half size at +0x40): moves the segment into box space, asks 0x0064B7E0, turns the optional result segment back  (read from the code, not checked in the game)",names
+0x0041a0f0,plate,"Position of the point nearest to p along a ray (0 when the ray has no length)  (read from the code, not checked in the game)",names
+0x0041a240,plate,"Ray against a sphere: hit point, normal and distance  (read from the code, not checked in the game)",names
+0x0041a5d0,plate,"Ray against a capsule: the tube first, else the sphere at the end it meets  (read from the code, not checked in the game)",names
+0x0041acf0,plate,"Ray against a box, face by face; rayHitsOBB calls it in box space  (read from the code, not checked in the game)",names
+0x0041f3d0,plate,"Constructor from a description of the elements  (read from the code, not checked in the game)",names
+0x00420ee0,plate,"Fills the texture with one colour (ARGB)  (read from the code, not checked in the game)",names
+0x0042a790,plate,"walks the class tree below cArea; for every class that can be made: makes one object, stores its name (slot 10) and parent area (slot 9) in the area table, deletes it  (read from the code, not checked in the game)",names
+0x0042b040,plate,"setter of mpRenderTarget (+0x9C): swaps the texture and makes a depth texture ""SceneZBuffer"" of the same size (+0xA0)  (read from the code, not checked in the game)",names
+0x00430970,plate,"picks the screen rectangle +0x14..+0x20 from the mode byte +0x13: 0 full, 2..5 halves, 6..9 quarters; base is the render target or the screen size  (read from the code, not checked in the game)",names
+0x00430d40,plate,"releases the render target and depth of the 8 viewports, clears g_sCamera  (read from the code, not checked in the game)",names
+0x00438880,plate,"line against one collision triangle; keeps the nearest hit point and plane  (read from the code, not checked in the game)",names
+0x0043b350,plate,"goes down the packed collision tree and collects the triangles whose box touches the query box  (read from the code, not checked in the game)",names
+0x0043f8b0,plate,"sets the size of both lists of every node list whose bit is set in the mask (8 lists, 0xA4 each)  (read from the code, not checked in the game)",names
+0x00440b30,plate,"True when a sphere touches the stage  (read from the code, not checked in the game)",names
+0x00443350,plate,"frees and allocates the 8 node arrays (4 bytes a node) for a new size  (read from the code, not checked in the game)",names
+0x00443400,plate,"frees and allocates the 8 request arrays (0x14 bytes each) for a new size  (read from the code, not checked in the game)",names
+0x00443720,plate,"frees all node lists and makes the given number of new ones (0xA4 each)  (read from the code, not checked in the game)",names
+0x00443ff0,plate,"Value of one key of such a curve with its random spread  (read from the code, not checked in the game)",names
+0x004465f0,plate,"Value of an effect curve with 16 bit keys at a time  (read from the code, not checked in the game)",names
+0x00449850,plate,"waits for the renderer and makes the vertex buffers for that many particles (0x20 bytes each), then hands ranges out again  (read from the code, not checked in the game)",names
+0x00449d60,plate,"removes finished contexts and gives every other one its range of the vertex buffer; one that no longer fits is switched off (+0x330)  (read from the code, not checked in the game)",names
+0x00449e90,plate,"makes 6 vertex buffers of the given size for the particle ring  (read from the code, not checked in the game)",names
+0x0044a020,plate,"unmaps and releases the buffers and clears the ring  (read from the code, not checked in the game)",names
+0x0045c120,plate,"destructor body: stops the render thread and releases the device objects  (read from the code, not checked in the game)",names
+0x0045d8e0,plate,"writes the list of used shader combinations to shaderlog.slg  (read from the code, not checked in the game)",names
+0x0045f070,plate,"waits for the render thread and clears the per-frame draw buffers  (read from the code, not checked in the game)",names
+0x00463240,plate,"(re)creates the main colour and depth targets for the screen size and anti-aliasing; without anti-aliasing the depth is at least 2048 x 2048  (read from the code, not checked in the game)",names
+0x0046d5a0,plate,"finds a shader parameter by its name hash or adds it with a value buffer  (read from the code, not checked in the game)",names
+0x0046e650,plate,"puts the global shader values (test parameter, HDR curve and range, shared texture) into the draw context  (read from the code, not checked in the game)",names
+0x00489d00,plate,"draws debug text with a dark outline, 8 x 8 letters  (read from the code, not checked in the game)",names
+0x0049eb50,plate,"loads a light grid (magic EGTL, version 6): light sets, index table and grid cells  (read from the code, not checked in the game)",names
+0x004a7190,plate,"loads a render target texture description; size fixed or a share of the screen size  (read from the code, not checked in the game)",names
+0x004bda80,plate,"returns the position +0xD0 of a lock-on candidate  (read from the code, not checked in the game)",names
+0x004bdab0,plate,"World position of the joint  (read from the code, not checked in the game)",names
+0x004d2ac0,plate,"Sphere of the effect against the 6 planes of the view  (read from the code, not checked in the game)",names
+0x004d3430,plate,"Texture coordinates of a strip  (read from the code, not checked in the game)",names
+0x004d7ca0,plate,"Memory for the particles of the effect  (read from the code, not checked in the game)",names
+0x004d85c0,plate,"Sets the pointers inside one particle's memory  (read from the code, not checked in the game)",names
+0x004d8ac0,plate,"Start values of one new particle  (read from the code, not checked in the game)",names
+0x004d8e40,plate,"Time step of the effect from the frame rate, its speed and the slow factor; adds it up at +0x88 and gives whole frames at +0x7C  (read from the code, not checked in the game)",names
+0x004e4d60,plate,"Moves the points of a trail and holds each at the rest length from the one before  (read from the code, not checked in the game)",names
+0x00508980,plate,"Start values of one particle  (read from the code, not checked in the game)",names
+0x0051a5e0,plate,"Size of the additional memory per particle by kind  (read from the code, not checked in the game)",names
+0x00580a00,plate,"works out the 15 blur offsets and weights, across or down, and gives them to the shader  (read from the code, not checked in the game)",names
+0x00581680,plate,"draws the tone curve filter  (read from the code, not checked in the game)",names
+0x0058b9e0,plate,"captures the picture once, then draws it over the new one with mBlend  (read from the code, not checked in the game)",names
+0x0059ae80,plate,"fills GhostScaling and GhostColor from one of two presets  (read from the code, not checked in the game)",names
+0x0059d310,plate,"draws the fish eye filter with mCurvature  (read from the code, not checked in the game)",names
+0x0059f100,plate,"draws the contrast filter; mContrast becomes a scale and an offset  (read from the code, not checked in the game)",names
+0x005a7ae0,plate,"light at a point from the light grid times mColor (three colour channels of coefficients)  (read from the code, not checked in the game)",names
+0x005b3f20,plate,"the light's sphere (mEnd) touches a box; uPointLight and uPointShadowLight  (read from the code, not checked in the game)",names
+0x005b43c0,plate,"the light's cone (mCone, mEnd) touches a sphere; uSpotLight and uSpotShadowLight  (read from the code, not checked in the game)",names
+0x005b6720,plate,"cube map light with a falloff from the line mPosA-mPosB between mStart and mEnd  (read from the code, not checked in the game)",names
+0x005b89f0,plate,"world centre of the box from the six face distances, mCenter and mQuat  (read from the code, not checked in the game)",names
+0x005dc040,plate,"mirrors a position and a rotation left to right  (read from the code, not checked in the game)",names
+0x00614010,plate,"draws the sky material: two sky textures blended by mLerp  (read from the code, not checked in the game)",names
+0x00615050,plate,"draws the model and then its outline (mEdgeType, mEdgeColor, mEdgeWidth)  (read from the code, not checked in the game)",names
+0x0061bd00,plate,"current frame (+0x1C) as a rounded whole number  (read from the code, not checked in the game)",names
+0x0062ca40,plate,"moves the light with its parent joint and points it by angle or at a target  (read from the code, not checked in the game)",names
+0x0062f900,plate,"world centre of the box from the six face distances, mCenter and mQuat  (read from the code, not checked in the game)",names
+0x0062ff30,plate,"adds the properties shared by all water units (mFog, mRenderType)  (read from the code, not checked in the game)",names
+0x00636180,plate,"sets the freeze material's values (mTransmit, mSphereCenter, radius, band width)  (read from the code, not checked in the game)",names
+0x006368c0,plate,"destructor body: releases the textures  (read from the code, not checked in the game)",names
+0x00638ea0,plate,"sets the shape (blend shape) resource and works out the weighted vertex data  (read from the code, not checked in the game)",names
+0x006422c0,plate,"scales both convex parts and their matrices' positions by one factor  (read from the code, not checked in the game)",names
+0x006457d0,plate,"Rotation matrix to angles  (read from the code, not checked in the game)",names
+0x0064a260,plate,"a ray hits a box  (read from the code, not checked in the game)",names
+0x0064a4b0,plate,"Nearest point of a box to a point (box in EAX, point in ESI, result in EDI); true = the point is inside, then the result is on the nearest face  (read from the code, not checked in the game)",names
+0x0064cb00,plate,"1 when the distance of the sphere centre to the capsule's line is below both radii together  (read from the code, not checked in the game)",names
+0x0064dd20,plate,"Parameters of the nearest points of two endless lines, results through ESI / EDI  (read from the code, not checked in the game)",names
+0x0064dfd0,plate,"distance along a ray to a plane, the hit point and the plane; 1 = hit, 0 = parallel  (read from the code, not checked in the game)",names
+0x0064e110,plate,"Squared distance of a point to a segment; also gives the segment parameter 0..1  (read from the code, not checked in the game)",names
+0x0064e590,plate,"Parameters 0..1 of the nearest points of two segments, results through ESI / EDI  (read from the code, not checked in the game)",names
+0x0064f040,plate,"1 when the sphere (centre, radius) touches the segment  (read from the code, not checked in the game)",names
+0x00653270,plate,"deletes the current area, area and next area = none, state 0  (read from the code, not checked in the game)",names
+0x006532e0,plate,"state 0 runs the area, 1 ends and deletes it, 2 makes the next one through slot 10  (read from the code, not checked in the game)",names
+0x00653440,plate,"fills the debug menu ""AreaJump"": Reload and one entry per area  (read from the code, not checked in the game)",names
+0x00657120,plate,"also deletes the 16 cPlayer objects, then asks for area 0  (read from the code, not checked in the game)",names
+0x00657200,plate,"makes the 16 cPlayer objects the first time, then the area: 0 aInit, 1 aPlanetDemo, 2 aPlanetGame  (read from the code, not checked in the game)",names
+0x00657420,plate,"loads the effect set lists of a name table (ends with ""--END--"") and arcXml\system\sys_core  (read from the code, not checked in the game)",names
+0x006574d0,plate,"gives back up to 64 lists and the sys_core archive  (read from the code, not checked in the game)",names
+0x0065b620,plate,"is a point inside this zone record: event flags and the ""player"" condition first, then box (type 1) or sphere (type 2)  (read from the code, not checked in the game)",names
+0x0065bcc0,plate,"takes a free record (0x40 bytes), copies the shell data in and links it into the list  (read from the code, not checked in the game)",names
+0x0065bd70,plate,"nearest record in the list of shells near a position, with filters for team and owner  (read from the code, not checked in the game)",names
+0x0065c820,plate,"1 when a hit shape (sphere, capsule, box) of a unit in this frame's unit list (+0x4128, two halves, switch +0x4122) lies on the line. Skipped in network play (sNetwork +0xCC24 bit 1). Sight test 0x0099F3C0 asks it after the wall ray  (read from the code, not checked in the game)",names
+0x0065d910,plate,"writes ZZPack1\<name> (nativeXenon<name> with mUseShortPath)  (read from the code, not checked in the game)",names
+0x0065d950,plate,"writes ZZPack2\<name> (nativeXenon<name> with mUseShortPath)  (read from the code, not checked in the game)",names
+0x0065d990,plate,"true when one of the archive slots first..last has exactly this path  (read from the code, not checked in the game)",names
+0x0065dbc0,plate,"1 or 2: the archive slot that is empty or does not hold the current stage  (read from the code, not checked in the game)",names
+0x0065dd20,plate,"loads a stage's extra archive in the background: s412 m90_s412boss, s603 ma0_s603boss, s612 d60x01  (read from the code, not checked in the game)",names
+0x0065e090,plate,"empties archive slots 3 and 4; a slot marked with bit 1 keeps its archive  (read from the code, not checked in the game)",names
+0x006625a0,plate,"Reads a Havok file from memory and adds its bodies to the world (creates the world when there is none)  (read from the code, not checked in the game)",names
+0x006653c0,plate,"Creates the Havok world once: gravity -9.8 and the big walls around it  (read from the code, not checked in the game)",names
+0x006682a0,plate,"makes the loading, the info and the alert screen (uIdNowLoading00, uIdExposition00, uIdAlert00) on line 0x1A  (read from the code, not checked in the game)",names
+0x00668850,plate,"info text: kind -1, dispFlag and isFromPda off  (read from the code, not checked in the game)",names
+0x00668a70,plate,"battle points of the own team for the HUD, at most the start value  (read from the code, not checked in the game)",names
+0x00668b30,plate,"is player model n (0..10) unlocked in colour m (0..3)  (read from the code, not checked in the game)",names
+0x00669630,plate,"empties items, requests, results and work buffers  (read from the code, not checked in the game)",names
+0x0066ddb0,plate,"asks for an item to be taken (request kind 0)  (read from the code, not checked in the game)",names
+0x0066df20,plate,"asks for an item to be created (request kind 5)  (read from the code, not checked in the game)",names
+0x0066e120,plate,"asks for an item to be dropped (request kind 3)  (read from the code, not checked in the game)",names
+0x006789e0,plate,"Fills mesh n from a way resource: nodes, boxes, up to 15 links per node, node flags +0x78; a factory argument chooses the node class  (read from the code, not checked in the game)",names
+0x00678d50,plate,"Deletes the 3 route tables (+0x48), count +0x44 = 0  (read from the code, not checked in the game)",names
+0x00678f70,plate,"Empties every mesh (+0x34 count, +0x40) and deletes the array  (read from the code, not checked in the game)",names
+0x00679270,plate,"Slot 5: empties the search queue (+0x28), every mesh and the route tables  (read from the code, not checked in the game)",names
+0x0067f5f0,plate,"Removes the 16 body groups at +0x300064 and lets go of their file (+0x3000A4) and material table (+0x3000A8)  (read from the code, not checked in the game)",names
+0x0067f750,plate,"Lets go of the loaded stage collision file and loads another one with its material table; used by uOm8312 and mission script 131  (read from the code, not checked in the game)",names
+0x0067fd50,plate,"seeds the game's random generator under the lock  (read from the code, not checked in the game)",names
+0x00680a00,plate,"mIsOpenSp00: any mission cleared; mIsOpenSp01: sInfoManager +0x889; mIsOpenSp02: at least 3 of the 11 missions have all target marks; mIsOpenEventView: a finished campaign  (read from the code, not checked in the game)",names
+0x00680b10,plate,"language from HKCU\Software\Valve\Steam ""Language"", compared with 7 names; 1 (English) when missing  (read from the code, not checked in the game)",names
+0x00687460,plate,"turns pad buttons into game action bits with the player's button layout  (read from the code, not checked in the game)",names
+0x0068a5a0,plate,"value of one input code: keys below 0xB0, mouse axes 0xB0-0xB4, mouse buttons 0xB5-0xBA  (read from the code, not checked in the game)",names
+0x0068a670,plate,"turns the keyboard and mouse bindings into pad buttons and sticks  (read from the code, not checked in the game)",names
+0x0068eae0,plate,"plays the ground sound of a tracked or hover VS at an interval that follows its speed, and sets its volume  (read from the code, not checked in the game)",names
+0x00696b00,plate,"fog of the scene boxes: picks the zone of the player / camera, water fog under water, and blends  (read from the code, not checked in the game)",names
+0x00699c40,plate,"pad rumble from a point: strength falls with the distance  (read from the code, not checked in the game)",names
+0x00699f40,plate,"camera shake from a point: strength falls with the distance  (read from the code, not checked in the game)",names
+0x0069d540,plate,"title side: loads the title archive, then makes the demo object for sPlayerMgr +0x84 (0 title, 2 start-up, 3..6, 8) and runs it  (read from the code, not checked in the game)",names
+0x0069dbe0,plate,"s502 only, side 1: true at x <= -80200 and y <= -10400  (read from the code, not checked in the game)",names
+0x0069df10,plate,"fills the debug menu with the missions and stages of the table 0x00B58140  (read from the code, not checked in the game)",names
+0x0069f250,plate,"logo screen: wait, fade in, hold, fade out, end  (read from the code, not checked in the game)",names
+0x0069fd90,plate,"draws the debug cross cursor and the drag box  (read from the code, not checked in the game)",names
+0x006a1890,plate,"message number of the weapon used for a kill  (read from the code, not checked in the game)",names
+0x006a3930,plate,"puts one online message on screen  (read from the code, not checked in the game)",names
+0x006a3d10,plate,"builds the kill message from victim, killer and weapon  (read from the code, not checked in the game)",names
+0x006aa520,plate,"moves the light with its joint or effect and runs its fade in / hold / fade out  (read from the code, not checked in the game)",names
+0x006aafd0,plate,"The four type bytes +0xB85 kind, +0xB86 model, +0xB87, +0xB88 variant as one number (kind on top)  (read from the code, not checked in the game)",names
+0x006ab1f0,plate,"cInfoGame::addNetDeath with the lock around it  (read from the code, not checked in the game)",names
+0x006ab840,plate,"online: sends the broken part bits of the unit (packet 0x1C)  (read from the code, not checked in the game)",names
+0x006ab940,plate,"drops every weapon slot except slot 6  (read from the code, not checked in the game)",names
+0x006abad0,plate,"online, receiving side: picks from the received packets the next one to carry out (by kind, then newest), 0 if it is older than the last one done  (read from the code, not checked in the game)",names
+0x006acb80,plate,"online: fills the packet for a shot: position, shot points, target and the weapons of the two hands  (read from the code, not checked in the game)",names
+0x006ad580,plate,"gives control back from the VS to the human pilot (character pointer, unit lines, life)  (read from the code, not checked in the game)",names
+0x006aecf0,plate,"online: moves a remote player's unit to the received position, spread over 10 to 60 frames  (read from the code, not checked in the game)",names
+0x006b06e0,plate,"blend timer +0x50 of +0x54 runs down; moves the camera's position and target from start (+0x10, +0x30) to end (+0x20, +0x40); true while running  (read from the code, not checked in the game)",names
+0x006b0ce0,plate,"how solid the followed unit is drawn (0..1) from the distance camera - unit: steps 0 solid, 1 fading out, 2 invisible, 3 fading in; mLenStart / mLenMin / mLenReturn times mLenScale. Stage 850 caps the margin at 10 %  (read from the code, not checked in the game)",names
+0x006b1150,plate,"mode 8: fixed camera, position +0xA40 and target +0xA50 from two vec3s  (read from the code, not checked in the game)",names
+0x006b28e0,plate,"biggest offset of the 16 quakes for position and target, sign flips every frame  (read from the code, not checked in the game)",names
+0x006b3350,plate,"mTimerNow runs down, mParam (+0x18, 5 floats) = blend of mParamOld (+0x2C) and mParamNext (+0x40); true while blending  (read from the code, not checked in the game)",names
+0x006b3940,plate,"sets the capsule above the unit's joint the camera follows  (read from the code, not checked in the game)",names
+0x006b3e00,plate,"sets the camera's collision capsule from the centre toward the camera position (mLenMax long)  (read from the code, not checked in the game)",names
+0x006b3fb0,plate,"puts the camera at the adjusted position +0x80, or on the centre-camera line at the wanted distance when that is shorter  (read from the code, not checked in the game)",names
+0x006b4740,plate,"keeps the sight point between the highest (+0x3C) and lowest (+0x40) pitch sine, distance unchanged  (read from the code, not checked in the game)",names
+0x006b4f10,plate,"fades the followed uCharacter by calcTransparency; result 2 / 3 = it just turned invisible / starts to come back  (read from the code, not checked in the game)",names
+0x006b5690,plate,"step 1; starts the view the camera option asks for: view 0 / 1 normally, 4 / 5 in sniper mode (sInfoManager +0x38)  (read from the code, not checked in the game)",names
+0x006b5c80,plate,"pushes mSightPos by mBlowBack (+0x340) in camera space, scaled mBlowBackTime / Max (+0x3AC / +0x3B0), keeps the distance  (read from the code, not checked in the game)",names
+0x006b5e20,plate,"puts the camera's attack line: starts at the point of mFirePos' line nearest to the camera, mFireRange long, owner = the followed unit  (read from the code, not checked in the game)",names
+0x006b7a40,plate,"keeps the sight's yaw within +0x3B8 of the base angle +0x3B4; true when it had to  (read from the code, not checked in the game)",names
+0x006b7e20,plate,"only when the followed unit is a VS: mCtrlCamVSTimer +0x3CC and the switch between the VS's two views  (read from the code, not checked in the game)",names
+0x006b9710,plate,"moves centre, sight, camera and target by one vector  (read from the code, not checked in the game)",names
+0x006bb770,plate,"mode 4: blends the camera from where it is to its normal place behind the sight in the given time  (read from the code, not checked in the game)",names
+0x006bbbd0,plate,"mode 3: the camera stops where it is (5 cm above water found within 10 m) and only looks after the falling unit  (read from the code, not checked in the game)",names
+0x006bc530,plate,"puts the camera straight behind the followed model turned by an angle, at mPosDist / mTgtDist (or at mInitCameraPos when given)  (read from the code, not checked in the game)",names
+0x006bcc90,plate,"mode 1 step: sight and camera follow the centre, blow back, SightControl (x 0.8 in sniper mode), camera behind the sight  (read from the code, not checked in the game)",names
+0x006bd020,plate,"mode 2 step: turns the sight by +0x410 per frame until the time +0x414 is over, then mode 1  (read from the code, not checked in the game)",names
+0x006bd550,plate,"mode 3 step: ChangePos::update, the sight follows the camera's target  (read from the code, not checked in the game)",names
+0x006bd5a0,plate,"mode 4 step: moves the end of the blend with the unit, ChangePos::update, back to mode 1 when done  (read from the code, not checked in the game)",names
+0x006bd750,plate,"mode 5 step: the camera stays, looks at the followed model + mFollowTgtOfs  (read from the code, not checked in the game)",names
+0x006bdb00,plate,"mode 6 step: camera = model + mFollowPosOfs, target = model + mFollowTgtOfs  (read from the code, not checked in the game)",names
+0x006bddd0,plate,"mode 7 step: the sight is forced to the model's facing, camera behind it  (read from the code, not checked in the game)",names
+0x006be070,plate,"mode 8 step: camera at +0xA40, target at +0xA50  (read from the code, not checked in the game)",names
+0x006be400,plate,"mode 9 step: the sight moves 20 % per frame (times delta time) toward the point +0xA50  (read from the code, not checked in the game)",names
+0x006be620,plate,"mode 10 step: watches the unit fall into the abyss (mAbyssRno): looks at it until its flag +0xBEC bit 0 is set, then holds the view  (read from the code, not checked in the game)",names
+0x006bebc0,plate,"takes last frame's quake offsets (mQuakeAddPos / mQuakeAddTgt) off the camera again  (read from the code, not checked in the game)",names
+0x006becd0,plate,"when a quake is active: works out the shake offsets and adds them to camera position and target, else clears them  (read from the code, not checked in the game)",names
+0x006bfa60,plate,"VS camera timer and view blend, then copies the current view into mTgtDist, mCenterOfs and the zoom values  (read from the code, not checked in the game)",names
+0x006bfd90,plate,"lowers the camera centre when something is above the unit (two sphere casts up), other heights when crouching / in a VS  (read from the code, not checked in the game)",names
+0x006c02c0,plate,"sphere cast from the centre to the camera: shortens the distance on a hit or under water, comes back with mSpd  (read from the code, not checked in the game)",names
+0x006c0bf0,plate,"runs CenterAdjust, moves the camera by the change, then runs PosAdjust  (read from the code, not checked in the game)",names
+0x006c1980,plate,"online: step machine that asks the item manager for the player's two start weapons, waits for the answer and equips them  (read from the code, not checked in the game)",names
+0x006c27f0,plate,"sniper / view toggles on the camera and the unit's own camera limits (slots 294 to 301) copied to the camera  (read from the code, not checked in the game)",names
+0x006c4170,plate,"Condition 0x60000018 n: weapon in slot 0 (unit +0xDB0) has kind n (first byte of its parameters +0x1994)  (read from the code, not checked in the game)",names
+0x006c56a0,plate,"Command 0x6000000F: path goal (unit +0x1160) = position of the local player's unit; false when there is none  (read from the code, not checked in the game)",names
+0x006c5a60,plate,"Insertion sort of node numbers by their distances, smallest first (two arrays, first, last)  (read from the code, not checked in the game)",names
+0x006c6f50,plate,"After a death: follows the hit back to the shooter, stores killer player number (+0x89, 0xFF = none) and killer type code (+0x8C); a kill of team 1 on a team 3 unit adds 1 to the human / VS / Akrid kill count  (read from the code, not checked in the game)",names
+0x006c8810,plate,"Nearest Vital Suit within 300 cm: with +0xEBA set starts act (2, 0x15) on it, else asks for it (cItemPost 1) and gives the ride command; also command 0x60000023  (read from the code, not checked in the game)",names
+0x006c88f0,plate,"Condition 0x60000003 n: a character of the unit's own class is within n cm of the unit's path goal (+0x1160)  (read from the code, not checked in the game)",names
+0x006c8a40,plate,"Condition 0x60000013 n: a live shell (uShellModel or uShellEffect, unit line +0x1C4) is within n cm  (read from the code, not checked in the game)",names
+0x006c8f00,plate,"Command 0x60000003: move direction (+0xC60) = level direction to the move target +0xC80  (read from the code, not checked in the game)",names
+0x006c9190,plate,"Command 0x60000004: move direction (+0xC60) = level direction to the path goal +0x1160  (read from the code, not checked in the game)",names
+0x006ca260,plate,"Command 0x60000011 / condition 0x60000049: way to a node with flag 0x1000000 that is farther from the local player and has scenery between  (read from the code, not checked in the game)",names
+0x006ca310,plate,"Command 0x60000013 / condition 0x6000004A: way to a flagged node away from the nearest kind-2 record of sBattle (grenades put themselves there)  (read from the code, not checked in the game)",names
+0x006ca3c0,plate,"Command 0x60000014 / condition 0x6000004B: as pathAwayFromGrenade, with scenery between  (read from the code, not checked in the game)",names
+0x006ca470,plate,"Command 0x60000016 / condition 0x6000004C: way to a flagged node away from the unit's point +0x1200  (read from the code, not checked in the game)",names
+0x006ca4e0,plate,"Command 0x6000001C / condition 0x6000004F: way to the flagged node farthest from the move target +0xC80 (farther than the unit itself)  (read from the code, not checked in the game)",names
+0x006caa30,plate,"Command 0x60000017 / condition 0x6000004D: as pathAwayFromPoint1200, with scenery between  (read from the code, not checked in the game)",names
+0x006caaa0,plate,"Command 0x6000001B / condition 0x6000004E: way to the flagged node nearest to the move target +0xC80  (read from the code, not checked in the game)",names
+0x006cab00,plate,"Command 0x6000001D / condition 0x60000050: the same, with scenery between  (read from the code, not checked in the game)",names
+0x006cab60,plate,"Command 0x6000001E / condition 0x60000051: the same, with scenery between  (read from the code, not checked in the game)",names
+0x006d0090,plate,"Script op 0x24: wait timer +0xDF8 goes down by the frame step; the read position stays until it is 0  (read from the code, not checked in the game)",names
+0x006d09c0,plate,"constructor  (read from the code, not checked in the game)",names
+0x006d0aa0,plate,"carries out the reserved action (+0x1D) of a player in a VS: get off, turn into the other form and so on, only when the unit is free  (read from the code, not checked in the game)",names
+0x006d1c50,plate,"the weapon can't fire: no rounds left, or for an energy weapon in a VS the pilot has no energy  (read from the code, not checked in the game)",names
+0x006d6fe0,plate,"on-foot actions from the pad's action buttons  (read from the code, not checked in the game)",names
+0x006da060,plate,"starts a blend of the player's camera to another view table (VS form change)  (read from the code, not checked in the game)",names
+0x006da340,plate,"pick-up and get-off button in a VS: takes weapons left / right or gets off when allowed, plays the refuse sound if not  (read from the code, not checked in the game)",names
+0x006dd130,plate,"fire input of the uVs03 type: asks slot 61 for each weapon slot  (read from the code, not checked in the game)",names
+0x006dd1c0,plate,"fire button of one weapon slot for the uVs03 type  (read from the code, not checked in the game)",names
+0x006dd330,plate,"true while the unit is in mode 0 and busy with action (0, 0xA)  (read from the code, not checked in the game)",names
+0x006dd490,plate,"hit reaction of a player's uVs04 type  (read from the code, not checked in the game)",names
+0x006dd740,plate,"hit reaction of a player's uVs20 type  (read from the code, not checked in the game)",names
+0x006de3d0,plate,"true while the unit is in mode 0 and busy with action (0, 0xA)  (read from the code, not checked in the game)",names
+0x006e2150,plate,"Move direction (+0xC60) = level direction to a point, turned back by the unit's own yaw  (read from the code, not checked in the game)",names
+0x006e2d70,plate,"Target choice in think state 0x82 (slot 36): variants 2..7 choose nothing, the others do as cThinkEnemy  (read from the code, not checked in the game)",names
+0x006e7b00,plate,"Target choice in think state 0x85 (slot 39): drops the target when it may not be one (slot 40) or stays unseen longer than the lost time; sight asked every 5th frame  (read from the code, not checked in the game)",names
+0x006e85a0,plate,"Number of the way point (+0x210C, count +0x2128, each xyz + radius) whose circle holds the unit, or -1  (read from the code, not checked in the game)",names
+0x006e8640,plate,"How many of the parts 0..3 are not broken  (read from the code, not checked in the game)",names
+0x006e8690,plate,"How many of the parts 4..7 are not broken  (read from the code, not checked in the game)",names
+0x006e8c60,plate,"Condition 0xB n: within 1000 cm of place n (+0x2120, xyz + yaw) and turned to its yaw within 682 (60 degrees), and the target not in the low boxes  (read from the code, not checked in the game)",names
+0x006e8f60,plate,"Condition 0x27: something within 30 m above joint 3, 8 or 0x32  (read from the code, not checked in the game)",names
+0x006e9050,plate,"True when the angle at a joint between the root's direction and the target is below a limit; needs a target (+0xDAC)  (read from the code, not checked in the game)",names
+0x006e9130,plate,"Unit normal of the triangle (a, b, c)  (read from the code, not checked in the game)",names
+0x006e92e0,plate,"1 when the point lies inside the triangle, by the sign of the three edge tests against the normal  (read from the code, not checked in the game)",names
+0x006e9900,plate,"Condition 0x1A: target in the 25 m quad 0x00C7D2F0, not in a box, 70 m ahead of joint 0 free, and the last way point was 0 or 2  (read from the code, not checked in the game)",names
+0x006ea450,plate,"Next way point in the walking direction (+0x2108 picks up or down) that is within 135 degrees, not blocked and outside its own radius; -1 = none  (read from the code, not checked in the game)",names
+0x006ec4c0,plate,"Timer +0x2104 = n - 90..n + 90 (random, scaled by the frame step)  (read from the code, not checked in the game)",names
+0x006ed540,plate,"Death act of several Akrid: the base class's answer, but act 0 instead of a special one, and 0xF when +0xBEC bit 4 is set  (read from the code, not checked in the game)",names
+0x006ed750,plate,"Bits: which of the unit's two partners (+0x1B60) the local player's camera sees (joint 6, 1 m)  (read from the code, not checked in the game)",names
+0x006f5e90,plate,"True when there is no ground (0xFE) n cm along the move direction, searched 5 m up and down  (read from the code, not checked in the game)",names
+0x006fdc50,plate,"Takes the shooter of the last hit as the target when he is of team 1 and of a fitting kind; think state goes to 0x84 (0x85 when already 0x84)  (read from the code, not checked in the game)",names
+0x006fede0,plate,"Two thermal energy drops nearer than size x 250 + 90 each run together: meeting point weighted by their amounts  (read from the code, not checked in the game)",names
+0x006ffda0,plate,"area number of the unit from the ground material bits 16-19 (mAreaStageNo), with special cases for s411 and s412  (read from the code, not checked in the game)",names
+0x00700120,plate,"puts the unit's mark on the radar with position and kind  (read from the code, not checked in the game)",names
+0x00700c70,plate,"picking up this weapon makes sense: not the same as the one in that slot, or the spare rounds of that one are not full  (read from the code, not checked in the game)",names
+0x007012d0,plate,"turns one body collision node on or off  (read from the code, not checked in the game)",names
+0x007024a0,plate,"ray against the stage: returns the ground material and the hit point  (read from the code, not checked in the game)",names
+0x00703830,plate,"the ground material kills this unit (abyss kinds)  (read from the code, not checked in the game)",names
+0x00703880,plate,"kills the unit by falling: sets mAbyssType and takes all life  (read from the code, not checked in the game)",names
+0x00703c20,plate,"loads a Havok constraint layout  (read from the code, not checked in the game)",names
+0x00703c60,plate,"loads a Havok link collision  (read from the code, not checked in the game)",names
+0x00703d50,plate,"sets drawing and shadow of the unit from its flags  (read from the code, not checked in the game)",names
+0x0070cc40,plate,"finds a data post within a radius and less than 1 m height difference  (read from the code, not checked in the game)",names
+0x0070dd60,plate,"hit effect at the point of the attack record +0x10EC of the unit  (read from the code, not checked in the game)",names
+0x0070e0e0,plate,"being hit alerts nearby enemies that can hear it: mHitInfoRemain += 60, mpHitInfoChar = who  (read from the code, not checked in the game)",names
+0x00710da0,plate,"Nearest live character of team 2, with its distance; asks for sight when wanted  (read from the code, not checked in the game)",names
+0x00710f20,plate,"Nearest live uHuman of team 3, with its distance; asks for sight when wanted  (read from the code, not checked in the game)",names
+0x007113e0,plate,"Nearest live Vital Suit of team 3, with its distance; asks for sight when wanted  (read from the code, not checked in the game)",names
+0x00713230,plate,"a shot landing at a point alerts enemies that can hear it: mHitInfoRemain, mpHitInfoChar  (read from the code, not checked in the game)",names
+0x00714890,plate,"draws the unit's model parts with material changes  (read from the code, not checked in the game)",names
+0x00726940,plate,"Walk act  (read from the code, not checked in the game)",names
+0x00728220,plate,"True when the Havok material under it is 0 or 1 (it can burrow there)  (read from the code, not checked in the game)",names
+0x00728610,plate,"Stage line from 2.5 m above to 2.5 m below it; sets its height to the ground found  (read from the code, not checked in the game)",names
+0x00728a90,plate,"Dying: effects and sound, by frozen or not and by its kind (+0x2328)  (read from the code, not checked in the game)",names
+0x0072d0b0,plate,"Moves underground to a point, shakes the ground every 10 frames  (read from the code, not checked in the game)",names
+0x0072d540,plate,"Moves underground to the target, shakes the ground every 10 frames  (read from the code, not checked in the game)",names
+0x0072da70,plate,"Drops thermal energy at a body part  (read from the code, not checked in the game)",names
+0x0072f3b0,plate,"Dead: effect by frozen or not  (read from the code, not checked in the game)",names
+0x0072f560,plate,"Moves its hit shapes by +-20 cm  (read from the code, not checked in the game)",names
+0x00730ab0,plate,"Creates the flying piece of a broken part  (read from the code, not checked in the game)",names
+0x00735920,plate,"Act 1: waits 180-579 frames  (read from the code, not checked in the game)",names
+0x00735f00,plate,"Flight point +0x1A50: 7 m along the player camera's direction, +-1.5 m sideways, 2 m up  (read from the code, not checked in the game)",names
+0x00739100,plate,"Stand act  (read from the code, not checked in the game)",names
+0x00739370,plate,"Act 2: turns to its flight point  (read from the code, not checked in the game)",names
+0x007395d0,plate,"Act 3: flies to its point; ends within 4 m, after 210 frames or on contact  (read from the code, not checked in the game)",names
+0x007398e0,plate,"Act 4: flies with speed 0.5  (read from the code, not checked in the game)",names
+0x00739be0,plate,"Act 5: flies with speed 1  (read from the code, not checked in the game)",names
+0x00739ee0,plate,"Act 6: flies with speed 1 and turns slowly  (read from the code, not checked in the game)",names
+0x0073a1e0,plate,"Act 7: flies with speed 2 to a new random point  (read from the code, not checked in the game)",names
+0x0073a580,plate,"Act 8: turn act  (read from the code, not checked in the game)",names
+0x0073a800,plate,"Act 9: turn act  (read from the code, not checked in the game)",names
+0x0073aa80,plate,"Act 10: turns to the target  (read from the code, not checked in the game)",names
+0x0073c510,plate,"Copy constructor  (read from the code, not checked in the game)",names
+0x0073ff30,plate,"Dives into the ground  (read from the code, not checked in the game)",names
+0x00741f70,plate,"A hit shape was hit: hit reaction, and the core under that shape bursts  (read from the code, not checked in the game)",names
+0x007427d0,plate,"While +0x1A30 is set: shells and effects from the joints of the broken parts, +0x1A32 times, every 2, 3 or 10 frames by motion  (read from the code, not checked in the game)",names
+0x007435e0,plate,"Plays one of its sounds at a joint  (read from the code, not checked in the game)",names
+0x00744cf0,plate,"When it goes away it tells its parent uAk1A (+0x1B70 minus 1)  (read from the code, not checked in the game)",names
+0x00745880,plate,"A hit shape was hit: hit reaction, and the core under that shape bursts  (read from the code, not checked in the game)",names
+0x00745db0,plate,"Runs down the timers of its contacts  (read from the code, not checked in the game)",names
+0x00745f90,plate,"Dead: effect by frozen or not  (read from the code, not checked in the game)",names
+0x00746ce0,plate,"Act 9 of mode 0: goes up for 30 frames, 5 cm a frame or by its parameter 3, while turning to the target  (read from the code, not checked in the game)",names
+0x00746e50,plate,"Holds on to a player and takes 5 thermal energy every 30 frames; lets go after more than 100 or when the player has none left  (read from the code, not checked in the game)",names
+0x00749d80,plate,"Flight helper (+0x1BE0): one step of the move  (read from the code, not checked in the game)",names
+0x00749ec0,plate,"Flight helper: up and down while hovering, 120 frames a cycle  (read from the code, not checked in the game)",names
+0x0074b5b0,plate,"Picks flight motions 0x10-0x13 by the direction of the move  (read from the code, not checked in the game)",names
+0x0074e360,plate,"Flight helper: speed up and slow down  (read from the code, not checked in the game)",names
+0x0074fb70,plate,"Flight helper: pushed back, 50 frames  (read from the code, not checked in the game)",names
+0x0074fcb0,plate,"Flight helper: flies to a point  (read from the code, not checked in the game)",names
+0x00755100,plate,"Turn act  (read from the code, not checked in the game)",names
+0x00756430,plate,"Starts the effects that stay on the body  (read from the code, not checked in the game)",names
+0x00757b70,plate,"Camera quake and pad vibration every 10 frames while rolling  (read from the code, not checked in the game)",names
+0x0075a690,plate,"Down: stays in motion 0x73 until timer +0xBF0 has run out, then gets up with motion 7 and a ground effect  (read from the code, not checked in the game)",names
+0x0075a960,plate,"Broken part 0 grows back with 40 % of its life (5000 -> 2000)  (read from the code, not checked in the game)",names
+0x0075ab30,plate,"Broken part 1 grows back with 40 % of its life (5000 -> 2000)  (read from the code, not checked in the game)",names
+0x0075ad00,plate,"Blast around its own body  (read from the code, not checked in the game)",names
+0x0075b2d0,plate,"Mode 3 act 2, its flinch points are used up: motion 0x6D, refills the points, then the loop 0x72 for +0x1B5C frames  (read from the code, not checked in the game)",names
+0x0075d060,plate,"Switches its attack shapes on and off by arm  (read from the code, not checked in the game)",names
+0x0075d8f0,plate,"Creates a uShellEffectA0 at joint 0x13 or 0x19  (read from the code, not checked in the game)",names
+0x0075e160,plate,"Falls and drops 500 thermal energy  (read from the code, not checked in the game)",names
+0x0075e500,plate,"Leaves the carcass uOm4022; bits say which parts are still on it  (read from the code, not checked in the game)",names
+0x0075e6e0,plate,"Object comes down from the ceiling above a point; the point is never nearer to it than 27 m  (read from the code, not checked in the game)",names
+0x00760260,plate,"Dead: leaves the carcass, sound, effects also for each part that is not broken  (read from the code, not checked in the game)",names
+0x00761c00,plate,"Lets objects fall at the target; the point is kept between 29 and 43 m from itself  (read from the code, not checked in the game)",names
+0x00766fa0,plate,"Fires one shell  (read from the code, not checked in the game)",names
+0x007675a0,plate,"Blast around its own body  (read from the code, not checked in the game)",names
+0x00768300,plate,"Lands on the ground  (read from the code, not checked in the game)",names
+0x007698b0,plate,"Keeps the body out of walls and floor  (read from the code, not checked in the game)",names
+0x0076a0c0,plate,"Mode 3 act 0x80: blown back  (read from the code, not checked in the game)",names
+0x0076a7a0,plate,"Mode 4 act 0x84: blown back and dead  (read from the code, not checked in the game)",names
+0x00772ff0,plate,"Position of joint 0, one metre higher  (read from the code, not checked in the game)",names
+0x00773ca0,plate,"Aim point +0x2BB0: turns to the target by at most 45 degrees; without a target 100 m straight ahead  (read from the code, not checked in the game)",names
+0x007749f0,plate,"Writes the twelve stored rotations (+0x1BF0) into the joints from 0x3D on  (read from the code, not checked in the game)",names
+0x00774cc0,plate,"Keeps the world positions of some joints (+0x2AE0 and after)  (read from the code, not checked in the game)",names
+0x00778840,plate,"Act 0x1A of mode 1: motion 0x4D, then the loop 0x4E at speed 1.25 with a quake every 10 frames until something ends it  (read from the code, not checked in the game)",names
+0x00778970,plate,"Acts 0x1B-0x1E of mode 1: motion 0x52 or 0x53 with a turn of 270 or 90 degrees at a given speed; quake flag from frame 34  (read from the code, not checked in the game)",names
+0x00779630,plate,"Fills the twelve stored rotations (+0x1B30 and +0x1BF0) from a table of angles  (read from the code, not checked in the game)",names
+0x0077f580,plate,"Acts 7 and 8 of mode 1: from frame 40 six shells, one every 5 frames, of kind 0xB or 0xC; only while the target is on that side  (read from the code, not checked in the game)",names
+0x0077f710,plate,"Act 0xB of mode 1: motions 0x38-0x3A, beam of kind 4 while the head follows the aim point  (read from the code, not checked in the game)",names
+0x0077f860,plate,"Act 0xC of mode 1: like the act before with beam kind 6 and shells 0xF and 0x10 every 5 frames  (read from the code, not checked in the game)",names
+0x00780d70,plate,"Acts 5 and 6 of mode 1: from frame 30 six volleys of the shells 0xD and 0xE, one every 5 frames  (read from the code, not checked in the game)",names
+0x00780ef0,plate,"Acts 9 and 10 of mode 1: like actSideShells, with a second round of six from frame 95  (read from the code, not checked in the game)",names
+0x00781ea0,plate,"Acts 6-9 of mode 2: turns by 90 or 270 degrees with a turn motion, then sets the new direction  (read from the code, not checked in the game)",names
+0x00782ce0,plate,"Act 0x12 of mode 2: walk motion backwards until 31 m from its starting point  (read from the code, not checked in the game)",names
+0x00784760,plate,"Act 0xD of mode 0: looks for the wall 5 m ahead and starts there; fixed places and detection range 7000 in stage 402  (read from the code, not checked in the game)",names
+0x007871e0,plate,"Effect on the ground at its place (0) or 7.4 m ahead (1)  (read from the code, not checked in the game)",names
+0x00787520,plate,"Effect 0x4000086 on the ground 7.4 m ahead  (read from the code, not checked in the game)",names
+0x0078bc10,plate,"Turn act, ends after 45 frames  (read from the code, not checked in the game)",names
+0x0078cb90,plate,"Death acts of mode 4: 85 frames with sparks at random points, then the burst effect  (read from the code, not checked in the game)",names
+0x00791df0,plate,"Act 0x1B of mode 1: creates one uShellEffectB9; its direction is the player's position itself, not the way to the player; waits 200 frames  (read from the code, not checked in the game)",names
+0x00792810,plate,"Act 0xE of mode 0: flies to a point of a route table; closer than 1.2 m counts as arrived (+0x1A3F)  (read from the code, not checked in the game)",names
+0x007940d0,plate,"Turns the target point into its own frame and tests a fixed box (18 m / 20 m sideways, 20 m back, 30 m ahead); mirrored for act 0xC  (read from the code, not checked in the game)",names
+0x007942b0,plate,"Timers +0x1BCC of the four broken legs; effect and sound start 205 frames before the end  (read from the code, not checked in the game)",names
+0x00794460,plate,"(leg 0..3): gives the leg its parts back  (read from the code, not checked in the game)",names
+0x00794620,plate,"looks at the four legs (parts 0x0F, 0x13, 0x11, 0x15): when one is gone and its timer has run out, regrowLeg  (read from the code, not checked in the game)",names
+0x00797510,plate,"Sprays an amount of thermal energy around a direction in sixteen pickups  (read from the code, not checked in the game)",names
+0x007999f0,plate,"Act 0x2B of mode 1: motion 0x4B with five slams at frames 60-130, quake and effect at joint 0x13  (read from the code, not checked in the game)",names
+0x0079ab40,plate,"Leg 0-3 comes off: hides it, shows the stump, sprays thermal energy, starts the 1800 frame timer to grow back  (read from the code, not checked in the game)",names
+0x0079bd00,plate,"Dead: effect and sound by frozen or not  (read from the code, not checked in the game)",names
+0x0079c2c0,plate,"Its attack hit a Vital Suit: keeps the suit (+0x1AD0), the joint and the local point to stay on it  (read from the code, not checked in the game)",names
+0x0079e0c0,plate,"Camera quake and pad vibration every 10 frames while rolling  (read from the code, not checked in the game)",names
+0x0079e180,plate,"Roll ends at something: strong quake, vibration and ground effect by material  (read from the code, not checked in the game)",names
+0x007a0e40,plate,"Drops 250 thermal energy at a hit shape, moving along the shape's direction  (read from the code, not checked in the game)",names
+0x007a1f50,plate,"Creates the object that stays when it is dead; its size grows with +0x1A80  (read from the code, not checked in the game)",names
+0x007a48f0,plate,"Starts six effects that stay on the body  (read from the code, not checked in the game)",names
+0x007a4f10,plate,"Dead: effects by frozen or not, by +0x1BA0 and by each part that is not broken  (read from the code, not checked in the game)",names
+0x007a65c0,plate,"Point on the ground under the body (+0x1B70, found +0x1B80, material +0x1154); dust there while it flies  (read from the code, not checked in the game)",names
+0x007ad570,plate,"Leads one held uAk05 along the points of its path table; true = still on the way  (read from the code, not checked in the game)",names
+0x007ad850,plate,"Second motion layer (5, 0x64, 0x65) by what its children do  (read from the code, not checked in the game)",names
+0x007ad970,plate,"Hides its body parts except 10 and 12 and shows the two frozen ones  (read from the code, not checked in the game)",names
+0x007adf50,plate,"Forgets children that are gone, then leads the rest and updates the second motion layer  (read from the code, not checked in the game)",names
+0x007ae490,plate,"Death act 0xE: freezes, then mission flag bit 31 and, with mission flag 8, the mission is cleared  (read from the code, not checked in the game)",names
+0x007ae690,plate,"Death act 0xF without freezing: hit shapes off, same end as actDeathFrozen  (read from the code, not checked in the game)",names
+0x007ae850,plate,"Fires one of two shell kinds from joint 0x18 at a point  (read from the code, not checked in the game)",names
+0x007aeaa0,plate,"Aim point of shell i of n by pattern +0x1B90 (across, two diagonals, random +-5 m) and the shot  (read from the code, not checked in the game)",names
+0x007aeda0,plate,"Creates one child enemy at arm joint 0x1B or 0x1C when that arm is there and the limit (+0x1B6C or +0x1B74) is not reached  (read from the code, not checked in the game)",names
+0x007af360,plate,"Arms get smaller with their lost life (not below 0.3); a broken arm waits 1500 frames and then grows back  (read from the code, not checked in the game)",names
+0x007af6f0,plate,"Effect on the ground at its place (-1) or under a joint  (read from the code, not checked in the game)",names
+0x007afa40,plate,"Sprays an amount of thermal energy around a direction in sixteen pickups  (read from the code, not checked in the game)",names
+0x007b0360,plate,"Act 0x31 of mode 1: fires +0x1B94 shells in a pattern, repeating frames 22-26  (read from the code, not checked in the game)",names
+0x007b04a0,plate,"Act 0x32 of mode 1: at frame 100 one shot near the target  (read from the code, not checked in the game)",names
+0x007b0720,plate,"Act 0x33 of mode 1: up to four children, one every 8 frames, from a random arm  (read from the code, not checked in the game)",names
+0x007b0a10,plate,"Leaves the carcass uOm4009  (read from the code, not checked in the game)",names
+0x007b0b40,plate,"Arm 0 or 1 broken: hit shape off, effect, sound, thermal energy, arm starts its time to grow back  (read from the code, not checked in the game)",names
+0x007b15c0,plate,"Death act: waits for its partner's death, freezes, then clears the mission by its flag  (read from the code, not checked in the game)",names
+0x007b18c0,plate,"Turns to its fixed direction +0x1AC0 within n frames  (read from the code, not checked in the game)",names
+0x007b1990,plate,"0-3: on which side the player is, by the head (left or right one) and its partner  (read from the code, not checked in the game)",names
+0x007b22c0,plate,"Stand act at its fixed place  (read from the code, not checked in the game)",names
+0x007b2470,plate,"Act 3 of mode 0: hangs on joint 0x1D or 0x1E of its partner with motion 7  (read from the code, not checked in the game)",names
+0x007b25a0,plate,"Act 6 of mode 0: motion at its fixed place, drops 50 thermal energy at a time from joint 0xC, ends at frame 244  (read from the code, not checked in the game)",names
+0x007b2c60,plate,"Act 0x12 of mode 0: motion 0x38 until timer +0xBF0 has run out, then gets up with 0x3A  (read from the code, not checked in the game)",names
+0x007b2e70,plate,"Act 5 of mode 0: motion 0x41 with ground effect, then its body is turned round and the stand motion starts  (read from the code, not checked in the game)",names
+0x007b34c0,plate,"Act 0x20 of mode 1: motion 0x43 at a second fixed place, then motion 0x41 with ground effect and quake, then the stand motion  (read from the code, not checked in the game)",names
+0x007b3c50,plate,"Acts 0x25-0x28 of mode 1: motion 0x32, turns to the player until frame 38, slam with quake at frame 81  (read from the code, not checked in the game)",names
+0x007b3f90,plate,"Act 0x2B of mode 1: motion 0x36, turns to the player until frame 44, attack shapes on  (read from the code, not checked in the game)",names
+0x007b42e0,plate,"Death act: sound, motion 0x6B, frees its place at the partner, then becomes the ice carcass  (read from the code, not checked in the game)",names
+0x007b4430,plate,"Part 0 broken: fourteen pieces fly off, hit shapes 0xB-0x11 off  (read from the code, not checked in the game)",names
+0x007b4750,plate,"Effect on the ground under a joint  (read from the code, not checked in the game)",names
+0x007b4a20,plate,"Acts 0x21, 0x22, 0x29 and 0x2A of mode 1: motion 0x34, ground effect under joint 0xF at frames 64-76, attack shapes on  (read from the code, not checked in the game)",names
+0x007b4ee0,plate,"Mode 0: waits 2 s, then ends the turning sounds  (read from the code, not checked in the game)",names
+0x007b71a0,plate,"Looks for the uAk21 with the same number (parameter 2) and keeps it at +0x1A74  (read from the code, not checked in the game)",names
+0x007b81f0,plate,"Mode 0: turns to the target, faster when it is nearer (0.5-1.5 degrees a frame, 15 m); sound while turning  (read from the code, not checked in the game)",names
+0x007b8690,plate,"Stand act of the fixed enemies: 10 frames, no motion  (read from the code, not checked in the game)",names
+0x007c38e0,plate,"plays VS_COMMON sound 0x55 (hit without effect)  (read from the code, not checked in the game)",names
+0x007c3970,plate,"plays VS_COMMON sound 0x1A on a hit; type 7 has its own sound 0x71  (read from the code, not checked in the game)",names
+0x007c39d0,plate,"plays VS_COMMON sound 0x1B on a hit; type 7 has its own sound 0x71  (read from the code, not checked in the game)",names
+0x007cd090,plate,"cockpit voices of the player's VS: below 50 % life, below 20 % life, less than 500 thermal energy; each at most every 150 frames  (read from the code, not checked in the game)",names
+0x007ce230,plate,"setup; puts the blade weapon (0x5F, or 0x4F for types 8 and 0x50) on slot 6  (read from the code, not checked in the game)",names
+0x007ce940,plate,"climb step E, also starts the engine sound at 400  (read from the code, not checked in the game)",names
+0x007cf0d0,plate,"true in frames 7 to 11 of motion 0x92: the blade then uses its first attack data  (read from the code, not checked in the game)",names
+0x007cf130,plate,"the aim may turn: not in action (1, 1) and not in hit reaction  (read from the code, not checked in the game)",names
+0x007cfd60,plate,"keeps the body effects alive while someone is in the VS  (read from the code, not checked in the game)",names
+0x007cff70,plate,"stops the hover loop sound 0x59 and plays its end sound 0x5C  (read from the code, not checked in the game)",names
+0x007cffc0,plate,"stops hover and dash loop sounds when the action is over, then the normal engine sound  (read from the code, not checked in the game)",names
+0x007d0060,plate,"creates the hover jet effects for one direction and stores mHoverEfcDir  (read from the code, not checked in the game)",names
+0x007d0150,plate,"keeps the hover jet effects and creates new ones with a sound when the direction changes  (read from the code, not checked in the game)",names
+0x007d01c0,plate,"creates the effects of moving while hovering for one direction and stores mHoveringEfcDir  (read from the code, not checked in the game)",names
+0x007d0290,plate,"keeps the effects of moving while hovering and creates new ones with a sound when the direction changes  (read from the code, not checked in the game)",names
+0x007d0560,plate,"starts the loop sound of turning the aim quickly  (read from the code, not checked in the game)",names
+0x007d0590,plate,"stops the loop sound of turning the aim and plays its end sound  (read from the code, not checked in the game)",names
+0x007d0950,plate,"online: creates and keeps the team colour light effect (4 colours)  (read from the code, not checked in the game)",names
+0x007d1220,plate,"action step: blade motion 0x90, stops moving, turns to the target  (read from the code, not checked in the game)",names
+0x007d1320,plate,"action step: dashes forward 30 per frame with motion 0x91, magma splash when in magma  (read from the code, not checked in the game)",names
+0x007d3410,plate,"engine sound speed: rises by 5 to 1000 while moving, falls by 24 to 400 when standing; off without a pilot  (read from the code, not checked in the game)",names
+0x007d6250,plate,"online: creates and keeps the team colour light effect (4 colours)  (read from the code, not checked in the game)",names
+0x007d7c50,plate,"engine sound speed (mAccele): rises by 5 to 1000 while moving, falls by 24 to 400; off without a pilot  (read from the code, not checked in the game)",names
+0x007d8250,plate,"gives the pilot the arm motions that fit the VS's own arm motions, and sets his local position to zero  (read from the code, not checked in the game)",names
+0x007d9870,plate,"action step: drill attack with motion 0x96, sets mIsDrillAtck and asks for a new hit every 5 frames  (read from the code, not checked in the game)",names
+0x007dabb0,plate,"the aim may move: mIsNotTargetMove is off and mStatus bit 15 is off  (read from the code, not checked in the game)",names
+0x007dabd0,plate,"the aim may turn: mIsNotTargetTurn is off and mStatus bit 15 is off  (read from the code, not checked in the game)",names
+0x007daee0,plate,"counts down the six weapon intervals and keeps the machine cannon effect of type 0x33  (read from the code, not checked in the game)",names
+0x007dc890,plate,"starts the loop sound of turning the aim quickly (no sound for type 0x33)  (read from the code, not checked in the game)",names
+0x007dc8d0,plate,"stops the loop sounds of turning the aim, plays the end sound 0x6E (not for type 0x33)  (read from the code, not checked in the game)",names
+0x007dc950,plate,"cuts off the loop sounds of turning the aim (types 3, 0x13, 0x53)  (read from the code, not checked in the game)",names
+0x007dcc20,plate,"in walking form, type 0x33 and kinds 1 and 3 aim their stage move at the player's position  (read from the code, not checked in the game)",names
+0x007dcd20,plate,"true for motions 0x90 and 0x91 (drill): the arm layers are then faded out  (read from the code, not checked in the game)",names
+0x007dd0b0,plate,"loads model, motion, collision, sounds and effects of uVs53  (read from the code, not checked in the game)",names
+0x007dd4b0,plate,"online: creates and keeps the team colour light effect (4 colours)  (read from the code, not checked in the game)",names
+0x007dde20,plate,"getting off is blocked in vehicle form (mMode 0) unless move state +0x1108 is 1  (read from the code, not checked in the game)",names
+0x007de850,plate,"action step: rams forward along the stick direction while boosting and sets mIsMoveAtck  (read from the code, not checked in the game)",names
+0x007dedb0,plate,"action step: rams forward along the stick direction (speed 30, type 0x33 12) and sets mIsMoveAtck  (read from the code, not checked in the game)",names
+0x007e0970,plate,"fires one uShellModel0A from each of the four launcher joints at the shoot target and adds 90 frames to the interval +0x1CA4  (read from the code, not checked in the game)",names
+0x007e3c40,plate,"enemy action: turns along its path, winds up with motion 0x92 / 0x93, then drives with the drill until the goal  (read from the code, not checked in the game)",names
+0x007e4360,plate,"moves in a straight line to the charge goal +0x1160 and stops there or when the time is over  (read from the code, not checked in the game)",names
+0x007e48b0,plate,"puts the drill's attack data on its hit nodes and handles hits on walls, VS and others (effects, interval)  (read from the code, not checked in the game)",names
+0x007e5d70,plate,"engine and track sound speeds (mAccele, mCaterAccele) from the real speed in vehicle form or the action in walking form  (read from the code, not checked in the game)",names
+0x007ea4b0,plate,"creates and keeps the head light effect while someone is in the VS; uVs54 and uVs81  (read from the code, not checked in the game)",names
+0x007ec170,plate,"engine sound speed (mAccele): rises by 5 to 1000 while moving, falls by 24 to 400; off without a pilot  (read from the code, not checked in the game)",names
+0x007ed6f0,plate,"keeps the one body effect alive while someone is in the VS; uVs05 and uVsE0  (read from the code, not checked in the game)",names
+0x007eda40,plate,"online: creates and keeps the team colour light effect (4 colours)  (read from the code, not checked in the game)",names
+0x007edda0,plate,"setup: waist and ankle adjust values and two chains  (read from the code, not checked in the game)",names
+0x007edf00,plate,"puts the VS into the parked state without a pilot: turn speed by side and action (5, 0)  (read from the code, not checked in the game)",names
+0x007ee5e0,plate,"getting in, last step: cockpit voice, settle motion for 10 frames, then the VS is ready  (read from the code, not checked in the game)",names
+0x007ee7a0,plate,"standing: turns on the spot with motions 0x18 / 0x19, else motion 0  (read from the code, not checked in the game)",names
+0x007eea20,plate,"walking: forward or backward walk motion by the stick and turning of the body  (read from the code, not checked in the game)",names
+0x007ef220,plate,"falling and landing: landing motion 0xE, dust or water effect, shake  (read from the code, not checked in the game)",names
+0x007ef7d0,plate,"gives the attack data to all hit nodes of the left (8) or right leg, or both  (read from the code, not checked in the game)",names
+0x007efa80,plate,"hit reaction action 1: front or back motion by the hit direction, quarter given to slot 520  (read from the code, not checked in the game)",names
+0x007efc50,plate,"hit reaction action 3: turns with the hit and plays motion 0x6C  (read from the code, not checked in the game)",names
+0x007efe10,plate,"hit reaction action 7: like action 1, with the magma effect and sound  (read from the code, not checked in the game)",names
+0x007f0030,plate,"stagger for 60 frames with sound 0x54  (read from the code, not checked in the game)",names
+0x007f0560,plate,"getting off: kneel motion, puts the weapons back, cockpit voice, engine off  (read from the code, not checked in the game)",names
+0x007f0680,plate,"engine sound speed (mAccele): rises by 5 to 1000 while moving, falls by 24 to 400; off without a pilot  (read from the code, not checked in the game)",names
+0x007f1170,plate,"getting off: puts the weapons back, cockpit voice, engine off after 10 frames  (read from the code, not checked in the game)",names
+0x007f1c40,plate,"engine sound speed (mAccele): rises by 5 to 1000 while moving, falls by 24 to 400; off without a pilot  (read from the code, not checked in the game)",names
+0x007f1f60,plate,"per-frame update: own shot, foot adjust, damage colour by lost life  (read from the code, not checked in the game)",names
+0x007f4c50,plate,"the aim may move: mIsNotTargetMove is off and mStatus bit 15 is off  (read from the code, not checked in the game)",names
+0x007f4c70,plate,"the aim may turn: mIsNotTargetTurn is off and mStatus bit 15 is off  (read from the code, not checked in the game)",names
+0x007f5d80,plate,"creates and keeps the head light effect while someone is in the VS  (read from the code, not checked in the game)",names
+0x007f6350,plate,"stops the loop sound of turning the aim and plays its end sound  (read from the code, not checked in the game)",names
+0x007f7210,plate,"online: creates and keeps the team colour light effect (4 colours); uVs56 and uVs66  (read from the code, not checked in the game)",names
+0x007f75e0,plate,"getting off is blocked in vehicle form (mMode 0) unless move state +0x1108 is 1  (read from the code, not checked in the game)",names
+0x007fa1e0,plate,"engine sound speed from the throttle (Accel); 10 in walking form; off without a pilot  (read from the code, not checked in the game)",names
+0x007fbcd0,plate,"action step: seven blade attacks (steps 0 to 6), each with motion, arm effect and sound  (read from the code, not checked in the game)",names
+0x007fc1f0,plate,"action steps 0xE to 0x10: charges the left, right or both arms with effects, then the full charge effect  (read from the code, not checked in the game)",names
+0x007fcaa0,plate,"creates the two arm glow effects and sets mIsArmEfc  (read from the code, not checked in the game)",names
+0x007fcc10,plate,"creates the two arm particle effects and sets mIsArmPtclEfc  (read from the code, not checked in the game)",names
+0x007fcf40,plate,"while touching a wall, runs the interval mHitScrEfcInterval for the scrape effect (10 frames)  (read from the code, not checked in the game)",names
+0x008000f0,plate,"fires one arm shot at the lock-on target or the aim assist target, from the joint of the given arm  (read from the code, not checked in the game)",names
+0x00800c20,plate,"engine sound speed (mAccele) from the real speed, full at 320 (player) or 360 per frame  (read from the code, not checked in the game)",names
+0x00800d80,plate,"turns the camera to the enemy VS within range (400 m in s622, else 100 m) while mIsSearchLockOnReq is set; sets mIsLockOn  (read from the code, not checked in the game)",names
+0x00801a00,plate,"action dispatch, then runs down the timer +0x1FD4 while it sets a moment flag  (read from the code, not checked in the game)",names
+0x00801a90,plate,"fires the beam; as an enemy it only creates the beam effect at the target  (read from the code, not checked in the game)",names
+0x00801b60,plate,"gives the first weapon of kind 0x4E, 0x42 or 0x41 its own values for the s123 fight  (read from the code, not checked in the game)",names
+0x00801ea0,plate,"online: creates and keeps the team colour light effect (4 colours)  (read from the code, not checked in the game)",names
+0x00802f10,plate,"online: creates and keeps the team colour light effect (4 colours); uVs54 and uVs81  (read from the code, not checked in the game)",names
+0x00803a60,plate,"setup: patrol kind from the placement data, own sense ranges for kind 5  (read from the code, not checked in the game)",names
+0x00803fd0,plate,"creates the four body effects, other ones for type 0x32  (read from the code, not checked in the game)",names
+0x008046e0,plate,"online: creates and keeps the team colour light effect (4 colours)  (read from the code, not checked in the game)",names
+0x00805c50,plate,"sets the forward speed: 50 per frame in mode 1, else 40, times +0x1DE8  (read from the code, not checked in the game)",names
+0x008066d0,plate,"effects at the frames of the form change motion: dust at joints 4, 0xA, 0xE, 0x12, ground beam and smoke  (read from the code, not checked in the game)",names
+0x00806a40,plate,"explosion, then one explosion effect on each joint of the current form  (read from the code, not checked in the game)",names
+0x00808760,plate,"online: creates and keeps the team colour light effect (4 colours)  (read from the code, not checked in the game)",names
+0x008095d0,plate,"action step: stands for 30 frames with sound 8 and turns to the target  (read from the code, not checked in the game)",names
+0x00809730,plate,"action step: stands 30 frames, plays sound 4, stands 60 more  (read from the code, not checked in the game)",names
+0x0080d160,plate,"counts down the eight weapon intervals (mine, grenade, missile, cannon, stun gun, missile dance)  (read from the code, not checked in the game)",names
+0x00811450,plate,"action step: winds up, then dashes 100 per frame along the stick with jet effects and stops  (read from the code, not checked in the game)",names
+0x008134b0,plate,"lays a mine from joint 0x3C and adds 60 frames to mMineInterval  (read from the code, not checked in the game)",names
+0x00813750,plate,"stops the walk, turn and dash loop sounds that don't fit the action and plays their end sounds  (read from the code, not checked in the game)",names
+0x00817510,plate,"counts down the eight weapon intervals (missile, mine, homing laser, spread, shot)  (read from the code, not checked in the game)",names
+0x00817fd0,plate,"creates the body effects of the parts that aren't broken  (read from the code, not checked in the game)",names
+0x00818180,plate,"creates the dash jet effects for the body and the parts 2, 3, 7, 8, 9  (read from the code, not checked in the game)",names
+0x008186c0,plate,"jet effects of legs and arms: on while the motion's sequence bits are set, other effect when the part is broken  (read from the code, not checked in the game)",names
+0x00818ae0,plate,"stops the engine and all loop sounds  (read from the code, not checked in the game)",names
+0x00818cc0,plate,"length of the charge by difficulty: 30, 60, 75, 90 frames  (read from the code, not checked in the game)",names
+0x0081cb20,plate,"circles the camera around the dying boss (20 m away, 10 m up, 1 degree per frame, mDieRotY)  (read from the code, not checked in the game)",names
+0x0081cd40,plate,"normal hit handling, then marks a hit by a shell; uVs41 and uVs42  (read from the code, not checked in the game)",names
+0x0081dae0,plate,"action step: dash start motion, then dash motion with jets; other motions while the camera kind +0x1C10 is on  (read from the code, not checked in the game)",names
+0x0081deb0,plate,"action step: dash start motion 0x14, then dash motion 0x15 with jets  (read from the code, not checked in the game)",names
+0x0081eca0,plate,"action step: charges at 200 per frame along the stick for the time of the difficulty, motion 0x97  (read from the code, not checked in the game)",names
+0x0081f200,plate,"action step: like charge A with another effect and an extra sound  (read from the code, not checked in the game)",names
+0x008206a0,plate,"turns to the aim point and starts or ends the turning sound  (read from the code, not checked in the game)",names
+0x00823210,plate,"loads the player model; mSpCharMode picks uHm67 / 68 / 69 models instead  (read from the code, not checked in the game)",names
+0x00823f90,plate,"per-frame update  (read from the code, not checked in the game)",names
+0x00824e40,plate,"upper body motions for aiming to the side of the target (motions 0x4C-0x50)  (read from the code, not checked in the game)",names
+0x00826c00,plate,"setup after load  (read from the code, not checked in the game)",names
+0x00826d00,plate,"per-frame update  (read from the code, not checked in the game)",names
+0x00826ef0,plate,"upper body aim motions 0x36-0x3A for weapon kinds 0 and 1  (read from the code, not checked in the game)",names
+0x00827110,plate,"upper body aim motions 0x30-0x34 for weapon kind 2  (read from the code, not checked in the game)",names
+0x00827330,plate,"action step: turns to the target  (read from the code, not checked in the game)",names
+0x00827480,plate,"action step: plays one motion a number of times, then ends the action  (read from the code, not checked in the game)",names
+0x008276a0,plate,"death action (4, 0xC1): motion 0x366 up to three times or for 8 frames, then marks the unit dead and goes to (4, 0xC2)  (read from the code, not checked in the game)",names
+0x00827c00,plate,"effect and sound when a body part is hit  (read from the code, not checked in the game)",names
+0x00828460,plate,"plays a voice or body sound of uHm40  (read from the code, not checked in the game)",names
+0x008284c0,plate,"picks the upper body motion  (read from the code, not checked in the game)",names
+0x0082a530,plate,"setup after load  (read from the code, not checked in the game)",names
+0x0082af10,plate,"loads model, motion, sound and effects of uHm60  (read from the code, not checked in the game)",names
+0x0082b230,plate,"personal action (emote) of an online skin: plays motion 0x8E7 once, then the action ends  (read from the code, not checked in the game)",names
+0x0082b4f0,plate,"loads model, motion, sound and effects of uHm61  (read from the code, not checked in the game)",names
+0x0082b7c0,plate,"personal action (emote) of an online skin: plays motion 0x8E5 once, then the action ends  (read from the code, not checked in the game)",names
+0x0082ba70,plate,"loads model, motion, sound and effects of uHm62  (read from the code, not checked in the game)",names
+0x0082bc60,plate,"draws a material with the base texture of the unit's colour (mpBaseTex by mKind); uHm62, 63, 66  (read from the code, not checked in the game)",names
+0x0082bd80,plate,"personal action (emote) of an online skin: plays motion 0x8ED once, then the action ends  (read from the code, not checked in the game)",names
+0x0082c040,plate,"loads model, motion, sound and effects of uHm63  (read from the code, not checked in the game)",names
+0x0082c3c0,plate,"personal action (emote) of an online skin: plays motion 0x8F3 once, then the action ends  (read from the code, not checked in the game)",names
+0x0082c670,plate,"loads model, motion, sound and effects of uHm64  (read from the code, not checked in the game)",names
+0x0082ca00,plate,"personal action (emote) of an online skin: plays motion 0x8E0 once, then the action ends  (read from the code, not checked in the game)",names
+0x0082cc20,plate,"loads model, motion, sound and effects of uHm65  (read from the code, not checked in the game)",names
+0x0082ced0,plate,"starts the electric shock effect 0xFB; uHm41, uHm61, uHm65  (read from the code, not checked in the game)",names
+0x0082d350,plate,"loads model, motion, sound and effects of uHm66  (read from the code, not checked in the game)",names
+0x0082d750,plate,"loads model, motion, sound and effects of uHm67  (read from the code, not checked in the game)",names
+0x0082d930,plate,"draws a material with the base texture of the unit's colour (mpBaseTex by mKind); uHm67 to uHm6A  (read from the code, not checked in the game)",names
+0x0082da90,plate,"personal action (emote) of an online skin: plays motion 0x8F2 once, then the action ends  (read from the code, not checked in the game)",names
+0x0082db30,plate,"personal action (emote) of an online skin: plays motion 0x8F0 once, then the action ends  (read from the code, not checked in the game)",names
+0x0082dcc0,plate,"loads model, motion, sound and effects of uHm68  (read from the code, not checked in the game)",names
+0x0082df10,plate,"personal action (emote) of an online skin: plays motion 0x8EE once, then the action ends  (read from the code, not checked in the game)",names
+0x0082dfb0,plate,"personal action (emote) of an online skin: plays motion 0x8E9 once, then the action ends  (read from the code, not checked in the game)",names
+0x0082e1c0,plate,"loads model, motion, sound and effects of uHm69  (read from the code, not checked in the game)",names
+0x0082e5a0,plate,"personal action (emote) of an online skin: plays motion 0x8EB once, then the action ends  (read from the code, not checked in the game)",names
+0x0082e720,plate,"loads model, motion, sound and effects of uHm6A  (read from the code, not checked in the game)",names
+0x0082e9b0,plate,"personal action (emote) of an online skin: plays motion 0x8EA once, then the action ends  (read from the code, not checked in the game)",names
+0x00834ac0,plate,"chooses the two upper body motions by the angle to the target (front, left back, right back) and their blend  (read from the code, not checked in the game)",names
+0x00834c60,plate,"sets the four upper body motion layers from one of seven motion sets, with the weights of slot 432  (read from the code, not checked in the game)",names
+0x00834e30,plate,"upper body while shooting with the anchor stuck: aim motion and shot motion  (read from the code, not checked in the game)",names
+0x00835260,plate,"upper body while shooting and hanging on the wire: aim up / down with two layers and the shot motion  (read from the code, not checked in the game)",names
+0x00835850,plate,"upper body while reloading on the ground: motion by weapon and stance, then clears the layers  (read from the code, not checked in the game)",names
+0x00835b40,plate,"upper body while reloading with the anchor stuck: motion 0x35 or 0x3F by stance  (read from the code, not checked in the game)",names
+0x00835cd0,plate,"upper body while reloading and hanging on the wire: motion 0xC1  (read from the code, not checked in the game)",names
+0x008415d0,plate,"upper body while shooting on the ground: motion set by stance and weapon, then the shot motion  (read from the code, not checked in the game)",names
+0x00843df0,plate,"online: a dropped weapon waits, checks the ground below it and sets the result +0x1935 (ground is solid)  (read from the code, not checked in the game)",names
+0x00847350,plate,"turns a VS-mounted weapon up or down to its owner's target, within limits  (read from the code, not checked in the game)",names
+0x008476a0,plate,"a shot of the local player: pad rumble from the weapon's values, shake and recoil of the camera  (read from the code, not checked in the game)",names
+0x00847a80,plate,"shows the marker part of a weapon lying on the ground and turns it  (read from the code, not checked in the game)",names
+0x00848de0,plate,"anchor: takes in the wire; when it is short enough the anchor is put away  (read from the code, not checked in the game)",names
+0x008493b0,plate,"anchor bounces off: effect, sound 0xB and the sound of the ground material  (read from the code, not checked in the game)",names
+0x008496e0,plate,"anchor holds on a unit: follows its joint and lets go when the unit dies, hides or the part breaks  (read from the code, not checked in the game)",names
+0x0084a9a0,plate,"online: puts a remote player's anchor on the unit and joint from the packet  (read from the code, not checked in the game)",names
+0x0084c480,plate,"opens and closes the anchor's four claw joints (0x10 to 0x13) by the claw state  (read from the code, not checked in the game)",names
+0x0084d8c0,plate,"plays the weapon reload sound 5; uWp01, uWp4E  (read from the code, not checked in the game)",names
+0x0084e2c0,plate,"fires one bullet (shell data 3 offline player, 4 online, 5 enemy)  (read from the code, not checked in the game)",names
+0x0084f620,plate,"fires one rocket  (read from the code, not checked in the game)",names
+0x0084f8e0,plate,"plays the reload motion and the shell case effect; in water a splash effect and sound  (read from the code, not checked in the game)",names
+0x0084fee0,plate,"fires the pellets of one shot with random spread (shell data 7, 8 online, 9 enemy)  (read from the code, not checked in the game)",names
+0x00850850,plate,"fires one energy shot; the player needs thermal energy (shell data 6, 7 online, 8 enemy)  (read from the code, not checked in the game)",names
+0x008531f0,plate,"muzzle flash: own one under water, for others and for the player's hand  (read from the code, not checked in the game)",names
+0x00853850,plate,"fires one bullet, aim by the hand that holds it (shell data 10, 11 online, 12 enemy)  (read from the code, not checked in the game)",names
+0x00853a90,plate,"starts the loop sound of the gatling; quieter when both arms carry one  (read from the code, not checked in the game)",names
+0x00853cf0,plate,"spins the barrel: full speed 2048 while firing, then slows down by 10 per frame  (read from the code, not checked in the game)",names
+0x00854ba0,plate,"fires the normal or the charged shot, sets the heat wait  (read from the code, not checked in the game)",names
+0x008551c0,plate,"fires one rocket  (read from the code, not checked in the game)",names
+0x008553e0,plate,"plays the reload motion and the shell case effect by hand; in water a splash effect and sound  (read from the code, not checked in the game)",names
+0x00856f90,plate,"plays the reload motion and the shell case effect by hand; in water a splash effect and sound  (read from the code, not checked in the game)",names
+0x00858500,plate,"fires the normal or the charged shot, sets the heat wait  (read from the code, not checked in the game)",names
+0x008589e0,plate,"muzzle flash, one per loaded shot, by the hand that holds the weapon  (read from the code, not checked in the game)",names
+0x0085b250,plate,"loads model, motion, sounds and effects of uWp49  (read from the code, not checked in the game)",names
+0x0085e230,plate,"creates the flame effect shell at joint 0xD  (read from the code, not checked in the game)",names
+0x00860c80,plate,"fires one grenade from the next of four barrels with a muzzle effect  (read from the code, not checked in the game)",names
+0x00861730,plate,"destructor body  (read from the code, not checked in the game)",names
+0x00861f40,plate,"fires one shell model  (read from the code, not checked in the game)",names
+0x00862100,plate,"muzzle flash by hand, own one under water  (read from the code, not checked in the game)",names
+0x008622c0,plate,"reload effect by hand (this weapon has no motion); in water a splash effect and sound  (read from the code, not checked in the game)",names
+0x00875e90,plate,"Effect id by who takes a drop: humans 0x5000086, Vital Suits of model 3 / 0x13 / 0x33 / 0x53 0x500013C, other suits 0x500008B  (read from the code, not checked in the game)",names
+0x00876930,plate,"Every player closer than 2.65 m gets parameter 0 thermal energy every parameter 1 frames  (read from the code, not checked in the game)",names
+0x008786b0,plate,"Data post of the online modes: each step moves the gauge +0x17D8 (0-0xA0) by 0x10; 500 points when it is taken  (read from the code, not checked in the game)",names
+0x008819d0,plate,"Which side of the door the local player is on and how far away  (read from the code, not checked in the game)",names
+0x00888da0,plate,"Creates its Havok body at its place and listens to its contacts  (read from the code, not checked in the game)",names
+0x0088ec70,plate,"How far a unit that stands on it is carried this frame: own move plus the part from its turn (+0x1800)  (read from the code, not checked in the game)",names
+0x0088f640,plate,"How far a unit that stands on it is carried this frame: own move plus the part from its turn (+0x1800)  (read from the code, not checked in the game)",names
+0x0088f990,plate,"How far a unit that stands on it is carried this frame: own move plus the part from its turn (+0x1800)  (read from the code, not checked in the game)",names
+0x00891ac0,plate,"Per-frame move with timers +0xBF4 and +0xBF8  (read from the code, not checked in the game)",names
+0x00893030,plate,"How far a unit that stands on it is carried this frame: own move plus the part from its turn (+0x17E0)  (read from the code, not checked in the game)",names
+0x00895e30,plate,"Marks corner n (+0x1811) and starts its two effects and sound  (read from the code, not checked in the game)",names
+0x008979c0,plate,"Marks corner n of eight (+0x1831) and starts its two effects and sound  (read from the code, not checked in the game)",names
+0x008fdf30,plate,"starts the blur effect of kind 0 to 3 from effect list vs0702  (read from the code, not checked in the game)",names
+0x00906390,plate,"Moves the bullet and its hit line; first frame with the step +0x18C, later +0x184; 0 = life +0x180 over or something hit  (read from the code, not checked in the game)",names
+0x00906c20,plate,"At a hit: draws the missing piece of the bullet's trail from the last trail point (+0x1A0) to the hit point  (read from the code, not checked in the game)",names
+0x00909b40,plate,"Every 10 m back along the way flown, 1 time in 3, the effect 0x200001D (kinds 9, 0xC, 0xF only)  (read from the code, not checked in the game)",names
+0x00909c90,plate,"Effect id by shell kind: 0x200000A / B / C / 1E / 1F / 20 for each three kinds, 0x2000079 for 0x1B  (read from the code, not checked in the game)",names
+0x0090a0a0,plate,"Puts a kind-3 record (shooter, position, direction) into sBattle's shell list, not in network play  (read from the code, not checked in the game)",names
+0x0090a930,plate,"Set-up: position, direction, hit shape and damage row (0x00CB5658 + kind x 0x40), life  (read from the code, not checked in the game)",names
+0x0090b030,plate,"Also clears the followed unit +0x180 when it is gone (shared by 0C and 0F)  (read from the code, not checked in the game)",names
+0x0090c150,plate,"One billboard of the trail between two points, colour x fade +0x194  (read from the code, not checked in the game)",names
+0x0090c300,plate,"Coefficients of the cubic through four points (parameters 0, 1, 2, 3)  (read from the code, not checked in the game)",names
+0x0090c4d0,plate,"Puts a kind-4 record (shooter, position, direction) into sBattle's shell list, not in network play  (read from the code, not checked in the game)",names
+0x0090d3f0,plate,"set-up with position, direction and type  (read from the code, not checked in the game)",names
+0x0090d7b0,plate,"Ten sprites along the cubic through four trail points  (read from the code, not checked in the game)",names
+0x0090db10,plate,"Ctor plus init; kills itself when init fails  (read from the code, not checked in the game)",names
+0x0090db80,plate,"States: 0 start effect and sound, 1 flies, 2 / 3 trail fades out, then 0  (read from the code, not checked in the game)",names
+0x0090de50,plate,"Element n of the loaded effect list when its type is one it can draw, else null  (read from the code, not checked in the game)",names
+0x0090e9d0,plate,"Start and direction from the owner's joint (+0x180, +0x184), end after the kind's length, shortened by what it meets  (read from the code, not checked in the game)",names
+0x0090ed20,plate,"Follows the owner while he holds fire (bit +0xBC of unit +0x1140); new attack id every 10 frames, so it hits again; ends when the owner stops  (read from the code, not checked in the game)",names
+0x0090efa0,plate,"Set-up of the held beam: effect 0xB000005 (kind 0) or 0xB000006 (kind 1), owner, joint, offset, damage row 0x00CB61C8  (read from the code, not checked in the game)",names
+0x0090f3a0,plate,"Ctor plus init; kills itself when init fails  (read from the code, not checked in the game)",names
+0x0090f580,plate,"Hit effect: kinds 0 / 1 0x300003E, kinds 2 / 3 0x300003D, and the sound  (read from the code, not checked in the game)",names
+0x0090f6c0,plate,"After-move pass; clears the followed unit +0x180 when it is gone (shared by 0C and 0F)  (read from the code, not checked in the game)",names
+0x00910570,plate,"Set-up: position, direction, target unit and joint, damage row 0x00CB6248 + kind x 0x48 (7000)  (read from the code, not checked in the game)",names
+0x00910f60,plate,"States: 1 flies until life +0x188 is over or it hits, 2 and 3 fade out  (read from the code, not checked in the game)",names
+0x00911810,plate,"Frees the files of one kind (0, 1)  (read from the code, not checked in the game)",names
+0x00912170,plate,"Set-up: position, direction, hit shape, damage row 0x00CB66A8 + kind x 0x40 (20000)  (read from the code, not checked in the game)",names
+0x009128c0,plate,"Frees the files of one kind (0..6)  (read from the code, not checked in the game)",names
+0x00913c50,plate,"Set-up: effect list vs0720 (kinds 0, 1) or vs4240 (2..6), up to 10 hit shapes, damage row from 0x00CB6368  (read from the code, not checked in the game)",names
+0x00913f90,plate,"Draws a strip between two moving points, alpha x fade +0x194  (read from the code, not checked in the game)",names
+0x009142d0,plate,"Ctor plus init; kills itself when init fails  (read from the code, not checked in the game)",names
+0x00914600,plate,"Meets a surface: kinds 0 / 2 play SH_A00A; kind 8 starts a ground wave (uShellEffectB9) once its timer is over  (read from the code, not checked in the game)",names
+0x009153c0,plate,"1 when a point with a radius lies in the shape its hit volumes met  (read from the code, not checked in the game)",names
+0x00915760,plate,"Clears dead units and ends when the parent is gone or the kind's time is over; on uAk10 it follows the point +0x2BB0  (read from the code, not checked in the game)",names
+0x00916480,plate,"Moves the hit line and itself one step, speed +0x190 grows by +0x194  (read from the code, not checked in the game)",names
+0x00916bc0,plate,"Starts a uShellEffectA3 blast at the point (damage row 0x00CB8308, 1200), same side  (read from the code, not checked in the game)",names
+0x00916c60,plate,"Own copy of the caller's two parameter blocks (0x30 and 0x20 bytes)  (read from the code, not checked in the game)",names
+0x00918b90,plate,"Flies with its own speed-up, kind 5 also falls, kind 2 bends its way, kinds 0 / 3 follow a parent; 0 = life over or hit  (read from the code, not checked in the game)",names
+0x00919050,plate,"Hit effect 0x40000E1 and sound for kinds 0..2; kind 3 leaves a uShellEffectAE there  (read from the code, not checked in the game)",names
+0x009191b0,plate,"Height of its flight curve at a point: ax2 + bx + c (+0x200..+0x208) along its own direction  (read from the code, not checked in the game)",names
+0x00919320,plate,"Level step (+0x1F0), height from the curve, hit line follows; 0 = life over or hit  (read from the code, not checked in the game)",names
+0x00919eb0,plate,"Moves the aim 300 cm to a random side when (random & 15) is above the difficulty's number (table 0x00CB9260)  (read from the code, not checked in the game)",names
+0x0091a0e0,plate,"Set-up of the thrown shell: hit shape, damage row 0x00CB6468 + kind x 0x40 (250), curve to the target, optional scatter  (read from the code, not checked in the game)",names
+0x0091b340,plate,"Beam: grows by +0x190 to its full length and width, holds, then shrinks until life +0x19C is over; hit line follows  (read from the code, not checked in the game)",names
+0x0091b730,plate,"One piece of a ground wave: put 3.5 m above the ground below it; two hit spheres (300 damage with 15 m, and 20 m)  (read from the code, not checked in the game)",names
+0x0091bbd0,plate,"Ground wave: moves its spheres a short time and starts the next piece 4 m ahead  (read from the code, not checked in the game)",names
+0x0091c340,plate,"Ctor used by its child classes (uShellModel0B and one more)  (read from the code, not checked in the game)",names
+0x0091ced0,plate,"Acts 0 and 1: thrown; splash on water, kinds 0xC-0xE start to glow after 30 frames  (read from the code, not checked in the game)",names
+0x0091d8a0,plate,"Puts the shell at a point, speed 0, act (0, 4), (0, 5) or (0, 6); also from the network's shell messages  (read from the code, not checked in the game)",names
+0x0091e220,plate,"Gravity sets in when timer +0xB9C has run out; gives the move of this frame  (read from the code, not checked in the game)",names
+0x0091e550,plate,"Act 6: flies under gravity; a surface leads to act 2, special material 0x13 to act 4; splash on water  (read from the code, not checked in the game)",names
+0x0091eae0,plate,"Act 7: gravity -4.2 after the timer, a surface leads to act 2  (read from the code, not checked in the game)",names
+0x00920b00,plate,"Capsule test at its own place: surface attribute to +0x17E8, normal to +0x1800  (read from the code, not checked in the game)",names
+0x00923110,plate,"Act 0: flight  (read from the code, not checked in the game)",names
+0x00923300,plate,"Act 1: explosion, damage row 0x00CB7868 (1000)  (read from the code, not checked in the game)",names
+0x009234f0,plate,"A unit was hit: effect and sound at the hit point  (read from the code, not checked in the game)",names
+0x00923690,plate,"A surface was hit: blast and effect; material 0x13 sends out the uShellEffectAE beam  (read from the code, not checked in the game)",names
+0x009248c0,plate,"Act 0: flight  (read from the code, not checked in the game)",names
+0x00925810,plate,"splits: makes new shells along its path or burst effect, with sound  (read from the code, not checked in the game)",names
+0x009273c0,plate,"step: hides, bursts once, gone after 10 ticks  (read from the code, not checked in the game)",names
+0x00927470,plate,"A unit was hit: bursts there  (read from the code, not checked in the game)",names
+0x00927a10,plate,"Act 4: explosion of kind 0  (read from the code, not checked in the game)",names
+0x00927b40,plate,"Act 5: explosion of kind 1 (stronger)  (read from the code, not checked in the game)",names
+0x00927fc0,plate,"Effect and sound of the explosion by kind  (read from the code, not checked in the game)",names
+0x00928110,plate,"Creates the blast by kind  (read from the code, not checked in the game)",names
+0x009283e0,plate,"Start values of the shell  (read from the code, not checked in the game)",names
+0x00928b30,plate,"This shell was hit: life +0x1790 minus the damage; below 1 it is marked as shot down (+0x17B5 = 1)  (read from the code, not checked in the game)",names
+0x00928c80,plate,"A unit was hit: effect and sound  (read from the code, not checked in the game)",names
+0x00928d80,plate,"A surface was hit: effect by its normal and material  (read from the code, not checked in the game)",names
+0x0092b6e0,plate,"Acts 0-3: flight, bounces off walls (mirrored direction)  (read from the code, not checked in the game)",names
+0x0092bdb0,plate,"Acts 6 and 7: opens, its hit shape grows to 170 cm in 10 frames, then act 8  (read from the code, not checked in the game)",names
+0x0092ccf0,plate,"This shell was hit: goes to act 5  (read from the code, not checked in the game)",names
+0x0092e4b0,plate,"Creates the blast, damage row 0x00CB8EF8 (1500)  (read from the code, not checked in the game)",names
+0x0092ebe0,plate,"Flight act  (read from the code, not checked in the game)",names
+0x0092efe0,plate,"Explosion act  (read from the code, not checked in the game)",names
+0x0092f110,plate,"Start values of the shell  (read from the code, not checked in the game)",names
+0x0092f860,plate,"Sticks for 10 s, warning effect in the last 3 s, then explodes (slot 334)  (read from the code, not checked in the game)",names
+0x0092fa00,plate,"step: attack shape on, scene hit effect, then gone  (read from the code, not checked in the game)",names
+0x0092fbb0,plate,"Creates the blast and its effect  (read from the code, not checked in the game)",names
+0x0092fd80,plate,"Slot 334: explode now  (read from the code, not checked in the game)",names
+0x0092fe10,plate,"A surface was hit: sticks to it  (read from the code, not checked in the game)",names
+0x009304b0,plate,"Flight act  (read from the code, not checked in the game)",names
+0x00930830,plate,"Start values of the shell  (read from the code, not checked in the game)",names
+0x00931380,plate,"Start values of the shell  (read from the code, not checked in the game)",names
+0x00931eb0,plate,"Rays to the sides: which of the four directions are blocked  (read from the code, not checked in the game)",names
+0x00932110,plate,"Explosion: up to four uShellEffectAE beams to the free sides  (read from the code, not checked in the game)",names
+0x00932600,plate,"Act 0: flight; range +0x17E4 used up leads to act 1, a surface to act 2  (read from the code, not checked in the game)",names
+0x00932770,plate,"Act 2: explosion, damage row 0x00CB9130 (2500)  (read from the code, not checked in the game)",names
+0x00932930,plate,"A unit was hit: explosion effect there  (read from the code, not checked in the game)",names
+0x00933b50,plate,"Act 1: falls after its range is used up  (read from the code, not checked in the game)",names
+0x00934510,plate,"Adds this shell to the shell list of sBattle (kind 1) so that NPCs can react; not in network play  (read from the code, not checked in the game)",names
+0x009370f0,plate,"Start values of the shell  (read from the code, not checked in the game)",names
+0x009374e0,plate,"Flight, shared with uShellModelA2  (read from the code, not checked in the game)",names
+0x00937940,plate,"Start values of the shell  (read from the code, not checked in the game)",names
+0x00938030,plate,"Blast at a point, damage row 0x00CB81F0; goes to state 3  (read from the code, not checked in the game)",names
+0x009381b0,plate,"Start values of the shell  (read from the code, not checked in the game)",names
+0x00938800,plate,"Hit test, then explodeAt at the hit point  (read from the code, not checked in the game)",names
+0x009396e0,plate,"Act 5: explosion with two blasts (650 and 1)  (read from the code, not checked in the game)",names
+0x0093c8b0,plate,"Explosion act (300)  (read from the code, not checked in the game)",names
+0x0093e660,plate,"Flight act  (read from the code, not checked in the game)",names
+0x0093f0b0,plate,"Was hit: life +0x1804 used up = cut at the nearest node (act 2), otherwise that node is pushed  (read from the code, not checked in the game)",names
+0x00941690,plate,"Hit something: breaks into pieces  (read from the code, not checked in the game)",names
+0x00941b80,plate,"Per-frame move  (read from the code, not checked in the game)",names
+0x00941db0,plate,"Is pressed flat and fades out  (read from the code, not checked in the game)",names
+0x00942670,plate,"A surface was hit: effect and sound  (read from the code, not checked in the game)",names
+0x00942760,plate,"Height of the flight curve (+0x1800..+0x1808) at a distance, in the shell's own frame +0x17C0  (read from the code, not checked in the game)",names
+0x00943370,plate,"A unit was hit: effect and sound  (read from the code, not checked in the game)",names
+0x00945e40,plate,"Tests one hit shape against the surroundings  (read from the code, not checked in the game)",names
+0x00947b20,plate,"Constructor with start values  (read from the code, not checked in the game)",names
+0x00947ed0,plate,"Goes through a unit: the unit's full life +0x1214 is taken from the shell's own life, the damage drops by +0x1218 but never below 100; true = used up  (read from the code, not checked in the game)",names
+0x00947f50,plate,"Nothing hit: splash where the path crosses water  (read from the code, not checked in the game)",names
+0x00948080,plate,"Effect and sound for a hit unit  (read from the code, not checked in the game)",names
+0x00948210,plate,"Effect for a hit wall  (read from the code, not checked in the game)",names
+0x009483b0,plate,"Effect for a hit floor  (read from the code, not checked in the game)",names
+0x009485f0,plate,"A unit was hit: effect, then pierceUnit decides whether it flies on  (read from the code, not checked in the game)",names
+0x009488b0,plate,"A surface was hit: wall or floor effect by the normal, shell ends  (read from the code, not checked in the game)",names
+0x00948b10,plate,"Moves the shell and ends it when its range is used up  (read from the code, not checked in the game)",names
+0x00948be0,plate,"Start values of the shell  (read from the code, not checked in the game)",names
+0x0099dea0,plate,"ties one chain joint to a model joint: rest position times the unit scale, default spring, pull and loop values, optional start offset  (read from the code, not checked in the game)",names
+0x0099f3c0,plate,"a point is inside the view cone and range and nothing is in the way; angle and range follow the difficulty for enemies  (read from the code, not checked in the game)",names
+0x0099f570,plate,"a point is inside the detection range whatever the direction; range follows the difficulty for enemies  (read from the code, not checked in the game)",names
+0x009a0290,plate,"pulls every point towards the one before it by a share; true when all are within 20 cm (used to take in the anchor wire)  (read from the code, not checked in the game)",names
+0x009a13d0,plate,"end of a cutscene: clears its flags in sPlanetMain, puts fog, cameras and sound back  (read from the code, not checked in the game)",names
+0x009a21b0,plate,"copies a 0x204-byte request into a free one of 32 records and gives it a running number  (read from the code, not checked in the game)",names
+0x009a2510,plate,"default options and key settings; kind 1 keeps the screen options, 2 / 5 keep other parts  (read from the code, not checked in the game)",names
+0x009a30d0,plate,"sets mDamage, mEnergy, the kill counts, mMissionTimer, mRetryNum, mClearFlag and all online counters to 0  (read from the code, not checked in the game)",names
+0x009a3150,plate,"adds this run's energy, kills and time to the mission's lifetime totals (at most 999,999,999) and joins the clear flags  (read from the code, not checked in the game)",names
+0x009a3440,plate,"enemy sense angle by difficulty: Easy x0.8, Hard / Extreme x2  (read from the code, not checked in the game)",names
+0x009a37f0,plate,"true when a clear flag is set for any of 11 missions on any difficulty  (read from the code, not checked in the game)",names
+0x009a70f0,plate,"mission end: adds the totals, renews the continue data, sets the clear flag for this and all lower difficulties  (read from the code, not checked in the game)",names
+0x009a72a0,plate,"online points: takes battle points from the hit player, gives points to the attacker  (read from the code, not checked in the game)",names
+0x009a7730,plate,"a data post within 100 m of a point: offline one that nobody has switched on, online one of the own team  (read from the code, not checked in the game)",names
+0x009a7930,plate,"online death: dieCountPerson / Team, killCountEnemy / Buddy / Fox, killContinuous (reset for the dead one)  (read from the code, not checked in the game)",names
+0x009a87c0,plate,"button command: five presses of trigger bit 0, each within 5 frames of the last one, while the unit has mStatus bit 1  (read from the code, not checked in the game)",names
+0x009ab770,plate,"Vital Suit from a placement record plus up to four weapons (+0x90, +0x95, +0x9A, +0x9F; slots 0..3); some models take none  (read from the code, not checked in the game)",names
+0x009abda0,plate,"Spawns all records of one group (record +4) with a controller of the record's kind (+0xD); false = the group is empty  (read from the code, not checked in the game)",names
+0x009ac050,plate,"Finds a placement record by number (+0x80) in the list of its kind (0 human, 1 VS, 2 Akrid, 3 object) and spawns it; gives unit and controller back  (read from the code, not checked in the game)",names
+0x009acd20,plate,"takes a free player slot into use and counts it; 0 if already in use  (read from the code, not checked in the game)",names
+0x009acd50,plate,"deletes the control, camera and HUD units of all 16 players and clears the pointers  (read from the code, not checked in the game)",names
+0x009ace30,plate,"creates the player's control, and for the local player the camera, cockpit, PDA and message units  (read from the code, not checked in the game)",names
+0x009ad540,plate,"copies this frame's buttons and sticks of the player's pad and works out stick direction and strength  (read from the code, not checked in the game)",names
+0x009adaa0,plate,"stage start: creates units, start loadout and character of all active players and sets the camera target  (read from the code, not checked in the game)",names
+0x009add20,plate,"sets all 16 players back to unused with the default weapons and deletes control and camera  (read from the code, not checked in the game)",names
+0x009b31f0,plate,"Tests a shape against the stage through sCollision  (read from the code, not checked in the game)",names
+0x009b3c70,plate,"Tests a shape against the stage through Havok  (read from the code, not checked in the game)",names
+0x009bb4d0,plate,"works out the push of one body against another: direction, share by weight, no downward push for some; tells both characters  (read from the code, not checked in the game)",names
+0x009bc620,plate,"Oriented box (axes, middle, half size) from two corners in the frame of a joint  (read from the code, not checked in the game)",names
+0x009bcbb0,plate,"Nearest point on a hit shape, by shape kind  (read from the code, not checked in the game)",names
+0x009c0580,plate,"contact point of two hit nodes, by the type of shape  (read from the code, not checked in the game)",names
+0x009c4120,plate,"sets the collision capsule of the body from the unit position, mRadius and mHeight and marks it valid  (read from the code, not checked in the game)",names
+0x009c5470,plate,"loads the stage's scenery model, collision and bounds and sets the start position  (read from the code, not checked in the game)",names
+0x009c5ab0,plate,"loads the stage's scenery model, collision and bounds and sets the start position  (read from the code, not checked in the game)",names
+0x009c5dd0,plate,"loads the stage's scenery model, collision and bounds and sets the start position  (read from the code, not checked in the game)",names
+0x009c6800,plate,"loads the stage's scenery model, collision and bounds and sets the start position  (read from the code, not checked in the game)",names
+0x009c69a0,plate,"loads the stage's scenery model, collision and bounds and sets the start position  (read from the code, not checked in the game)",names
+0x009c6e40,plate,"loads the stage's scenery model, collision and bounds and sets the start position  (read from the code, not checked in the game)",names
+0x009c7320,plate,"loads the stage's scenery model, collision and bounds and sets the start position  (read from the code, not checked in the game)",names
+0x009c7430,plate,"normal stage load, then own ground slope limits: 25 and 40 degrees instead of 30 (sCollision +0x544..+0x550)  (read from the code, not checked in the game)",names
+0x009c7700,plate,"loads the stage's scenery model, collision and bounds and sets the start position  (read from the code, not checked in the game)",names
+0x009c8370,plate,"shows or hides scenery parts above and below the water line by the camera height; also sets the effect system's water flag  (read from the code, not checked in the game)",names
+0x009c85c0,plate,"shows or hides scenery parts above and below the water line by the camera height  (read from the code, not checked in the game)",names
+0x009c87a0,plate,"shows or hides scenery parts above and below the water line by the camera height  (read from the code, not checked in the game)",names
+0x009c89b0,plate,"shows or hides scenery parts above and below the water line by the camera height  (read from the code, not checked in the game)",names
+0x009c8e60,plate,"loads the stage's object placement (rObjSet), path tool mission/stage with an optional part number  (read from the code, not checked in the game)",names
+0x009c9280,plate,"creates one paused scheduler for a path, puts it in unit line 2 and in the stage's list +0x10  (read from the code, not checked in the game)",names
+0x009c9cd0,plate,"online: picks an item point (random or farthest from players) with a small random offset  (read from the code, not checked in the game)",names
+0x009ca0b0,plate,"online: picks a VS point (random or farthest from players) with a random offset  (read from the code, not checked in the game)",names
+0x009cb0e0,plate,"online: picks a spawn point (random, by team or farthest from all players) and teleports the player there  (read from the code, not checked in the game)",names
+0x009ccbf0,plate,"constructor  (read from the code, not checked in the game)",names
+0x009cea70,plate,"mission step 2: runs the continue menu and turns its answer into the next step (5, 4 or 6)  (read from the code, not checked in the game)",names
+0x009cebb0,plate,"mission step 4: game over after the continue menu was refused  (read from the code, not checked in the game)",names
+0x009ced20,plate,"mission step 5: starts again after continue  (read from the code, not checked in the game)",names
+0x009cee30,plate,"mission step 6: saves and ends the mission  (read from the code, not checked in the game)",names
+0x009cf550,plate,"mission steps 3, 7, 8: result screen, then on to the next mission  (read from the code, not checked in the game)",names
+0x009cfae0,plate,"mission step 1: ends the running stage and starts the next one  (read from the code, not checked in the game)",names
+0x009d1a90,plate,"destructor body: clears the online flags and releases its parts  (read from the code, not checked in the game)",names
+0x009d57a0,plate,"online match: start of the mission  (read from the code, not checked in the game)",names
+0x009d58b0,plate,"online match is over: time is up, or a side has no points or lives left, or the post / fugitive rule is met  (read from the code, not checked in the game)",names
+0x009d5a40,plate,"online match must stop early: returns a reason code (no opponents left, connection states)  (read from the code, not checked in the game)",names
+0x009d5d10,plate,"online match: per-frame update  (read from the code, not checked in the game)",names
+0x009d6130,plate,"True when no node is left to look at (+0x14 count, +0x20)  (read from the code, not checked in the game)",names
+0x009d6160,plate,"Open node with the smallest total cost (+0x10)  (read from the code, not checked in the game)",names
+0x009d6220,plate,"True when a ListNode for this mesh node is in the list  (read from the code, not checked in the game)",names
+0x009d6260,plate,"Cost of a node: way so far (+8), straight distance to the goal (+0xC), sum (+0x10)  (read from the code, not checked in the game)",names
+0x009d6460,plate,"New ListNode for a mesh node, added to the open list (+0x20) and the list of all (+0x48)  (read from the code, not checked in the game)",names
+0x009d6510,plate,"Moves a node from the open list to the closed one (+0x34)  (read from the code, not checked in the game)",names
+0x009d66c0,plate,"Follows the parents (+0x14) back from the goal and writes the way from start to goal into an array  (read from the code, not checked in the game)",names
+0x009d6870,plate,"A* step: closes the current node (+0xC) and opens its neighbours that are free, wide enough (+0x4C) and not yet listed  (read from the code, not checked in the game)",names
+0x009d6980,plate,"Starts a search: either hands it to sPathFind (spread over frames) or runs it to the end at once; state +0x50, result +0x51  (read from the code, not checked in the game)",names
+0x009d6a50,plate,"Runs up to +0x54 A* steps; 1 = finished  (read from the code, not checked in the game)",names
+0x009d73b0,plate,"Makes n empty cPathNodes  (read from the code, not checked in the game)",names
+0x009d75b0,plate,"Node whose box holds the point (with a margin), else the nearest one by its links; node flags and a filter function can limit the choice  (read from the code, not checked in the game)",names
+0x009d7cf0,plate,"Makes one cPathPoint for each node of the found way (+0x84 -> +0x98)  (read from the code, not checked in the game)",names
+0x009dcbe0,plate,"destructor body  (read from the code, not checked in the game)",names
+0x009ddc50,plate,"destructor body  (read from the code, not checked in the game)",names
+0x009e2ff0,plate,"Destructor body  (read from the code, not checked in the game)",names
+0x009ebee0,plate,"Destructor body  (read from the code, not checked in the game)",names
+0x009efc70,plate,"fade value of a unit close to the camera: linear between far and near distance  (read from the code, not checked in the game)",names
+0x009f67b0,plate,"takes the oldest packet out of the queue of packets sent to oneself  (read from the code, not checked in the game)",names
+0x009f6e80,plate,"starts the PC network layer  (read from the code, not checked in the game)",names
+0x009fc2a0,plate,"returns the player name from environment texts, with a fallback  (read from the code, not checked in the game)",names
+0x009fc820,plate,"opens the UDP socket (port 3075, broadcast allowed) and sets its buffers  (read from the code, not checked in the game)",names
+0x009fe4b0,plate,"Slot 5: reads the property of the owner (or of a fixed object) and stores it by kind: bool 3, whole number 10, float 0xC, text 0xE  (read from the code, not checked in the game)",names
+0x009fe610,plate,"Slot 5: the same for one element of an array property (+0x2C)  (read from the code, not checked in the game)",names
+0x009fff50,plate,"Reads both parameters for the owner, then compares them by the operator +0x14 (1 true, 2 not, 3 / 4 equal or not, 5..8 larger / smaller, 9, 16, 17 bit tests, 18 always)  (read from the code, not checked in the game)",names
+0x00a00420,plate,"Calls the action's function (+0x10) when the owner is of its class (+0xC)  (read from the code, not checked in the game)",names
+0x00a017f0,plate,"Slot 5: takes the values of a running cFSM parameter into the file object  (read from the code, not checked in the game)",names
+0x00a01890,plate,"Slot 6: fills a cFSM parameter: word, property name, owner object found by its name  (read from the code, not checked in the game)",names
+0x00a01970,plate,"Slot 7: copy of another one  (read from the code, not checked in the game)",names
+0x00a01aa0,plate,"Slot 6: fills the cFSM parameter with the constant (shared by the bit flag and bit number kinds)  (read from the code, not checked in the game)",names
+0x00a01b90,plate,"Slot 5: takes the constant from the cFSM parameter (shared as above)  (read from the code, not checked in the game)",names
+0x00a01bc0,plate,"Slot 7: copy of another one (shared as above)  (read from the code, not checked in the game)",names
+0x00a01d30,plate,"Deletes both parameters  (read from the code, not checked in the game)",names
+0x00a02d30,plate,"Fills a cFSM condition: word, operator, and the two parameters made by class name  (read from the code, not checked in the game)",names
+0x00a02df0,plate,"Copy of another condition with new copies of its two parameters  (read from the code, not checked in the game)",names
+0x00a03860,plate,"Copy of another state: name, actions, transitions  (read from the code, not checked in the game)",names
+0x00a03e60,plate,"Copy of another state machine: names, states and the rest; used by rFSMXml  (read from the code, not checked in the game)",names
+0x00a04810,plate,"Word entry with this number, null when unknown or -1  (read from the code, not checked in the game)",names
+0x00a04d50,plate,"Adds a cWordID to the list (+0x38 / +0x44), first into a free place, under the lock  (read from the code, not checked in the game)",names
+0x00a05050,plate,"per-frame update of an event button prompt  (read from the code, not checked in the game)",names
