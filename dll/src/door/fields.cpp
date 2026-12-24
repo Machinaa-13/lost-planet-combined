@@ -19,6 +19,7 @@ namespace ui { bool ThemeDoorGet(const char* name, double* v); bool ThemeDoorSet
 #include "../lp1/lp1_attackwin.h"  // AttackWin 2026-12-23: lp1.attack* fields
 #include "../lp1/lp1_enemylife.h"  // EnemyLife 2026-12-23: lp1.enemyLife* fields
 #include "../lp1/lp1_demo.h"        // Diff3 2026-12-22: lp1.demoSkip* (cut-scene skip keys, test input)
+#include "../lp1/lp1_s223_extra.h"   // Turbo3 2026-12-24: fps.lp1Shakes
 #include "../lp1/lp1_hints.h"  // Hint 2026-11-24: lp1.hint*
 #include "../ui/ui.h"          // Hint 2026-11-24: ui.capturing
 #include "../ui/ui_intermission.h"  // Flow 2026-11-24: LP1's InterMission screen (ui.intermission*)
@@ -271,6 +272,8 @@ bool GetFpsFactor(double* v) { return FpsSafeDoorGet("factor", v); }
 bool GetFpsSites(double* v) { return FpsSafeDoorGet("sites", v); }
 bool GetFpsBoss(double* v) { return FpsSafeDoorGet("bossThink", v); }
 bool GetFpsLp1(double* v) { return FpsSafeDoorGet("lp1Scripts", v); }
+bool GetFpsShakes(double* v) { *v = Lp1ShakeTimeOn() ? 1 : 0; return true; }
+bool SetFpsShakes(double v) { Lp1ShakeTimeSet(v != 0); return true; }
 bool GetLp1DiffForced(double* v) { return Lp1DifficultyDoorGet("forced", v); }
 bool GetLp1DiffCalls(double* v) { return Lp1DifficultyDoorGet("calls", v); }
 bool GetLp1DiffEnemyCalls(double* v) { return Lp1DifficultyDoorGet("enemyCalls", v); }
@@ -420,6 +423,7 @@ const Field kFields[] = {
     {"main.delta", "main", 0x68, T::F32, 0, 0, false, "main", "sMain::mDeltaTime (x mGlobalSpeed)"},
     {"main.trueDelta", "main", 0x14810, T::F32, 0, 0, false, "main", "sPlanetMain::mTrueDeltaTime"},
     {"fps.lp1Scripts", nullptr, 0, T::Fn, 0, 1, true, "main", "[LP1Test] Lp1ScriptRate: on LP1 stages the scripts' WAITF and the boss counter run at LP1's 120 per second at any fps (Turbo3 2026-12-24; this run only)", GetFpsLp1, Lp1ScriptRateDoorSet},
+    {"fps.lp1Shakes", nullptr, 0, T::Fn, 0, 1, true, "main", "[LP1Test] Lp1ShakeTime: LP1's camera shakes and rumbles last n / 60 s as in LP1, not LP2's n / 30 s (Turbo3 2026-12-24; this run only)", GetFpsShakes, SetFpsShakes},
     {"fps.safe", nullptr, 0, T::Fn, 0, 1, true, "main", "[General] FpsSafe: the exe's fixed values per call follow the frame time (Turbo3 2026-12-23; this run only)", GetFpsSafe, FpsSafeDoorSet},
     {"fps.factor", nullptr, 0, T::Fn, 0, 0, false, "main", "this frame's time / a 60 fps frame's time (1 while fps.safe is 0)", GetFpsFactor, NoSet},
     {"fps.sites", nullptr, 0, T::Fn, 0, 0, false, "main", "values patched by fpssafe.cpp", GetFpsSites, NoSet},

@@ -20,6 +20,8 @@ void Lp1S223ExtraInstall();                    // from Lp1MissionInstall (missio
 // real-time event ops (lp1_events.cpp calls these; game thread). true = the LP2 call was made.
 bool Lp1ExtraVibration(unsigned level, unsigned startValue, unsigned endValue, unsigned frames, unsigned prio);
 bool Lp1ExtraShake(const float amp[3], unsigned frames, float decay, unsigned prio);
+bool Lp1ShakeTimeOn();             // [LP1Test] Lp1ShakeTime: LP1's shake / rumble lengths in LP1's 1/60 s (door fps.lp1Shakes)
+void Lp1ShakeTimeSet(bool on);
 bool Lp1ExtraCameraBehind();
 
 // NPC think conditions (lp1_events.cpp NpcCond default branch). false = not handled here (caller answers false).
