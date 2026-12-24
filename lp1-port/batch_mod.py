@@ -13,6 +13,7 @@ LP1 archive is newer); stops cleanly between stages when work\\STOP exists. Per-
 import argparse, csv, json, os, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib
 
 PY = sys.executable
@@ -91,10 +92,8 @@ def write_stage_list():
     for st in extra:
         if st not in seen and os.path.exists(os.path.join(LPC, full_table(st))):
             lines.append("LP1 - extra - %s (%s)\t%s\tnot in the campaign flow table" % (PLACES.get(st, "stage"), st, stage_tables(st)))
-    tmp = os.path.join(LPC, "stages.txt.tmp")
-    with open(tmp, "wb") as f:
+    with lpcio.open(os.path.join(LPC, "stages.txt"), "wb") as f:
         f.write(("\r\n".join(lines) + "\r\n").encode("utf-8"))
-    os.replace(tmp, os.path.join(LPC, "stages.txt"))
     return len(lines) - 1
 
 

@@ -47,6 +47,7 @@ import argparse, json, math, os, struct, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio  # noqa: E402
 import mtlib  # noqa: E402
 
 B = chr(92)
@@ -477,10 +478,8 @@ def write(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if os.path.exists(path) and open(path, "rb").read() == data:
         return
-    tmp = path + ".tmp"
-    with open(tmp, "wb") as f:
+    with lpcio.open(path, "wb") as f:
         f.write(data)
-    os.replace(tmp, path)
 
 
 # ---------------------------------------------------------------- live Havok (Crumble round 2, 2026-11-24): LP1's own break data

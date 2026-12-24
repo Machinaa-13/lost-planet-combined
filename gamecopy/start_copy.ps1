@@ -288,6 +288,14 @@ if ($Warp -match '^\s*direct\b' -and -not $KeepRedirect) {
     }
 }
 
+# XliveSetup 2026-12-24: a copy never touches the player's own save or config.ini (Documents\CAPCOM\LOST PLANET 2):
+# its own folder through LPCNet.ini [Net] SaveRoot + ProfileName and an xlive.dll that knows them. saveguard.py ensure
+# sets that up (seeds the folder once from a copy of Player1's); a copy it can't set up does not start.
+$sg = & python (Join-Path $PSScriptRoot 'saveguard.py') ensure $Copy 2>&1
+$sgRc = $LASTEXITCODE
+foreach ($l in $sg) { Say "$l" }
+if ($sgRc -ne 0) { Say "refused: game\$Copy is not set up with its own save folder (see the saveguard line above)"; exit 1 }
+
 # Pipeline2 2026-12-02: the machine-wide copy budget. pool.py slot wait blocks until this copy may start: at most
 # SLOT_CAP (10) test copies at once (LP2 + LP1; 2 while Chris plays, as before), merge-train starts first, slots a
 # running train still needs are held for it. Prints its own "slot: ..." lines; exit 0 = go, 5 = no slot after -MaxWait.

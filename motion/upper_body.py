@@ -19,8 +19,9 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(ROOT, "work", "lp1-port"))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lp1-port"))   # this checkout's
 import lmt  # noqa: E402
+import lpcio  # noqa: E402
 from mtlib import Arc  # noqa: E402
 
 NATIVE = os.path.join(ROOT, "game", "LP2", "nativePC")
@@ -91,9 +92,9 @@ def main():
         c = lmt.LMT(); c.motions = [R.motions[i]]
         assert a.save() == c.save(), "motion %d changed" % i
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    with open(OUT, "wb") as f:
+    with lpcio.open(OUT, "wb") as f:
         f.write(out)
-    with open(TABLE, "w", newline="\r\n") as f:
+    with lpcio.open(TABLE, "w", newline="\r\n") as f:
         f.write("# LPC resource redirect: human motion bank 1 with upper-body swap motions appended (work\\motion\\upper_body.py).\n")
         f.write("# All scenes. New motions: " + ", ".join("%#x = upper(%#x)" % (n, s) for n, s, _ in NEW) + "\n")
         f.write("rMotionList\t%s\t%s\t*\n" % (BANK_PATH % (1, 1), OUT_REL))

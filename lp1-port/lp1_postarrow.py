@@ -24,6 +24,7 @@ import argparse, hashlib, json, os, struct, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_texdec, lp1_hints
 
 SPRITE = 103                    # cockpit01 109_mokutekichi sprId
@@ -124,19 +125,11 @@ def main():
     if a.dry:
         return
     os.makedirs(os.path.join(lpc, "ui", "lp1", "cockpit"), exist_ok=True)
-    # write beside, then replace: a game copy's lpc files can be hard links into game\LP2 (never write through one)
     dst = os.path.join(lpc, "ui", "lp1", "cockpit", "post_arrow.png")
-    with open(dst + ".new", "wb") as f:
+    with lpcio.open(dst, "wb") as f:
         f.write(lp1_hints.png_bytes(rect["w"], rect["h"], px))
-    if os.path.exists(dst):
-        os.remove(dst)
-    os.replace(dst + ".new", dst)
     dst = os.path.join(lpc, "lp1_postarrow.json")
-    with open(dst + ".new", "w", encoding="utf-8") as f:
-        json.dump(out, f, indent=1)
-    if os.path.exists(dst):
-        os.remove(dst)
-    os.replace(dst + ".new", dst)
+    lpcio.dump(out, dst, indent=1)
     print("wrote", dst)
 
 

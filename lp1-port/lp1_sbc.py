@@ -45,6 +45,7 @@ Polygon normals are recomputed from the vertices (cross(v1 - v0, v2 - v0), norma
 import collections, glob, math, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio  # noqa: E402
 
 MAGIC = b"SBC\xff"
 VERSION = 2009052600
@@ -490,7 +491,7 @@ def main():
         out = s.write(keep_garbage=False)
         chk = Sbc.read(out)
         probs = verify(chk)
-        open(sys.argv[3], "wb").write(out)
+        lpcio.write(sys.argv[3], out)
         print(info, "bytes", len(out), "problems", probs[:5])
     elif cmd == "info":
         d = open(sys.argv[2], "rb").read()

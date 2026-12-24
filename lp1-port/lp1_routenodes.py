@@ -26,6 +26,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio  # noqa: E402
 import mtlib  # noqa: E402
 sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "xfs"))
 import xfs8  # noqa: E402
@@ -102,9 +103,8 @@ def write(out, dry=False):
     if os.path.exists(path) and open(path, "rb").read() == blob:
         print("unchanged %s" % path)
         return path
-    tmp = path + ".tmp"   # a new file: pool copies hard-link lpc files to game\LP2, never write one in place
-    open(tmp, "wb").write(blob)
-    os.replace(tmp, path)
+    with lpcio.open(path, "wb") as f:
+        f.write(blob)
     print("wrote %s" % path)
     return path
 

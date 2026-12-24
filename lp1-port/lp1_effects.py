@@ -28,6 +28,7 @@ import argparse, json, math, os, shutil, struct, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "tools", "xfs"))
+import lpcio
 import mtlib, lp1_esl as E, lp2_efl as L, lp1_tex
 import lp1_fxtypes as PT   # Puff 2026-11-24: LP1 element types 5 / 15 and trail mode 1
 
@@ -663,10 +664,8 @@ class Converter:
             shutil.copy2(path, bk)
         # Flake2 2026-11-06: write a new file and replace (os.replace): game copies hard-link these files to game\LP2,
         # and writing in place went through the link into game\LP2 and every copy (--out <copy>\nativePC\lpc)
-        tmp = path + ".tmp"
-        with open(tmp, "wb") as f:
+        with lpcio.open(path, "wb") as f:
             f.write(data)
-        os.replace(tmp, path)
         self.report["files"].append(rel)
         return path
 
@@ -1946,10 +1945,8 @@ def write_zones(stage, out, log=print):
              "# core <LP1 core weather set | none>; zone lines as in fx.txt", "core %s" % (cores[0] if cores else "none")] + zl
     path = os.path.join(out, "fx", stage, "zones.txt")
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "wb") as f:
+    with lpcio.open(path, "wb") as f:
         f.write((chr(10).join(lines) + chr(10)).encode())
-    os.replace(tmp, path)          # never through a copy's hard link
     log("%s: core %s, %d zones -> %s" % (stage, cores[0] if cores else "none", len(zl), path))
 
 
