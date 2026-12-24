@@ -1,5 +1,5 @@
 // LP1's own glare (star filter and soft bloom) for its cut-scenes (Room1, 2026-12-23). Notes: notes\engine\rendering.md
-// "LP1's star filter and soft bloom", parity m01-CS07.
+// "LP1's star filter and soft bloom", parity m01-CS31.
 //
 // LP1's uToneMapFilter is the DirectX SDK's HDRLighting glare. LP2 has no star filter at all, and its bloom has a hard
 // knee, so neither can be keyed on LP2's own filters. This runs LP1's passes with LP1's numbers:
