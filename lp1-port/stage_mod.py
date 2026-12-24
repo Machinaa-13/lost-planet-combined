@@ -1709,6 +1709,11 @@ def main():
                     for nm, data in zip(("sea.txt", "sea_waves.bin"), lp1_ocean_tex.sea_files(wv, oc)):
                         write(os.path.join(root, sea_dir + nm), data)
                         man["files"].append(sea_dir + nm)
+                    if oc["pack"].lower().startswith("m20_"):   # Look9 2026-12-24: the town mirrored in Mission 2's water
+                        write(os.path.join(root, sea_dir + "sea_map.bin"), lp1_ocean_tex.sea_map(
+                            [lp1_mod.Lp2Model(open(os.path.join(root, m["lp2"] + ".mod"), "rb").read()) for m in man["models"]], oc["y"],
+                            read=lambda t: next((open(f, "rb").read() for f in [os.path.join(root, t + ".tex")] if os.path.exists(f)), None)))
+                        man["files"].append(sea_dir + "sea_map.bin")
                 else:
                     write(os.path.join(root, ocean_bm + ".tex"), lp1_ocean_tex.ocean_base_tex(
                         wv, [c * 0.4 * k for c in oc["reflection"]], oc["reflection"], k, 1.0))

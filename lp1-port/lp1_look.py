@@ -301,6 +301,8 @@ def with_lp1_exposure(stage, fit):
         f["w_in"] = rebin(fit["w_in"], old, xs)
     if fit.get("w_out_lp1exp"):
         f["w_out"] = rebin(fit["w_out_lp1exp"], [w / LP1_CURVE_MAX for w in LP1_EXPOSURE_XS_W], xs)
+        if fit.get("w_in") == fit.get("w_out"):      # Mission 2's fits never had their own indoor views
+            f["w_in"] = f["w_out"]
     elif fit.get("w_out"):
         f["w_out"] = rebin(fit["w_out"], old, xs)
     return f

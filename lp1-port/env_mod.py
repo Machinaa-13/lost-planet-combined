@@ -115,6 +115,12 @@ def stage_mission(stage):
     raise KeyError(stage)
 
 
+# Look9 2026-12-24: stages without a filter zone at their start keep the frame LP1 left the stage before on (same pack, same
+# scheduler). s105: s102's last zone on the way (5000..5450, -1375..-160, by the bridge) is SET 0 -> 1, and s105's own zones all
+# start from set 1 on the way in. Frame 60 = mMiddleGray 0.6 (0: 0.5) and the denser, wider fog; at frame 0 its snow was 25-35 too dark.
+ARRIVAL_FRAME = {"s105": 60}
+
+
 def lp1_start_frame(arc, stage):
     """Env frame LP1 parks the env schedulers on at the stage start: 60 x FILETR SET2 of the rAreaHitLayout
     filter zone (SUCCESS & 0x100) that contains the start position (rScrList mType 5); 0 if there is none."""
@@ -144,6 +150,8 @@ def lp1_start_frame(arc, stage):
                 y0 = o["p->mPosY"]
                 if inside(poly, start[0], start[2]) and y0 - 1 <= start[1] <= y0 + o["p->mHeight"]:
                     return 60 * o["FILETR SET2"], dict(start=start, set1=o["FILETR SET1"], set2=o["FILETR SET2"])
+    if stage in ARRIVAL_FRAME:
+        return ARRIVAL_FRAME[stage], dict(start=start, zone=None, arrival=True)
     return 0, dict(start=start, zone=None)
 
 
