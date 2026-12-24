@@ -613,7 +613,7 @@ LP1_NEAR_ONLY_MODELS = {"scr\\stage1\\s111\\s111_s"}
 #    entrance". Every s104 far triangle is within 6 m of near geometry (no far-only geometry there after all).
 #  - lp1_deepsnow.py (Match): the drift snow drawn at LP1's deep-snow walk height, as a smooth drop field.
 # Candidates not switched on (unchecked against LP1): lodcull s102 / s121, deepsnow s102 s105 s106 s123 s124 s141 ...
-LODCULL_STAGES = {"s104"}
+LODCULL_STAGES = {"s104", "s102", "s121"}   # Look9 2026-12-24: s121 (black wedges on the track bed: the far set has its own, darker light map places), s102
 DEEPSNOW_STAGES = {"s104"}
 
 # Lumen2 2026-11-03: stages whose LP1 scenery point lights (group 2) are NOT baked into the lightmaps. s223: real LP1
