@@ -36,6 +36,7 @@
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include "../liveunit.h"
 #include "../lp1/lp1_bandero.h"   // Bandero 2026-12-10: Bandero's pistol name
+bool Lp1PlasmaIs(const void* w);     // EnemyGuns 2026-12-24, lp1_match.cpp: LP1's plasma gun on an LP1 stage
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -387,18 +388,21 @@ const GetLife_t GetLife = (GetLife_t)0x009B6F80;
 bool IsUnit(BYTE* u) { return u && ((*(uint32_t*)(u + 4) & 7) == 1 || (*(uint32_t*)(u + 4) & 7) == 2); }
 
 // display names LP2 itself used: learned from its "Equipped / <name>" notices (model byte -> name)
-char g_learned[256][32];
+int g_handPlasma;              // door hud.handPlasma: the HUD names the gun in your hand PLASMA GUN
+char g_learned[256][16][32];   // [model][variant]: uWp32 is the rifle, its variant 2 the plasma gun (EnemyGuns 2026-12-24)
 const char* WeaponName(BYTE* w) {
     if (!w) return "";
     if (w[0x1E] == 0x0C && Lp1BanderoIs(w)) return "BANDERO'S PISTOL";   // before the learned name (LP2 calls it Handgun)
-    if (g_learned[w[0x1E]][0]) return g_learned[w[0x1E]];
+    if (Lp1PlasmaIs(w)) return "PLASMA GUN";   // the same: LP2's notice goes by your loadout and says Rifle
+    if (g_learned[w[0x1E]][w[0x1C] & 15][0]) return g_learned[w[0x1E]][w[0x1C] & 15];
     switch (w[0x1E]) {
         case 0x41: return "VS GATLING GUN";
         case 0x10: case 0x30: case 0x01: return "MACHINE GUN";
         case 0x11: case 0x31: return "SHOTGUN";
-        case 0x12: case 0x32: return "RIFLE";
+        case 0x12: case 0x32: return w[0x1C] == 2 ? "PLASMA GUN" : "RIFLE";
         case 0x13: case 0x33: return "ROCKET LAUNCHER";
-        case 0x14: case 0x34: return "PLASMA GUN";
+        case 0x34: if (w[0x1C] == 0) return "SHIELD";   // then as uWp14
+        case 0x14: return "PLASMA GUN";
         case 0x03: return "ENERGY GUN";   // Wp03 2026-12-02: LP1's energy gun (LP2's uWp03 on LP1 stages)
         case 0x0A: return "T-ENG";
         default: break;
@@ -485,6 +489,8 @@ State Read() {
                 sl[k]->unit = w;
                 sl[k]->has = w != nullptr || (sl[k]->count >= 0 && sl[k]->icon != 0);
                 strncpy_s(sl[k]->name, WeaponName(w), _TRUNCATE);
+                if (i == 0 && k == 0) g_handPlasma = !strcmp(sl[k]->name, "PLASMA GUN");
+                if (i == 2 && w && Lp1PlasmaIs(w)) sl[k]->count = -1;   // it fires on T-ENG: no "200" rounds in the pickup prompt
             }
         }
         s.magShown = *(int*)(c + 0x100) != 0;
@@ -587,7 +593,14 @@ struct Frame { ImDrawList* dl; float W, H, s, x0, x1, y0, y1, m, t; } F;
 float Px(float v) { return floorf(v * F.s + 0.5f); }
 
 float HTextW(const char* txt) { return TextWidth(Font::Small, txt, Px(1.f)); }
+// HudScale2 2026-12-24: the text runs drawn since the current piece began (vertex ranges), so a piece moved to the
+// other half can flip its layout and keep its letters readable (MovePiece)
+struct TextRun { int v0, v1; };
+TextRun g_runs[256];
+int g_runN;
 void HText(Font f, ImVec2 p, ImU32 c, const char* txt, float tracking = 0.f, float align = 0.f) {
+    int rv0 = F.dl ? F.dl->VtxBuffer.Size : 0;
+    struct RunEnd { int v0; ~RunEnd() { if (F.dl && g_runN < 256) g_runs[g_runN++] = {v0, F.dl->VtxBuffer.Size}; } } runEnd{rv0};
     float w = TextWidth(f, txt, tracking);
     p.x -= w * align;
     {  // a dark 1 px outline on every side + a drop shadow: readable over bright snow and in dark caves alike
@@ -698,7 +711,8 @@ void DrawVitals(const State& s, float dt) {
 }
 
 void LearnName(BYTE* unit) {  // plain C under __try
-    __try { strncpy_s(g_learned[unit[0x1E]], g_noticeName, _TRUNCATE); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    if (Lp1PlasmaIs(unit)) return;
+    __try { strncpy_s(g_learned[unit[0x1E]][unit[0x1C] & 15], g_noticeName, _TRUNCATE); } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 
 void ArmAmmo(BYTE* w, int* count, bool* inf) {  // plain C under __try
@@ -2411,6 +2425,9 @@ float PieceLimit(int p) { return p >= 0 && p < PcCount ? CurFit().limit[p] : 1.f
 // HudScale2 2026-12-24: positions. A piece moves by its [UI] HudPos offset (1/1000 of the screen height, so the same
 // spot at any resolution and in the preview), and never leaves the screen: the move is cut where its box would reach
 // the edge (a piece already past an edge at its own spot is not pushed further)
+// A piece that hangs from one side (life / gauge / squad left, weapon right) and is moved past the middle flips: its
+// parts mirror about the piece's centre (right-aligned text becomes left-aligned, the count goes to the outer side),
+// each text run then mirrored back about its own centre so the letters read normally
 void MovePiece(int p) {
     if (p < 0 || p >= PcCount || (S.pos[p][0] == 0.f && S.pos[p][1] == 0.f)) return;
     ImVec2 lo(1e9f, 1e9f), hi(-1e9f, -1e9f);
@@ -2424,6 +2441,20 @@ void MovePiece(int p) {
     float dx = floorf(S.pos[p][0] * F.H / 1000.f + 0.5f), dy = floorf(S.pos[p][1] * F.H / 1000.f + 0.5f);
     dx = fmaxf(fminf(0.f, m - lo.x), fminf(fmaxf(0.f, F.W - m - hi.x), dx));
     dy = fmaxf(fminf(0.f, m - lo.y), fminf(fmaxf(0.f, F.H - m - hi.y), dy));
+    int an = kPiece[p].anchor;
+    bool leftSide = an == AnTL || an == AnBL, rightSide = an == AnTR || an == AnBR;
+    float c = (lo.x + hi.x) * 0.5f, mid = (F.x0 + F.x1) * 0.5f;
+    bool flip = (leftSide && c + dx > mid) || (rightSide && c + dx < mid);
+    if (flip) {
+        for (int i = g_pieceV0; i < F.dl->VtxBuffer.Size; i++) F.dl->VtxBuffer[i].pos.x = 2.f * c - F.dl->VtxBuffer[i].pos.x;
+        for (int r = 0; r < g_runN; r++) {
+            int a = g_runs[r].v0 > g_pieceV0 ? g_runs[r].v0 : g_pieceV0, b = g_runs[r].v1;
+            if (b <= a) continue;
+            float rl = 1e9f, rh = -1e9f;
+            for (int i = a; i < b; i++) { rl = fminf(rl, F.dl->VtxBuffer[i].pos.x); rh = fmaxf(rh, F.dl->VtxBuffer[i].pos.x); }
+            for (int i = a; i < b; i++) F.dl->VtxBuffer[i].pos.x = rl + rh - F.dl->VtxBuffer[i].pos.x;
+        }
+    }
     for (int i = g_pieceV0; i < F.dl->VtxBuffer.Size; i++) { F.dl->VtxBuffer[i].pos.x += dx; F.dl->VtxBuffer[i].pos.y += dy; }
 }
 ImVec2 g_pieceLo[2][PcCount], g_pieceHi[2][PcCount];   // last frame's boxes (layout screen: picking, frames)
@@ -2534,6 +2565,7 @@ void Group(int g, bool track = true, int piece = -1) {
     g_track.v0 = F.dl ? F.dl->VtxBuffer.Size : 0;
     g_piece = piece;
     g_pieceV0 = g_track.v0;
+    g_runN = 0;   // text runs of this piece (MovePiece)
 }
 
 // HudScale2 2026-12-24: the player HUD below the subtitles, one group after the other (HudFrame and HudPreview)
@@ -3066,8 +3098,9 @@ int UiHudPlates(int what) {
         case 7: return g_lp1BossShown && Now() - g_bossTick < 300;     // HudFeel 2026-12-02: LP1's boss gauge on screen
         case 8: return g_lp2BossSkipped && Now() - g_bossTick < 300;   // HudFeel: LP2's own gauge left out on an LP1 stage
         case 9: return (int)g_msg2Skipped;                              // HudFeel: uMessage2 draws skipped on LP1 stages
-        case 10: return Now() - g_bossTick < 300 ? g_bossBars : 0;       // HudScale2: boss bars drawn last frame
-        case 11: return Now() - g_bossTick < 300 ? g_staleGauges : 0;    // HudScale2: stale 0 % gauges left out
+        case 10: return g_handPlasma;                                   // EnemyGuns 2026-12-24
+        case 11: return Now() - g_bossTick < 300 ? g_bossBars : 0;       // HudScale2: boss bars drawn last frame
+        case 12: return Now() - g_bossTick < 300 ? g_staleGauges : 0;    // HudScale2: stale 0 % gauges left out
         default: return 0;
     }
 }

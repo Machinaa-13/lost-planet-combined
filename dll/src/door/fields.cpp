@@ -165,8 +165,9 @@ bool GetHudRayTest(double* v) { *v = UiHudPlates(6); return true; }
 bool GetHudLp1Boss(double* v) { *v = UiHudPlates(7); return true; }   // HudFeel 2026-12-02
 bool GetHudLp2BossSkipped(double* v) { *v = UiHudPlates(8); return true; }
 bool GetHudLp1Msg2(double* v) { *v = UiHudPlates(9); return true; }   // HudFeel 2026-12-02
-bool GetHudBossBars(double* v) { *v = UiHudPlates(10); return true; }   // HudScale2 2026-12-24
-bool GetHudStaleGauges(double* v) { *v = UiHudPlates(11); return true; }
+bool GetHudHandPlasma(double* v) { *v = UiHudPlates(10); return true; }   // EnemyGuns 2026-12-24
+bool GetHudBossBars(double* v) { *v = UiHudPlates(11); return true; }   // HudScale2 2026-12-24
+bool GetHudStaleGauges(double* v) { *v = UiHudPlates(12); return true; }
 bool GetHudPostArrow(double* v) { *v = UiPostArrow(0); return true; }   // PostArrow 2026-12-23
 bool GetHudPostArrowLast(double* v) { *v = UiPostArrow(1); return true; }
 bool GetHudPostArrowNext(double* v) { *v = UiPostArrow(2); return true; }
@@ -704,6 +705,7 @@ const Field kFields[] = {
     {"hud.lp1Boss", nullptr, 0, T::Fn, 0, 0, false, "ui", "HudFeel 2026-12-02: LP1's boss gauge (bottom centre) drawn now (new HUD, LP1 stage)", GetHudLp1Boss, NoSet},
     {"hud.lp2BossSkipped", nullptr, 0, T::Fn, 0, 0, false, "ui", "HudFeel 2026-12-02: LP2's own boss / area gauge is up but left out (LP1 stage)", GetHudLp2BossSkipped, NoSet},
     {"hud.lp1Message2Skipped", nullptr, 0, T::Fn, 0, 0, false, "ui", "HudFeel 2026-12-02: LP2 uMessage2 draws (the \"+500\" at a data post) left out on LP1 stages so far", GetHudLp1Msg2, NoSet},
+    {"hud.handPlasma", nullptr, 0, T::Fn, 0, 0, false, "ui", "EnemyGuns 2026-12-24: 1 = the HUD names the gun in your hand PLASMA GUN", GetHudHandPlasma, NoSet},
     {"hud.postArrow", nullptr, 0, T::Fn, 0, 0, false, "ui", "PostArrow 2026-12-23: LP1's arrow to the next data post: alpha drawn now (0..0.88)", GetHudPostArrow, NoSet},
     {"hud.postArrowLast", nullptr, 0, T::Fn, 0, 0, false, "ui", "PostArrow: LP1 number of the highest taken post within 100 m (-1 none)", GetHudPostArrowLast, NoSet},
     {"hud.postArrowNext", nullptr, 0, T::Fn, 0, 0, false, "ui", "PostArrow: LP1 number the arrow points at (-1 none)", GetHudPostArrowNext, NoSet},
@@ -812,7 +814,7 @@ const Field kFields[] = {
     {"lp1.wp03LastCost", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "T-ENG the last energy gun shot cost", GetLp1Wp03LastCost, NoSet},
     {"lp1.wp03Pinned", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = uWp03's archive is kept resident (a carried energy gun survives stage changes)", GetLp1Wp03Pinned, NoSet},
     {"lp1.wp03Water", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "energy gun shell hits in water (EF_WATER 0x1C) since the start", GetLp1Wp03Water, NoSet},
-    {"lp1.wp03Lp1Gun", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = the next LP1 stage load places LP1's energy gun as uWp03; 0 = as LP2's plasma gun uWp34 (EnergyGun=0 or ARSENAL LP2 only)", GetLp1Wp03Lp1Gun, NoSet},
+    {"lp1.wp03Lp1Gun", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = the next LP1 stage load places LP1's energy gun as uWp03; 0 = as LP2's plasma gun uWp32 variant 2 (EnergyGun=0 or ARSENAL LP2 only)", GetLp1Wp03Lp1Gun, NoSet},
     {"lp1.wp03Fx", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "LP1 energy gun effects made (charge, shot, shell trail, hit) since the start", GetLp1Wp03Fx, NoSet},
     {"lp1.wp03Se", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "LP1 energy gun SEs played (WP_0300 / SH_0403) since the start", GetLp1Wp03Se, NoSet},
     {"lp1.bandero", nullptr, 0, T::Fn, 0, 1, false, "lp1", "[LP1Test] Bandero: 1 = Bandero's pistol (uWp0C variant 0x0B) is on (lp1_bandero.cpp)", GetBanderoOn, NoSet},

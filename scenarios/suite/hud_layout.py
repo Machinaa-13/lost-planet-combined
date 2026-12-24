@@ -86,6 +86,15 @@ def run(s):
     e = _diff(far, edge, full)
     s.check("a move off the screen stops at the edge", e < 50, px=e)
 
+    # past the middle the panel flips: count and text on the outer (left) side, left-aligned, letters readable
+    s.ok("write", "keys.lreset", 1)
+    s.ok("write", "keys.lmove", mv(-999, 0))
+    s.ok("write", "keys.lmove", mv(-999, 0))
+    flipped = take("weapon_flipped")
+    s.check("moved to the left edge: the picture changes", _diff(lay, flipped, full) > 500)
+    s.ok("write", "keys.lpick", 0)
+    s.ok("write", "keys.lmove", mv(999, -300))   # life and T-ENG to the upper right
+    take("vitals_flipped")
     s.ok("write", "keys.layout", 0)   # cancel
     s.sleep(0.4)
     s.check("cancel leaves LPC.ini alone", str(s.read("ini:UI.HudPosWeapon")) in ("0,0", "0"), ini=s.read("ini:UI.HudPosWeapon"))
