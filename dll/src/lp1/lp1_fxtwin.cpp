@@ -125,7 +125,7 @@ std::vector<Foot> g_feet;   // twin.txt "foot <class> <LP1 set> [g=<n>] [mat=<ar
 // group 0) and the scene (vfunc_43: sh0003 group 1, the surface's material variant, along the surface normal); LP2 asks
 // the same list from both, uShell00::vfunc_93 0x00DEB4B0 (unit) and vfunc_94 0x00DEC8A0 (scene, hooked below)
 struct Rule { std::string lp2, cls, lp1; Mode mode = M_AT; int g = -1, g2 = -1, mat = -1, idx = -1, gi = -1, hit = -1; float up = 0.f; bool gfloor = false, free = false, replace = false, ok = false; unsigned hits = 0, fails = 0, none = 0;
-             std::vector<int> joints; unsigned jointHits = 0, jointMiss = 0; bool hold = false; };
+             std::vector<int> joints; unsigned jointHits = 0, jointMiss = 0; bool hold = false, lp2depth = false; };
 // Fx4: contact <class> <LP1 set> g= mat=: an Akrid's ground-contact dust (LP1 uAk15::vfunc_458; see hkContactDust)
 struct Contact { std::string cls, lp1; int g = 0, mat = 0; unsigned n = 0, none = 0, fails = 0; };
 std::vector<Contact> g_contacts;
@@ -220,6 +220,10 @@ void ReadRules() {
         // Break6 2026-12-23: " hold" = a kept set (LP1 keeps it while its owner's state lasts: the data post's lamp); the
         // converter holds its particles; LP2 asks for it while the stage loads, so the DLL asks again once the stage runs
         { const char* hash = strchr(line, '#'); const char* hd = strstr(line, " hold"); r.hold = hd && (!hash || hd < hash); }
+        // Break8 2026-12-23: " lp2depth" = the set's units keep LP2's sprite depth offset (not on lp1_fx's no-shift
+        // table, Own): the open data post's big yellow glow (LP1 depth offset -45 cm) sits on the post's axis inside
+        // the core tube; with no shift the tube hid it, LP1 draws it over the tube
+        { const char* hash = strchr(line, '#'); const char* ld = strstr(line, " lp2depth"); r.lp2depth = ld && (!hash || ld < hash); }
         // Break5 2026-12-22: " up=<cm>" (with " free") = that far above the parent's origin (LP1's shatter instances sit
         // on body joints; at the carcass origin the slow ice pieces started in the snow and were never seen; the
         // carcass's joint matrices are not kept up, a joint read gave (0, 0, 0))
@@ -255,7 +259,8 @@ void Quat(const float d[3], float q[4]) {   // rotation (0, 0, 1) -> d (shortest
     float qx = -y, qy = x, qw = 1.f + z, s = sqrtf(qx * qx + qy * qy + qw * qw);
     q[0] = qx / s; q[1] = qy / s; q[2] = 0.f; q[3] = qw / s;
 }
-void Own(void* fx) { if (fx) Lp1FxDepthOffsetUnit(fx); }
+bool g_lp2Depth = false;   // Break8: the spawn in progress keeps LP2's depth offset (rule " lp2depth"); game thread
+void Own(void* fx) { if (fx && !g_lp2Depth) Lp1FxDepthOffsetUnit(fx); }
 // Parented sets must not outlive their parent (an effect whose uCoord parent +0x24 was freed crashes at its next move:
 // Cine2's frozen effects): every set spawned on a unit is kept here and ended when the parent is gone (mission frame,
 // and right before each new spawn). LiveUnit: never a raw pointer across frames (Tracer).
@@ -656,7 +661,9 @@ bool Do(const Rule& r, u8* owner, u8* parent, float pos[3], float dir[3], int jo
         u8* on = parent ? parent : owner;
         int ri = (int)(&r - g_rules.data());
         if (r.replace) EndRuleSets(on, ri);
+        g_lp2Depth = r.lp2depth;
         fx = SpawnOn(e, on, joint < 0 ? 0 : joint);
+        g_lp2Depth = false;
         if (fx && r.replace && !g_children.empty() && g_children.back().fx.raw() == fx) g_children.back().rule = ri;
     } else if (parent && r.free) {   // Break5: at the parent, not on it (pos is local to it: the parent's position)
         float at[3] = {world[0], world[1] + r.up, world[2]};

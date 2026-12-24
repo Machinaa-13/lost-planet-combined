@@ -25,7 +25,8 @@ bool ShotBurstBusy();
 
 namespace door {
 
-Json MissionCommand(const std::vector<std::string>& args, const std::string& agent);  // Forge 2026-11-02: src\lp1\mission_door.cpp
+Json MissionCommand(const std::vector<std::string>& args, const std::string& agent);
+Json CoopCommand(const std::vector<std::string>& args, const std::string& agent);  // coopdoor 2026-12-23: src\dev\coop.cpp  // Forge 2026-11-02: src\lp1\mission_door.cpp
 Json LightsCommand(const std::vector<std::string>& args, const std::string& agent);  // Lumen2 2026-11-03: src\lp1\lp1_lights.cpp
 Json InteriorCommand(const std::vector<std::string>& args, const std::string& agent);  // Lumen3 2026-11-06: src\lp1\lp1_interior.cpp
 Json DemoFogCommand(const std::vector<std::string>& args, const std::string& agent);  // Fog 2026-11-24: src\lp1\lp1_demofog.cpp
@@ -339,7 +340,8 @@ Json Handle(const Json& req) {
     if (cmd == "demopost") return DemoPostCommand(args, agent);  // Cine9 2026-12-02: LP1 cut-scene post filters (src\lp1\lp1_demopost.cpp)
     if (cmd == "cloth") return ClothCommand(args, agent);  // Cine9 2026-12-02: LP1 cut-scene cloth (src\lp1\lp1_cloth.cpp)
     if (cmd == "interior") return InteriorCommand(args, agent);  // Lumen3 2026-11-06: LP1 filter inside (src\lp1\lp1_interior.cpp)
-    if (cmd == "mission") return MissionCommand(args, agent);  // Forge 2026-11-02: LP1 mission runtime (src\lp1\mission_door.cpp)
+    if (cmd == "mission") return MissionCommand(args, agent);
+    if (cmd == "coop") return CoopCommand(args, agent);  // coopdoor 2026-12-23: System Link host / join between copies (src\dev\coop.cpp)  // Forge 2026-11-02: LP1 mission runtime (src\lp1\mission_door.cpp)
     if (cmd == "construct") return ConstructCommand(args, agent);  // Forge1 2026-12-08: src/dev/construct.cpp
     if (cmd == "cprofile") { Json CProfileCommand(const std::vector<std::string>&, const std::string&); return CProfileCommand(args, agent); }  // Forge9m 2026-12-22: src/dev/construct_profile.cpp
     if (cmd == "dev" || cmd == "party") return DevRoomCommand(cmd, args, agent);  // Lab 2026-11-03: src\dev\devroom.cpp
