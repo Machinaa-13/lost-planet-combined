@@ -20,8 +20,8 @@
 //   - a gatling bullet starts in the middle of the muzzle (LP2: one of four spots around it);
 //   - the gatling's rate is lp1_tough.cpp's MgRate (per unit, as the machine gun's).
 // Nothing is written into LP2's tables beyond one call, so LP2's stages and enemies keep LP2's values with nothing to put
-// back. LP1's third row per gun (enemies: gatling interval 6, shotgun pellets 120 / 50) is not used: enemies keep LP2's.
-// [LP1Test] GunsLp1=1 (0 = LP2's guns). Door `mission guns [on|off] | log on|off | shots [since N] | vsfire <bits> | kick lp1|lp2|none`.
+// back. Enemies' guns (LP1's third row per gun) have their own part and switch: see "EnemyGuns" below.
+// [LP1Test] GunsLp1=1 (0 = LP2's guns). Door `mission guns [on|off] | log on|off | shots [since N] | vsfire <bits> | kick lp1|lp2|none | enemy on|off`.
 #include "../lpc.h"
 #include "../door/json.h"
 #include "mission.h"
@@ -58,6 +58,7 @@ constexpr Gun kGuns[] = {
     {kGat, 10000.f, 0, 80},   // LP1 uWp41 0x00CB0748
 };
 bool g_on = true, g_hooked;
+bool g_enemy = true;   // [LP1Test] EnemyGunsLp1
 volatile bool g_stage;
 double g_now;   // mission time of the last frame (shot log)
 long g_dirs, g_pellets;
@@ -92,7 +93,13 @@ Dir_t oDir;
 float* __fastcall hkDir(u8* w, void* edx, float* out, float* from, void* target, int jnt, int a5, char scatter) {
     const Gun* g = GunOf(w);
     u8* row = nullptr;
+    DWORD ety = 0;
     t_sg = t_gat = false;
+    if (!g && g_enemy && g_stage && Rd(w + 0x1C, &ety) && ety == kSg) {   // an enemy's shotgun: only where its middle pellet goes
+        float* e = oDir(w, edx, out, from, target, jnt, a5, scatter);
+        if (e) { for (int i = 0; i < 3; i++) t_sgMid[i] = e[i]; t_sg = true; }
+        return e;
+    }
     if (!g || !Rd(w + kRow, &row) || !row) return oDir(w, edx, out, from, target, jnt, a5, scatter);
     thread_local u8 t_row[kRowSize];
     bool ok = false;
@@ -110,7 +117,7 @@ float* __fastcall hkDir(u8* w, void* edx, float* out, float* from, void* target,
     return r;
 }
 
-struct Shot { unsigned seq; double t; int type; float from[3], to[3], reach, frames, speed; int shrink, blown; float radius; };
+struct Shot { float dmg; float at[3]; bool hasAt; unsigned seq; double t; int type; float from[3], to[3], reach, frames, speed; int shrink, blown; float radius; };
 std::vector<Shot> g_shots;
 unsigned g_seq = 1;
 bool g_log;
@@ -149,19 +156,164 @@ int PelletSetup(u8* sh, float* from, float* to, void* owner, void* a4, int type,
     g_pellets++;
     return r;
 }
+// EnemyGuns 2026-12-24: the guns of enemy soldiers and enemy Vital Suits (control status 3) get LP1's enemy numbers on LP1
+// stages. Both games keep three rows per gun (you / online / enemy); read out of LP1's exe (weapon rows + 0x98, shot rows
+// 2 / 5 / 9 / 12 of 0x00CB5018) against LP2's own (tuning-values.md names):
+//                      damage / 10   stagger    knock-back  time between shots   reach / scatter
+//   machine gun        5.5 (LP2 4)   40 (60)    30 (10)     the same             38 m, none standing (LP2 80 m, +-3 m)
+//   rifle              35 (30)       350 (350)  200 (20)    18 (120), 6 shots a magazine (2)
+//   shotgun, pellet    8 (2.5)       120 (50)   50 (50)     the same             pellets +-4 m at 16 m (+-2 at 30)
+//   rocket launcher    the same      the same   the same    90 (180)
+//   VS gatling         7 (3.5)       50 (20)    100 (20)    6 (5)                none standing (+-80 cm, muzzle +-80)
+//   VS shotgun         18 (13)       the same   the same    the same             the same
+//   VS rockets uWp43   300 + 100 (250 + 100), blast 3 m (2.5), start speed 70 (40)
+//   VS missiles uWp4E  100 + 40 (100 + 30), blast 2.5 m (2), start speed 70 (10)
+// LP1 has no extra damage for a head hit; LP2's enemy rifle has x5, its machine gun x1.2.
+// How: the weapon's row pointer +0x2184 goes to our copy of LP2's enemy row with LP1's numbers in (LP2's row itself is never
+// written; put back on switching off and on leaving; only the missiles' enemy rows are, for the time on the stage), and the shell's set-up runs with LP1's shot numbers as the shotgun's does.
+// [LP1Test] EnemyGunsLp1=1 (0 = LP2's). Door `mission guns enemy on|off|list`.
+struct EnemyGun { DWORD type; uintptr_t row; WORD interval, mag, reload; float range; WORD area, areaMove, muzzle; };   // 0xFFFF = LP2's stays
+constexpr WORD kKeep = 0xFFFF;
+constexpr EnemyGun kEnemyGuns[] = {
+    {kMg,     0x0187B778, kKeep, kKeep, kKeep, 3800.f,  0, 80, 0},     // LP1 0x00CAF710; its rate comes from lp1_tough.cpp MgRate
+    {kSg,     0x01886B68, kKeep, 80,    kKeep, 1600.f,  0, 40, 0},     // 0x00CAFE70: 8 shells (ShotCost 10)
+    {kRifle,  0x0187DFB0, 18,    60,    kKeep, 20000.f, 0, 10, 0},     // 0x00CAF8E8: 6 rounds
+    {kRocket, 0x01883C70, 90,    kKeep, kKeep, 15000.f, 0, 80, 0},     // 0x00CAFC98
+    {kGat,    0x01884C68, 6,     kKeep, 25,    10000.f, 0, 80, 0},     // 0x00CB07E0
+};
+struct EnemyShot { int type; float dmg; WORD shrink, blown; float k, frames, radius, speed; };
+constexpr EnemyShot kEnemyShots[] = {
+    {2,    5.5f, 40,  30,  0.1f,  8.f, 8.f,  800.f},
+    {5,    35.f, 350, 200, 0.f,   8.f, 0.5f, 800.f},
+    {11,   8.f,  120, 50,  0.15f, 8.f, 10.f, 800.f},
+    {0x1A, 7.f,  50,  100, 0.05f, 8.f, 10.f, 800.f},
+    {0x1D, 18.f, 500, 200, 0.2f,  8.f, 20.f, 800.f},    // VS shotgun uWp44 (LP2 13)
+};
+constexpr int kNGuns = sizeof(kEnemyGuns) / sizeof(kEnemyGuns[0]), kNShots = sizeof(kEnemyShots) / sizeof(kEnemyShots[0]);
+u8* g_enemyMem;   // our rows; never freed: a weapon or a shell in flight may still point here
+long g_enemyGuns, g_enemyShots;
+u8* EnemyRow(int i) { return g_enemyMem + i * 0x60; }
+u8* EnemyShotRow(int i) { return g_enemyMem + 0x400 + i * 0x60; }
+void EnemyRows() {   // LP2's rows as they are now, LP1's numbers over them
+    if (!g_enemyMem) g_enemyMem = (u8*)VirtualAlloc(nullptr, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (!g_enemyMem) return;
+    __try {
+        for (int i = 0; i < kNGuns; i++) {
+            const EnemyGun& e = kEnemyGuns[i];
+            u8* r = EnemyRow(i);
+            memcpy(r, (void*)e.row, kRowSize);
+            if (e.interval != kKeep) *(WORD*)(r + 0x1A) = e.interval;
+            *(float*)(r + 0x1C) = e.range;
+            if (e.mag != kKeep) *(WORD*)(r + 0x32) = e.mag;
+            if (e.reload != kKeep) *(WORD*)(r + 0x36) = e.reload;
+            *(WORD*)(r + 0x3E) = e.area;
+            *(WORD*)(r + 0x40) = e.areaMove;
+            *(WORD*)(r + 0x52) = e.muzzle;
+        }
+        for (int i = 0; i < kNShots; i++) {
+            const EnemyShot& e = kEnemyShots[i];
+            u8* r = EnemyShotRow(i);
+            memcpy(r, (void*)(kShellRows + e.type * kShellRowSize), kShellRowSize);
+            *(float*)r = e.dmg;
+            *(WORD*)(r + 0x04) = e.shrink;
+            *(WORD*)(r + 0x06) = e.blown;
+            *(float*)(r + 0x2C) = e.k;
+            *(float*)(r + 0x30) = 1.f;   // HeadRate
+            *(float*)(r + 0x40) = e.frames;
+            *(float*)(r + 0x44) = e.radius;
+            *(float*)(r + 0x48) = e.speed;
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+// the missiles (uShell40): LP2's enemy rows hold LP1's numbers while an LP1 stage runs, LP2's own come back after it
+struct EnemyMissile { uintptr_t row; float dmg; WORD shrink, blown; float radius, speed, accel; };
+constexpr EnemyMissile kMissiles[] = {   // LP1 0x00CB7F08, 7F48, 8088, 80C8
+    {0x018934B0, 300.f, 5000, 4500, 20.f,  70.f, 2.f},
+    {0x01893508, 100.f, 5000, 4000, 300.f, 0.f,  0.f},
+    {0x018936C0, 100.f, 5000, 4500, 30.f,  70.f, 1.f},
+    {0x01893718, 40.f,  1000, 4000, 250.f, 0.f,  0.f},
+};
+u8 g_missileWas[4][kShellRowSize];
+bool g_missilesIn;
+void EnemyMissiles(bool on) {
+    if (on == g_missilesIn) return;
+    g_missilesIn = on;
+    for (int i = 0; i < 4; i++) {
+        const EnemyMissile& e = kMissiles[i];
+        u8* r = (u8*)e.row;
+        __try {
+            if (!on) { memcpy(r, g_missileWas[i], kShellRowSize); continue; }
+            memcpy(g_missileWas[i], r, kShellRowSize);
+            *(float*)r = e.dmg;
+            *(WORD*)(r + 0x04) = e.shrink;
+            *(WORD*)(r + 0x06) = e.blown;
+            *(float*)(r + 0x44) = e.radius;
+            *(float*)(r + 0x48) = e.speed;
+            *(float*)(r + 0x4C) = e.accel;
+        } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+}
+void EnemyFrame(bool on) {   // every weapon in the world: an enemy's one points at our row (on) or LP2's (off)
+    u8* su = nullptr;
+    EnemyMissiles(on);
+    if (!g_enemyMem || !Rd((void*)0x018D0CD0, &su) || !su) return;
+    for (int line = 0; line < 64; line++) {
+        u8* u = nullptr;
+        Rd(su + 0x20 + line * 0x18 + 0xC, &u);
+        for (int guard = 0; u && guard < 4000; guard++) {
+            DWORD ty = 0; u8 cs = 0; u8* row = nullptr;
+            if (Rd(u + 0x1C, &ty) && (ty >> 24) == 4) {
+                for (int i = 0; i < kNGuns; i++) {
+                    if (kEnemyGuns[i].type != ty || !Rd(u + kRow, &row)) continue;
+                    const bool mine = on && Rd(u + kSide, &cs) && cs == 3;
+                    if (mine && row == (u8*)kEnemyGuns[i].row) { Wr<u8*>(u + kRow, EnemyRow(i)); g_enemyGuns++; }
+                    if (!mine && row == EnemyRow(i)) Wr<u8*>(u + kRow, (u8*)kEnemyGuns[i].row);
+                }
+            }
+            u8* n = nullptr;
+            if (!Rd(u + 0xC, &n) || n == u) break;
+            u = n;
+        }
+    }
+}
+int EnemySetup(u8* sh, float* from, float* to, void* owner, void* a4, int type, int a6, int i) {
+    float to2[4] = {};
+    if (kEnemyShots[i].type == 11 && t_sg) {   // pellets: LP1's +-4 m box round the middle one, LP2's is +-2
+        for (int n = 0; n < 3; n++) to2[n] = t_sgMid[n] + (to[n] - t_sgMid[n]) * 2.f;
+        to = to2;
+    }
+    u8* live = (u8*)(kShellRows + kEnemyShots[i].type * kShellRowSize);
+    u8 save[kShellRowSize];
+    bool in = false;
+    __try { memcpy(save, live, kShellRowSize); memcpy(live, EnemyShotRow(i), kShellRowSize); in = true; } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    int r = 0;
+    __try { r = oSetup(sh, nullptr, from, to, owner, a4, type, a6); }
+    __finally { if (in) RowOut(live, save); }
+    u8* p = nullptr;
+    if (in && Rd(sh + kShellRowPtr, &p) && p == live) Wr<u8*>(sh + kShellRowPtr, EnemyShotRow(i));   // for the flight and the hit
+    g_enemyShots++;
+    return r;
+}
+int EnemyShotOf(int ty) {
+    if (g_enemy && g_stage && g_enemyMem) for (int i = 0; i < kNShots; i++) if (kEnemyShots[i].type == ty) return i;
+    return -1;
+}
 int __fastcall hkSetup(u8* sh, void* edx, float* from, float* to, void* owner, void* a4, int type, int a6) {
     const int ty = type & 0xFF, k = ty - 9;
     if (g_on && g_stage && t_gat && (ty == 0x18 || ty == 0x19)) { from = t_gatFrom; t_gat = false; }
-    const int r = g_on && g_stage && t_sg && (k == 0 || k == 1) ? PelletSetup(sh, from, to, owner, a4, type, a6, k)
+    const int en = EnemyShotOf(ty);
+    const int r = en >= 0 ? EnemySetup(sh, from, to, owner, a4, type, a6, en)
+                : g_on && g_stage && t_sg && (k == 0 || k == 1) ? PelletSetup(sh, from, to, owner, a4, type, a6, k)
                                                                 : oSetup(sh, edx, from, to, owner, a4, type, a6);
-    if (g_log && (ty <= 2 || (ty >= 9 && ty <= 11) || (ty >= 0x18 && ty <= 0x1A))) {
+    if (g_log && (ty <= 2 || ty == 5 || (ty >= 9 && ty <= 11) || (ty >= 0x18 && ty <= 0x1D))) {
         Shot s{};
         s.type = ty; s.t = g_now;
         for (int i = 0; i < 3; i++) Rd(sh + 0x13E0 + 4 * i, &s.from[i]);
         for (int i = 0; i < 3; i++) Rd(sh + 0x1430 + 4 * i, &s.to[i]);
         Rd(sh + 0x1484, &s.reach); Rd(sh + 0x1454, &s.frames); Rd(sh + 0x141C, &s.speed);
         u8* p = nullptr; WORD a = 0, b = 0;
-        if (Rd(sh + kShellRowPtr, &p) && p) { Rd(p + 4, &a); Rd(p + 6, &b); Rd(p + 0x44, &s.radius); }
+        if (Rd(sh + kShellRowPtr, &p) && p) { Rd(p + 4, &a); Rd(p + 6, &b); Rd(p + 0x44, &s.radius); Rd(p, &s.dmg); }
+        if (u8* me = (u8*)Lp1MissionPlayer()) { s.hasAt = true; for (int i = 0; i < 3; i++) Rd(me + 0x30 + 4 * i, &s.at[i]); }
         s.shrink = a; s.blown = b;
         // LP2: a row with a Speed flies MoveFrame x Speed, whatever the weapon's range
         float sp = 0.f;
@@ -234,9 +386,9 @@ void __fastcall hkStartRecoil(u8* cam, void* edx, float time, float* kick) {
     oStartRecoil(cam, edx, 4.f, v);
 }
 
-void OnLoad(const char* stage) { g_stage = stage && *stage; }
-void OnFrame(const char*, double now, float) { g_now = now; }
-void OnUnload(const char*) { g_stage = false; g_vsFire = 0; }
+void OnLoad(const char* stage) { g_stage = stage && *stage; if (g_stage) EnemyRows(); }
+void OnFrame(const char*, double now, float) { g_now = now; EnemyFrame(g_enemy); }
+void OnUnload(const char*) { EnemyFrame(false); g_stage = false; g_vsFire = 0; }
 const Lp1StageHook kHook = {"guns (Guns1)", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
 }  // namespace
 
@@ -249,6 +401,7 @@ void Lp1GunsInstall() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_on = GetPrivateProfileIntW(L"LP1Test", L"GunsLp1", 1, ini.c_str()) != 0;
     g_kick = GetPrivateProfileIntW(L"LP1Test", L"KickLp1", 1, ini.c_str()) != 0;
+    g_enemy = GetPrivateProfileIntW(L"LP1Test", L"EnemyGunsLp1", 1, ini.c_str()) != 0;
     Lp1MissionAddHook(&kHook);
     HookCode((void*)0x00C834B0, (void*)hkRecoil, (void**)&oRecoil, "uWeapon::applyRecoil 0x00C834B0 (LP1 camera kick, Tank)");
     HookCode((void*)0x00C77A30, (void*)hkStartRecoil, (void**)&oStartRecoil, "uCtrlCamera::startRecoil 0x00C77A30 (LP1 camera kick, Tank)");
@@ -268,11 +421,13 @@ Json GunsCommand(const std::vector<std::string>& args) {
     if (v == "off") g_on = false;
     if (v == "vsfire") g_vsFire = args.size() > 2 ? strtoul(args[2].c_str(), nullptr, 0) : 0;
     if (v == "kick" && args.size() > 2) g_kick = args[2] == "none" ? -1 : args[2] == "lp1";
+    if (v == "enemy" && args.size() > 2 && args[2] != "list") g_enemy = args[2] == "on";
     if (v == "log") g_log = args.size() > 2 && args[2] == "on";
     Json j = Json::Object();
     j["ok"] = true; j["on"] = g_on; j["hooked"] = g_hooked; j["stage"] = (bool)g_stage; j["log"] = g_log;
     j["dirs"] = (double)g_dirs; j["pellets"] = (double)g_pellets; j["next"] = (double)g_seq;
     j["kick"] = g_kick > 0 ? "lp1" : g_kick < 0 ? "none" : "lp2"; j["kicks"] = (double)g_kicks;
+    j["enemy"] = g_enemy; j["enemy_guns"] = (double)g_enemyGuns; j["enemy_shots"] = (double)g_enemyShots;
     if (v == "shots") {
         const unsigned since = args.size() > 3 && args[2] == "since" ? (unsigned)strtoul(args[3].c_str(), nullptr, 0) : 0;
         Json a = Json::Array();
@@ -281,7 +436,8 @@ Json GunsCommand(const std::vector<std::string>& args) {
             Json x = Json::Object(), f = Json::Array(), d = Json::Array();
             for (int i = 0; i < 3; i++) { f.push(s.from[i]); d.push(s.to[i]); }
             x["seq"] = (double)s.seq; x["t"] = s.t; x["type"] = (double)s.type; x["from"] = f; x["dir"] = d; x["reach"] = s.reach;
-            x["frames"] = s.frames; x["speed"] = s.speed; x["shrink"] = (double)s.shrink; x["blown"] = (double)s.blown; x["radius"] = s.radius;
+            x["frames"] = s.frames; x["speed"] = s.speed; x["shrink"] = (double)s.shrink; x["blown"] = (double)s.blown; x["radius"] = s.radius; x["damage"] = s.dmg;
+            if (s.hasAt) { Json w = Json::Array(); for (int i = 0; i < 3; i++) w.push(s.at[i]); x["player"] = w; }
             a.push(x);
         }
         j["shots"] = a;
