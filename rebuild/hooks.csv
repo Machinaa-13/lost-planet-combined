@@ -165,3 +165,5 @@ address,target,file,effect,what
 0x00c9fc60,uWp15::vfunc_381 start count: thiscall short() RET 0,dll/src/lp1/lp1_nades.cpp,patch,answers from the row copy in use (Nades 2026-12-23)
 0x00c9fce0,uWp15::vfunc_382 most: thiscall short(int) RET 4,dll/src/lp1/lp1_nades.cpp,patch,answers from the row copy in use (Nades 2026-12-23)
 0x00c9fd70,uWp15::vfunc_383 cost per throw: thiscall short(int) RET 4,dll/src/lp1/lp1_nades.cpp,patch,answers from the row copy in use: the HUD's number (Nades 2026-12-23)
+0x008535e0,"sPlanetMain::updateTrueDeltaTime: void(this), RET",dll/src/fpssafe.cpp,chain,after it: sets our 12 per-call values for this frame ([General] FpsSafe)
+0x00fbf460,"cVirtualCursor::moveCursor: thiscall(cursor, unit, think), RET 8",dll/src/fpssafe.cpp,wrap,sets mSpdRate (+4) and the far limit (+0x1C) for this call so that the AI aims at the 60 fps speed at any frame rate
