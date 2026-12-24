@@ -13,12 +13,14 @@
 //   So a warp from gameplay = the game's own restart / next-chapter call, made from our hook at the start of the
 //   sPlanetArea update (0x0083C610, __thiscall, no args, plain ret) on the game thread.
 #include "warp.h"
+#include "coop.h"   // coopdoor 2026-12-23: CoopFrame in hkAreaMove
 #include "quickstart.h"
 #include "../lpc.h"
 #include "../door/door.h"
 #include "spawn.h"  // Armory 2026-11-02
 #include "devroom.h"  // Lab 2026-11-03
 #include "../lp1/mission.h"  // Forge 2026-11-02: LP1 mission runtime
+#include "../lp1/lp1_coop.h"  // CoopSync 2026-12-23: the host's stage orders, guests follow
 #include "../lp1/lp1_bandero.h"  // Bandero 2026-12-22: Lp1BanderoFrame
 #include "debugkit.h"  // DebugKit 2026-11-29: DK_SCOPE per-frame cost scopes (spike watch)
 #include "../ui/ui_ingame.h"  // Atrium 2026-11-02: in-game pause menu
@@ -32,6 +34,7 @@
 #include <cstring>
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSettle after our frame work
 #include "../teng_supplier.h"  // Supplier 2026-11-26: T-ENG SUPPLIER rule, mid-game changes
+#include "../mods.h"   // Mods1 2026-12-23
 #include "construct.h"  // Forge1 2026-12-08
 #include "construct_profile.h"  // Forge9m 2026-12-22
 
@@ -737,6 +740,7 @@ void Direct(BYTE* planetArea, const WarpLevel& l) {  // under g_lock
 }
 
 void Tick(BYTE* planetArea) {
+    Lp1CoopFrame();   // CoopSync 2026-12-23: host publishes its stage, a guest follows the host's order (outside g_lock)
     double now = Now();
     std::string scene = CurrentScene();
     if (scene != g_lastScene) { g_lastScene = scene; g_sceneSince = now; }
@@ -797,6 +801,7 @@ void Tick(BYTE* planetArea) {
         g_force = false;
         if (InCampaign() || force) {
             g_opts = WarpStartOptions();  // Relay: start options are for title starts only
+            Lp1CoopHostWarping(l);   // CoopSync 2026-12-23: in a session the host's guests load along
             Direct(planetArea, l);
         } else if (scene == "aTitle") {
             // Relay 2026-11-02: direct (title START by its result, aGuide loads the save, then requestArea) unless the
@@ -994,7 +999,8 @@ void __fastcall hkAreaMove(BYTE* self, void* edx) {
     { DK_SCOPE("ours: debugkit test spike (door)"); SpikeSafePoint(); }  // DebugKit 2026-11-29: door spikes test <ms>
     { DK_SCOPE("ours: SpawnFrame"); SpawnFrame(); }     // Armory 2026-11-02: queued spawn / give-weapon requests (dev\spawn.cpp)
     { DK_SCOPE("ours: Lp1BanderoFrame"); Lp1BanderoFrame(); }   // Bandero 2026-12-22: Bandero's pistol in the cPlayer record (lp1\lp1_bandero.cpp)
-    { DK_SCOPE("ours: DevRoomFrame"); DevRoomFrame(); }   // Lab 2026-11-03: dev room party off / light switch (dev\devroom.cpp)
+    { DK_SCOPE("ours: DevRoomFrame"); DevRoomFrame(); }
+    { DK_SCOPE("ours: CoopFrame"); CoopFrame(); }   // coopdoor 2026-12-23: door coop host / join drives LP2's campaign menus (dev\coop.cpp)   // Lab 2026-11-03: dev room party off / light switch (dev\devroom.cpp)
     { DK_SCOPE("ours: door safe point (all)"); DoorSafePoint(); }  // dev door: queued changes are applied here, one per frame, before the area update
     { DK_SCOPE("ours: ConstructProfileFrame"); ConstructProfileFrame(); }  // Forge9m 2026-12-22: Construct profile ends, LP2 EMPTY sweep, progress guard (dev\construct_profile.cpp)
     { DK_SCOPE("ours: Lp1MissionFrame"); Lp1MissionFrame(); }  // Forge 2026-11-02: LP1 mission runtime (src\lp1\mission.cpp), [LP1Test] Mission=1
@@ -1005,6 +1011,7 @@ void __fastcall hkAreaMove(BYTE* self, void* edx) {
     { DK_SCOPE("ours: Lp1InteriorFrame"); Lp1InteriorFrame(); }  // Lumen3 2026-11-06: LP1 filter inside interiors (src\lp1\lp1_interior.cpp), [LP1Look] InteriorFilter=1
     { DK_SCOPE("ours: Lp1SnowMoundFrame"); Lp1SnowMoundFrame(); }  // Cache 2026-11-02: snow-coloured dig mounds in LP1 stages (src\lp1_snowmound.cpp), [LP1Test] SnowMounds=1
     { DK_SCOPE("ours: CustomGameThread"); CustomGameThread(); }  // Tailor 2026-11-02: loadout screen commits + LP2 save request (ui\ui_custom.cpp)
+    { DK_SCOPE("ours: ModsFrame"); ModsFrame(); }  // Mods1 2026-12-23: gameplay modifiers (src\mods.cpp)
     { DK_SCOPE("ours: TengSupplierFrame"); TengSupplierFrame(); }  // Supplier 2026-11-26: [Rules] TEngSupplier changed mid-game (src\teng_supplier.cpp)
     { DK_SCOPE("ours: IngameGameThread"); IngameGameThread(); }  // Atrium 2026-11-02: in-game pause menu: pause/unpause, restarts, quit, stats (ui\ui_ingame.cpp)
     { DK_SCOPE("ours: MusicGameThread"); MusicGameThread(); }   // Chorus 2026-11-02: menu music (ui\ui_music.cpp)
@@ -1286,6 +1293,7 @@ bool WarpTo(const WarpLevel& level, std::string* why) {
     }
     if (FindArea(level.episode, level.chapter) < 0) { if (why) *why = "no such area"; return false; }
     if (!oAreaMove) { if (why) *why = "warp not installed"; return false; }
+    if (Lp1CoopBlocksWarp(level, why)) return false;   // CoopSync 2026-12-23: a guest follows the host's orders only
     if (!WarpCanStart(why)) return false;
     EnterCriticalSection(&g_lock);
     g_req = level;
@@ -1528,3 +1536,42 @@ void WarpPanel() {
     if (!l.what.empty()) ImGui::TextWrapped("%s", l.what.c_str());
     StatusLine();
 }
+
+// ================================================================ coop door (coopdoor 2026-12-23)
+// The title / aGuide steps of the direct start, for dev\coop.cpp (door "coop host|join"): the same calls, no state of
+// their own here. Game thread only.
+bool WarpTitleStart() {
+    BYTE* pa = *g_ppPlanetArea;
+    if (!pa) return false;
+    ApplyPad(0);
+    return SetTitleResult(pa, true);
+}
+void WarpGuideStep() { AnswerOkAlert(Now()); }
+void WarpPressDecide() { PressDecide(); }
+void WarpSceneSwitch(unsigned long dti) {
+    BYTE* pa = *g_ppPlanetArea;
+    if (pa) SceneSwitch(pa, (DWORD)dti);
+}
+bool WarpSetLp1Stage(int stage, int* episode, int* chapter, std::string* why) {
+    for (const WarpLevel& l : WarpLevels(true)) {
+        if (l.lp1Stage != stage || l.table.empty()) continue;
+        if (!Lp1StageReady(stage)) { if (why) *why = "stage not converted"; return false; }
+        if (!ApplyTables(l)) { if (why) *why = "LP1 table not found: " + l.table; return false; }
+        if (episode) *episode = l.episode;
+        if (chapter) *chapter = l.chapter;
+        return true;
+    }
+    if (why) *why = "no LP1 stage " + std::to_string(stage) + " in stages.txt";
+    return false;
+}
+
+// CoopSync 2026-12-23 (lp1\lp1_coop.cpp): the level a table set belongs to, and setting a level's tables without loading
+bool WarpLevelForTable(const std::string& table, WarpLevel* out) {
+    std::vector<std::string> want = Files(table);
+    if (want.empty()) return false;
+    for (auto& l : WarpLevels(true))
+        if (!l.table.empty() && Files(l.table) == want) { *out = l; return true; }
+    return false;
+}
+bool WarpApplyLevelTables(const WarpLevel& l) { return ApplyTables(l); }
+bool WarpSameTables(const std::string& a, const std::string& b) { return SameTables(a, b); }

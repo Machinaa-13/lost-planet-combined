@@ -133,6 +133,7 @@ STEPS = [
     ("marks", "once", "lp1-port/lp1_marks.py", [], None, "target marks + mission rank data"),
     ("objectives", "once", "lp1-port/lp1_objectives.py", [], None, "objectives for the Tab / Start screens"),
     ("hints", "once", "lp1-port/lp1_hints.py", [], None, "LP1 hint screens"),
+    ("postarrow", "once", "lp1-port/lp1_postarrow.py", [], None, "LP1 arrow to the next data post (PostArrow)"),
     ("intermission", "once", "lp1-port/lp1_intermission.py", [], None, "InterMission picture"),
     ("enemy_names", "once", "lp1-port/lp1_enemy_names.py", [], None, "enemy display names"),
     ("vs08", "once", "lp1-port/lp1_vs08.py", [], None, "the squad leader's VS (uVs08 on uVs00)"),

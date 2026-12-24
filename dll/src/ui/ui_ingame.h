@@ -44,6 +44,7 @@ bool IngameAlertDoor(const char* what, double v);
 // Action Report after a mission / chapter (ui_report.cpp; under [UI] NewPause)
 void ReportInstall();
 bool ReportVisible();
+void ReportLp1CloseForHost();  // CoopSync 2026-12-23: a co-op guest follows the host's next stage: its LP1 report goes (game thread)
 void ReportLp1ClearHandled();  // Warp2: LP1's flow ended a clear without a load: don't reopen for it (game thread)
 void ReportGameThread();       // IngameGameThread
 bool ReportDoor(const char* what, double v);

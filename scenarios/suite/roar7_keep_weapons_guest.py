@@ -3,7 +3,7 @@ The rules are read as a guest ([LP1Test] GuestRules = the "host's" [Rules], lp1_
 one (Battle Gauge on: LP2's respawn in place, no MISSION FAILED / reload). The energy gun carried from Mission 1 into
 Mission 2, the set saved in this copy's own LPCStats.ini; a shotgun found, death, LP2's respawn: back to what you came
 into Mission 2 with. The host rule Off half is roar7_keep_weapons_guest_off.py (the two run side by side); the real
-two-copy session test is the coop door's (dev\coop.cpp, xlive\tools\coop_pair.py)."""
+two-copy session test is the coop door's (dev/coop.cpp, xlive/tools/coop_pair.py; notes\\door.md)."""
 NAME = "KEEP WEAPONS as a co-op guest, host On: the host's rule wins, your own set; LP2's respawn gives the Retry's set"
 NEEDS = None
 TAGS = ("lp1", "loadout", "energygun", "roar7", "modifiers", "coop")
@@ -19,8 +19,8 @@ import _roar7_guest as G  # noqa: E402
 
 def run(s):
     G.setup(s)
-    keep, secs = G.host_rule(s, own="Off", host="On")
-    s.check("guest: the rules come from the host", s.read("teng.fromHost") == 1)
+    keep, secs, guest = G.host_rule(s, own="Off", host="On")
+    s.check("guest: the rules come from the host", guest == 1)
     s.check("guest: KEEP WEAPONS reads the host's On (within 2 s)", keep == 1 and secs <= 2.0, read=keep, seconds=secs)
     G.start_s111(s)
     s.check("On: you hold the energy gun in s111", K.take_gun(s) != 0)

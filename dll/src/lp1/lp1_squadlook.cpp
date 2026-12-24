@@ -25,6 +25,7 @@
 #include <vector>
 
 void* Lp1VsModelsApply(unsigned char* resman, unsigned char* unit);   // VsModel2: lp1_vsmodels.cpp
+void Lp1VsLookApply(unsigned char* unit, int mode);                    // Paint1: lp1_vsmodels.cpp (light group + reflection)
 bool Lp1VsModelsWanted();
 
 namespace {
@@ -420,21 +421,17 @@ bool __fastcall hkVs00Res(u8* self, void* edx) {
 // uVs00, the squad uVs08, uVs04 and every human in s223). Ours had LP2's VS rig 0x202000 against our LP1 humans' 0x12000
 // (the set Lumen tuned against LP1). uCharacter::vfunc_52 0x009B1860 builds the group in the set-up (|= 0x2000, then
 // by category: human |= 0x10000, VS |= 0x200000); uVs00::vfunc_52 0x00B44630 (thiscall, plain RET) calls it. After it,
-// a uVs00 wearing one of our LP1 models (+0xE0 = a held model) gets 0x12000; LP2 keeps it (also through boarding).
-// [LP1Test] Lp1VsLightGroup=1 (0 = LP2's 0x202000).
+// a uVs00 wearing one of our LP1 models (+0xE0 = a held model) gets LP1's group; LP2 keeps it (also through boarding).
+// Paint1 2026-12-22: 0x2000, not 0x12000 (0x10000 = LP2's blue-white specular rig for humans, not in LP1), and the white
+// cube scaled per stage: lp1_vsmodels.cpp Lp1VsLookApply. [LP1Test] Lp1VsLightGroup=1 (0 = LP2's 0x202000, 2 = 0x12000).
 using Vs52_t = void(__fastcall*)(u8* self, void* edx);
 Vs52_t oVs52;
-volatile LONG g_vsLights;
 void __fastcall hkVs52(u8* self, void* edx) {
     oVs52(self, edx);
     if (!g_vsLight) return;
     __try {
         void* m = *(void**)(self + 0xE0);
-        if (m && (m == g_held[0].model || m == g_held[1].model)) {
-            *(unsigned*)(self + 0x14C) = 0x12000;
-            if (InterlockedIncrement(&g_vsLights) <= 8)
-                Lp1MissionLog("squadlook: uVs00 %p (LP1 model) light group 0x12000 (LP1: VSs share the humans' lights)", self);
-        }
+        if (m && (m == g_held[0].model || m == g_held[1].model)) Lp1VsLookApply(self, g_vsLight);
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 void VsLoad(const char*) { g_vsUnit = nullptr; g_vsTries = 0; g_wpLogged = 0; }

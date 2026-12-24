@@ -93,3 +93,14 @@ bool WarpQuiet();                    // our set-up is driving hidden LP2 scenes,
 // ---- wiring
 void WarpInstall();       // main.cpp Init(): hooks the sPlanetArea update
 void WarpPanel();         // dev/quickstart.cpp QuickStartPanel(): level picker, Load now, Reload level, Restart into it
+
+// coopdoor 2026-12-23: the direct start's title / aGuide steps and the LP1 table switch, for dev\coop.cpp (game thread)
+bool WarpTitleStart();          // pad 0 + uIdTitle "START" (as the title screen's own decide)
+void WarpGuideStep();           // aGuide: answer its OK / new-save questions as the direct start does
+void WarpPressDecide();         // the pad's decide trigger for this frame (alert boxes)
+void WarpSceneSwitch(unsigned long dti);   // sPlanetArea vtable +0x24 (the menus' scene change)
+bool WarpSetLp1Stage(int stage, int* episode, int* chapter, std::string* why);  // LP1 redirect tables of a stage, no load
+// CoopSync 2026-12-23 (lp1\lp1_coop.cpp)
+bool WarpLevelForTable(const std::string& table, WarpLevel* out);   // the stages.txt level with exactly this table set
+bool WarpApplyLevelTables(const WarpLevel& l);                      // set its tables (no load), as a warp would
+bool WarpSameTables(const std::string& a, const std::string& b);    // the same table files

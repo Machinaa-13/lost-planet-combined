@@ -43,7 +43,7 @@ skeleton (ids, parents, local matrices, mirror partners from LP1; inverse binds 
 import collections, json, math, os, struct, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import mtlib, lp1_char, lp1_tex, stage_mod  # noqa: E402
+import mtlib, lp1_char, lp1_tex, stage_mod, lp1_shade  # noqa: E402
 sys.path.insert(0, os.path.join(mtlib.WORK, "motion"))
 import lmt  # noqa: E402
 
@@ -374,7 +374,7 @@ from lp1_char import (VF_SKIN4, VF_SHADOW4, _MESH, MESH_FIELDS, bounds_box, mat_
 # Kin's lp1_char.build_model (2026-11-02/03), copied with one change: vertices go into runs of at most 65,536 per
 # format (each mesh's indices are u16 relative to its run's voff), as lp1_mod.py does for big scenery. uAk10 has
 # 93,297 vertices; humans never reached the limit. Materials go through _material_4w.
-def build_model_runs(skin, ref, tris, vert, tex_prefix, tangents=True, all_bones=False, extra=()):
+def build_model_runs(skin, ref, tris, vert, tex_prefix, tangents=True, all_bones=False, extra=(), shade="akrid"):
     """One LP2 skinned MOD from a list of (LP1 mesh index, triangle). Parts carry the bones they use (+ ancestors),
     like LP2's own parts, plus `extra` (Grip 2026-11-02: the part's attach joints, see ATTACH); a whole model
     (all_bones) carries LP2's whole human skeleton (hmff's 40 + 101), so unit code that looks a joint up by ID
@@ -460,6 +460,7 @@ def build_model_runs(skin, ref, tris, vert, tex_prefix, tangents=True, all_bones
                 buf += struct.pack("<3hH", *qq, 0) + bytes(j) + bytes(ws) + nrm + b"\xff"
             else:
                 tan = bytes(v["t"][:3]) + b"\xff" if tangents and v["t"][:3] != b"\xff\xff\xff" else b"\xc8\xc8\xc8\xff"
+                tan = tan[:3] + bytes([lp1_shade.of(v, shade)])      # Paint2
                 w0 = int(round(w[0][1] * 32767))
                 buf += struct.pack("<3hh", *qq, w0) + nrm + b"\x7f" + tan + bytes(j)
                 buf += struct.pack("<HHHH", f16(v["uv"][0]), f16(v["uv"][1]), f16(w[1][1]), f16(w[2][1]))
