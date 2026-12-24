@@ -43,6 +43,7 @@ skeleton (ids, parents, local matrices, mirror partners from LP1; inverse binds 
 import collections, json, math, os, struct, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio  # noqa: E402
 import mtlib, lp1_char, lp1_tex, stage_mod, lp1_shade  # noqa: E402
 sys.path.insert(0, os.path.join(mtlib.WORK, "motion"))
 import lmt  # noqa: E402
@@ -612,9 +613,8 @@ def write_new(path, data, stamp, out_root):
         with open(path, "rb") as f, open(dst, "wb") as g:
             g.write(f.read())
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".tmp", "wb") as f:
+    with lpcio.open(path, "wb") as f:
         f.write(data)
-    os.replace(path + ".tmp", path)
     return True
 
 
@@ -679,7 +679,7 @@ def main():
     elif a[0] == "lmt":
         d = open(a[1], "rb").read()
         o = lmt28_to_38(d)
-        open(a[2], "wb").write(o)
+        lpcio.write(a[2], o)
         print(a[2], len(o), "bytes", check_lmt(d, o, every=1))
     elif a[0] == "selftest":
         srcs = a[1:] or [os.path.join(SCRATCH, "x", "ak10.lmt")]

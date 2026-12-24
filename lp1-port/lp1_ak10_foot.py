@@ -16,6 +16,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio  # noqa: E402
 import mtlib      # noqa: E402
 import lp1_ak10   # noqa: E402  (lp1_collision: the HIT list)
 
@@ -51,9 +52,8 @@ def main():
     if os.path.exists(path) and open(path, "rb").read() == data:
         print("same:", path)
         return
-    with open(path + ".tmp", "wb") as f:
+    with lpcio.open(path, "wb") as f:
         f.write(data)
-    os.replace(path + ".tmp", path)
     print("written:", path)
 
 

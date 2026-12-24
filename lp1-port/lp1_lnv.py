@@ -31,6 +31,7 @@ Layout (all little endian; strings are u32 length + characters + a 0 byte; 'v3' 
 import collections, math, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib
 
 TEMPLATE_AREA = "aArea_1_08"
@@ -456,7 +457,7 @@ def main():
         m = build(verts, tris, tm)
         out = write([m])
         assert write(read(out)) == out
-        open(sys.argv[3], "wb").write(out)
+        lpcio.write(sys.argv[3], out)
         print("verts", len(verts), "polys", len(tris), "bytes", len(out), "components", [len(c) for c in components(m)[:8]])
 
 

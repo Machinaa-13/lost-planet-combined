@@ -25,6 +25,7 @@ import argparse, json, os, struct, sys, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_mission, lp1_objectives, lp1_texdec
 
 MSG_BASE = 0x3B6
@@ -229,17 +230,14 @@ def main():
         return
     os.makedirs(os.path.join(lpc, "ui", "lp1hint"), exist_ok=True)
     for k, (cw, ch, px, _) in pics.items():
-        # write beside, then replace: a game copy's lpc files can be hard links into game\LP2 (never write through one)
         dst = os.path.join(lpc, "ui", "lp1hint", k + ".png")
-        with open(dst + ".new", "wb") as f:
+        with lpcio.open(dst, "wb") as f:
             f.write(png_bytes(cw, ch, px))
-        os.replace(dst + ".new", dst)
     dst = os.path.join(lpc, "lp1_hints.json")
     if os.path.exists(dst):
-        os.replace(dst, dst + ".bak")
-    with open(dst + ".new", "w", encoding="utf-8") as f:
+        lpcio.copy2(dst, dst + ".bak")
+    with lpcio.open(dst, "w", encoding="utf-8") as f:
         json.dump(out, f, indent=1, ensure_ascii=False)
-    os.replace(dst + ".new", dst)
     print("wrote", dst, "and", len(pics), "pictures in", os.path.join(lpc, "ui", "lp1hint"))
 
 

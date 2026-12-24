@@ -37,6 +37,7 @@ Spots are found from geometry only:
 import argparse, collections, heapq, json, math, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_lnv, lp1_geo
 
 ROOT = mtlib.ROOT
@@ -619,12 +620,10 @@ def run(stage, root, min_h, max_h, per_pair, write_files=True, log=print):
     os.makedirs(d, exist_ok=True)
     for name, data in (("Navi.lnv", out),):
         p = os.path.join(d, name)
-        if os.path.exists(p) and os.stat(p).st_nlink > 1:   # never write through a hard link into another copy
-            os.remove(p)
-        open(p + ".tmp", "wb").write(data)
-        os.replace(p + ".tmp", p)
+        with lpcio.open(p, "wb") as f:
+            f.write(data)
     after = lp1_lnv.components(nm)
-    with open(os.path.join(d, "grapple.txt"), "w", newline="\r\n") as f:
+    with lpcio.open(os.path.join(d, "grapple.txt"), "w", newline="\r\n") as f:
         f.write("# Squad2 2026-11-08: grapple links of %s (lp1_grapple.py). One per line:\n" % stage)
         f.write("# n  foot x y z  aim x y z  land x y z  height_cm  top_island bottom_island\n")
         for r in rows:
@@ -632,12 +631,12 @@ def run(stage, root, min_h, max_h, per_pair, write_files=True, log=print):
                                                       " ".join("%.1f" % x for x in r["aim"]),
                                                       " ".join("%.1f" % x for x in r["land"]), r["height"],
                                                       r["top_island"], r["bottom_island"]))
-    json.dump(dict(stage=stage, generated_by="lp1_grapple.py (Squad2 2026-11-08)", source=os.path.relpath(src, ROOT),
-                   attr="0x800", links=rows, islands_before=len(lp1_lnv.components(m)), islands_after=len(after),
-                   biggest_after=len(after[0])),
-              open(os.path.join(d, "report.json"), "w"), indent=1)
+    lpcio.dump(dict(stage=stage, generated_by="lp1_grapple.py (Squad2 2026-11-08)", source=os.path.relpath(src, ROOT),
+                    attr="0x800", links=rows, islands_before=len(lp1_lnv.components(m)), islands_after=len(after),
+                    biggest_after=len(after[0])),
+               os.path.join(d, "report.json"), indent=1)
     red = os.path.join(lpc, "redirect_grapple_%s.txt" % stage)
-    with open(red, "w", newline="\r\n") as f:
+    with lpcio.open(red, "w", newline="\r\n") as f:
         f.write("# Squad2 2026-11-08: %s nav mesh with grapple links (lp1_grapple.py); loaded in front of the stage's\n" % stage)
         f.write("# tables by lp1_grapple.cpp ([LP1Test] GrappleNav=1).\n")
         f.write("rAINavigationMeshList\tlpc\\%s\\walk_%s\\Navi\tlpc\\%s\\grapple\\Navi\n" % (stage, WALK_AREA, stage))

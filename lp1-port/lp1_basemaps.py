@@ -27,6 +27,7 @@ Not here (open): uOm862e (om8633_BM-00 when userData[3] != 0; none in Missions 0
 import argparse, glob, hashlib, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_osf, qa_inventory
 
 B = chr(92)
@@ -159,13 +160,11 @@ def main():
             sys.exit("%s not found in LP2's %s" % (new, ", ".join(arcs)))
         p = os.path.join(root, new + ".tex")
         os.makedirs(os.path.dirname(p), exist_ok=True)
-        with open(p + ".tmp", "wb") as f:
+        with lpcio.open(p, "wb") as f:
             f.write(d)
-        os.replace(p + ".tmp", p)
-    with open(os.path.join(root, "basemaps.txt.tmp"), "w", newline="\r\n") as f:
+    with lpcio.open(os.path.join(root, "basemaps.txt"), "w", newline="\r\n") as f:
         f.write("# lp1_basemaps.py: <stage> <class> <x> <y> <z> <old texture> <new texture>\n")
         f.write("\n".join(lines) + "\n")
-    os.replace(os.path.join(root, "basemaps.txt.tmp"), os.path.join(root, "basemaps.txt"))
     print("wrote %d placements, %d textures into %s" % (len(lines), len(need), root))
 
 

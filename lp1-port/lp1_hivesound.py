@@ -28,6 +28,7 @@ import math, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "tools", "xfs"))
+import lpcio  # noqa: E402
 import mtlib  # noqa: E402
 import lp1_sound_fmt as F  # noqa: E402
 
@@ -177,9 +178,8 @@ def _write(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if os.path.exists(path) and open(path, "rb").read() == data:
         return
-    with open(path + ".tmp", "wb") as f:
+    with lpcio.open(path, "wb") as f:
         f.write(data)
-    os.replace(path + ".tmp", path)
 
 
 class Stage:
