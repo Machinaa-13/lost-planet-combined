@@ -202,7 +202,13 @@ def wait_door(copy, timeout=90):
 
 def status(copy):
     try:
-        return door.call("coop", "status", instance=copy, agent=AGENT, timeout=5)
+        st = door.call("coop", "status", instance=copy, agent=AGENT, timeout=5)
+        if st.get("in_mission"):   # the LP1 stage it really loaded ("" on LP2 levels)
+            try:
+                st["stage"] = door.call("mission", "status", instance=copy, agent=AGENT, timeout=5).get("stage") or ""
+            except Exception:   # noqa: BLE001
+                st["stage"] = "?"
+        return st
     except ConnectionError as e:
         return {"ok": False, "error": str(e)}
 
@@ -213,11 +219,13 @@ def same_mission(h, g, players):
         return False, "not both in the mission yet"
     if h.get("area") != g.get("area"):
         return False, f"different areas: host {h.get('area')}, guest {g.get('area')}"
-    if h.get("lp1") != g.get("lp1"):
+    if h.get("lp1") and g.get("lp1") and h.get("lp1") != g.get("lp1"):
         return False, f"different LP1 stages: host {h.get('lp1')}, guest {g.get('lp1')}"
+    if h.get("stage") != g.get("stage"):   # the stage each copy really loaded (door "mission status")
+        return False, f"different LP1 stages loaded: host {h.get('stage')}, guest {g.get('stage')}"
     if h.get("members", 0) < players or g.get("members", 0) < players:
         return False, f"members host {h.get('members')}, guest {g.get('members')} (want {players})"
-    return True, f"{h.get('area')}" + (f" (LP1 s{h.get('lp1')})" if h.get("lp1") else "") + f", {h.get('members')} players"
+    return True, f"{h.get('area')}" + (f" (LP1 {h.get('stage')})" if h.get("stage") else "") + f", {h.get('members')} players"
 
 
 def up(a):
@@ -249,7 +257,8 @@ def up(a):
         if status(a.host).get("phase") == "failed":
             break
         time.sleep(0.5)
-    ans = door.call("coop", "join", *lp1, instance=a.guest, agent=AGENT)
+    # --guest-follows: the guest gets no stage of its own; the host's co-op order sets its tables (CoopSync)
+    ans = door.call("coop", "join", *([] if a.guest_follows else lp1), instance=a.guest, agent=AGENT)
     say(f"{a.guest}: coop join -> {ans.get('ok')} {ans.get('error', '')}")
     t0, last = time.time(), None
     while time.time() - t0 < a.timeout:
@@ -295,6 +304,8 @@ def main():
     ap.add_argument("--lp1", type=int, default=0, help="LP1 stage for both (e.g. 111); default: LP2's own first area")
     ap.add_argument("--players", type=int, default=2)
     ap.add_argument("--timeout", type=int, default=240)
+    ap.add_argument("--guest-follows", action="store_true",
+                    help="the guest joins without --lp1: the host's co-op order gives it the stage (CoopSync builds)")
     ap.add_argument("--xlive", default="", help="a test build of our xlive.dll for both copies (down puts the old one back)")
     a = ap.parse_args()
     if a.what == "up":

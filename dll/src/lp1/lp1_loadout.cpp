@@ -22,6 +22,8 @@
 // LP2 keeps its own record (sGameManager mpPlayer[n]; uCtrlPlayer::spawnBody 0x008FB130 builds the body from it) and
 // stores the live body back into it at every area change, so on LP1 stages ours carried everything everywhere: the
 // rounds of the last life at a mission start and at a Retry (before, LP2r: s223 start MG 350 + uWp15 325 / 325).
+// Hand grenades: LP2 counts 100 units a throw, LP1 throws; lp1_nades.cpp makes uWp15 count throws on LP1 stages, so the
+// counts here are throws (Nades 2026-12-23; from Loadout1 12-08 until then LP1's 10 were 10 units = one throw).
 //
 // Ours ([Rules] Loadout = Game, default; host rule, a co-op guest gets the host's): LP1's rules on top of LP2's spawn,
 // a few frames after your body stands (mission.cpp tells the load kind, Lp1MissionLoadKind):
@@ -54,6 +56,7 @@
 #include "lp1_loadout.h"
 #include "lp1_teng.h"
 #include "lp1_wp03.h"
+#include "lp1_nades.h"
 #include "../lp2_locks.h"
 #include <cstdio>
 #include <cstdlib>
@@ -276,6 +279,7 @@ u8* Give(u8* body, DWORD id, int slot) {
 void Rounds(u8* w, const Slot& s) {
     if (s.carried < 0) return;   // no count (anchor, VS gun)
     if (s.mag < 0) return;       // Roar6: a carried weapon without a magazine (anchor -1/0, energy gun -1/0): left as made
+    Lp1NadesAdopt(w);            // Nades 2026-12-23: a hand grenade counts throws here, not LP2's 100 units a throw
     short carried = s.carried, mag = s.mag < 0 ? s.carried : s.mag;
     u8* par = nullptr;
     short mx = -1;
@@ -363,6 +367,12 @@ void StageClears(const char* stage, Set* t) {   // a slot the stage's LP1 set cl
 }
 
 void OnUnload(const char* stage) {   // LP1: the stage end stores you; a cleared mission's last stage: carry it on
+    // Nades 2026-12-23: LP2 stores your live weapons for the next area: grenades in its own units again (an LP1 stage's
+    // load gives the throws back from g_live / the start set)
+    if (u8* body = Body()) for (int i = 0; i < 8; i++) if (u8* w = SlotW(body, i)) Lp1NadesToLp2(w);
+    int left = 0;
+    if (g_live.valid) for (auto& s : g_live.s) if ((s.id >> 16) == 0x0415 && s.carried > 0) left = s.carried;
+    Lp1NadesLeft(left);
     if (!RuleGame() || !g_live.valid) return;
     std::string next = Lp1MissionNextStage();
     bool cleared = (Lp1MissionWord(8 + 7) & 1u) != 0;
@@ -501,6 +511,7 @@ void OnFrame(const char*, double, float) {
         g_pending = false;
         Apply(body);
     }
+    for (int i = 0; i < 8; i++) if (u8* w = SlotW(body, i)) Lp1NadesAdopt(w);   // Nades: made before the stage was up
     g_live = ReadSet(body);   // LP1 stores your character into the record at the stage end (cStageBase::vfunc_07)
 }
 
@@ -510,7 +521,14 @@ const Lp1StageHook kHook = {"loadout", nullptr, OnLoad, OnFrame, nullptr, OnUnlo
 
 bool Lp1LoadoutOwnsSpawn() { return !Lp1MissionStage().empty() && RuleGame(); }
 
+bool Lp1LoadoutRuleGame() { return RuleGame(); }
+
 bool Lp1LoadoutDoorGet(const char* name, double* v) {
+    if (!strcmp(name, "throws")) {   // Nades 2026-12-23: hand grenades you can throw (as the HUD counts them), -1 = none carried
+        *v = -1;
+        if (u8* body = Body()) for (int i = 0; i < 8; i++) { int n = Lp1NadesThrows(SlotW(body, i)); if (n >= 0) { *v = n; break; } }
+        return true;
+    }
     if (!strcmp(name, "rule")) { *v = RuleGame() ? 1 : 0; return true; }
     if (!strcmp(name, "applied")) { *v = (double)g_appliedNow; return true; }
     if (!strcmp(name, "applies")) { *v = (double)g_applies; return true; }

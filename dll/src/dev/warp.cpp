@@ -20,6 +20,7 @@
 #include "spawn.h"  // Armory 2026-11-02
 #include "devroom.h"  // Lab 2026-11-03
 #include "../lp1/mission.h"  // Forge 2026-11-02: LP1 mission runtime
+#include "../lp1/lp1_coop.h"  // CoopSync 2026-12-23: the host's stage orders, guests follow
 #include "../lp1/lp1_bandero.h"  // Bandero 2026-12-22: Lp1BanderoFrame
 #include "debugkit.h"  // DebugKit 2026-11-29: DK_SCOPE per-frame cost scopes (spike watch)
 #include "../ui/ui_ingame.h"  // Atrium 2026-11-02: in-game pause menu
@@ -33,6 +34,7 @@
 #include <cstring>
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSettle after our frame work
 #include "../teng_supplier.h"  // Supplier 2026-11-26: T-ENG SUPPLIER rule, mid-game changes
+#include "../mods.h"   // Mods1 2026-12-23
 #include "construct.h"  // Forge1 2026-12-08
 #include "construct_profile.h"  // Forge9m 2026-12-22
 
@@ -738,6 +740,7 @@ void Direct(BYTE* planetArea, const WarpLevel& l) {  // under g_lock
 }
 
 void Tick(BYTE* planetArea) {
+    Lp1CoopFrame();   // CoopSync 2026-12-23: host publishes its stage, a guest follows the host's order (outside g_lock)
     double now = Now();
     std::string scene = CurrentScene();
     if (scene != g_lastScene) { g_lastScene = scene; g_sceneSince = now; }
@@ -798,6 +801,7 @@ void Tick(BYTE* planetArea) {
         g_force = false;
         if (InCampaign() || force) {
             g_opts = WarpStartOptions();  // Relay: start options are for title starts only
+            Lp1CoopHostWarping(l);   // CoopSync 2026-12-23: in a session the host's guests load along
             Direct(planetArea, l);
         } else if (scene == "aTitle") {
             // Relay 2026-11-02: direct (title START by its result, aGuide loads the save, then requestArea) unless the
@@ -1007,6 +1011,7 @@ void __fastcall hkAreaMove(BYTE* self, void* edx) {
     { DK_SCOPE("ours: Lp1InteriorFrame"); Lp1InteriorFrame(); }  // Lumen3 2026-11-06: LP1 filter inside interiors (src\lp1\lp1_interior.cpp), [LP1Look] InteriorFilter=1
     { DK_SCOPE("ours: Lp1SnowMoundFrame"); Lp1SnowMoundFrame(); }  // Cache 2026-11-02: snow-coloured dig mounds in LP1 stages (src\lp1_snowmound.cpp), [LP1Test] SnowMounds=1
     { DK_SCOPE("ours: CustomGameThread"); CustomGameThread(); }  // Tailor 2026-11-02: loadout screen commits + LP2 save request (ui\ui_custom.cpp)
+    { DK_SCOPE("ours: ModsFrame"); ModsFrame(); }  // Mods1 2026-12-23: gameplay modifiers (src\mods.cpp)
     { DK_SCOPE("ours: TengSupplierFrame"); TengSupplierFrame(); }  // Supplier 2026-11-26: [Rules] TEngSupplier changed mid-game (src\teng_supplier.cpp)
     { DK_SCOPE("ours: IngameGameThread"); IngameGameThread(); }  // Atrium 2026-11-02: in-game pause menu: pause/unpause, restarts, quit, stats (ui\ui_ingame.cpp)
     { DK_SCOPE("ours: MusicGameThread"); MusicGameThread(); }   // Chorus 2026-11-02: menu music (ui\ui_music.cpp)
@@ -1288,6 +1293,7 @@ bool WarpTo(const WarpLevel& level, std::string* why) {
     }
     if (FindArea(level.episode, level.chapter) < 0) { if (why) *why = "no such area"; return false; }
     if (!oAreaMove) { if (why) *why = "warp not installed"; return false; }
+    if (Lp1CoopBlocksWarp(level, why)) return false;   // CoopSync 2026-12-23: a guest follows the host's orders only
     if (!WarpCanStart(why)) return false;
     EnterCriticalSection(&g_lock);
     g_req = level;
@@ -1558,3 +1564,14 @@ bool WarpSetLp1Stage(int stage, int* episode, int* chapter, std::string* why) {
     if (why) *why = "no LP1 stage " + std::to_string(stage) + " in stages.txt";
     return false;
 }
+
+// CoopSync 2026-12-23 (lp1\lp1_coop.cpp): the level a table set belongs to, and setting a level's tables without loading
+bool WarpLevelForTable(const std::string& table, WarpLevel* out) {
+    std::vector<std::string> want = Files(table);
+    if (want.empty()) return false;
+    for (auto& l : WarpLevels(true))
+        if (!l.table.empty() && Files(l.table) == want) { *out = l; return true; }
+    return false;
+}
+bool WarpApplyLevelTables(const WarpLevel& l) { return ApplyTables(l); }
+bool WarpSameTables(const std::string& a, const std::string& b) { return SameTables(a, b); }
