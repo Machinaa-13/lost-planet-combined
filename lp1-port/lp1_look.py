@@ -25,6 +25,7 @@ act on the displayed image (measured: an offline curve on a screenshot predicts 
 import argparse, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, env_mod
 
 FIT = os.path.join(HERE, "lp1_look_fit.json")
@@ -327,13 +328,12 @@ def main():
         d = os.path.join(a.out, st, "env")
         os.makedirs(d, exist_ok=True)
         p = os.path.join(d, "lp1_look.txt")
-        tmp = p + ".tmp"
-        open(tmp, "w", newline="\r\n").write(text(st, fit, a.identity))
-        os.replace(tmp, p)   # a new file: never writes through a game copy's hard link
+        with lpcio.open(p, "w", newline="\r\n") as f:
+            f.write(text(st, fit, a.identity))
         if st in LP1_EXPOSURE:   # Look8 2026-12-22: the look for [LP1Look] LP1Exposure=1
             q = os.path.join(d, "lp1_look_exp.txt")
-            open(q + ".tmp", "w", newline="\r\n").write(text(st, fit, a.identity, test_exp=True))
-            os.replace(q + ".tmp", q)
+            with lpcio.open(q, "w", newline="\r\n") as f:
+                f.write(text(st, fit, a.identity, test_exp=True))
         print("%s: %s (exposure %s)" % (st, p, stage_lum(st, fit)))
 
 

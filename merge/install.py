@@ -563,14 +563,53 @@ def run(a):
     if not take_lock():
         say("REFUSED: another install.py runs (%s)" % LOCK)
         return 2
+    guard = target == "LP2"
     try:
+        if guard and lpc_changed(I, rec):
+            guard = False
+            return 2
         return _do(I, a, main, rec, steps, done_before, sc, smoke_why, left_out)
     finally:
+        if guard:
+            lpc_reference(I)
         try:
             os.remove(LOCK)
         except OSError:
             pass
         I.finish()
+
+
+def lpc_changed(I, rec):
+    """Before anything is written: is game\\LP2's lpc still what the last install left (gamecopy\\saveguard.py)? Otherwise
+    this install would make somebody's accident the new reference."""
+    try:
+        import saveguard
+        changed, note = saveguard.lpc_check(own_install=True)
+    except Exception as e:  # noqa: BLE001
+        I.say("WARN lpc guard: %s: %s" % (type(e).__name__, e))
+        return False
+    if note:
+        I.say("lpc guard: " + note)
+    if not changed:
+        return False
+    # an install that was killed (not stopped by STOP) wrote files and no reference: those are its own
+    started = str((rec.get("in_progress") or {}).get("started") or "").replace("T", " ")
+    if started > saveguard.lpc_reference_at():
+        I.say("lpc guard: %d file(s) changed since the reference, by the install that began %s and never ended: going on" % (
+            len(changed), started))
+        return False
+    I.say(saveguard.lpc_alarm("before install.py", changed))
+    I.say("REFUSED: nothing installed")
+    return True
+
+
+def lpc_reference(I):
+    try:
+        import saveguard
+        n, h = saveguard.lpc_reference("install.py " + I.id)
+        I.say("lpc guard: reference written (%d files, %d read)" % (n, h))
+    except Exception as e:  # noqa: BLE001
+        I.say("WARN lpc guard: no reference written: %s: %s" % (type(e).__name__, e))
 
 
 def _do(I, a, main, rec, steps, done_before, sc, smoke_why, left_out=()):

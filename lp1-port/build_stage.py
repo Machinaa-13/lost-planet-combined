@@ -25,6 +25,7 @@ Resumable/idempotent: re-running rewrites the same outputs. Python 3 stdlib only
 import argparse, json, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_tex, lp1_geo
 sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "xfs"))
 import xfs8  # our LP2 XFS v8 reader/writer
@@ -62,10 +63,8 @@ def other_table(a, base):
 
 def write(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "wb") as f:
+    with lpcio.open(path, "wb") as f:
         f.write(data)
-    os.replace(tmp, path)
 
 
 def lp1_start(arc):

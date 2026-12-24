@@ -19,6 +19,7 @@ from ref anywhere or ref finds an out-of-range triangle.
 import argparse, collections, glob, json, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_geo
 
 SRC1 = os.path.join(mtlib.ROOT, "source-files", "LP1")
@@ -222,10 +223,8 @@ def main():
             bad += t.get("new_wrong", 0) + t.get("new_flipped", 0) + t.get("out_of_range", 0) \
                 + t.get("new_missing", 0) + t.get("new_extra", 0)
     if a.json:
-        tmp = a.json + ".tmp"
-        with open(tmp, "w") as f:
+        with lpcio.open(a.json, "w") as f:
             json.dump(report, f, indent=1)
-        os.replace(tmp, a.json)
     print("RESULT", "OK: lp1_geo (absolute) = reference everywhere" if not bad else "MISMATCH %d" % bad)
     return 1 if bad else 0
 

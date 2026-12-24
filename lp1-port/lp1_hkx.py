@@ -23,6 +23,7 @@ __types__ sections); only counts, pointers (fixups) and the mesh data change.
 import os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib
 
 TEMPLATE = os.path.join(mtlib.ROOT, "source-files", "LP2", "aArea_1_08_v", "havokdata", "hava601.36E29465")
@@ -243,7 +244,7 @@ def main():
         per = int(sys.argv[sys.argv.index("--per-body") + 1]) if "--per-body" in sys.argv else 64
         tris, verts = triangles_of(src)
         out, st = build(tris, verts, per_body=per)
-        open(sys.argv[3], "wb").write(out)
+        lpcio.write(sys.argv[3], out)
         print(st, check(out))
 
 

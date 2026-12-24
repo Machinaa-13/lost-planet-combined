@@ -2930,6 +2930,18 @@ def _chris_runs():
         return False
 
 
+def run_train_guarded(a):
+    """run_train between two looks at Chris's lpc data (Turbo3 2026-12-24, gamecopy\\saveguard.py): no train starts while
+    game\\LP2\\nativePC\\lpc holds something install.py did not write, and a train during which that happened ends with
+    exit 9: its copies are hard links to those files, so its results stand on data nobody installed."""
+    g = _saveguard().lpc_guard
+    if g("before the train"):
+        print("REFUSED: no train starts (LPC ALARM above)")
+        return 9
+    rc = run_train(a)
+    return 9 if g("after the train, exit %s" % rc) else rc
+
+
 def _run_train(a):
     t = Train(a)
     try:
