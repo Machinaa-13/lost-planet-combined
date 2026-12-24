@@ -39,18 +39,16 @@ def P(*parts):
 
 ROCK = P("model", "om", "om862e")
 EGG = P("model", "om", "om860f")
-# Map111 2026-12-02 (parity s111-VI04 / OB04, eggs): LP1 draws an object's _TM as a LIGHT MAP over the albedo
-# (colour = BM x (lights + TM x material +0x50 0.6); GreenEye2: "LP1 TM = light map x albedo", LP2 adds it as a glow),
-# so LP1's eggs are lit gold all over (top brightest), LP2's om860f (same BM / TM, LP2's MM a 16 px white dummy) comes
-# out dark red in the middle with an orange rim (work\scratch\map111\ab\eggs.jpg). The _BM is baked as
-# BM x (kd + kt x TM) + add x (0.4 + 0.6 TM) and LP1's own _MM (specular mask) replaces LP2's
-# dummy. Fitted on LP1r's route views r16 / w4 (egg mean RGB LP1 192 / 135 / 71, LP2 107 / 44 / 10, now 166 / 98 / 26).
-BAKE = {"egg": dict(tm=P("model", "om", "om860f", "om860f_TM-00"), kd=1.2, kt=1.4, add=(40, 80, 64)),
-        # Map111 2026-12-02 (parity s111-VI06, the bridge / chamber nests uAk0D = LP1's ak0d via lp1_akrid.py): LP1's
-        # deep red ring is ak0d_TM's vein glow as a light map over the albedo; ours was orange-brown and dim
-        # (work\scratch\map111\ab\nest.jpg). Same bake; LP1 source pack m10_s100 (lp1_akrid.ARC1).
-        "nest": dict(arc="m10_s100", bm=P("model", "ak", "ak0d", "ak0d_BM-00"), tm=P("model", "ak", "ak0d", "ak0d_TM-00"),
-                     kd=1.0, kt=1.6, mul=(1.0, 0.62, 0.55))}
+# Hive8 2026-12-22 (parity s111-VI04, the eggs uOm860f): no bake. Map111's BM x (1.2 + 1.4 TM) + warm term made up for a
+# quarter of LP1's sun, half its hemisphere (Doors1 put LP1's values back) and for LP2's own egg effect
+# (act_om8612_and_egglight: an orange halo + a dark card facing the camera), which lp1_fxtwin.py now swaps for LP1's
+# om861002. With LP1's light, LP1's _BM / _MM as they are and LP1's material words 16..22 (EGG_MODEL below) the eggs
+# measure LP1 144 / 101 / 59, ours 159 / 113 / 72 at r15 and 128 / 85 / 42, ours 137 / 93 / 55 at r11.
+EGG_MODEL = P(EGG, "om860f")
+# Hive8 2026-12-22 (parity s111-OB04, the nests uAk0D / uAk0E): no bake either. Map111's and Hive7's (BM x 6) stood in for
+# LP1's light and for LP1's glow, which follows the nest's life (3.3 x the file colour at full life, not 1 x:
+# lp1_akglow.cpp NestScale). "bake:<name>" rows still work: BAKE[name] = dict(arc, bm, tm, kd, kt, mul, add), see bake_tm.
+BAKE = {}
 AK15 = P("model", "ak", "ak15")
 # table -> (what, switch, [(texture path the LP2 model names, LP1 texture to use or None = the same path)])
 GROUPS = {
@@ -58,9 +56,8 @@ GROUPS = {
                           "BossLp1Rocks=1",
                           [(P(ROCK, "om862e-00_BM"), P(ROCK, "om8633_BM-00")), (P(ROCK, "om862e-00_NM"), None),
                            (P(ROCK, "om862e-00_MM"), None), (P(ROCK, "om8633_BM-00"), None),
-                           # Map111 2026-12-02: the eggs uOm860f (LP2's own class + model, BAKE below)
-                           (P(EGG, "om860f_BM-00"), "bake:egg"), (P(EGG, "om860f_MM-00"), None),
-                           (P("lpc", "akrid", "ak0d_BM-00"), "bake:nest")]),
+                           # Map111 2026-12-02: the eggs uOm860f (LP2's own class + model); Hive8 2026-12-22: LP1's _BM as it is
+                           (P(EGG, "om860f_BM-00"), None), (P(EGG, "om860f_MM-00"), None)]),
     "redirect_lp1_skin.txt": ("uAk40 (model ak15) and its ice carcass uOm4023: LP1's skin", "BossLp1Skin=1 (default 0)",
                               [(P(AK15, "ak15_BM-00"), None), (P(AK15, "ak15_NM-00"), None),
                                (P(AK15, "ak15_MM-00"), None), (P(AK15, "ak15_TM-00"), None)]),
@@ -87,13 +84,14 @@ def bake_tm(bm_tex, tm_tex, b):
     tw, th, _, tm = dec(tm_tex)
     add = b.get("add", (0, 0, 0))   # LP1's warm specular / blue hemisphere: the egg's highlights are gold, not red
     mul = b.get("mul", (1.0, 1.0, 1.0))
+    kt = b["kt"] if isinstance(b["kt"], tuple) else (b["kt"],) * 3   # Hive7: per channel
 
     def px(x, y):
         o = (y * w + x) * 4
         to = ((y * th // h) * tw + x * tw // w) * 4
         t = (tm[to] + tm[to + 1] + tm[to + 2]) / 765.0
-        k = b["kd"] + b["kt"] * t
-        return tuple(max(0, min(255, int(bm[o + i] * k * mul[i] + add[i] * (0.4 + 0.6 * t) + 0.5))) for i in range(3))
+        k = [b["kd"] + g * t for g in kt]
+        return tuple(max(0, min(255, int(bm[o + i] * k[i] * mul[i] + add[i] * (0.4 + 0.6 * t) + 0.5))) for i in range(3))
     if fmt in (19, 25):
         return dev_room.tex_bc1(w, h, px, fmt=19, group=1)
     cur = bytearray(w * h * 4)
@@ -139,6 +137,32 @@ def write(path, data, dry):
     return True
 
 
+def egg_model():
+    """Hive8 2026-12-22: LP2's om860f with LP1's own material words 16..22 (fresnel, bias, power, env, glow scale)."""
+    import glob, struct, lp1_akspec as K
+    m1 = lp1_res_model(EGG_MODEL)
+    m2 = None
+    for p in sorted(glob.glob(os.path.join(K.AUTOARC, "uOm860f*.arc"))):
+        for n, d in K.arc_find(p, lambda t, n: t == K.T_MOD2 and n.lower() == EGG_MODEL).items():
+            m2 = m2 or d
+    if not m1 or not m2:
+        print("egg model: not found in LP1 or LP2, LP2's stays")
+        return None
+    words = next(w[16:23] for w in K.lp1_char.Lp1Skin(m1).mats if K.lit(w))
+    d = bytearray(m2)
+    hdr = struct.unpack_from("<HHHHIIIIIIIIIIIII", d, 4)
+    for i in range(hdr[3]):
+        struct.pack_into("<7I", d, hdr[12] + 64 * hdr[8] + 0xA0 * i + 64, *words)
+    return bytes(d)
+
+
+def lp1_res_model(path):
+    for e in mtlib.Arc(os.path.join(SRC1, ARC1 + ".arc")).entries:
+        if e.type == mtlib.lp1_type_id("rModel") and e.name.lower() == path.lower():
+            return e.data
+    return None
+
+
 def build(native, dry=False):
     # Map111 2026-12-02: --out may also name an lpc folder itself (the merge train's --out <copy>\nativePC\lpc-train-data,
     # install.py's lpc): then files go to <out>\boss\..., else to <out>\lpc\boss\... as before
@@ -169,7 +193,7 @@ def build(native, dry=False):
             data, note = A.convert_texture(src, base)
             if bake:   # Map111 2026-12-02
                 data = bake_tm(data, A.convert_texture(lp1_tex(bake.get("arc", ARC1), bake["tm"]), bake["tm"].split(B)[-1])[0], bake)
-                note = note + ["baked BM x (%g + %g x TM) + %s" % (bake["kd"], bake["kt"], bake.get("add"))]
+                note = note + ["baked BM x (%g + %s x TM) + %s" % (bake["kd"], bake["kt"], bake.get("add"))]
             ours = P("lpc", "boss", base)
             changed = write(join(ours + ".tex"), data, dry)
             lp2 = p
@@ -180,6 +204,12 @@ def build(native, dry=False):
             if lp2 != p:
                 lines.append(T.join(("rTexture", p, ours)))
             rep["textures"][p] = dict(lp1=src_path, ours=ours, bytes=len(data), notes=note, changed=changed)
+        if table == "redirect_s111.txt":
+            d = egg_model()
+            if d:
+                write(join(P("lpc", "boss", "om860f.mod")), d, dry)
+                lines.append(T.join(("rModel", EGG_MODEL, P("lpc", "boss", "om860f"))))
+                rep["egg_model"] = len(d)
         write(os.path.join(out, table), (chr(10).join(lines) + chr(10)).encode(), dry)
         rep["tables"][table] = len(lines) - 3
     write(os.path.join(out, "boss.json"), json.dumps(rep, indent=1).encode(), dry)

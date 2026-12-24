@@ -172,6 +172,10 @@ TWINS = [
     # Parity6 2026-12-06: s111 egg burst. LP1 uOm860f::vfunc_63 0x008C3B20 -> 0x0067DFB0(0xC6 = om861001, 0, 0, egg)
     # (kind 0, on the unit) for LP2's dmg_om8611_and_eggburst (census: uOm860f index 0x41)
     ("dmg_om8611_and_eggburst", "uOm860f", "on", "om861001", [], "", "uOm860f::vfunc_63 0x008C3B20 (0x0067DFB0 0xC6)"),
+    # Hive8 2026-12-22 (s111-VI04): the standing egg. LP2 hangs its own egg light on it: an orange halo plus a dark card that
+    # always faces the camera (read as a black patch on every egg). LP1 uOm860f::vfunc_52 0x008C3A10 -> 0x0067C1C0(
+    # 0x500010A, 0, 0, egg): kind-5 table 0x00C6A7B0 -> om861002, two group -1 instances
+    ("act_om8612_and_egglight", "uOm860f", "on", "om861002", [], "idx=0x42", "uOm860f::vfunc_52 0x008C3A10 (0x0067C1C0 0x500010A)"),
 ]
 
 # Fx4: sets converted with LP1's SRC_COLOR / ONE look (squared; see convert)
