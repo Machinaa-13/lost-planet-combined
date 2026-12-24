@@ -14,11 +14,16 @@
 // asks Lp1VsModelsApply below) sees LP1's model in the class holder (cResMan +4 -> +0x18) instead of LP2's; the holder
 // gets LP2's model back when vfunc_41 returns. Our references to the models (and their textures) are taken once per run.
 //
-// Light: LP1 lights VSs like humans (mLightGroup 0x2002, VsLook); a VS wearing one of our LP1 models gets our humans'
-// 0x12000 after its class vfunc_52 (uVs04 0x00B66A20 (shared by its clones), uVs05 0x00B6ED80, uVsE3 0x00C08AA0; all
-// thiscall, plain RET), like lp1_squadlook.cpp's uVs00 hook.
+// Light and shine (Paint1 2026-12-22: the parked VSs were flat pale grey, s111-VI24): LP1 lights VSs with the object
+// lights only (mLightGroup 0x2002). A VS wearing one of our LP1 models gets 0x2000 after its class vfunc_52 (uVs04
+// 0x00B66A20 (shared by its clones), uVs05 0x00B6ED80, uVsE3 0x00C08AA0; all thiscall, plain RET), like
+// lp1_squadlook.cpp's uVs00 hook. It had our humans' 0x12000, and 0x10000 is LP2's own blue-white specular rig for humans
+// (HM_Light), which LP1 has no twin of. Second, the models' fixed white reflection cube (lp1_vs08.py) is scaled per stage:
+// real LP1 reflects its live surroundings, and turning that off there takes 2..14 of 255 off a VS (s223 2-4, s111 4-10,
+// s104 11-14), ours added several times that.
 //
-// [LP1Test] Lp1VsModels=1 (0 = LP2's models), Lp1VsModelsLight=1. Door: vsmodel [status] | joints <unit addr|you>.
+// [LP1Test] Lp1VsModels=1 (0 = LP2's models), Lp1VsModelsLight=1 (0 = LP2's 0x202000, 2 = the old 0x12000).
+// [LP1Look] VsEnvScale=stage:factor,... (* = every other LP1 stage). Door: vsmodel [status] | joints <unit addr|you>.
 #include "../door/door_internal.h"
 #include "../lpc.h"
 #include "mission.h"
@@ -30,6 +35,7 @@
 
 void* Lp1VsModelsApply(unsigned char* resman, unsigned char* unit);   // lp1_squadlook.cpp's class-model step hook
 bool Lp1VsModelsWanted();
+void Lp1VsLookApply(unsigned char* unit, int mode);                   // also for lp1_squadlook.cpp's uVs00 hook
 
 namespace {
 
@@ -63,11 +69,12 @@ using GetRes_t = void*(__fastcall*)(void* self, void* edx, void* dti, const char
 // the unit whose vfunc_41 runs now (game thread) and the swap made for it
 u8* g_cur; int g_curCls = -1; u8* g_holder; void* g_old; unsigned g_oldC; bool g_swapped;
 volatile LONG g_lights;
+const wchar_t* const kEnvDefault = L"s223:0.15,s104:0.3,s111:0.15,*:0.2";
 
 bool Rd(const void* p, unsigned* out) { __try { *out = *(const unsigned*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; } }
 
 bool LP1Stage() {   // an LP1 stage (also while its units are created, before the mission data loads)
-    return Lp1TablesLoaded() && (Lp1MissionStage().size() || Lp1CurrentTable().find("redirect_env_full_s") != std::string::npos);
+    return Lp1TablesLoaded() && (Lp1TableStage().size() || Lp1MissionStage().size());
 }
 void* SafeRes(void* dti, const char* path) {
     Lp2LockSnap snap;
@@ -149,16 +156,54 @@ unsigned CopyJoints(unsigned arr, unsigned n, float (*buf)[22], unsigned* ids, u
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
     return i;
 }
+// Paint1 2026-12-22: the stage's factor for the white cube (material +0x3C = file word 19, the env power).
+std::wstring g_envTable = kEnvDefault;
+volatile LONG g_envMats;
+float EnvScale() {
+    std::string st = Lp1TableStage();   // units are made before the mission data loads: Lp1MissionStage names the one before
+    float all = 1.f;
+    std::wstring t = g_envTable + L",";
+    for (size_t at = 0; at < t.size();) {
+        size_t c = t.find(L',', at), colon = t.find(L':', at);
+        if (colon != std::wstring::npos && colon < c) {
+            std::string k(t.begin() + at, t.begin() + colon);
+            float v = (float)_wtof(t.c_str() + colon + 1);
+            if (v >= 0.01f && v <= 8.f) {                             // 0 would stop the engine drawing the material
+                if (!_stricmp(k.c_str(), st.c_str())) return v;
+                if (k == "*") all = v;
+            }
+        }
+        at = c + 1;
+    }
+    return all;
+}
 template <int I>
 void __fastcall hk52(u8* self, void* edx) {
     o52[I](self, edx);
     if (!g_light) return;
+    void* m = nullptr;
+    if (Rd(self + 0xE0, (unsigned*)&m) && HeldModel(m)) Lp1VsLookApply(self, g_light);
+}
+// Paint1 2026-12-22: the VS gatling uWp41 was a flat black shape. LP2's wp41 materials switch all shine off (fresnel bias
+// 1.6 -> 1 - saturate(...) = 0) over a white mask; LP1's wp41 has F 0.06, B 0.122, power 7.88 over a mask of 45 / 255
+// (0.176). shine = (1 - (F x + B)) x mask, so with LP2's white mask F' = 0.176 F and B' = 1 - 0.176 (1 - B) give LP1's
+// exactly. uWp41::vfunc_53 0x00CA89D0 (a jmp to uWeapon's 0x00C7C980: thiscall, plain RET) runs for every uWp41 while it
+// lives (it fades pickups), so a gun made later gets it too. [LP1Test] VsGunLook=1 (0 = LP2's words).
+int g_gun = 1;
+volatile LONG g_guns;
+Void_t oGun53;
+void __fastcall hkGun53(u8* self, void* edx) {
+    oGun53(self, edx);
+    if (!g_gun) return;
     __try {
-        if (HeldModel(*(void**)(self + 0xE0))) {
-            *(unsigned*)(self + 0x14C) = 0x12000;
-            if (InterlockedIncrement(&g_lights) <= 8)
-                Lp1MissionLog("vsmodels: %p (LP1 model) light group 0x12000 (LP1: VSs share the humans' lights)", self);
+        u8** mats = *(u8***)(self + 0x124);
+        unsigned cnt = *(unsigned*)(self + 0x128);
+        if (!mats || !cnt || cnt > 16 || !mats[0] || *(float*)(mats[0] + 0x38) < 1.5f || !LP1Stage()) return;
+        for (unsigned i = 0; i < cnt; i++) {
+            float* w = mats[i] ? (float*)(mats[i] + 0x30) : nullptr;      // specular power, fresnel factor, bias, env power
+            if (w && w[2] >= 1.5f) { w[0] = 7.88f; w[1] = 0.0106f; w[2] = 0.845f; }
         }
+        if (InterlockedIncrement(&g_guns) == 1) Lp1MissionLog("vsmodels: VS gun uWp41 %p has LP1's shine (VsGunLook)", self);
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 void* const k52[3] = {(void*)0x00B6ED80, (void*)0x00B66A20, (void*)0x00C08AA0};   // uVs05, uVs04 (+ clones), uVsE3
@@ -183,6 +228,25 @@ void* Lp1VsModelsApply(unsigned char* resman, unsigned char* unit) {
 }
 bool Lp1VsModelsWanted() { return g_on != 0; }
 
+// `unit` = a VS that wears one of our LP1 models, right after its class vfunc_52: its materials are new and hold the
+// file's words, so the factor is applied once.
+void Lp1VsLookApply(unsigned char* unit, int mode) {
+    const float k = EnvScale();
+    unsigned n = 0;
+    __try {
+        *(unsigned*)(unit + 0x14C) = mode == 2 ? 0x12000 : 0x2000;
+        u8** mats = *(u8***)(unit + 0x124);
+        unsigned cnt = *(unsigned*)(unit + 0x128);
+        if (mats && cnt && cnt <= 64)
+            for (unsigned i = 0; i < cnt; i++)
+                if (mats[i] && *(float*)(mats[i] + 0x3C) == 1.f) { *(float*)(mats[i] + 0x3C) = k; n++; }   // every LP1 VS file has 1
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    InterlockedExchangeAdd(&g_envMats, (LONG)n);
+    if (InterlockedIncrement(&g_lights) <= 12)
+        Lp1MissionLog("vsmodels: %p (LP1 model) light group %s, reflection x %.2f on %u materials", unit,
+                      mode == 2 ? "0x12000" : "0x2000 (LP1's object lights, no LP2 human rig)", k, n);
+}
+
 void Lp1VsModelsInstall() {
     static bool done;
     if (done) return;
@@ -190,6 +254,9 @@ void Lp1VsModelsInstall() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_on = GetPrivateProfileIntW(L"LP1Test", L"Lp1VsModels", 1, ini.c_str());
     g_light = GetPrivateProfileIntW(L"LP1Test", L"Lp1VsModelsLight", 1, ini.c_str());
+    { wchar_t v[256] = {}; GetPrivateProfileStringW(L"LP1Look", L"VsEnvScale", kEnvDefault, v, 256, ini.c_str()); g_envTable = v; }
+    g_gun = GetPrivateProfileIntW(L"LP1Test", L"VsGunLook", 1, ini.c_str());
+    if (g_gun) HookCode((void*)0x00CA89D0, (void*)hkGun53, (void**)&oGun53, "uWp41::vfunc_53 0x00CA89D0 (LP1 VS gun shine, Paint1)");
     if (g_on) {
         for (int i = 0; i < kN; i++)
             HookCode(g_cls[i].vfunc41, (void*)kHk41[i], (void**)&o41[i], "VS class set-up vfunc_41 (LP1 VS models, VsModel2)");
@@ -251,6 +318,9 @@ Json VsModelCommand(const std::vector<std::string>& args, const std::string& age
     }
     j["classes"] = cl;
     j["light_sets"] = (double)g_lights;
+    j["env_materials"] = (double)g_envMats;
+    j["guns"] = (double)g_guns;
+    j["env_scale"] = (double)EnvScale();
     if (sub != "status") { j["ok"] = false; j["error"] = "vsmodel [status] | joints <unit addr|you>"; }
     return j;
 }

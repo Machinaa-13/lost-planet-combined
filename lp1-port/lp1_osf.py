@@ -400,7 +400,8 @@ LIFT_MODE = "interactive"
 LIFT_INTERACTIVE_OM = {"uOm7100"}
 OSF_ONLY = False
 SNOW_SINK = True   # SnowCover 2026-11-28: objects in a lowered drift go down with it (lp2_fixups; --no-snow-sink)
-SNOW_SINK_CLASSES = {"uOm7003"}   # target marks (static); measured against LP1 on s104
+SNOW_SINK_CLASSES = {"uOm7003", "uVsE3"}   # target marks (static); measured against LP1 on s104. Paint1 2026-12-22: uVsE3 =
+#   the VS wrecks (36 / 40 cm: LP1 keeps them at the record, 33 cm deep in its drift; ours stood on top, engine pod out)
 CAR_SETTLE = True   # SnowCover2 2026-11-28: wrecks settle onto the walk surface like LP1's Havok bodies (--no-car-settle)
 CAR_SETTLE_CLASSES = {"uOm8613", "uOm8602", "uOm8614", "uOm8615", "uOm8644"}
 # Fence 2026-11-07: records / AreaSet zones go to every stage of the pack whose footprint contains them (assign(),
@@ -592,7 +593,7 @@ def lp2_fixups(stage, j, log):
         import stage_mod
         if stage.lower() in stage_mod.DEEPSNOW_STAGES:
             sunk = collections.Counter()
-            for k in ("Om",):
+            for k in ("Om", "Vs"):
                 for r in j["sets"][k]:
                     name = name_of(osf.id_from_json(r["unit"]["class"]))
                     if (name not in SNOW_SINK_CLASSES and id(r) not in settled) or id(r) in lifted_ids:

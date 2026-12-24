@@ -18,10 +18,14 @@
 // +0xD84 bit 28), +0x60..+0x68 becomes LP1's scale x the material's file colour after LP2's own write. The file colour is
 // remembered per material the first time it is seen (before LP2's first write) and again whenever the slot holds
 // something other than the value written last (a material made anew). Left alone: the Green Eye and uAk40 (their own
-// LP1 rules in the vfunc_77 hook) and the nests uAk0D (Map111 bakes their look into the stage table: no double apply).
+// LP1 rules in the vfunc_77 hook).
 // The Sepia (Dead5 2026-12-22): LP1 fills its table at construction (slots 1 / 3 x3, 2 x6: the petals, SepiaScale); LP2 never drives
 // its glow, so ours drew the petals dull brown next to LP1's glowing orange. [LP1Test] SepiaGlowLp1=1 (0 = file colour).
-// [LP1Test] AkridGlowLp1=1 (0 = LP2's values). Counters: Lp1AkGlowWrites() / Lp1AkGlowMaterials() / Lp1AkGlowSepiaWrites().
+// The nests uAk0D / uAk0E (Hive8 2026-12-22): LP1's glow follows their life (NestScale), on every LP1 stage and with no
+// bake. LP2 writes its own pulsing orange, up to (2.7, 1.2, 0), into the ones near the player and leaves the others at
+// the file colour. [LP1Test] NestGlowLp1=1 (0 = LP2's value).
+// [LP1Test] AkridGlowLp1=1 (0 = LP2's values). Counters: Lp1AkGlowWrites() / Lp1AkGlowMaterials() / Lp1AkGlowSepiaWrites() /
+// Lp1AkGlowNestWrites().
 #include "../lpc.h"
 #include "mission.h"
 #include "lp1_greeneye.h"
@@ -40,12 +44,18 @@ struct Mat { float file[3]; float last[3]; float envFile = -1.f, envLast = -1.f;
 // words 16..19 + VsModel2's neutral cube) read 6-24 % darker at LP1's spot and facing. Same pose, live writes
 // (work\scratch\dead3\sheen_var.py): env power word 19 (material +0x3C) x2 gives far / near / side 68.3 / 70.9 / 45.2
 // vs LP1 61.8 / 77.1 / 42.0 (x1: 57.9 / 58.5 / 34.6). [LP1Look] AkridEnvScale = "stage:factor,..." (default s223:2).
+// Hive8 2026-12-22: "stage/class:factor" (class = hex, 09 = Dongo) beats the stage's own number for that class. The Dongo
+// needed it: its x2 was fitted over LP2's white specular mask; with LP1's mask (lp1_akspec.py) the same look is a larger
+// number: x2.5 on LP1's light (Doors1): far / near / side 56 / 60 / 37, LP1 62 / 77 / 42. x3 matches the brightness
+// (64 / 73 / 36) but greys the orange tail; x2 leaves the flank at 25.
+// The Green Eye / Trilids, whose masks were LP1's all along, keep x2.
+float g_envClass[256];    // 0 = none
 float g_envScale = 1.f;   // the loaded stage's factor (1 = the file's env power)
-std::wstring g_envTable = L"s223:2";
+std::wstring g_envTable = L"s223:2,s223/09:4.25";
 volatile LONG g_envWrites;
 std::unordered_map<u8*, Mat> g_mats;
 SRWLOCK g_lock = SRWLOCK_INIT;
-bool g_on = true;
+bool g_on = true, g_nest = true;
 volatile LONG g_writes, g_skipped;
 
 template <class T> bool Rd(const void* p, T* out) {
@@ -85,6 +95,37 @@ void SepiaScale(u8* self, unsigned id, float* s) {
     InterlockedIncrement(&g_sepiaWrites);
 }
 
+// LP1's nests uAk0D / uAk0E (Hive8 2026-12-22, parity s111-OB04 / the dark s104 nests): their glow follows their life.
+// 0x0076D720 (both classes' set-up and per-tick vfunc_53 0x0076DAD0): f = clamp(life / (max life x 1.5), 0, 1),
+// colour (10 (1 - f), 10 (1 - f) f, the same) into every material's +0xC0 (0x005D9E60), which uCharacter::vfunc_19
+// multiplies with the file colour (0.8, 0.24, 0): full life x (3.33, 2.22, 2.22), nearly dead x (10, 0, 0). Shot dead
+// (vfunc_63 0x0076D360 / 0x0076E330): k from 10 down 0.1 a tick, colour (k, (10 - k) x 0.1 x k, the same).
+std::unordered_map<u8*, ULONGLONG> g_nestDead;
+SRWLOCK g_nestLock = SRWLOCK_INIT;
+volatile LONG g_nestWrites;
+bool NestScale(u8* self, float* s) {
+    float life = 0.f, maxl = 0.f;
+    if (!LifeOf(self, &life) || !Rd(self + 0x18D4, &maxl) || !(maxl > 0.f)) return false;
+    const ULONGLONG now = GetTickCount64();
+    ULONGLONG dead = now;
+    AcquireSRWLockExclusive(&g_nestLock);
+    if (g_nestDead.size() > 4096) g_nestDead.clear();
+    if (life > 0.f) g_nestDead.erase(self);
+    else dead = g_nestDead.emplace(self, now).first->second;
+    ReleaseSRWLockExclusive(&g_nestLock);
+    if (life > 0.f) {
+        float f = life / (maxl * 1.5f);
+        if (f > 1.f) f = 1.f;
+        s[0] = (1.f - f) * 10.f; s[1] = s[2] = s[0] * f;
+    } else {
+        float k = 10.f - (float)(now - dead) * 0.006f;   // 0.1 a tick at 60 ticks/s
+        if (k < 0.f) k = 0.f;
+        s[0] = k; s[1] = s[2] = (10.f - k) * 0.1f * k;
+    }
+    InterlockedIncrement(&g_nestWrites);
+    return true;
+}
+
 using V24_t = void(__fastcall*)(u8* self, void* edx, u8* mat);
 V24_t oV24;
 thread_local bool t_noOrig;   // Dead5: SepiaFrame's own pass (LP2's vfunc_24 itself is not re-run from there)
@@ -96,11 +137,12 @@ void __fastcall hkV24(u8* self, void* edx, u8* mat) {
     // Dead5 2026-12-22: the Sepia (uAk0B) is a table user too, but LP2 never drives its glow (flag2 bit 28 clear): ours
     // drew its petals at 1 x file colour. Taken here, flag or not (see SepiaScale). LP2 calls this only while the
     // unit's material-dirty bit (+0xB20 0x04000000, FUN_008C4860) is set: for a Sepia once, when it is made (often
-    // before the stage is up), so SepiaFrame also runs it every 0.5 s on each Sepia's materials.
-    bool sepia = false;
+    // before the stage is up), so SepiaFrame also runs it every 0.5 s on each Sepia's materials. Hive8: the nests too
+    // (LP2 only drives the ones near the player), see NestScale.
+    bool sepia = false, nest = false;
     bool mine = g_on && mat && self && Rd(self + 0xD84, &flag2) && Rd(self + 0x1C, &type) && (type >> 24) == 3 &&
-                (cls = (type >> 16) & 0xFF) != 0x40 && cls != 0x0D &&
-                ((flag2 & 0x10000000) || (sepia = g_sepia && cls == 0x0B)) && Lp1BossStageUp();
+                (cls = (type >> 16) & 0xFF) != 0x40 && (!(nest = cls == 0x0D || cls == 0x0E) || g_nest) &&
+                (nest || (flag2 & 0x10000000) || (sepia = g_sepia && cls == 0x0B)) && Lp1BossStageUp();
     if (!mine) { CallOrig(self, edx, mat); return; }
     float cur[3] = {};
     DWORD w0 = 0;
@@ -123,7 +165,7 @@ void __fastcall hkV24(u8* self, void* edx, u8* mat) {
     CallOrig(self, edx, mat);
     {   // Dead3 2026-12-22: the stage's env power factor (the file value remembered per material)
         float env = 0.f;
-        const float k = g_envScale;
+        const float k = g_envClass[cls] > 0.f ? g_envClass[cls] : g_envScale;
         if (Rd(mat + 0x3C, &env)) {
             AcquireSRWLockExclusive(&g_lock);
             auto e = g_mats.find(mat);
@@ -148,6 +190,7 @@ void __fastcall hkV24(u8* self, void* edx, u8* mat) {
         s[0] = a; s[1] = a * f; s[2] = a * f;
     }
     if (sepia) SepiaScale(self, id, s);
+    if (nest && !NestScale(self, s)) return;
     float v[3] = {s[0] * file[0], s[1] * file[1], s[2] * file[2]};
     if (!Wr3(mat + 0x60, v)) return;
     AcquireSRWLockExclusive(&g_lock);
@@ -159,6 +202,7 @@ void __fastcall hkV24(u8* self, void* edx, u8* mat) {
 
 void EnvLoad(const char* stage) {
     float k = 1.f;
+    memset(g_envClass, 0, sizeof g_envClass);
     std::wstring t = g_envTable + L",";
     size_t at = 0;
     while (stage && at < t.size()) {
@@ -168,12 +212,17 @@ void EnvLoad(const char* stage) {
         size_t colon = e.find(L':');
         if (colon == std::wstring::npos) continue;
         std::string st(e.begin(), e.begin() + colon);
-        if (_stricmp(st.c_str(), stage) == 0) { float v = (float)_wtof(e.c_str() + colon + 1); if (v > 0.f && v <= 8.f) k = v; }
+        const float v = (float)_wtof(e.c_str() + colon + 1);
+        if (!(v > 0.f && v <= 16.f)) continue;
+        const size_t slash = st.find('/');
+        if (_stricmp(st.substr(0, slash).c_str(), stage) != 0) continue;
+        if (slash == std::string::npos) k = v;
+        else g_envClass[strtoul(st.c_str() + slash + 1, nullptr, 16) & 0xFF] = v;
     }
     g_envScale = k;
     Lp1MissionLog("akglow: %s: Akrid env power x %.2f (AkridEnvScale), %ld env writes so far", stage, k, (long)g_envWrites);
 }
-void EnvUnload(const char*) { g_envScale = 1.f; }
+void EnvUnload(const char*) { g_envScale = 1.f; memset(g_envClass, 0, sizeof g_envClass); }
 const Lp1StageHook kEnvHook = {"akglow: Akrid env power per stage (Dead3)", nullptr, EnvLoad, nullptr, nullptr, EnvUnload};
 
 // Dead5: LP2 runs vfunc_24 on a unit's materials only while its material-dirty bit is set (+0xB20 0x04000000:
@@ -182,7 +231,7 @@ const Lp1StageHook kEnvHook = {"akglow: Akrid env power per stage (Dead3)", null
 // (LP2's own vfunc_24 not re-run: t_noOrig).
 void SepiaFrame(const char*, double now, float) {
     static double last = 0.0;
-    if (!g_on || !g_sepia || now - last < 0.5) return;
+    if (!g_on || !(g_sepia || g_nest) || now - last < 0.5) return;
     last = now;
     u8* su = nullptr;
     if (!Rd((void*)0x018D0CD0, &su) || !su) return;   // g_sPlanetUnit: line i at +0x20 + 0x18 i, first unit +0xC, next +0xC
@@ -193,7 +242,9 @@ void SepiaFrame(const char*, double now, float) {
         for (int guard = 0; u && guard < 8192; guard++) {
             DWORD type = 0, n = 0;
             u8* arr = nullptr;
-            if (Rd(u + 0x1C, &type) && (type >> 16) == 0x030B && Rd(u + 0x124, &arr) && arr && Rd(u + 0x128, &n) && n <= 32)
+            const bool t = Rd(u + 0x1C, &type) && ((g_sepia && (type >> 16) == 0x030B) ||
+                                                    (g_nest && ((type >> 16) == 0x030D || (type >> 16) == 0x030E)));   // Hive8: the nests
+            if (t && Rd(u + 0x124, &arr) && arr && Rd(u + 0x128, &n) && n <= 32)
                 for (DWORD i = 0; i < n; i++) {
                     u8* m = nullptr;
                     if (Rd(arr + 4 * i, &m) && m) hkV24(u, nullptr, m);
@@ -209,6 +260,7 @@ const Lp1StageHook kSepiaHook = {"Sepia glow (Dead5)", nullptr, nullptr, SepiaFr
 
 long Lp1AkGlowWrites() { return g_writes; }
 long Lp1AkGlowSepiaWrites() { return g_sepiaWrites; }
+long Lp1AkGlowNestWrites() { return g_nestWrites; }
 long Lp1AkGlowMaterials() { AcquireSRWLockShared(&g_lock); long n = (long)g_mats.size(); ReleaseSRWLockShared(&g_lock); return n; }
 
 void Lp1AkGlowInstall() {
@@ -216,11 +268,12 @@ void Lp1AkGlowInstall() {
     if (done) return;
     done = true;
     g_on = GetPrivateProfileIntW(L"LP1Test", L"AkridGlowLp1", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
+    g_nest = GetPrivateProfileIntW(L"LP1Test", L"NestGlowLp1", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
     g_sepia = GetPrivateProfileIntW(L"LP1Test", L"SepiaGlowLp1", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;   // Dead5
     if (!g_on) { Log("lp1 akglow: [LP1Test] AkridGlowLp1=0: LP2's Akrid glow-map scales on LP1 stages"); return; }
-    { wchar_t v[256] = {}; GetPrivateProfileStringW(L"LP1Look", L"AkridEnvScale", L"s223:2", v, 256, (g_gameDir + L"\\LPC.ini").c_str()); g_envTable = v; }   // Dead3
+    { wchar_t v[256] = {}; GetPrivateProfileStringW(L"LP1Look", L"AkridEnvScale", L"s223:2,s223/09:4.25", v, 256, (g_gameDir + L"\\LPC.ini").c_str()); g_envTable = v; }   // Dead3
     Lp1MissionAddHook(&kEnvHook);
-    if (g_sepia) Lp1MissionAddHook(&kSepiaHook);
+    if (g_sepia || g_nest) Lp1MissionAddHook(&kSepiaHook);
     bool ok = HookCode((void*)0x009AF090, (void*)hkV24, (void**)&oV24,
                        "uCharacter::vfunc_24 0x009AF090 (LP1 Akrid glow-map scale x file colour on LP1 stages, Lumen11)");
     Log("lp1 akglow: [LP1Test] AkridGlowLp1=1 (LP1's glow table x file colour for LP2 Akrid on LP1 stages)%s", ok ? "" : ": HOOK FAILED");
