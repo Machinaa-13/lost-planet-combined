@@ -20,3 +20,4 @@ bool Lp1RadioCovered();
 // LP2's pause is on (sPlanetMain +0x14594 bit 0x1000: our pause menu, a solo hint page, MISSION FAILED): the radio line
 // keeps its remaining time and the queue doesn't move, like LP1's frozen message window (its voice is paused with LP2's sound).
 bool Lp1RadioHeld();
+float Lp1RadioTop();   // HudArt 2026-12-24: the window's top edge, 0..1 of the screen height (1 = no window)

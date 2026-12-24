@@ -26,6 +26,7 @@
 #include "ui_internal.h"
 #include "ui_keys.h"     // Keys 2026-11-02: key icon frame names (KeyFor)
 #include "ui_setpages.h" // Keys 2026-11-02: HudReloadSettings
+#include "../lp1/lp1_radio_ui.h"  // HudArt 2026-12-24: Lp1RadioTop
 #include "ui_hud_lp1.h"  // HudArt 2026-12-24: LP1's classic HUD (drawing)
 #include "../rebuild/rebuild.h"
 #include "../feel/feel.h"
@@ -2325,6 +2326,7 @@ void HudLifeChanged(BYTE* u, float before, float after) {
     ReleaseSRWLockExclusive(&g_dmgLock);
 }
 
+std::atomic<bool> g_lp1Look;   // HudArt 2026-12-24: LP1's classic look draws now (Lp1HudWanted)
 bool HudFlashDraw(void* movie) {  // ui_game.cpp's Flash draw hook: true = skip this movie's draw
     int i = MovieIndex(movie);
     if (i < 0) {  // another movie: note it (class, last draw); hide the ones our HUD replaces ([UI] HudHide)
@@ -2340,6 +2342,7 @@ bool HudFlashDraw(void* movie) {  // ui_game.cpp's Flash draw hook: true = skip 
     }
     g_drawTick[i] = Now();
     unsigned replaced = kReplaced | (S.prompts ? 1u << MOther : 0u);
+    if (g_lp1Look) replaced |= (1u << MScope) | (1u << MScope2);   // HudArt 2026-12-24: LP1's own scope is drawn instead
     return S.on && (replaced & (1u << i)) && !(S.keep & (1u << i));
 }
 
@@ -2710,6 +2713,7 @@ bool Lp1HudWanted() {
     bool on = want && Lp1HudReady();
     if (was && !on) Lp1HudReset();
     was = on;
+    g_lp1Look = on;
     return on;
 }
 
@@ -2737,6 +2741,7 @@ void Lp1Body(const State& s, float dt) {
     v.plate = S.opacity >= 0.999f ? 1.5f : 1.f / 0.95f;
     v.showVitals = life; v.showWeapons = weapon;
     v.showReticle = s.drawn[MTarget] && !scope && !(S.keep & (1u << MTarget)) && s.life > 0.f;
+    v.scope = (s.drawn[MScope] || s.drawn[MScope2]) && !s.drawn[MTrainScope];   // the training scope stays LP2's own
     v.showRadar = (life || camp) && !(S.keep & (1u << MRader));
     v.showPrompts = S.prompts && s.drawn[MOther] && !(S.keep & (1u << MOther)) && !g_sample;
     v.unit = s.ch; v.vs = s.vs;
@@ -2863,23 +2868,26 @@ void Lp1Body(const State& s, float dt) {
             prompts[npr].pad = p.pad; prompts[npr++].hold = p.hold;
         }
     v.prompts = prompts; v.promptCount = npr;
-    if (TapNum("mc_actEVENT.visibleActRepairGauge", 0, 0.f) > 0.5f) v.hold = TapNum("mc_actEVENT.setActRepairGauge", 0, 0.f) / 100.f;
-    v.enterNoTeng = s.hasB && !strcmp(s.actKind, "ride") && s.energy <= 0.f;
+    if (TapNum("mc_actEVENT.visibleActRepairGauge", 0, 0.f) > 0.5f) { v.mash = v.showPrompts; v.hold = TapNum("mc_actEVENT.setActRepairGauge", 0, 0.f) / 100.f; }
+    float radioTop = Lp1RadioTop() * F.H;       // a radio line stands where the prompts are: they go above it
+    if (CurFit().has[PcSubs]) radioTop = fminf(radioTop, CurFit().lo[PcSubs].y);
+    if (radioTop < F.H - 1.f) v.promptLift = fmaxf(0.f, 588.f - (radioTop - place[LgCentre].oy) / place[LgCentre].k);
+    v.enterNoTeng = (!strcmp(s.actKind, "cantride") || !strcmp(s.actKind, "ride")) && s.energy <= 0.f;   // LP2 then says "Unable to enter"
 
     // boss gauges: the same picks as DrawBoss, all as LP1's bar
     Lp1Boss bosses[6];
     int nb = 0;
-    auto boss = [&](float cur, float max, const std::string& name) {
-        if (nb < 6 && max > 0.f) { strncpy_s(bosses[nb].name, S.lp1BossName ? name.c_str() : "", _TRUNCATE); bosses[nb++].life = cur / max; }
+    auto boss = [&](float cur, float max, const std::string& name, bool wide = false) {
+        if (nb < 6 && max > 0.f) { strncpy_s(bosses[nb].name, S.lp1BossName ? name.c_str() : "", _TRUNCATE); bosses[nb].wide = wide; bosses[nb++].life = cur / max; }
     };
-    float cur, max;
+    float cur = 0.f, max = 0.f;
     if ((camp || life) && !g_sample) {
         BYTE* b = CockpitBoss();
         bool lp2Gauge = TapNum("mc_BOSS.visibleBossGauge", 0, 0.f) > 0.5f, lp1Stage = EnemyNamesLp1Context();
         if (!lp1Stage) {
             if (lp2Gauge && b && BossLife(b, &cur, &max)) boss(cur, max, BossName(b, nullptr));
             else if (lp2Gauge) boss(TapNum("mc_BOSS.setBossGauge", 0, 100.f), 100.f, "TARGET");
-            if (TapNum("mc_LastBoss.visibleLastBossGauge", 0, 0.f) > 0.5f) boss(TapNum("mc_LastBoss.setLastBossGauge", 0, 100.f), 100.f, "TARGET");
+            if (TapNum("mc_LastBoss.visibleLastBossGauge", 0, 0.f) > 0.5f) boss(TapNum("mc_LastBoss.setLastBossGauge", 0, 100.f), 100.f, "TARGET", true);
             if (TapNum("mc_SHIP.visibleShipGauge", 0, 0.f) > 0.5f) boss(TapNum("mc_SHIP.setShipGauge", 0, 100.f), 100.f, "SHIP");
         }
         void* units[3];

@@ -263,7 +263,7 @@ void Vitals(const Lp1HudValues& v, float ticks) {
     if (v.teamShown) {                         // respawns left: LP1's team gauge
         float f = Clamp1(v.team);
         Plate("139_waku_team_0"); Put("157_gage_team_1");
-        Opt o; o.sx = f; o.col = f < 0.3f ? kBarRed : IM_COL32(255, 150, 30, 255);
+        Opt o; o.sx = f; o.col = f <= 0.25f ? kBarRed : IM_COL32(255, 150, 30, 255);
         if (f > 0) Put("142_gage_team", o);
         Put("140_waku_team_1"); Put("141_mark_team");
         char t[16];
@@ -273,6 +273,7 @@ void Vitals(const Lp1HudValues& v, float ticks) {
     for (int i = 0; i < v.partnerCount; i++, y += 22) {
         const Lp1Partner& p = v.partners[i];
         float f = Clamp1(p.life);
+        if (i >= 6 && f >= 0.99f && !p.help) { y -= 22; continue; }   // a big squad: after six rows only who is hurt
         Opt a; a.dy = y + 4;                   // rows from 172, 22 apart
         Plate("144_waku_tanin_0", a);
         Opt b = a; b.sx = f; b.col = f < 0.3f ? kBarRed : IM_COL32(120, 200, 20, 255);
@@ -373,7 +374,7 @@ void Ticks(const Lp1Arm& a, float cx, float cy, const char* first) {   // the ar
 void Reticle(const Lp1HudValues& v) {
     float x = v.aimX, y = v.aimY;
     const Lp1Arm &r = v.arm[1], &l = v.arm[0];
-    ImU32 aim = v.aim == LaEnemy ? kAimRed : v.aim == LaFriend ? kAimBlue : v.aim == LaUse && !v.vs ? kAimGreen : 0;
+    ImU32 aim = v.aim == LaEnemy ? kAimRed : v.aim == LaFriend ? kAimBlue : v.aim == LaUse && !v.vs ? kAimGreen : v.aim == LaTeng ? kOrange : 0;
     auto at = [&](const char* n, float dx, ImU32 col = 0) { const Elem& e = El(n); Spr(g_ck, e.spr, x + dx, y, col ? col : e.col); };
     if (!v.vs) {
         if (r.shown) at(r.energy ? "137_hm_laser_0" : "074_target_hm_1", 0);
@@ -426,21 +427,23 @@ void Radar(const Lp1HudValues& v) {
     for (int i = 0; i < v.markCount; i++) {
         const Lp1Mark& m = v.marks[i];
         float d = sqrtf(m.right * m.right + m.ahead * m.ahead), h = fabsf(m.up), h0 = v.vs ? 16.f : 8.f, h1 = v.vs ? 40.f : 30.f;
-        if (d >= kRange) continue;
-        float a = d > 55 ? (kRange - d) / 10 : 1.f;
-        a *= h <= h0 ? 1.f : h >= h1 ? 0.f : (h1 - h) / (h1 - h0);
+        bool squad = m.kind == Lp1Mark::Friend || m.kind == Lp1Mark::FriendVs || m.kind == Lp1Mark::FriendHelp;
+        if (d >= kRange && !squad) continue;
+        float a = d > 55 ? (kRange - d) / 10 : 1.f, in = squad && d > kRange ? kRange / d : 1.f;   // the squad stays at the ring's edge
+        if (squad) a = 1;
+        else a *= h <= h0 ? 1.f : h >= h1 ? 0.f : (h1 - h) / (h1 - h0);
         int spr = 16;
         float z = 1;
         ImU32 c = El("enemy_mark").col;
         switch (m.kind) {
             case Lp1Mark::BigEnemy: z = 1.8f; break;
             case Lp1Mark::Friend: spr = 225; c = kSquad; break;
-            case Lp1Mark::FriendVs: spr = 225; z = 1.5f; c = kSquad; break;
+            case Lp1Mark::FriendVs: spr = 226; z = 1.3f; c = kSquad; break;
             case Lp1Mark::FriendHelp: spr = 225; c = g_still || fmodf(M->t, 16) < 8 ? IM_COL32(255, 40, 30, 255) : kWhite; break;
             case Lp1Mark::Post: spr = 227; c = kYellow; break;
             default: break;
         }
-        Spr(g_ck, spr, kRx + m.right * kUnit, kRy - m.ahead * kUnit, Alpha(c, a), z, z);
+        Spr(g_ck, spr, kRx + m.right * kUnit * in, kRy - m.ahead * kUnit * in, Alpha(c, a), z, z);
     }
     if (v.arrowAlpha > 0)
         Spr(g_ck, El("109_mokutekichi").spr, kRx, kRy, Alpha(El("109_mokutekichi").col, v.arrowAlpha), 1, 1, v.arrowAngle * deg + 0.001f);
@@ -453,7 +456,9 @@ void Radar(const Lp1HudValues& v) {
     }
 }
 
-void Posts(const Lp1HudValues& v) {
+void Posts(const Lp1HudValues& v, const Lp1HudPlace& vit) {
+    // the long life bar of a suit reaches the row at big sizes: the row goes below it
+    if (v.vs && v.showVitals && vit.ox + 536 * vit.k > X(640 - v.postCount * 14.f) && vit.oy + 80 * vit.k > Y(48)) G.p.oy += vit.oy + 80 * vit.k - Y(48);
     for (int i = 0; i < v.postCount; i++) {
         float x = 640 - v.postCount * 14.f + i * 28.f;
         int st = v.posts[i].state;
@@ -466,7 +471,7 @@ void Posts(const Lp1HudValues& v) {
 }
 
 // LP1's dark pill. LP1's own pictures say "E / B : Enter" in one piece; ours names the key the player really has.
-void Prompt(const Lp1Prompt& p, float y, bool band, float hold) {
+void Prompt(const Lp1Prompt& p, float y, bool band) {
     float k = G.p.k, px = 21 * k, kpx = px * 0.86f;
     ImFont* f = FontFor(px);
     ImVec2 lt = f->CalcTextSizeA(px, FLT_MAX, 0, p.label), kt = f->CalcTextSizeA(kpx, FLT_MAX, 0, p.key);
@@ -479,7 +484,6 @@ void Prompt(const Lp1Prompt& p, float y, bool band, float hold) {
         float t = g_still ? 0.6f : Tri(32), x0 = x + cap + gap - 6 * k, x1 = b.x - 4 * k, s = 10 * k;
         G.dl->AddQuadFilled(ImVec2(x0 + s, a.y + 3 * k), ImVec2(x1, a.y + 3 * k), ImVec2(x1 - s, b.y - 3 * k), ImVec2(x0, b.y - 3 * k), IM_COL32(200, 0, 20, (int)(200 * t)));
     }
-    if (hold > 0) G.dl->AddRectFilled(ImVec2(a.x + 4 * k, b.y - 4 * k), ImVec2(a.x + 4 * k + (b.x - a.x - 8 * k) * fminf(hold, 1), b.y - 2 * k), kOrange);
     if (p.key[0]) {
         ImVec2 m(x + cap / 2, cy);
         char c = p.pad && !p.key[1] ? p.key[0] : 0;
@@ -495,21 +499,31 @@ void Prompt(const Lp1Prompt& p, float y, bool band, float hold) {
     G.dl->AddText(f, px, ImVec2(Rnd(x), Rnd(cy - lt.y / 2)), kWhite, p.label);
 }
 
-void Centre(const Lp1HudValues& v, float ticks) {
+void Centre(const Lp1HudValues& v, const Lp1HudPlace* place, float ticks) {
+    // the free width between the bottom panels: a big boss bar gets shorter instead of lying over them
+    const Lp1HudPlace &l = place[LgLeft], &r = place[LgRight];
+    float half = fminf(X(640) - (l.ox + 292 * l.k), (r.ox + 988 * r.k) - X(640)) / G.p.k;
+    if (half < 160) half = 160;
     for (int i = 0; i < 8; i++) {
         if (i >= v.bossCount) { M->bossTrail[i] = 0; continue; }
-        float y = -36.f * i, w = 594 * Clamp1(v.bosses[i].life);   // more than one: stacked upward
+        float wide = fminf(v.bosses[i].wide ? 880.f / 640 : 1.f, half / 320), x0 = 640 - 297 * wide;
+        float y = -36.f * i, w = 594 * wide * Clamp1(v.bosses[i].life);   // more than one: stacked upward
         M->bossTrail[i] = v.sample ? w : fmaxf(w, M->bossTrail[i] - ticks);
-        Opt o; o.dy = y;
+        Opt o; o.dy = y; o.sx = wide;
         Put("122_bosslife_waku", o);
-        Bar(343 + w, 656 + y, M->bossTrail[i] - w, 16, kTrailTop, kTrailBot);
-        Bar(343, 656 + y, w, 16, kLifeTop, kLifeBot);
-        Txt(343, 640 + y, 15, 0, kWhite, v.bosses[i].name);   // LP1 shows none; Chris wants to keep it
+        Bar(x0 + w, 656 + y, M->bossTrail[i] - w, 16, kTrailTop, kTrailBot);
+        Bar(x0, 656 + y, w, 16, kLifeTop, kLifeBot);
+        Txt(x0, 640 + y, 15, 0, kWhite, v.bosses[i].name);   // LP1 shows none; Chris wants to keep it
     }
     if (!v.showPrompts) return;
-    for (int i = 0; i < v.promptCount; i++) Prompt(v.prompts[i], 560 - 44.f * i, i == 0 && v.enterNoTeng, i == 0 ? v.hold : 0);
-    if (v.mash && v.promptCount > 0)
-        Spr(g_ck, 159 + (g_still ? 0 : (int)M->t % 3), 640, 496 - 44.f * (v.promptCount - 1), El("101_renda").col);
+    float base = 560 - v.promptLift;
+    for (int i = 0; i < v.promptCount; i++) Prompt(v.prompts[i], base - 44.f * i, i == 0 && v.enterNoTeng);
+    if (v.mash) {
+        float y = base - 64 - 44.f * (v.promptCount > 1 ? v.promptCount - 1 : 0) - 10;
+        Spr(g_ck, 159 + (g_still ? 0 : (int)M->t % 3), 640, y, El("101_renda").col);
+        Lp1Arm a; a.mag = v.hold;
+        Ticks(a, 640, y + 10, "075_hm_reload_0");
+    }
 }
 
 void Scope(const Lp1HudValues& v, float W, float H) {
@@ -542,10 +556,26 @@ void Lp1HudDefaultPlaces(float W, float H, const float* gs, float margin, bool e
         {64, 34, HgVitals}, {1216, 34, HgRadar}, {640, 48, HgNames}, {64, 688, HgWeapon}, {1216, 688, HgWeapon}, {640, 688, HgNames}, {640, 360, HgReticle}};
     float k0 = H / 720 * margin, mid = H * 16 / 9;
     float x0 = edge || W <= mid ? 0 : (W - mid) / 2, x1 = W - x0;
+    // Big sizes: each side holds two groups above each other (life with three partners / radar, and the weapon panels
+    // with the pickup). Where they would meet, the bigger one stops growing. The same whatever is shown, so nothing jumps.
+    float ks[HgCount];
+    for (int g = 0; g < HgCount; g++) ks[g] = gs ? gs[g] : 1.f;
+    auto fit = [&](float& top, float topH, float& low, float lowH) {
+        float room = 720 - 72 * margin - 8;    // between the margins (34 at the top, 32 at the bottom), in LP1's units
+        if (top * topH + low * lowH <= room) return;
+        float both = room / (topH + lowH);
+        if (top <= both) low = (room - top * topH) / lowH;
+        else if (low <= both) top = (room - low * lowH) / topH;
+        else top = low = both;
+    };
+    float leftLow = ks[HgWeapon], rightLow = ks[HgWeapon];
+    fit(ks[HgVitals], 210, leftLow, 240);
+    fit(ks[HgRadar], 206, rightLow, 240);
+    ks[HgWeapon] = fminf(leftLow, rightLow);   // both sides alike
     for (int g = 0; g < LgCount; g++) {
         Lp1HudPlace& p = out[g];
         p.group = at[g].group;
-        p.k = H / 720 * (gs ? gs[p.group] : 1.f);
+        p.k = H / 720 * ks[p.group];
         float px = at[g].x < 600 ? x0 + at[g].x * k0 : at[g].x > 700 ? x1 - (1280 - at[g].x) * k0 : W / 2;
         float py = g == LgMiddle ? H / 2 : at[g].y > 360 ? H - (720 - at[g].y) * k0 : at[g].y * k0;
         p.ox = px - at[g].x * p.k;
@@ -591,8 +621,8 @@ void Lp1HudDraw(ImDrawList* dl, float W, float H, float dt, const Lp1HudValues& 
     begin(LgLeft); if (v.showWeapons) Weapons(v, 0, ticks); end(LgLeft);
     begin(LgRight); if (v.showWeapons) Weapons(v, 1, ticks); end(LgRight);
     begin(LgRadar); if (v.showRadar) Radar(v); end(LgRadar);
-    begin(LgPosts); if (v.showPrompts) Posts(v); end(LgPosts);
-    begin(LgCentre); Centre(v, ticks); end(LgCentre);
+    begin(LgPosts); if (v.showPrompts) Posts(v, place[LgVitals]); end(LgPosts);
+    begin(LgCentre); Centre(v, place, ticks); end(LgCentre);
 }
 
 }  // namespace ui

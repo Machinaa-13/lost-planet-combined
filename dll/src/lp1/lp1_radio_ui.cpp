@@ -233,3 +233,9 @@ bool Lp1RadioHeld() {
         return m && (*(const DWORD*)(m + 0x14594) & 0x1000) != 0;            // STA_PAUSE_NOW
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
+
+// HudArt 2026-12-24: the radio window's top edge now, 0..1 of the screen height (1 = no window): LP1's HUD lifts its prompts
+float Lp1RadioTop() {
+    if (NowS() - g_lastSeenT > 0.2) return 1.f;
+    return (676.f - 144.f * RadioScale() * ui::HudGroupScale(ui::HgRadio)) / 720.f;
+}

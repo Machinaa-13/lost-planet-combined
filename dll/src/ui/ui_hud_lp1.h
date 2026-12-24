@@ -49,7 +49,7 @@ struct Lp1Mark {                // a mark on the radar
 struct Lp1Partner { char name[32]; float life; bool vs, help; };
 struct Lp1Post { int no; int state; };                         // 0 neutral, 1 ours, 2 the other side's
 struct Lp1Prompt { char key[16]; char label[64]; bool pad, hold; };
-struct Lp1Boss { char name[48]; float life; };                 // 0..1
+struct Lp1Boss { char name[48]; float life; bool wide; };      // life 0..1; wide = LP2's last boss: the bar across 200..1080
 
 struct Lp1HudValues {
     // which parts LP2 would draw now (its own hide rules)
@@ -84,8 +84,9 @@ struct Lp1HudValues {
     const Lp1Partner* partners = nullptr; int partnerCount = 0;
     const Lp1Post* posts = nullptr; int postCount = 0;
     const Lp1Prompt* prompts = nullptr; int promptCount = 0;
-    float hold = 0.f;           // progress of the first prompt, 0..1
-    bool mash = false;          // LP1's mash button over the prompt
+    bool mash = false;          // LP1's mash button over the prompt, with the progress as the ten ticks under it
+    float hold = 0.f;           // that progress, 0..1
+    float promptLift = 0.f;     // units up: a radio line is where the prompts are (LP1: 96)
     bool enterNoTeng = false;   // the first prompt is "Enter" and T-ENG is 0: LP1's red band
     const Lp1Boss* bosses = nullptr; int bossCount = 0;
 };
