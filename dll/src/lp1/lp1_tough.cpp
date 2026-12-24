@@ -946,8 +946,12 @@ void OnFrame(const char* stage, double now, float) {
                 }
             }
             if (Enemy(u)) {
-                float vsBase = 0.f;   // Tank: a suit we scaled before the enemy took it
-                if (auto d = g_vsDone.find(u); d != g_vsDone.end()) { vsBase = d->second.base; g_vsDone.erase(d); }
+                if (auto d = g_vsDone.find(u); d != g_vsDone.end()) {   // Tank: the enemy took a suit we scaled: LP2's own life back first
+                    Tracked b;
+                    b.baseMax = d->second.base;
+                    if (b.baseMax > 0.f) Apply(u, b, 1.f, true);
+                    g_vsDone.erase(d);
+                }
                 auto it = g_units.find(u);
                 DWORD type = 0;
                 Rd(u + 0x1C, &type);
@@ -956,7 +960,6 @@ void OnFrame(const char* stage, double now, float) {
                     Tracked t;
                     t.type = type;
                     if (Rd(u + 0x18D4, &t.baseMax) && t.baseMax > 0.f) {
-                        if (vsBase > 0.f) t.baseMax = vsBase;
                         auto c = g_ttk.find(ClassName(u));
                         t.ttk = c != g_ttk.end() ? c->second : 1.f;
                         if (t.ttk != 1.f || g_coop != 1.f) { Apply(u, t, g_coop, false); g_adjusted++; }
