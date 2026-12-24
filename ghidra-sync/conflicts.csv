@@ -1,5 +1,4 @@
 game,address,kind,type,kept,kept_origin,kept_confidence,kept_evidence,candidate,cand_origin,cand_confidence,cand_evidence
-LP2,0x00878fa0,function,namespace,cArea::vfunc_11,function_map,,,aAreaEpisodeBase::vfunc_11,names_to_apply,high,vtable slot 11 of aAreaEpisodeBase
 LP2,0x00879fc0,function,namespace,cArea::vfunc_13,function_map,,,aArea_TUTOREAL_01::vfunc_13,names_to_apply,high,vtable slot 13 of aArea_TUTOREAL_01
 LP2,0x0087a470,function,namespace,cArea::vfunc_13,function_map,,,aArea_1_00PROLOGUE::vfunc_13,names_to_apply,high,vtable slot 13 of aArea_1_00PROLOGUE
 LP2,0x0087a540,function,namespace,cArea::vfunc_13,function_map,,,aAreaEpisodeBase::vfunc_13,names_to_apply,medium,"shared by 2 classes (aArea_1_14, aArea_BE_1), slots 13"
