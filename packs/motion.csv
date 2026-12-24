@@ -1,6 +1,7 @@
 address,name,size,callers,callees,confidence,evidence,dll
 0x004e8510,uModel::Joint::get_WorldMat,114,85,0,high,class uModel::Joint (class rule),
 0x004e8590,uModel::Joint::set_WorldMat,114,17,0,high,class uModel::Joint (class rule),
+0x008b5b50,uChainEx::resetForFrames,45,16,2,high,class uChainEx (class rule),
 0x00f549a0,cChain::cChain,61,16,0,high,class cChain (class rule),
 0x00f549f0,cChain::dtorBody,72,13,1,high,class cChain (class rule),
 0x004e9640,uModel::Joint::setQuatSafe,357,12,2,high,class uModel::Joint (class rule),
@@ -448,6 +449,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00c3a350,uHmCustom::vfunc_327_updateMotionSeSource,177,0,1,medium,name vfunc_327_updateMotionSeSource,
 0x0101cf80,uCharacterBase::isJointFacingTarget,310,0,0,medium,name isJointFacingTarget,
 0x0053ad10,uBaseModel::uBaseModel,919,6,2,low,3 known callers are Motion/Animation,
+0x006ebc80,FUN_006ebc80,13,6,0,low,2 known callers are Motion/Animation,
 0x0053b0e0,uBaseModel::dtorBody,221,5,3,low,2 known callers are Motion/Animation,
 0x004a0b00,FUN_004a0b00,18,1,0,low,all 1 callers are Motion/Animation,
 0x006e19e0,FUN_006e19e0,170,1,1,low,all 1 callers are Motion/Animation,
