@@ -31,11 +31,19 @@ def hover(s, a, limit=20):
     return round(air, 1), round(e0 - M.raw(s, a + 0x18E4, "f32"), 1)
 
 
-def idle(s, a, sec=8):
-    e0, g = M.raw(s, a + 0x18E4, "f32"), s.gnow()
+def idle(s, a, sec=16):
+    """energy a second while the suit stands still, from its first step down to its last one: LP2 takes it in steps, so a
+    fixed time would count one step more or less (3 or 4 in 8 s)"""
+    e, g, steps = M.raw(s, a + 0x18E4, "f32"), s.gnow(), []
     while s.gnow() - g < sec:
-        time.sleep(0.05)
-    return round((e0 - M.raw(s, a + 0x18E4, "f32")) / (s.gnow() - g), 2)
+        x = M.raw(s, a + 0x18E4, "f32")
+        if x < e - 0.001:
+            steps.append((s.gnow(), x))
+            e = x
+        time.sleep(0.01)
+    if len(steps) < 2:
+        return 0.0
+    return round((steps[0][1] - steps[-1][1]) / (steps[-1][0] - steps[0][0]), 2)
 
 
 def run(s):

@@ -18,7 +18,7 @@ ENERGY = 0x18E4
 def heal(s, still):
     """(life gained, energy used beyond <still> a second) in 8 game seconds after being hurt to 30 %"""
     me = M.raw(s, 0x01852068, "u32")
-    top = s.read("player.mLifeMax")
+    top = M.rd(s, "player.mLifeMax")
     s.ok("write", "@0x%X:f32" % (me + ENERGY), 1000, unsafe=True)
     s.ok("write", "player.mLife", 0.3 * top, unsafe=True)
     g0, life, e0 = s.gnow(), M.rd(s, "player.mLife"), M.raw(s, me + ENERGY, "f32")
