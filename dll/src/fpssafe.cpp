@@ -7,7 +7,10 @@
 // any unit moves): the exe's own value at 60 fps, and the value that gives the same speed at every other frame rate.
 //   Linear   value x k           (k = this frame's time / a 60 fps frame's time)
 //   Decay    value ^ k           ("x 0.95 per call")
+//   Share    1 - (1 - value)^k   ("closes this share of the gap per call")
 //   PlusOne  the Sepia's step: per call dir x ((4.5 - 1) x dt + 1), the "+ 1" has no dt; see Value()
+// The AI's aim (cVirtualCursor::moveCursor 0x00FBF460, once per frame for every AI soldier) closes a share of the gap to
+// its target per call too, but the share is rate x skill and comes from a table: a wrapper sets the rate for each call.
 // Within 3 % of 60 fps k is exactly 1, so 60 fps stays bit for bit the game's own.
 // [General] FpsSafe=1 (0 = the exe's values, live through the door field fps.safe).
 #include "lpc.h"
@@ -19,7 +22,7 @@ namespace {
 constexpr uintptr_t kUpdateDelta = 0x008535E0;   // sPlanetMain::updateTrueDeltaTime, ECX = sPlanetMain, plain RET
 constexpr float kFps = 29.97f, kRef = kFps / 60.f;   // mFps; a 60 fps frame in the game's time units
 
-enum Kind { Linear, Decay, PlusOne };
+enum Kind { Linear, Decay, Share, PlusOne };
 struct Site {
     uintptr_t at;      // the operand (a 4-byte address) inside the instruction
     uint32_t constAt;  // the exe constant it reads
@@ -38,6 +41,8 @@ const Site kSites[] = {
     {0x00A1EBD7, 0x017BAC3C, 0.0174532924f, Linear, "uAk08 flight turn 0x00A1E890"},
     {0x00A1F59F, 0x017BAC4C, 0.174532935f, Linear, "uAk08 flight upright 0x00A1F280"},
     {0x00E1630B, 0x01615D9C, 4.2f, Linear, "uShell11 fall 0x00E16210"},
+    {0x00FBF695, 0x016F7FDC, 0.8f, Share, "AI aim, target far away 0x00FBF460"},
+    {0x00FBF77E, 0x016F7D90, 6.f, Linear, "AI aim, most per call at a near target 0x00FBF460"},
 };
 constexpr int kCount = sizeof(kSites) / sizeof(kSites[0]);
 
@@ -48,11 +53,20 @@ float g_k = 1.f;
 using Fn_t = void(__fastcall*)(uint8_t* self);
 Fn_t oUpdateDelta;
 
+// cVirtualCursor::moveCursor, thiscall (uHuman* unit, think), RET 8. Cursor +0x04 mSpdRate (share per call), +0x1C "far":
+// when dt x distance is more than this, 0.8 of the gap is closed at once. 0x00FC05F0 loads both from a table every frame.
+constexpr uintptr_t kMoveCursor = 0x00FBF460;
+using MoveCursor_t = void(__fastcall*)(uint8_t* cur, void* edx, uint8_t* unit, void* think);
+MoveCursor_t oMoveCursor;
+using IsAssist_t = char(__fastcall*)(void* gm);                                   // sGameManager::isSoloAssistOn
+using AssistRule_t = char(__fastcall*)(void* gm, void* edx, int who, int rule);   // getSoloAssistRule, RET 8
+
 float Value(const Site& s, float dt, float k) {
     if (k == 1.f) return s.value;
     switch (s.kind) {
         case Linear: return s.value * k;
         case Decay: return powf(s.value, k);
+        case Share: return 1.f - powf(1.f - s.value, k);
         // per call (c - 1) dt + 1; at 60 fps that is a speed of (c - 1) + 1 / ref. The same speed at dt needs
         // (c' - 1) dt + 1 = ((c - 1) + 1 / ref) dt, so c' = c + 1 / ref - 1 / dt
         case PlusOne: return s.value + 1.f / kRef - 1.f / dt;
@@ -76,6 +90,29 @@ void __fastcall hkUpdateDelta(uint8_t* self) {   // the main thread, before the 
     float dt = 0.f;
     memcpy(&dt, self + 0x68, 4);   // sMain::mDeltaTime
     Update(dt);
+}
+
+// The soldier's aim skill 0..1 as moveCursor works it out (0x00FBF478..0x00FBF4F1).
+float AimSkill(const uint8_t* unit) {
+    float a = 1.f;
+    if (unit[0x1F] == 1) a = unit[0x242C] * 0.01f;
+    if (a > 1.f) a = 1.f;
+    void* gm = *(void**)0x018520C0;
+    if (a > 0.5f && gm && ((IsAssist_t)0x007E8080)(gm) && ((AssistRule_t)0x007E80E0)(gm, nullptr, 0, 0xE)) a = 0.5f;
+    return a;
+}
+
+void __fastcall hkMoveCursor(uint8_t* cur, void* edx, uint8_t* unit, void* think) {   // unit jobs (may be parallel): locals only
+    const float k = g_k;
+    if (k == 1.f || !cur || !unit) { oMoveCursor(cur, edx, unit, think); return; }
+    float* rate = (float*)(cur + 4);
+    float* farD = (float*)(cur + 0x1C);
+    const float rate0 = *rate, far0 = *farD, skill = AimSkill(unit), share = rate0 * skill;
+    if (share > 0.f && share < 1.f) *rate = (1.f - powf(1.f - share, k)) / skill;
+    if (far0 > 1.f) *farD = far0 * k > 1.001f ? far0 * k : 1.001f;   // compared with dt x distance; > 1 = in use
+    oMoveCursor(cur, edx, unit, think);
+    *rate = rate0;
+    *farD = far0;
 }
 
 bool Patch(int i) {
@@ -110,5 +147,6 @@ void FpsSafeInstall() {   // main.cpp, after the exe check
     for (int i = 0; i < kCount; i++) g_val[i] = kSites[i].value;
     if (!HookCode((void*)kUpdateDelta, (void*)hkUpdateDelta, (void**)&oUpdateDelta, "updateTrueDeltaTime 0x008535E0 (FpsSafe)")) return;
     for (int i = 0; i < kCount; i++) g_patched += Patch(i);
+    HookCode((void*)kMoveCursor, (void*)hkMoveCursor, (void**)&oMoveCursor, "cVirtualCursor::moveCursor 0x00FBF460 (FpsSafe)");
     Log("fpssafe: [General] FpsSafe=%d, %d of %d fixed values per call now follow the frame time", g_on, g_patched, kCount);
 }
