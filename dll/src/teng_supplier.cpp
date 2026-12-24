@@ -31,6 +31,7 @@
 // "from" slot) and its HUD / ours list no supplier.
 // Door: teng.supplier (1 On / 0 Off, writes [Rules] TEngSupplier), teng.supplierSlot (your supplier's slot, -1 none),
 // teng.supplierBlocked / Removed / Given / Retired (counters), teng.supplierPending. LPC.log lines "supplier: ...".
+#include "lp1/lp1_nades.h"
 #include "lpc.h"
 #include "teng_supplier.h"
 #include "lp1/lp1_teng.h"
@@ -99,7 +100,7 @@ u8 CpuFlag(int idx) {   // sNetRuleMediator member record (+0x174 + idx * 0x7C) 
 // A player's body (you, a co-op friend), not one of LP2's AI partners (measured in 1-08: you 0, partners 1-3 = 1).
 bool IsPlayerSlot(int idx) { return idx >= 0 && CpuFlag(idx) == 0; }
 
-// uCharacterBase::isAbyssDead 0x009AAF00 (+0xD7C bit 17 of the rider chain): with it set on the new body, vfunc_17
+// uCharacterBase::isNetPuppet 0x009AAF00 (another PC runs the body; +0xD7C bit 17 of the rider chain): with it set on the new body, vfunc_17
 // state 6 waits for ctrl +0xE4 (a player stays there while it is 0)
 bool Bit17(u8* body) {
     DWORD f84 = 0, f7c = 0;
@@ -205,7 +206,7 @@ char __fastcall hkSpawn(u8* ctrl, void* edx, char keep, u8* hand, u8* left) {
             Wr(ctrl + kCarried, carried);
             g_lateCtrl = ctrl;
             g_late = carried;
-            Log("supplier: Off: player %d respawned (isAbyssDead set): its carried supplier %p goes after state 6", idx, carried);
+            Log("supplier: Off: player %d respawned (isNetPuppet set): its carried supplier %p goes after state 6", idx, carried);
             return r;
         }
         bool ok = Retire(carried);
@@ -257,6 +258,7 @@ bool TengSupplierRule() { return ReadRule(); }
 
 void TengSupplierFrame() {
     static ULONGLONG next;
+    Lp1NadesFrame(MyBody());   // Nades 2026-12-23: LP1's grenades as LP2's units after leaving the LP1 stages
     if (g_late) {   // LP2 clears ctrl +0xE4 at the end of state 6
         u8* e4 = nullptr;
         if (!Rd(g_lateCtrl + kCarried, &e4) || e4 != g_late) {

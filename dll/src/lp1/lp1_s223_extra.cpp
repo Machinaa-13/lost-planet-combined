@@ -11,7 +11,9 @@
 //   Event op 0x1E (0x006A88E0) calls 0x006BBD20 on the player's camera unit: the camera is put behind the player
 //   (used right after teleportPlayer). LP2: uCtrlCamera 0x008F6390 (__thiscall(float time, char flip), RET 8).
 //   cThinkNpc conditions 0x006E0C90: 0 near move target, 1 near you, 2 member no., 3 floor 50 cm ahead (line test),
-//   4/5/7 flags, 6 -> cThink 0x60000001 with register b (FUN_006C4080: an enemy search within that range),
+//   4/5/7 flags, 6 -> cThink 0x60000001 with register b (FUN_006C4080 = condRouteNodeExists: a route node with the
+//   mask in register b exists; no enemy search, no distance: Squad7 2026-12-23, lp1_routenodes.cpp; only the s223
+//   leader's route walk 0x00C716E8 uses it),
 //   8 you are in front (angle to the look target +0xD20, FUN_006E0A00), 9 facing the move target within b (4096 per
 //   turn, FUN_009F1190), 10..12 s223 boxes (constants 0x00B65D24..40), 13 your x < unit x + 200.
 //   cThink conditions 0x006CAC10: 0x60000000 = unit +0xD90 bit 21 (the fight loop's end), 0x6000001C / 1E target
@@ -24,6 +26,7 @@
 #include "../door/json.h"
 #include "mission.h"
 #include "lp1_s223_extra.h"
+#include "lp1_routenodes.h"   // Squad7 2026-12-23: NPC condition 6
 #include "imgui.h"
 #include "../ui/ui_internal.h"   // ui::GetFont
 #include "../ui/ui_keys.h"       // ui::KeyDisplayName
@@ -369,13 +372,12 @@ namespace {
 bool CondExtra(const Lp1NpcCondCtx& c, unsigned cond, unsigned arg, bool* r) {
     float me[3];
     switch (cond) {
-    case 6: {   // cThink 0x60000001 (register b): an enemy within that range (FUN_006C4080 -> 0x00678C50)
-        float range = arg < 16 && c.regs ? c.regs[arg] : 0.f;
-        Fight& f = g_fight[c.record];
-        f.range = range;
-        *r = Nearest(c.pos, range) != nullptr;
-        if (*r && !f.since) f.since = Now();
-        if (!*r) f.since = 0;
+    case 6: {   // cThink 0x60000001 (register b): a route node with that mask exists (LP1 0x006C4080 -> 0x00678C50)
+        // Squad7 2026-12-23: was read as "an enemy within that range" (and fed the fight's range below). In LP1's NPC
+        // scripts only the s223 leader's route walk 0x00C716E8 asks it (lp1_events.cpp answers his masks first), so the
+        // squad's fight loops never went through here; 0x60000000 keeps its own 30 m default.
+        float m = arg < 16 && c.regs ? c.regs[arg] : 0.f;
+        *r = m >= 1.f && Lp1RouteNodeExists((unsigned)m);
         return true;
     }
     case 0x60000000: {   // unit +0xD90 bit 21: the fight is over (no enemy left in the range; 90 s cap)

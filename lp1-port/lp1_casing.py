@@ -43,17 +43,21 @@ TAIL_SHADOW = [0x3F800000, 0x89, 0x7752C098, 0x26AC32E8, 0, 0, 0x41800000, 0x3F8
                0, 0]
 
 
-def convert(d, tex_prefix):
-    """LP1 rigid MOD (1 bone) -> LP2 one-joint object MOD (the layout of LP2's own Om8250 & co.). Returns (bytes, rep)."""
+def convert(d, tex_prefix, lp1_words=False, groups=None):
+    """LP1 rigid MOD (1 bone) -> LP2 one-joint object MOD (the layout of LP2's own Om8250 & co.). Returns (bytes, rep).
+    lp1_words (Doors1 2026-12-23, lp1_doors.py LIT_UNITS): the material keeps LP1's own shading words 16..28 (specular,
+    fresnel, tints; the same slots in LP2, lp1_char.lp2_material) instead of Om8250's, textures keep their full path under
+    tex_prefix, and the vertices stay where they are (they are in model space already, the joint is only LP1's light point);
+    a model with more joints is written in its bind pose. groups: only these mesh groups (None = all)."""
     import math
     skin = lp1_char.Lp1Skin(d)
-    if len(skin.ids) != 1:
+    if len(skin.ids) != 1 and not lp1_words:
         raise ValueError("expected one bone, got %d" % len(skin.ids))
-    wm = skin.wmat[0]
+    wm = IDENT if lp1_words else skin.wmat[0]
     # materials / textures in LP1 order
     tex_used = sorted({t - 1 for m in skin.mats for t in m[6:15] if t})
     tex_map = {t: i for i, t in enumerate(tex_used)}
-    textures = [tex_prefix + skin.m.textures[t].split(B)[-1] for t in tex_used]
+    textures = [tex_prefix + (skin.m.textures[t] if lp1_words else skin.m.textures[t].split(B)[-1]) for t in tex_used]
     materials = []
     for m in skin.mats:
         if skin.is_shadow(skin.mats.index(m)):
@@ -63,11 +67,13 @@ def convert(d, tex_prefix):
             for s in range(7):
                 t = m[6 + s]
                 w[3 + s] = tex_map[t - 1] + 1 if t else 0
+            if lp1_words:
+                w[16:29] = m[16:29]
             materials.append(w)
     # vertices: one run, meshes in LP1 order
     verts, meshes, indices = [], [], []
     for mi, me in enumerate(skin.meshes):
-        if me["stride"] != 32:
+        if me["stride"] != 32 or (groups is not None and me["group"] not in groups):
             continue
         local, vl = {}, []
         tris = skin.m.triangles(me)

@@ -2,9 +2,9 @@
 //
 // sHavok's body setters (all thiscall on sHavok, `body` an hkpRigidBody-owning object whose hkpEntity sits at +0xE0)
 // call the entity's vtable through body +0xE0:
-//   0x008085C0 (vec*, body)           RET 8    slot +0x44
-//   0x00808670 (vec*, body)           RET 8    slot +0x40   setBodyPosition
-//   0x00808720 (vec*, body)           RET 8    slot +0x4C
+//   0x008085C0 (vec*, body)           RET 8    slot +0x44   angular velocity (Doorpush 2026-12-23, Names1)
+//   0x00808670 (vec*, body)           RET 8    slot +0x40   linear velocity (was named setBodyPosition)
+//   0x00808720 (vec*, body)           RET 8    slot +0x4C   linear impulse
 //   0x008087D0 (vec*, body)           RET 8    slot +0x54
 //   0x00808880 (vec*, vec*, x, body)  RET 0x10 slot +0x58
 //   0x00808260 removeBody (BYTE** pBody) RET 4: world->removeEntity(*pBody) then *pBody = 0
@@ -97,7 +97,7 @@ void Lp1GuardsInstall() {
         return;
     }
     HookCode((void*)0x008085C0, (void*)hk44, (void**)&oSet44, "sHavok body setter 0x008085C0 (LP1 guard)");
-    HookCode((void*)0x00808670, (void*)hk40, (void**)&oSet40, "sHavok::setBodyPosition 0x00808670 (LP1 guard)");
+    HookCode((void*)0x00808670, (void*)hk40, (void**)&oSet40, "sHavok::setBodyLinearVelocity 0x00808670 (LP1 guard)");
     HookCode((void*)0x00808720, (void*)hk4C, (void**)&oSet4C, "sHavok body setter 0x00808720 (LP1 guard)");
     HookCode((void*)0x008087D0, (void*)hk54, (void**)&oSet54, "sHavok body setter 0x008087D0 (LP1 guard)");
     HookCode((void*)0x00808880, (void*)hk58, (void**)&oSet58, "sHavok body setter 0x00808880 (LP1 guard)");

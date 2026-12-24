@@ -31,12 +31,12 @@ The mask (Hive8, 2026-12-22): MM in the formula above. LP2 could ship a white 8 
 materials show no sheen; LP1's _MM of the same models averages 40..150 of 255. With LP1's words and LP2's white mask the
 sheen was up to 6x LP1's: the hive's walkers (ak0b, LP1 76) were chrome. A model whose LP2 _MM is white now uses LP1's
 _MM (<out>\\lpc\\akrid\\spec\\<name>, bound in the model's texture list). Models where LP2 kept a real mask (ak00, 02, 04,
-08, 0f, 11, 13, 15, 18: LP1's, within 2 of 255) are left alone. MASK_HOLD: white in LP2 too, but not changed yet.
+08, 0f, 11, 13, 15, 18: LP1's, within 2 of 255) are left alone.
 """
-import argparse, glob, os, struct, sys, zlib
+import argparse, glob, math, os, struct, sys, zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import mtlib, lp1_char, lp1_vs08  # noqa: E402
+import mtlib, lp1_char, lp1_vs08, lp1_shade  # noqa: E402
 
 B = chr(92)
 SRC1 = os.path.join(mtlib.ROOT, "source-files", "LP1")
@@ -121,9 +121,6 @@ def patch(d2, words1):
     return bytes(d), log
 
 
-MASK_HOLD = {"ak09": "the Dongo's s223 reflection (AkridEnvScale s223:2, Dead3) was fitted with the white mask"}
-
-
 def lp1_akrid_masks():
     """LP1's Akrid _MM textures by lower-case path (first pack that has each)."""
     t1, out = mtlib.lp1_type_id("rTexture"), {}
@@ -166,6 +163,52 @@ def bind_masks(d, white, masks):
             use[ours] = masks[src]
             d[o:o + 64] = ours.encode("latin1").ljust(64, b"\0")
     return bytes(d), use
+
+
+# Paint2 2026-12-22: LP2 ships these Akrid with LP1's meshes but 255 as every vertex's shade (lp1_shade.py). LP1's goes
+# back in, vertex by vertex: same uv, nearest position (the meshes agree within 0.1 cm); where LP2 moved the uv or added
+# backs, the same position. The pieces LP2 remodelled (the petals of ak0b / ak17 / ak1c, parts of ak12: median 8..15 cm
+# from LP1's surface) take the nearest LP1 vertex's shade, an approximation. The models in layout 0xBDE5301A (ak11, ak15,
+# ak16, ak18) already have LP1's shade in LP2's own file and are left alone.
+UV_AT = {0x14D40019: 20, 0xC31F2014: 16}     # vertex layouts with position +0, tangent +12
+SHADE_REACH = 45.0                           # cm; a vertex further from LP1's mesh keeps 255
+
+
+def carry_shade(d2, d1):
+    """LP2 MOD bytes with LP1's per-vertex shade; (bytes, same vertex, nearest vertex, in all)."""
+    d, s1, s2 = bytearray(d2), lp1_char.Lp1Skin(d1, absolute=True), lp1_char.Lp2Skin(d2)
+    by, near, seen = {}, {}, set()
+    for me in s1.meshes:
+        if s1.is_shadow(me["material"]):
+            continue
+        for tri in s1.m.triangles(me):
+            for k in tri:
+                if k not in seen:
+                    seen.add(k)
+                    v = s1.vertex(k, me["pal"])
+                    by.setdefault(d1[s1.m.o_vb + 32 * k + 24:s1.m.o_vb + 32 * k + 28], []).append((v["p"], v["shade"]))
+                    near.setdefault(tuple(int(x // SHADE_REACH) for x in v["p"]), []).append((v["p"], v["shade"]))
+    done, same, close, n = {}, 0, 0, 0
+    for m in s2.meshes:
+        if m["vfmt"] not in UV_AT:
+            continue
+        for k in range(m["vstart"], m["vstart"] + m["vcount"]):
+            o, n = s2.o_vb + m["voff"] + m["stride"] * k, n + 1
+            q = struct.unpack_from("<3h", d2, o)
+            p = [s2.qmin[a] + q[a] / 32767 * s2.S for a in range(3)]
+            uv = UV_AT[m["vfmt"]]
+            best = min(((math.dist(p, x[0]), x[1]) for x in by.get(d2[o + uv:o + uv + 4], ())), default=(9e9, 255))
+            if best[0] > 1.0:
+                if q not in done:
+                    c = [int(x // SHADE_REACH) for x in p]
+                    done[q] = min(((math.dist(p, x[0]), x[1]) for i in (-1, 0, 1) for j in (-1, 0, 1) for l in (-1, 0, 1)
+                                   for x in near.get((c[0] + i, c[1] + j, c[2] + l), ())), default=(9e9, 255))
+                best = done[q]
+            if best[0] <= SHADE_REACH:
+                d[o + 15] = best[1]
+                same += best[0] <= 1.0
+                close += best[0] > 1.0
+    return bytes(d), same, close, n
 
 
 def write(path, data, dry):
@@ -217,9 +260,13 @@ def main():
             print("%-6s LP1 model has no lit material: skipped" % key)
             continue
         d, log = patch(d2, words1)
-        used = {}
-        if key not in MASK_HOLD:
-            d, used = bind_masks(d, white, masks)
+        d, used = bind_masks(d, white, masks)
+        if lp1_shade.on(key):
+            ds, same, close, nv = carry_shade(d, m1[key])
+            if same * 2 > nv:                      # ak0a is mostly LP2's own mesh: left at 255
+                d = ds
+            print("       %s shade: %d of %d vertices from the same LP1 vertex, %d from the nearest%s" % (
+                key, same, nv, close, "" if same * 2 > nv else ": not used"))
         d = lp1_vs08.add_env_cube(d, CUBE)
         rel = SUB + key
         st = write(dst(rel + ".mod"), d, a.dry)

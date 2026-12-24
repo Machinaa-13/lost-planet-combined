@@ -17,6 +17,7 @@
 
 bool Lp1BossStageUp();   // lp1_boss.cpp
 
+bool Lp1RouteVeto(BYTE* unit, int mode, int step);   // Squad7 2026-12-23: lp1_akai.cpp (route marks)
 namespace {
 
 using u8 = uint8_t;
@@ -30,6 +31,7 @@ template <class T> bool Rd(const void* p, T* out) {
 }
 
 bool Filter(BYTE* unit, int mode, int step, void* caller) {
+    if (Lp1RouteVeto(unit, mode, step)) return true;   // Squad7 2026-12-23: a marked-node run LP2's foot step would cancel
     if (g_on <= 0 || (mode & 0xFF) != 3 || !unit) return false;
     double until = g_until.load(std::memory_order_relaxed);
     if (until <= 0.0 || LpcTestNow() > until) return false;

@@ -206,6 +206,52 @@ const RuleDef kRules[] = {
      "that magazine (6 s) and a little T-ENG. Wider zone: a bit faster. Miss: the normal reload. Not for charging "
      "energy guns or VS weapons.",
      {"1", "0"}},
+    // Mods1 2026-12-23 (Chris: "for certain functions if you think it would be nice for gameplay add it to modifiers"):
+    // src\mods.cpp, all through HostRule (a guest gets the host's), live, both campaigns, Normal = LP2 untouched
+    {L"EnemySenses", "ENEMY SENSES", {"Normal", "Dull", "Sharp"}, 3, true,
+     "How well enemies see and hear. Dull: they notice you at half the distance, good for sneaking up. Sharp: at twice "
+     "the distance. Both campaigns; can be changed during the game."},
+    {L"EnemySpeed", "ENEMY SPEED", {"Normal", "Slow", "Fast"}, 3, true,
+     "Akrid, enemy soldiers and enemy Vital Suits move and attack slower (75%) or faster (130%). Cut-scenes keep their "
+     "own speed. Both campaigns; can be changed during the game."},
+    {L"EnemyDamage", "ENEMY DAMAGE", {"Normal", "Half", "Double"}, 3, true,
+     "How much enemy hits hurt you, your squad and your Vital Suits. Comes on top of the difficulty. Both campaigns; "
+     "can be changed during the game."},
+    {L"AkridSize", "AKRID SIZE", {"Normal", "Small", "Big"}, 3, true,
+     "Small (70%) or big (150%) Akrid; their hit areas grow and shrink with them. Giant bosses and nests keep their size. Both "
+     "campaigns; can be changed during the game."},
+    {L"WeakSpots", "WEAK SPOTS", {"Normal", "Double", "Triple"}, 3, true,
+     "Your hits on an Akrid's glowing spots, a Vital Suit's weak spots and a soldier's head do two or three times "
+     "their usual damage. Both campaigns; can be changed during the game."},
+    {L"Ammo", "AMMO", {"Normal", "Bottomless"}, 2, true,
+     "Bottomless: firing uses up no rounds, so you never reload. Grenades and Vital Suit weapons too. Both campaigns; can "
+     "be changed during the game."},
+    {L"FireRate", "FIRE RATE", {"Normal", "Fast", "Slow"}, 3, true,
+     "The guns of every player fire faster (150%) or slower (65%), Vital Suit weapons too. Both campaigns; can be "
+     "changed during the game."},
+    {L"BlastSize", "BLAST SIZE", {"Normal", "Big", "Huge"}, 3, true,
+     "Explosions of your grenades, rockets and barrels reach 1.5 or 2.5 times as far (the fireball looks the same). They "
+     "can catch you too. Both campaigns; can be changed during the game."},
+    {L"VsArmor", "VS ARMOR", {"Normal", "Sturdy", "Fragile"}, 3, true,
+     "The Vital Suit you ride takes half (Sturdy) or double (Fragile) damage. Both campaigns; can be changed during the "
+     "game."},
+    {L"Gravity", "GRAVITY", {"Normal", "Low", "Moon"}, 3, true,
+     "Players and Vital Suits they ride jump higher and fall slower. Enemies keep their own weight. Both campaigns; can "
+     "be changed during the game."},
+    {L"LifeSteal", "LIFE STEAL", {"Off", "On"}, 2, true,
+     "Damage you do to enemies gives a little of it (5%) back to you as health, or to the Vital Suit you ride. Both "
+     "campaigns; can be changed during the game."},
+    {L"RespawnTime", "RESPAWN TIME", {"Normal", "Fast", "Slow"}, 3, true,
+     "How long you wait after a death before you can press fire to come back: 3 seconds, 1 (Fast) or 10 (Slow). Only where a death "
+     "brings you back (Battle Gauge, co-op), not on the Mission Failed screen."},
+    {L"EnemyAggression", "ENEMY AGGRESSION", {"Normal", "Calm", "Very calm"}, 3, true,
+     "How often enemies start an attack. Calm: one every 2.5 seconds at most, Very calm: one every 6 seconds, however many "
+     "there are. Their damage stays the same. Both campaigns; can be changed during the game."},
+    {L"VsEnergy", "VS ENERGY", {"Normal", "Half", "Free"}, 3, true,
+     "How much thermal energy the Vital Suit you ride uses up for running, hovering and its weapons. Hits you take still "
+     "cost energy. Both campaigns; can be changed during the game."},
+    {L"HoverTime", "HOVER TIME", {"Normal", "Long", "Very long"}, 3, true,
+     "Vital Suits that can hover stay in the air 2 or 4 times as long. Can be changed during the game."},
 };
 constexpr int kRuleN = sizeof(kRules) / sizeof(kRules[0]);
 int g_rule[kRuleN];
@@ -612,15 +658,17 @@ int g_resetSel = 1;
 float g_resetT;
 constexpr int kModBack = kRuleN, kModReset = kRuleN + 1;   // g_modSel codes of the BACK / RESET rows in a category
 
-struct RuleCat { const char* name; const wchar_t* keys[10]; };
+struct RuleCat { const char* name; const wchar_t* keys[14]; };
 constexpr RuleCat kCats[] = {
-    {"GENERAL", {L"MidGameRules", L"FriendlyFire", L"BattleGauge"}},
+    {"GENERAL", {L"MidGameRules", L"FriendlyFire", L"BattleGauge", L"RespawnTime"}},
     {"SQUAD", {L"Characters", L"Lp1Partners", L"SquadDrops"}},
     {"WEAPONS", {L"Arsenal", L"Loadouts", L"Loadout", L"KeepWeapons", L"ActiveReload", L"ReloadCancel", L"ReloadThroughJump",
-                 L"SwapWhileMoving"}},
-    {"THERMAL ENERGY", {L"ThermalEnergy", L"TEngSupplier"}},
-    {"ENEMIES", {L"EnemyScaling", L"CoopHealthPerPlayer", L"CoopBotWeight", L"EnemyHitReactions"}},
-    {"MOVEMENT", {L"Movement", L"VsMovement", L"Knockdowns", L"DoubleRoll"}},
+                 L"SwapWhileMoving", L"WeakSpots", L"Ammo", L"FireRate", L"BlastSize"}},   // Mods1 2026-12-23
+    {"THERMAL ENERGY", {L"ThermalEnergy", L"TEngSupplier", L"LifeSteal"}},
+    {"ENEMIES", {L"EnemyScaling", L"CoopHealthPerPlayer", L"CoopBotWeight", L"EnemyHitReactions", L"EnemySenses", L"EnemySpeed",
+                 L"EnemyDamage", L"AkridSize", L"EnemyAggression"}},
+    {"MOVEMENT", {L"Movement", L"Knockdowns", L"DoubleRoll", L"Gravity"}},
+    {"VITAL SUITS", {L"VsMovement", L"VsArmor", L"VsEnergy", L"HoverTime"}},   // Mods1 2026-12-23
     {"SPRINT", {L"Sprint", L"SprintOmni", L"SprintSwap", L"SprintTeng", L"LP2Dash"}},
     {"GRAPPLE", {L"GrappleRange", L"GrappleInAir", L"GrappleChain", L"GrappleAfterFlip", L"GrappleShoot"}},
 };
@@ -632,7 +680,7 @@ constexpr int CatKeys() {   // every key named by a category (the static half of
     return n;
 }
 static_assert(CatKeys() == kRuleN, "modifiers: every rule in kRules must be in exactly one category of kCats");
-int g_catRule[kCatN][10];   // kRules index per category row
+int g_catRule[kCatN][14];   // kRules index per category row
 int g_catLen[kCatN];
 int g_ruleCat[kRuleN];
 int g_catErrors = -1;       // door menu.catErrors: keys missing / twice / unknown (0 = each rule in exactly one category)
@@ -2074,7 +2122,7 @@ bool MenuDoorGet(const char* w, double* v) {
     // Roar6 2026-12-22: the modifier categories, on any screen (the lobby's list and the pause menu's page are one list):
     // modCat (-1 the category list; write N opens category N), modCatSel, modSel (kRules index; 34 BACK, 35 RESET),
     // modValue (the selected rule's option), modChanged (rules off their default), ruleCount, catCount, catErrors
-    // (0 = every rule in exactly one category), modCatChanged0..7, modReread (write 1: read LPC.ini [Rules] again)
+    // (0 = every rule in exactly one category), modCatChanged0..8, modReread (write 1: read LPC.ini [Rules] again)
     if (!strcmp(w, "modCat")) { *v = g_modCat; return true; }
     if (!strcmp(w, "modCatSel")) { *v = g_catSel; return true; }
     if (!strcmp(w, "modSel")) { *v = g_modSel; return true; }

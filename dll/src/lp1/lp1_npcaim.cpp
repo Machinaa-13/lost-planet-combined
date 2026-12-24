@@ -45,7 +45,27 @@ volatile LONG g_idleN;
 volatile LONG g_thinkHits;
 using Think07_t = int(__fastcall*)(void* self, void* edx, void* a2, u8* unit);
 Think07_t oThink07;
+// CoopSync 2026-12-23: a co-op guest crashed at s223's start (LPC crash 20261223-171743): the squad think asks
+// cThink::vfunc_99 0x00901B30 for the position of the player it serves (cThink +0x84 = player number); that player's
+// record (g_playerList 0x01852080) was there but its unit (+0x484) not yet: a read of 0xB0. LP2 has no check there.
+// Skip the think for that frame (solo never gets here: a player record always has its unit).
+bool ServedPlayerMissing(void* self) {
+    u8 pl = 0xFF;
+    if (!Rd((u8*)self + 0x84, &pl) || pl >= 16) return false;
+    u8* rec = nullptr;
+    if (!Rd((u8*)0x01852080 + pl * 4, &rec) || !rec) return false;
+    u8* body = nullptr;
+    if (!Rd(rec + 0x484, &body)) return true;
+    unsigned st = 0;
+    if (!body || !Rd(body + 4, &st)) return true;
+    return (st & 7) != 1 && (st & 7) != 2;
+}
+volatile LONG g_thinkSkips;
 int __fastcall hkThink07(void* self, void* edx, void* a2, u8* unit) {
+    if (ServedPlayerMissing(self)) {
+        if (InterlockedIncrement(&g_thinkSkips) == 1) Log("lp1 npcaim: squad think skipped: the player it serves has no unit yet (co-op guest at a stage start)");
+        return 0;
+    }
     int r = oThink07(self, edx, a2, unit);
     LONG n = g_idleN;
     for (LONG i = 0; unit && i < n && i < 16; i++) {

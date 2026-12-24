@@ -22,7 +22,9 @@
 #include "../ui/enemy_names.h"
 #include "../dev/freecam.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
+#include "lp1_guns.h"       // Guns1 2026-12-23: Lp1GunsOn (the VS gatling's LP1 rate)
 #include "lp1_greeneye.h"   // GreenEye 2026-11-28: break / stage effects, SE, glow, shapes
+#include "lp1_enemylife.h"   // EnemyLife 2026-12-23: LP1's level factor for lives set outside unit setup
 #include <vector>
 #include <algorithm>
 #include <cmath>
@@ -53,7 +55,7 @@ template <class T> bool Wr(void* p, T v) {
 bool LifeGet(u8* u, float* v) { Lp2LockSnap lp2snap48; __try { *v = ((GetLife_t)0x009B6F80)(u); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap48, "lp1_tough.cpp:48")) { return false; } }
 bool LifeSet(u8* u, float v) { Lp2LockSnap lp2snap49; __try { ((SetLife_t)0x009B6FA0)(u, v); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap49, "lp1_tough.cpp:49")) { return false; } }
 
-struct Tracked { float baseMax = 0.f, ttk = 1.f, applied = 1.f; DWORD type = 0; };
+struct Tracked { float baseMax = 0.f, ttk = 1.f, applied = 1.f, lf = 1.f; DWORD type = 0; };   // lf: EnemyLife level factor taken here
 std::unordered_map<u8*, Tracked> g_units;
 std::map<std::string, float> g_ttk;   // class name -> factor (lpc\lp1_toughness.ini [Life])
 bool g_on = true;
@@ -108,9 +110,9 @@ u8* Nearest(u8* me, u8* su, float* dist) {
 
 // Tough 2026-11-24: weak points as LP1. LP2 multiplies a hit on an Akrid's weak shape after the class's damage virtual
 // (vtable slot 174, +0x2B8: thiscall (this; float damage, int shape, hit*) RET 0xC, called by the damage core
-// 0x009D4210 at 0x009D487F); LP1 uses another multiplier (uAk09: LP1 x5, LP2 x6). On LP1 stages only, for a tracked
+// 0x009D4210 at 0x009D487F); LP1 may use another multiplier (uAk09: x6 in both, Guns1 2026-12-23; Tough's one x5 sample was hit from 11 m). On LP1 stages only, for a tracked
 // enemy, a hit on a listed shape gets damage x scale before LP2's multiplier: lpc\lp1_toughness.ini
-//   [Weak] <class>=<scale>:<shape>[,<shape>...]      e.g. uAk09=0.833333:0
+//   [Weak] <class>=<scale>:<shape>[,<shape>...]      e.g. uAk09=1:0:6
 // The hooks run the original first and return its value unchanged for every other unit (LP2 chapters included).
 struct WeakRule { float scale = 1.f; std::vector<int> shapes; float lp2mult = 0.f; };   // lp2mult: [Weak] ...:<shapes>:<LP2 x>
 std::map<std::string, WeakRule> g_weak;
@@ -146,10 +148,10 @@ thread_local uintptr_t t_foOrig;  // its own data pointer
 // LP2 class with several attacks gets LP1's damage per attack (uAk00 / uAk40 hit you with different LP1 entries).
 // Green Eye weak points as LP1 (uAk10::damageFilter 0x00774390 -> part life 0x00701D00 / 0x00701D30): hit shapes
 // 0x30..0x37 -> parts 0..7, 0x38..0x3B -> parts 11..8, damage capped by the part's life (a broken part takes nothing),
-// 0x3C / 0x3D whole damage, every other shape 0 (armour). LP1 MG on a weak point: 100 (x1, as on a Dongo's body);
+// 0x3C / 0x3D whole damage, every other shape 0 (armour). LP1 MG on a weak point: 130 (Guns1 2026-12-23: x1.3, [PartWeak]);
 // part lives (LP1 0x1124 +0x38): 2200 2000 1800 1600 2200 2000 1800 1600 1400 1400 1400 1400 (/10 here).
 //   [Parts] <class>=<life>,<life>,...          [PartShapes] <class>=<shape>:<part|-1 whole>,...  (shapes not listed: 0)
-struct PartRule { std::vector<float> lives; std::map<int, int> shapes; };
+struct PartRule { std::vector<float> lives; std::map<int, int> shapes; float weak = 1.f; };   // weak: [PartWeak] <class>=<x> (Guns1)
 std::map<std::string, PartRule> g_parts;
 // Tough5 2026-11-26: the Green Eye's look and weak-point gating as LP1 (uAk10, LP1h measured + LostPlanetDX10.exe).
 // - Model group draw bits (LP1 unit +0x12C, LP2 uBaseModel +0x158, one bit per mesh group; ours' ak10.mod keeps LP1's
@@ -241,6 +243,14 @@ void LoadTable() {
             }
         }
     }
+    n = GetPrivateProfileSectionW(L"PartWeak", buf, 8192, p.c_str());   // Guns1: <class>=<LP1 weak-spot factor of its parts>
+    for (wchar_t* k = buf; k < buf + n && *k; k += wcslen(k) + 1) {
+        std::string kv;
+        for (wchar_t* c = k; *c; c++) kv += (char)*c;
+        size_t eq = kv.find('=');
+        float v = eq == std::string::npos ? 0.f : (float)atof(kv.c_str() + eq + 1);
+        if (v > 0.01f && v < 100.f) g_parts[kv.substr(0, eq)].weak = v;
+    }
     for (auto it = g_parts.begin(); it != g_parts.end();) it = it->second.lives.empty() ? g_parts.erase(it) : std::next(it);
     // Tough5: [PartBreak] <class>=<part>:<shape>:<wait>:<off>:<on>,...   [PartMask] <class>=<word0>,<word1>
     g_breaks.clear();
@@ -320,8 +330,10 @@ std::map<uintptr_t, V151_t> g_orig151;   // vtable -> previous slot 151
 std::recursive_mutex g_vtLock;
 thread_local u8* t_att151;
 thread_local u8* t_hit151;   // Tough4: the hit record of the same call (+0x180 = the attacking unit)
+thread_local int t_partNo = -1;      // Guns1: the part that hit is charged to (hk151, after LP2's distance falloff)
 thread_local float t_partCap = -1.f;   // Tough4: the part-capped damage slot 174 gave this hit (< 0 = no part rule)
 bool PartUnit(u8* u);
+void PartCharge(u8* u, int part, float d);   // Guns1: below, after GeBreak
 // Tough4 2026-11-26 (Retour item 3: the first lunge killed the leader + 3-5 squad soldiers in ours, none in LP1).
 // LP1 uHm41's slot 146 (0x0082ABB0, the human damage filter): a uHm41 on team 2 (+0xD86, the squad) takes 0 damage
 // while mission [5] (KIND 13) bit 0x200000 = 13/10 is clear; uHm04 (the leader) uses uHuman's (no such rule). LP1h:
@@ -367,6 +379,7 @@ float __fastcall hk151(u8* self, void* edx, void* a, u8* hit, void* b, void* c) 
     bool watch = g_lp1Stage && (g_dmgLog || guard || PartUnit(self));
     if (watch) LifeGet(self, &before);
     t_partCap = -1.f;
+    t_partNo = -1;
     u8* foPrev = t_foShell;
     t_foShell = nullptr;
     float r = o(self, edx, a, hit, b, c);
@@ -374,6 +387,8 @@ float __fastcall hk151(u8* self, void* edx, void* a, u8* hit, void* b, void* c) 
     t_foShell = foPrev;
     float cap = t_partCap;
     t_partCap = -1.f;
+    const int partNo = t_partNo;
+    t_partNo = -1;
     t_att151 = prev; t_hit151 = prevHit;
     if (watch && LifeGet(self, &after) && guard && before > 0.f && after < before) {
         LifeSet(self, before);   // Tough4: LP1's squad uHm41 takes no damage before 13/10
@@ -389,6 +404,7 @@ float __fastcall hk151(u8* self, void* edx, void* a, u8* hit, void* b, void* c) 
             std::lock_guard<std::recursive_mutex> l(g_lock);
             auto it = g_partLife.find(self);
             if (it != g_partLife.end()) it->second -= d;
+            if (partNo >= 0 && d > 0.f) PartCharge(self, partNo, d);   // Guns1
         }
         if (g_dmgLog) {
             std::lock_guard<std::recursive_mutex> l(g_lock);
@@ -447,6 +463,17 @@ void GeBreak(u8* u, int part, double now) {   // a part's life reached 0 (LP1 0x
         g->due.push_back({now + r.wait / 30.0, r.off, r.on});
     }
     Lp1GreenEyeOnBreak(u, part);   // GreenEye 2026-11-28: LP1's break SE + effects
+}
+void PartCharge(u8* u, int part, float d) {   // Guns1: the part loses what its unit lost; at 0 it breaks. Caller holds g_lock
+    auto it = g_partLeft.find(u);
+    if (it == g_partLeft.end() || part >= (int)it->second.size() || it->second[part] <= 0.f) return;
+    float& left = it->second[part];
+    left -= d;
+    if (left > 0.01f) return;
+    left = 0.f;
+    g_partBroken++;
+    Lp1MissionLog("tough: %s %p part %d broken", ClassName(u).c_str(), u, part);
+    GeBreak(u, part, g_frameNow);
 }
 bool GeShapeLive(u8* u, int shape) {   // false: LP1 has this hit shape switched off now (the hit takes nothing)
     GeLook* g = GeGet(u);
@@ -543,7 +570,7 @@ float WeakAdjust(u8* self, float in, float out, int shape, u8* hit) {
             if (sh != pr->second.shapes.end() && !GeShapeLive(self, shape & 0xFF)) {   // Tough5: LP1 has it switched off now
                 res = 0.f; g_geGated++; rule = "shape off (LP1 stage)"; t_partCap = 0.f;
             } else if (sh == pr->second.shapes.end()) { res = 0.f; g_armourHits++; rule = "armour"; t_partCap = 0.f; }
-            else if (sh->second < 0) { res = in; rule = "whole"; t_partCap = in; }
+            else if (sh->second < 0) { res = in * pr->second.weak; rule = "whole"; t_partCap = res; }
             else {
                 auto& left = g_partLeft[self];
                 if (left.empty()) {
@@ -552,15 +579,14 @@ float WeakAdjust(u8* self, float in, float out, int shape, u8* hit) {
                 }
                 int part = sh->second;
                 float cap = part < (int)left.size() ? left[part] : 0.f;
-                res = in < cap ? in : cap;
-                if (res < 0.f) res = 0.f;
-                if (part < (int)left.size()) {
-                    left[part] -= res;
-                    if (cap > 0.f && left[part] <= 0.f) { g_partBroken++; Lp1MissionLog("tough: %s %p part %d broken", cls.c_str(), self, part); GeBreak(self, part, g_frameNow); }
-                }
+                // Guns1: LP1 scales the hit by the unit's weak-spot factor (130 %), then by the distance, then caps it by the
+                // part's life; the part and the unit lose that. LP2's distance code runs after this call, so the part is
+                // charged in hk151 (PartCharge) with the life the unit really lost.
+                res = cap > 0.f ? in * pr->second.weak : 0.f;
+                t_partNo = part < (int)left.size() ? part : -1;
                 g_partHits++;
                 char r[32]; sprintf_s(r, "part %d", part); rule = r;
-                t_partCap = res;
+                t_partCap = cap > 0.f ? cap : 0.f;
             }
         } else {
             auto it = g_weak.find(cls);
@@ -653,7 +679,7 @@ float __fastcall hkV174Base(u8* s, void* e, float d, int sh, u8* h) { return Wea
 // games' shell table: 80; ~1730 cm/s measured in both). LP2 aims from the hand at the reticle point and adds more lift:
 // pitch 0 -> 17.5 deg and 3 deg off the camera's yaw, so at 7 m ours flew over a Dongo (LP1 6/6 hits, ours 2/11).
 // uShell01::vfunc_52 0x00DF11A0 (thiscall, no args) is the release: it builds the Havok body and gives it mSpd
-// (uCharacter +0xC30) as its velocity (0x00808720), then clears mSpd. Before it runs, on LP1 stages only, a uShell01H
+// (uCharacter +0xC30) as a linear impulse (0x00808720; Doorpush: slot 0x4C, not the velocity setter), then clears mSpd. Before it runs, on LP1 stages only, a uShell01H
 // thrown by you (+0xCFC = your character + 0x2000; mShellType +0x13D8 was 12) gets mSpd tilted to LP1's elevation
 // (length and LP2's yaw kept: with the camera's yaw the throw passed 45 cm right of a Dongo at 4 m), and its fuse
 // (mMoveTimer +0x1460, counts down in 1/30 s units; LP2 starts it at 80 = 2.67 s) set to [LP1Test] GrenadeFuse:
@@ -726,7 +752,17 @@ struct MgAcc { float acc = 0.f; bool armed = false; };
 std::unordered_map<u8*, MgAcc> g_mgAcc;
 float g_mgGap[32];
 long g_mgGapN;
-void MgRate(u8* w) {
+// Guns1 2026-12-23: the Vital Suit gatling (uWp41) the same way: LP1 0.1422 s between shots (LP1b, s104 uVs05, 14 gaps;
+// row interval 4), LP2 5.0 units = 0.1667 s. Your side only: LP1's enemy row is 6 (slower), LP2's enemies keep their 5.
+// [LP1Test] GatlingRateScale 0.8533 (1 = LP2's); door `mission tough throw` gat_gap_units / gat_shots, `throw mgreset`.
+float g_gatScale = 0.8533f;
+float g_gatGap[32];
+long g_gatGapN, g_gatShots;
+void MgRate(u8* w, bool gat = false) {
+    const float g_mgScale = gat ? ::g_gatScale : ::g_mgScale;
+    float* const g_mgGap = gat ? ::g_gatGap : ::g_mgGap;
+    long& g_mgGapN = gat ? ::g_gatGapN : ::g_mgGapN;
+    long& g_mgShots = gat ? ::g_gatShots : ::g_mgShots;
     float v = 0.f;
     if (!Rd(w + 0x2104, &v) || !std::isfinite(v)) return;
     auto it = g_mgLast.find(w);
@@ -881,6 +917,7 @@ void OnFrame(const char* stage, double now, float) {
             u8 cat = 0;
             if (Enemy(u) || (Rd(u + 0x1F, &cat) && (cat == 1 || (g_vsHit && cat == 2) || (g_objMelee && cat == 6)))) Wrap151(u);   // Tough2: attacker capture (Map104: objects too)
             if (g_mgScale > 0.f && g_mgScale != 1.f) { DWORD ty = 0; if (Rd(u + 0x1C, &ty) && ty == 0x04300000) MgRate(u); }   // Tough3
+            if (g_gatScale > 0.f && Lp1GunsOn()) { DWORD ty = 0; u8 cs = 0; if (Rd(u + 0x1C, &ty) && ty == 0x04410000 && Rd(u + 0xCD0, &cs) && cs != 3) MgRate(u, true); }   // Guns1
             if (Enemy(u)) {
                 auto it = g_units.find(u);
                 DWORD type = 0;
@@ -890,16 +927,18 @@ void OnFrame(const char* stage, double now, float) {
                     Tracked t;
                     t.type = type;
                     if (Rd(u + 0x18D4, &t.baseMax) && t.baseMax > 0.f) {
+                        t.lf = Lp1EnemyLifeTake(u, t.baseMax);   // EnemyLife 2026-12-23: LP1's level factor once (1 if setup scaled it)
+                        t.baseMax *= t.lf;
                         auto c = g_ttk.find(ClassName(u));
                         t.ttk = c != g_ttk.end() ? c->second : 1.f;
-                        if (t.ttk != 1.f || g_coop != 1.f) { Apply(u, t, g_coop, false); g_adjusted++; }
+                        if (t.ttk != 1.f || g_coop != 1.f || t.lf != 1.f) { Apply(u, t, g_coop, false); g_adjusted++; }
                         g_units[u] = t;
                     }
-                } else if (float mx = 0.f; (it->second.ttk != 1.f || it->second.applied != 1.f) && Rd(u + 0x18D4, &mx) &&
+                } else if (float mx = 0.f; (it->second.ttk != 1.f || it->second.applied != 1.f || it->second.lf != 1.f) && Rd(u + 0x18D4, &mx) &&
                            mx > 0.f && std::fabs(mx - (std::max)(1.f, it->second.baseMax * it->second.ttk * it->second.applied)) > 0.5f) {
                     // Tough 2026-11-24: the class set its life again (uAk0B at its group's wake: 24 / 24 after our 18):
                     // that is the new class value; scale it again (life fraction kept)
-                    it->second.baseMax = mx;
+                    it->second.baseMax = mx * Lp1EnemyLifeTake(u, mx);   // EnemyLife 2026-12-23: LP1's level factor once (class set it itself)
                     float lf = 0.f;
                     if (LifeGet(u, &lf) && lf > 0.f) { Apply(u, it->second, g_coop, true); g_reapplied++; }
                 } else if (std::fabs(it->second.applied - g_coop) > 1e-4f) {
@@ -995,6 +1034,7 @@ void Lp1ToughInstall() {
         GetPrivateProfileStringW(L"LP1Test", L"GrenadeLift", L"0.145", b, 32, ini.c_str()); g_throwLift = (float)_wtof(b);
         GetPrivateProfileStringW(L"LP1Test", L"GrenadeFuse", L"60", b, 32, ini.c_str()); g_throwFuse = (float)_wtof(b);
         GetPrivateProfileStringW(L"LP1Test", L"MgRateScale", L"0.818", b, 32, ini.c_str()); g_mgScale = (float)_wtof(b);
+        GetPrivateProfileStringW(L"LP1Test", L"GatlingRateScale", L"0.8533", b, 32, ini.c_str()); g_gatScale = (float)_wtof(b);   // Guns1
         g_mgCarry = GetPrivateProfileIntW(L"LP1Test", L"MgRateCarry", 1, ini.c_str());   // Regress1 2026-12-08
     }
     if (g_throwOn) HookCode((void*)0x00DF11A0, (void*)hkShell52, (void**)&oShell52, "uShell01::vfunc_52 0x00DF11A0 (LP1 grenade throw, Tough3)");
@@ -1089,9 +1129,11 @@ Json ToughCommand(const std::vector<std::string>& args, const std::string&) {
         j["mg_carry"] = g_mgCarry; j["mg_carried"] = (double)g_mgCarried;   // Regress1 2026-12-08
         { const long n = g_mgGapN < 32 ? g_mgGapN : 32; double sum = 0; for (long i = 0; i < n; i++) sum += g_mgGap[i];
           j["mg_gaps"] = (double)g_mgGapN; j["mg_gap_units"] = n ? sum / n : 0.0; }
+        { const long n = g_gatGapN < 32 ? g_gatGapN : 32; double sum = 0; for (long i = 0; i < n; i++) sum += g_gatGap[i];   // Guns1
+          j["gat_scale"] = g_gatScale; j["gat_shots"] = (double)g_gatShots; j["gat_gaps"] = (double)g_gatGapN; j["gat_gap_units"] = n ? sum / n : 0.0; }
         if (args.size() > 3 && args[2] == "mg") { g_mgScale = (float)atof(args[3].c_str()); j["mg_scale"] = g_mgScale; }
         if (args.size() > 3 && args[2] == "mgcarry") { g_mgCarry = atoi(args[3].c_str()); j["mg_carry"] = g_mgCarry; }   // Regress1
-        if (args.size() > 2 && args[2] == "mgreset") { g_mgGapN = 0; j["mg_gaps"] = 0.0; j["mg_gap_units"] = 0.0; }   // Regress1
+        if (args.size() > 2 && args[2] == "mgreset") { g_mgGapN = 0; g_gatGapN = 0; j["mg_gaps"] = 0.0; j["mg_gap_units"] = 0.0; }   // Regress1
         j["last_fuse_in"] = g_lastThrow.fuseIn; j["last_fuse_out"] = g_lastThrow.fuseOut; j["last_type"] = (double)g_lastThrow.type;
         return j;
     }
