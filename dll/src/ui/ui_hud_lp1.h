@@ -100,6 +100,7 @@ void Lp1HudDefaultPlaces(float W, float H, const float* groupScale, float margin
 void Lp1HudDraw(ImDrawList* dl, float W, float H, float dt, const Lp1HudValues& v, const Lp1HudPlace place[LgCount],
                 Lp1HudBox box[LgCount]);
 // The style went off or the area changed: forget slides, trails and DANGER.
+extern int g_lp1Solid[2];   // vertex range of the scope in this frame's draw list, {0, 0} = none: HUD OPACITY leaves it alone
 void Lp1HudReset();
 
 }  // namespace ui

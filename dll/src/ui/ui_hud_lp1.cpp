@@ -422,6 +422,9 @@ void Danger(const Lp1HudValues& v, float ticks) {
 constexpr float kRx = 1112, kRy = 136, kRange = 65, kUnit = 75.f / 65.f;   // LP1: 65 m = 75 units
 void Radar(const Lp1HudValues& v) {
     const float deg = 57.29578f;
+    // the disc's 50 % black is in LP1's picture; a darker plate (HUD OPACITY) is put under it: together 50 % x plate
+    float under = 1 - (1 - fminf(0.5f * g_plate, 0.95f)) / 0.5f;
+    if (under > 0) G.dl->AddCircleFilled(ImVec2(X(kRx), Y(kRy)), 79 * G.p.k, IM_COL32(0, 0, 0, (int)(under * 255 + 0.5f)), 64);
     Spr(g_ck, El("lader").spr, kRx, kRy, El("lader").col);
     Spr(g_ck, El("hougaku").spr, kRx, kRy, El("hougaku").col, 1, 1, v.north * deg + 0.001f);
     for (int i = 0; i < v.markCount; i++) {
@@ -547,6 +550,8 @@ void Scope(const Lp1HudValues& v, float W, float H) {
 }  // namespace
 
 // ---------------------------------------------------------------- the seam
+int g_lp1Solid[2];
+
 bool Lp1HudReady() {
     if (!g_state) {
         std::string why;
@@ -620,7 +625,7 @@ void Lp1HudDraw(ImDrawList* dl, float W, float H, float dt, const Lp1HudValues& 
         }
     };
     begin(LgMiddle);                           // first: the scope's black lies under everything else
-    if (v.scope) { Scope(v, W, H); G.v0 = dl->VtxBuffer.Size; }   // a full-screen scope is no box to keep clear of
+    if (v.scope) { g_lp1Solid[0] = dl->VtxBuffer.Size; Scope(v, W, H); G.v0 = g_lp1Solid[1] = dl->VtxBuffer.Size; }   // a full-screen scope is no box to keep clear of
     else if (v.showReticle) Reticle(v);
     if (v.showVitals) Danger(v, ticks);
     end(LgMiddle);

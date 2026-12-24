@@ -2625,6 +2625,7 @@ void HudFrame(ImDrawList* dl, float W, float H, float dt) {
         ~OpacityScope() {
             if (S.opacity >= 0.999f) return;
             for (int i = from; i < dl->VtxBuffer.Size; i++) {
+                if (i >= g_lp1Solid[0] && i < g_lp1Solid[1]) continue;   // LP1's scope stays opaque (HudArt 2026-12-24)
                 ImU32& col = dl->VtxBuffer[i].col;
                 ImU32 a = (ImU32)(((col >> IM_COL32_A_SHIFT) & 0xFF) * S.opacity);
                 col = (col & ~IM_COL32_A_MASK) | (a << IM_COL32_A_SHIFT);
@@ -2697,6 +2698,7 @@ void HudFrame(ImDrawList* dl, float W, float H, float dt) {
         bool ok = Project(w, &px, &py);
         fprintf(g_tapLog, "%llu PROJ you (1 m up) -> %d %.0f,%.0f  act %d %s\n", Now(), ok, px, py, s.hasAct, s.actKind);
     }
+    g_lp1Solid[0] = g_lp1Solid[1] = 0;
     if (Lp1HudWanted()) Lp1Body(s, dt); else DrawBody(s, dt);   // HudArt 2026-12-24: LP1's classic look (end of this file)
 }
 
@@ -2757,6 +2759,7 @@ void Lp1Body(const State& s, float dt) {
         Lp1Gun g;
         g.has = sl.has; g.id = sl.unit ? (const void*)sl.unit : (const void*)(size_t)(sl.icon + 1);
         g.icon = sl.icon; g.cls = sl.unit ? sl.unit[0x1E] : 0;
+        if (sl.unit && *(const DWORD*)(sl.unit + 0x1C) == 0x04320002) g.icon = 17;   // plasma gun: LP2 goes by the loadout and may hand out the rifle's icon (Guns 2026-12-24)
         g.count = sl.count; g.inf = sl.color == 6 || sl.count < 0; g.full = sl.color == 1;
         g.noCount = sl.icon == 0x2C || g.cls == 0x0A;   // the T-ENG Supplier
         strncpy_s(g.name, sl.name, _TRUNCATE);
@@ -2786,7 +2789,7 @@ void Lp1Body(const State& s, float dt) {
         Lp1Arm& a = v.arm[1];
         a.shown = s.right[0].has && s.aim != 5 && (s.magShown || v.right.count == 0);
         a.mag = s.magPct / 100.f;
-        a.reloading = feel::g_set.rcState != 0;
+        a.reloading = !g_sample && feel::g_set.rcState != 0;
         a.empty = v.right.has && !v.right.inf && v.right.count == 0;
         if (a.empty) a.mag = 0.f;
     }
@@ -2907,6 +2910,14 @@ void Lp1Body(const State& s, float dt) {
     Lp1HudBox box[LgCount];
     Lp1HudDraw(F.dl, F.W, F.H, dt, v, place, box);
     if (!g_sample) postsBottom = box[LgPosts].has ? box[LgPosts].hi.y : 0.f;
+    if (g_track.keep)                          // the preview's frame around the selected group
+        for (int i = 0; i < LgCount; i++) {
+            int g = place[i].group;
+            if (!box[i].has || g < 0 || g >= HgCount) continue;
+            if (!g_track.has[g]) { g_track.lo[g] = box[i].lo; g_track.hi[g] = box[i].hi; g_track.has[g] = true; continue; }
+            g_track.lo[g].x = fminf(g_track.lo[g].x, box[i].lo.x); g_track.lo[g].y = fminf(g_track.lo[g].y, box[i].lo.y);
+            g_track.hi[g].x = fmaxf(g_track.hi[g].x, box[i].hi.x); g_track.hi[g].y = fmaxf(g_track.hi[g].y, box[i].hi.y);
+        }
     FitResolve();                              // the radio line's own piece
 }
 
