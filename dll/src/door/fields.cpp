@@ -241,6 +241,7 @@ bool GetLp1DiffScaled(double* v) { return Lp1DifficultyDoorGet("scaled", v); }
 bool GetFpsSafe(double* v) { return FpsSafeDoorGet("safe", v); }   // Turbo3 2026-12-23: fpssafe.cpp
 bool GetFpsFactor(double* v) { return FpsSafeDoorGet("factor", v); }
 bool GetFpsSites(double* v) { return FpsSafeDoorGet("sites", v); }
+bool GetFpsBoss(double* v) { return FpsSafeDoorGet("bossThink", v); }
 bool GetLp1DiffForced(double* v) { return Lp1DifficultyDoorGet("forced", v); }
 bool GetLp1DiffCalls(double* v) { return Lp1DifficultyDoorGet("calls", v); }
 bool GetLp1DiffEnemyCalls(double* v) { return Lp1DifficultyDoorGet("enemyCalls", v); }
@@ -378,6 +379,7 @@ const Field kFields[] = {
     {"fps.safe", nullptr, 0, T::Fn, 0, 1, true, "main", "[General] FpsSafe: the exe's fixed values per call follow the frame time (Turbo3 2026-12-23; this run only)", GetFpsSafe, FpsSafeDoorSet},
     {"fps.factor", nullptr, 0, T::Fn, 0, 0, false, "main", "this frame's time / a 60 fps frame's time (1 while fps.safe is 0)", GetFpsFactor, NoSet},
     {"fps.sites", nullptr, 0, T::Fn, 0, 0, false, "main", "values patched by fpssafe.cpp", GetFpsSites, NoSet},
+    {"fps.bossThink", nullptr, 0, T::Fn, 0, 0, false, "main", "address of the last cThinkEmAk15 / Ak40 that ticked (0 = none yet; only valid while that boss lives)", GetFpsBoss, NoSet},
     // Clock 2026-11-06: door time control (change with `time ...`; these are read-only)
     {"time.paused", nullptr, 0, T::Fn, 0, 0, false, "time", "door time pause is on (1)", GetTm_paused, NoSet},
     {"time.scale", nullptr, 0, T::Fn, 0, 0, false, "time", "door time scale (1 = normal)", GetTm_scale, NoSet},

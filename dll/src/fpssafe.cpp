@@ -11,8 +11,11 @@
 //   PlusOne  the Sepia's step: per call dir x ((4.5 - 1) x dt + 1), the "+ 1" has no dt; see Value()
 // The AI's aim (cVirtualCursor::moveCursor 0x00FBF460, once per frame for every AI soldier) closes a share of the gap to
 // its target per call too, but the share is rate x skill and comes from a table: a wrapper sets the rate for each call.
+// The Akrid boss's fight counter (cThinkEmAk15 / Ak40 +0x2200) is an integer that grows by 1 per call: it grows by whole
+// steps instead, the same for every think in a frame, that add up to 60 per second (120 fps: 0, 1, 0, 1 ...).
 // Within 3 % of 60 fps k is exactly 1, so 60 fps stays bit for bit the game's own.
 // [General] FpsSafe=1 (0 = the exe's values, live through the door field fps.safe).
+#include <atomic>
 #include "lpc.h"
 #include <cmath>
 #include <cstring>
@@ -61,6 +64,27 @@ MoveCursor_t oMoveCursor;
 using IsAssist_t = char(__fastcall*)(void* gm);                                   // sGameManager::isSoloAssistOn
 using AssistRule_t = char(__fastcall*)(void* gm, void* edx, int who, int rule);   // getSoloAssistRule, RET 8
 
+// cThinkEmAk15 / cThinkEmAk40::vfunc_07 (Ak95 has Ak15's), thiscall (?, unit), RET 8: in think mode +0x220 0x85 (Ak40
+// also 0x83) the counter +0x2200 goes up by 1, then cThinkEnemy's tick. Above +0x2204 (900 at the start) the script sends
+// the boss into its charge (acts 6 and 0x41) and sets it back to 0. At 60 fps that is 15 s, at 120 it was 7.5.
+constexpr uintptr_t kTickAk15 = 0x0095D8C0, kTickAk40 = 0x0095DE10;
+using ThinkTick_t = char(__fastcall*)(uint8_t* self, void* edx, void* a, uint8_t* unit);
+ThinkTick_t oTickAk15, oTickAk40;
+int g_step = 1;       // this frame's step of the counter, set with g_k
+float g_stepRest;
+std::atomic<uint8_t*> g_bossThink{nullptr};   // the last one ticked (door fps.bossThink, for scenarios: read it while the boss lives)
+
+char __fastcall hkTickAk15(uint8_t* self, void* edx, void* a, uint8_t* unit) {   // unit jobs: g_step only changes between frames
+    g_bossThink = self;
+    if (self[0x220] == 0x85) *(int*)(self + 0x2200) += g_step - 1;
+    return oTickAk15(self, edx, a, unit);
+}
+char __fastcall hkTickAk40(uint8_t* self, void* edx, void* a, uint8_t* unit) {
+    g_bossThink = self;
+    if (self[0x220] == 0x83 || self[0x220] == 0x85) *(int*)(self + 0x2200) += g_step - 1;
+    return oTickAk40(self, edx, a, unit);
+}
+
 float Value(const Site& s, float dt, float k) {
     if (k == 1.f) return s.value;
     switch (s.kind) {
@@ -80,6 +104,8 @@ void Update(float dt) {
         k = dt / kRef;
         if (fabsf(k - 1.f) < 0.03f) k = 1.f;
     }
+    if (k == 1.f) { g_step = 1; g_stepRest = 0.f; }
+    else { g_stepRest += k; g_step = (int)(g_stepRest + 1e-3f); g_stepRest -= (float)g_step; }
     if (k == g_k) return;
     g_k = k;
     for (int i = 0; i < kCount; i++) g_val[i] = Value(kSites[i], dt, k);
@@ -133,10 +159,11 @@ bool Patch(int i) {
 
 }  // namespace
 
-bool FpsSafeDoorGet(const char* n, double* v) {   // door fps.safe / fps.factor / fps.sites
+bool FpsSafeDoorGet(const char* n, double* v) {   // door fps.safe / factor / sites / bossThink
     if (!strcmp(n, "safe")) *v = g_on;
     else if (!strcmp(n, "factor")) *v = g_k;
     else if (!strcmp(n, "sites")) *v = g_patched;
+    else if (!strcmp(n, "bossThink")) *v = (double)(uintptr_t)g_bossThink.load();
     else return false;
     return true;
 }
@@ -148,5 +175,7 @@ void FpsSafeInstall() {   // main.cpp, after the exe check
     if (!HookCode((void*)kUpdateDelta, (void*)hkUpdateDelta, (void**)&oUpdateDelta, "updateTrueDeltaTime 0x008535E0 (FpsSafe)")) return;
     for (int i = 0; i < kCount; i++) g_patched += Patch(i);
     HookCode((void*)kMoveCursor, (void*)hkMoveCursor, (void**)&oMoveCursor, "cVirtualCursor::moveCursor 0x00FBF460 (FpsSafe)");
+    HookCode((void*)kTickAk15, (void*)hkTickAk15, (void**)&oTickAk15, "cThinkEmAk15::vfunc_07 0x0095D8C0 fight counter (FpsSafe)");
+    HookCode((void*)kTickAk40, (void*)hkTickAk40, (void**)&oTickAk40, "cThinkEmAk40::vfunc_07 0x0095DE10 fight counter (FpsSafe)");
     Log("fpssafe: [General] FpsSafe=%d, %d of %d fixed values per call now follow the frame time", g_on, g_patched, kCount);
 }
