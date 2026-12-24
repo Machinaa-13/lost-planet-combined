@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+unsigned UiLp2AlertSeq(int* id);   // ui_ingame.cpp
+
 namespace {
 
 std::string Env(const char* k) {
@@ -103,11 +105,25 @@ void NetStatusFrame() {
     std::string scene = CurrentScene() ? CurrentScene() : "";
     // Create Game / Quick Match on System Link or Online that LP2 answers with its own alert box (seen: 0x28 with
     // Backend=Dummy, the lobby never opens): say why under it
+    // Two ways to see it: our UI took the box over ([UI] NewAlerts: it may close LP2's at once), or LP2's own box is up.
     static int s_alert = -2;
-    int al = scene == "aCampaign" ? AlertId() : -2;
-    if (al != s_alert) {
-        s_alert = al;
-        if (al != -2 && OfflineFlag() == 0) {
+    static unsigned s_seq = UiLp2AlertSeq(nullptr);
+    int seqId = -2;
+    unsigned seq = UiLp2AlertSeq(&seqId);
+    int al = -2;
+    if (seq != s_seq) { s_seq = seq; if (scene == "aCampaign") al = seqId; s_alert = scene == "aCampaign" ? AlertId() : -2; }
+    else {
+        int up = scene == "aCampaign" ? AlertId() : -2;
+        if (up != s_alert) { s_alert = up; al = up; }
+    }
+    {
+        // 0x28 (System Link: "connect more than one PC with an Ethernet cable": the link looks down with
+        // Backend=Dummy; with the Connection Type check alone the notice never showed there) and 0x79 (the online
+        // service failed) are network answers by themselves; any other alert counts only with a network Connection Type
+        bool netAlert = al == 0x28 || al == 0x79;
+        if (al >= 0 && !netAlert && OfflineFlag() != 0)
+            Log("net: aCampaign: LP2 alert 0x%X with Connection Type offline flag %d: not a co-op answer", al, OfflineFlag());
+        if (al >= 0 && (netAlert || OfflineFlag() == 0)) {
             std::string why = NetCoopUnavailable();
             if (!why.empty()) {
                 Log("net: aCampaign (LP2 alert 0x%X): %s", al, why.c_str());

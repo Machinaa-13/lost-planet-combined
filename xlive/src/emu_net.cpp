@@ -37,7 +37,7 @@ IPlatform* P() {
     }
     if (!p->Init()) {
         Logf("emu: %s platform failed to start; network features report 'no network'", p->Name());
-        char st[16] = {};
+        char st[256] = {};   // GetEnvironmentVariableA writes nothing into a buffer that is too small
         GetEnvironmentVariableA("LPC_NET_STATUS", st, sizeof(st));   // the platform's Init names its own reason
         if (strncmp(st, "fail|", 5)) NetStatus("fail", "start", p->Name());
         delete p;

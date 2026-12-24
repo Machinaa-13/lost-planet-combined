@@ -431,6 +431,8 @@ std::atomic<bool> g_alertUp;        // ours is showing
 std::atomic<int> g_alertAnswer;     // 1 decide (Yes / OK), 2 cancel (No); applied on the game thread
 std::atomic<bool> g_alertRelease;   // the key that answered is still held: keep it from the game
 int g_alertId = -1, g_alertType, g_alertSel, g_alertFrames;
+std::atomic<unsigned> g_alertSeq{0};  // XliveSetup: every LP2 alert we take over (netstatus.cpp explains co-op ones)
+std::atomic<int> g_alertSeqId{-1};
 float g_alertT;
 double g_alertSince;
 std::mutex g_alertLock;
@@ -535,6 +537,8 @@ void AlertTick() {  // game thread
         }
         g_alertId = al.id;
         g_alertType = al.type;
+        g_alertSeqId = al.id;
+        g_alertSeq++;
         g_alertSel = AlertTwoChoice(al.type) && risky ? 1 : 0;  // No preselected for quit / delete style questions
         g_alertAnswer = 0;
         g_alertFrames = 0;
@@ -1724,3 +1728,6 @@ bool IngameDoorSet(const char* what, double v) {
     }
     return false;
 }
+
+// XliveSetup 2026-12-24: the last LP2 alert box our UI took over ([UI] NewAlerts): count + MsgAlert id (netstatus.cpp)
+unsigned UiLp2AlertSeq(int* id) { if (id) *id = ui::g_alertSeqId; return ui::g_alertSeq; }
