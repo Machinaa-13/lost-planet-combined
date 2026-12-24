@@ -1644,6 +1644,13 @@ def main():
         man["models"].append(dict(lp1=e.name, lp2=path, totals=rep["totals"], dropped=dict(rep["dropped"]),
                                   warnings=rep["warnings"], materials=rep["materials"], meshes=rep["meshes"]))
         print("model", path, rep["totals"], "| dropped", dict(rep["dropped"]), "| kinds", sorted(kinds))
+    # Room1 2026-12-23 (s411, s621: no scenery at all): one texture in a format LP2 can't use hides the whole mesh
+    import lp1_scenery_formats
+    rd = lambda p: open(os.path.join(root, p), "rb").read() if os.path.exists(os.path.join(root, p)) else None
+    fx = lp1_scenery_formats.fix([rd(p + ".mod") for p in model_paths], rd, lambda p, d: write(os.path.join(root, p), d))
+    if fx:
+        man["texture_formats_fixed"] = fx
+        print("texture formats fixed:", len(fx))
     if not a.no_point_lights and not a.raw_lightmaps:
         bake_point_lights(a, root, [p for p in model_paths if p != sky_path], man)
     missing = [t for t in all_tex if not os.path.exists(os.path.join(root, t + ".tex"))]
