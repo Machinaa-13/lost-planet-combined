@@ -34,19 +34,25 @@ def snap(s):
     fl = s.call("mission", "flags")
     zs = s.call("mission", "zones").get("zones", [])
     try:
-        us = s.units()
+        us = s.call("dev", "units").get("units") or []
     except Exception:   # noqa: BLE001
         us = []
-    enemies = {}
+    enemies, puppets, players = {}, {}, []
     for u in us:
         c = (u.get("class") or "")
-        if c.startswith(("uEm", "uAk", "uVs")) and not u.get("you"):
-            k = f"{c}/g{u.get('group')}"
-            enemies[k] = enemies.get(k, 0) + 1
+        if u.get("line") == 13 or u.get("you"):   # the player characters line (devroom kLinePlChar)
+            players.append({"class": c, "you": bool(u.get("you")), "puppet": u.get("puppet"), "state": u.get("state")})
+            continue
+        if u.get("state") not in (1, 2):   # not alive / not moving
+            continue
+        k = f"{c}/g{u.get('group')}"
+        enemies[k] = enemies.get(k, 0) + 1
+        if u.get("puppet"):
+            puppets[k] = puppets.get(k, 0) + 1
     return {"stage": st.get("stage"), "mission": st.get("mission"), "awake": st.get("groups_awake"),
             "deleted": st.get("groups_deleted"), "cp": (st.get("checkpoint") or {}).get("from"),
             "global": fl.get("global"), "flags": fl.get("mission"), "other": fl.get("other"),
-            "fired": sorted(z["zone"] for z in zs if z.get("fired")), "enemies": enemies,
+            "fired": sorted(z["zone"] for z in zs if z.get("fired")), "enemies": enemies, "puppets": puppets, "players": players,
             "bosses": [(b.get("class"), b.get("alive"), b.get("down")) for b in st.get("bosses") or []]}
 
 
@@ -82,6 +88,11 @@ def main():
         say(f"zones that wake groups (not fired yet): {[(z['zone'], z['groups']) for z in zs]}")
         if zs:
             z = zs[0]
+            c = z.get("centre") or []
+            if len(c) == 3:   # the host walks there (far from the guest, who stays at the start)
+                H.teleport(c[0], c[1] + 50, c[2], settle=1.0)
+                OUT["host_guest_distance_m"] = round(lib.dist(H.pos(), G.pos()) / 100, 1)
+                say(f"host at {z['zone']}, {OUT['host_guest_distance_m']} m from the guest")
             H.ok("mission", "fire", z["zone"])
             H.sleep(6.0)
             compare(f"2 the host fired {z['zone']} (groups {z['groups']})", H, G)
