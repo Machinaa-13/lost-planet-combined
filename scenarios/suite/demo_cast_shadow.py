@@ -52,11 +52,12 @@ def run(s):
     def upto(frame):
         """fast far away, normal speed for the last 75 frames, then paused"""
         s.call("time", "resume")
-        t0, fr, fast = time.time(), 0, None
+        t0, fr, fast, off = time.time(), 0, None, 0
         while time.time() - t0 < 150:
             st = s.call("mission", "demo", "status")
             fr = st.get("frame", 0) or 0
-            if st.get("state") != "playing" and fr > 0 or fr >= frame - 1.5:
+            off = 0 if st.get("state") == "playing" else off + 1   # one odd answer is not the end (d70000 stopped at 2408 of 4545 once)
+            if off > 40 and fr > 0 or fr >= frame - 1.5:
                 break
             if fast != (fr < frame - 75):
                 fast = fr < frame - 75
