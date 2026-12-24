@@ -26014,7 +26014,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00c81c00,4516,shotDirection,uWeapon,USER_DEFINED,0,81,5,0,,,game,default (no library evidence),,
 0x00c82dc0,837,fixShotOriginNearWall,uWeapon,USER_DEFINED,0,30,3,0,,,game,default (no library evidence),Weapons,all 30 callers are Weapons
 0x00c83110,620,FUN_00c83110,,DEFAULT,0,1,4,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons
-0x00c834b0,592,FUN_00c834b0,,DEFAULT,0,1,13,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons
+0x00c834b0,592,shotKickCamera,uWeapon,USER_DEFINED,0,1,13,0,,,game,default (no library evidence),Weapons,all 1 callers are Weapons
 0x00c83760,40,resetZoom,uWeapon,USER_DEFINED,0,3,0,0,,,game,default (no library evidence),,
 0x00c83790,177,vfunc_422,uWeapon,USER_DEFINED,0,0,1,72,Info:LPC MT DTI,,game,MT vtable uWp6E slot 422,Weapons,class uWeapon
 0x00c83890,172,applyGrenadeRule,uWeapon,USER_DEFINED,0,2,0,0,,,game,default (no library evidence),Weapons,all 2 callers are Weapons
@@ -36781,7 +36781,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f59120,28,regainGaugeB,cParamBlock,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),,
 0x00f59140,28,FUN_00f59140,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x00f59160,63,addPartLife,cCharParam,USER_DEFINED,0,4,0,0,,,game,default (no library evidence),,
-0x00f591a0,110,FUN_00f591a0,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
+0x00f591a0,110,tengDecTimer,,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),,
 0x00f59210,86,FUN_00f59210,,DEFAULT,0,1,1,0,,,game,default (no library evidence),,
 0x00f59270,120,FUN_00f59270,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
 0x00f592f0,120,FUN_00f592f0,,DEFAULT,0,1,0,0,,,game,default (no library evidence),AI,all 1 callers are AI
@@ -37057,8 +37057,8 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f73ce0,129,FUN_00f73ce0,,DEFAULT,0,2,0,0,,,game,default (no library evidence),,
 0x00f73d80,105,FUN_00f73d80,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
 0x00f73e00,94,FUN_00f73e00,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
-0x00f73e70,129,addAttackInterval,cInfoGame,USER_DEFINED,0,2,0,0,,,game,default (no library evidence),,
-0x00f73f10,94,FUN_00f73f10,,DEFAULT,0,1,0,0,,,game,default (no library evidence),,
+0x00f73e70,129,addTengDecInterval,cInfoGame,USER_DEFINED,0,2,0,0,,,game,default (no library evidence),,
+0x00f73f10,94,tengDecAmount,cInfoGame,USER_DEFINED,0,1,0,0,,,game,default (no library evidence),,
 0x00f73f80,8,scaleViewAngle,cInfoGame,USER_DEFINED,0,5,0,0,,,game,default (no library evidence),,
 0x00f73f90,942,scaleEnemyDamage,cInfoGame,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),,
 0x00f74360,7,scaleSenseRange,cInfoGame,USER_DEFINED,0,5,0,0,,,game,default (no library evidence),,
