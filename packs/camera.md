@@ -5,15 +5,15 @@ Full list: `camera.csv`. Decompiles of these functions from the main Ghidra proj
 
 | | |
 |---|---|
-| Functions | 338 (high 295, medium 27, low 16) |
-| With a real name | 319 |
-| Code size | 212.2 KB |
+| Functions | 339 (high 296, medium 28, low 15) |
+| With a real name | 322 |
+| Code size | 213.0 KB |
 | Engine manual | `notes\engine\camera.md` |
 | Our DLL touches | 31 functions (26 hooked) |
 
 ## Classes (26)
 
-`uCtrlCamera` (97), `sCamera` (20), `rCameraListXml` (11), `uMotionCamera` (11), `uEventMotionCamera` (11), `uCtrlCamera::QuakeControl` (11), `uCtrlCamera::ViewControl` (9), `uPlanetEffectCamera` (9), `uCtrlCamera::PosAdjust` (7), `uCustomCamera` (6), `uPlanetCamera` (6), `uCtrlCamera::CenterAdjust` (6), `uCtrlCamera::SightControl` (6), `uCtrlCamera::MotionCameraControl` (6), `rCameraList` (5), `uFreeCamera` (5), `uCamera` (5), `uCtrlCamera::ChangePos` (5), `sCamera::Viewport` (4), `rCameraListXml::CameraInfo` (4), `uCameraShutter` (4), `uCtrlCamera::Quake` (4), `cFSMOrder::CameraVibSetParameter` (3), `cFSMOrder::CameraMotionSetParameter` (3), `uCtrlCamera::TransControl` (2), `uCtrlCamera::ZoomControl` (2)
+`uCtrlCamera` (98), `sCamera` (20), `rCameraListXml` (11), `uMotionCamera` (11), `uEventMotionCamera` (11), `uCtrlCamera::QuakeControl` (11), `uCtrlCamera::ViewControl` (9), `uPlanetEffectCamera` (9), `uCtrlCamera::PosAdjust` (7), `uCustomCamera` (6), `uPlanetCamera` (6), `uCtrlCamera::CenterAdjust` (6), `uCtrlCamera::SightControl` (6), `uCtrlCamera::MotionCameraControl` (6), `rCameraList` (5), `uFreeCamera` (5), `uCamera` (5), `uCtrlCamera::ChangePos` (5), `sCamera::Viewport` (4), `rCameraListXml::CameraInfo` (4), `uCameraShutter` (4), `uCtrlCamera::Quake` (4), `cFSMOrder::CameraVibSetParameter` (3), `cFSMOrder::CameraMotionSetParameter` (3), `uCtrlCamera::TransControl` (2), `uCtrlCamera::ZoomControl` (2)
 
 ## Singletons
 
@@ -72,6 +72,7 @@ From `rebuild\hooks.csv`:
 | address | function | callers | size | confidence |
 |---|---|---|---|---|
 | `0x00548210` | `sCamera::setViewportCamera` | 29 | 75 | high |
+| `0x009bc3e0` | `uCharacterBase::requestCameraShakeAt` | 29 | 471 | medium |
 | `0x008cbc60` | `uCustomCamera::uCustomCamera` | 26 | 243 | high |
 | `0x007ddd10` | `uControl::getCameraPos` | 21 | 88 | medium |
 | `0x008e7720` | `uControl::getCameraWorldMatrix` | 18 | 3502 | medium |
@@ -81,6 +82,7 @@ From `rebuild\hooks.csv`:
 | `0x008e9480` | `uCtrlCamera::updateCenterPos` | 12 | 3559 | high |
 | `0x008e1750` | `uCtrlCamera::ViewControl::setParam` | 11 | 440 | high |
 | `0x008e5e30` | `uCtrlCamera::setModel` | 11 | 715 | high |
+| `0x00ff7f20` | `getCameraParam` | 10 | 395 | medium |
 | `0x009ccfa0` | `uCharacterBase::createProperty` | 9 | 20550 | medium |
 | `0x008f7d40` | `uCtrlCamera::playCameraMotion` | 8 | 98 | high |
 | `0x008e6290` | `uCtrlCamera::set_mRotLimit` | 7 | 644 | high |
@@ -99,8 +101,6 @@ From `rebuild\hooks.csv`:
 | `0x008de940` | `uCtrlCamera::attachMotionCamera` | 4 | 49 | high |
 | `0x008dec90` | `uCtrlCamera::GetModelJoint` | 4 | 109 | high |
 | `0x008df220` | `uCtrlCamera::Param::Get34` | 4 | 93 | high |
-| `0x008e15d0` | `uCtrlCamera::ViewControl::startBlend` | 4 | 384 | high |
-| `0x008e6620` | `uCtrlCamera::startExtraTarget` | 4 | 82 | high |
 
 ## Biggest functions without a real name (start here)
 
@@ -113,11 +113,9 @@ From `rebuild\hooks.csv`:
 | `0x008ddab0` | `FUN_008ddab0` | 987 | 2 | job 02: all 2 callers are Camera |
 | `0x008e4a30` | `FUN_008e4a30` | 916 | 1 | job 02: all 1 callers are Camera |
 | `0x0059a190` | `FUN_0059a190` | 362 | 1 | job 02: all 1 callers are Camera |
-| `0x008e88a0` | `FUN_008e88a0` | 340 | 2 | job 02: all 2 callers are Camera |
 | `0x008e1910` | `FUN_008e1910` | 274 | 1 | job 02: all 1 callers are Camera |
 | `0x008dedb0` | `FUN_008dedb0` | 163 | 2 | all 2 callers are Camera |
 | `0x008ded10` | `FUN_008ded10` | 156 | 1 | job 02: string 'camera' |
-| `0x004c48b0` | `FUN_004c48b0` | 28 | 5 | all 5 callers are Camera |
 | `0x006abf10` | `FUN_006abf10` | 23 | 1 | job 02: all 1 callers are Camera |
 | `0x008d72e0` | `FUN_008d72e0` | 11 | 1 | job 02: all 1 callers are Camera |
 | `0x00699110` | `rCameraList::vfunc_06` | 6 | 0 | class rCameraList (class rule) |
@@ -134,5 +132,5 @@ From `rebuild\hooks.csv`:
 - (camera.md) `0x008E3E60` pitch-limit detail, `0x008DE010` response curve (off on PC).
 - (camera.md) Remaining camera scope: 104 functions / 96 KB todo (26 functions > 1 KB), incl. the update `0x008EA630` and the position/sight solvers.
 - (camera.md) What `mMode` values 14 and 16 mean exactly (seen in VS).
-- 16 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 15 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.

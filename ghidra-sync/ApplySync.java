@@ -5,7 +5,8 @@
 //              Ghidra found itself is left alone (counted as skipped_foreign).
 //   labels     merged_<game>.csv kind=label: added if that name is not at the address yet; made primary only over a
 //              default/analysis primary.
-//   comments   optional comments_<game>.csv (address,type,text,origin): set only where that comment type is empty.
+//   comments   optional comments_<game>.csv (address,type,text,origin): set only where that comment type is empty or
+//              holds an older note of ours ("(read from the code, not checked in the game)" at its end).
 //   fields     optional fields_<game>.csv (struct,offset,name,origin): names an existing component of an existing struct
 //              when it has no name or a default one (field_0x..). Rows from structure/field_names_<game>.csv also carry
 //              type,count,comment: such a field is created in the class struct when its bytes are still undefined, and
@@ -99,7 +100,10 @@ public class ApplySync extends GhidraScript {
                     case "eol" -> CommentType.EOL; default -> CommentType.REPEATABLE; };
                 String txt = c.get(2).replace("\\n", "\n").replace("\\t", "\t").replace("\\\\", "\\");
                 String old = li.getComment(t, a);
-                if (old != null && !old.isEmpty()) { cSkip++; continue; }
+                // one of our own notes that has changed since is replaced; every other comment stays
+                String mark = "(read from the code, not checked in the game)";
+                boolean ours = old != null && old.endsWith(mark) && txt.endsWith(mark);
+                if (old != null && !old.isEmpty() && (!ours || old.equals(txt))) { cSkip++; continue; }
                 li.setComment(a, t, txt);
                 cSet++;
             }
@@ -154,12 +158,20 @@ public class ApplySync extends GhidraScript {
         DataTypeComponent at = s.getComponentContaining(off);
         if (at != null && at.getOffset() == off && name.equals(at.getFieldName()) && at.getLength() == len) {
             if (note.equals(at.getComment()) && at.getDataType().isEquivalent(t)) return "same";
+            if (t instanceof Structure && (at.getComment() == null || !at.getComment().startsWith("LPC: "))) {
+                // the game names it, but its class was wrong or missing: only the type changes
+                if (at.getDataType().isEquivalent(t)) return "same";
+                s.replaceAtOffset(off, t, len, name, at.getComment());
+                return "renamed";
+            }
             if (at.getComment() == null || !at.getComment().startsWith("LPC: ")) return "the game names it";
         }
         boolean old = false;
         for (DataTypeComponent d : s.getDefinedComponents()) {
             if (d.getOffset() >= off + len || d.getOffset() + d.getLength() <= off) continue;
             boolean ours = d.getComment() != null && d.getComment().startsWith("LPC: ");
+            // a part the game names itself, with a wrong (shorter) class: the built-in object takes its place
+            if (!ours && c.get(4).startsWith("obj:") && d.getOffset() == off && name.equals(d.getFieldName())) { note = d.getComment(); old = true; continue; }
             if (!ours) return "bytes taken by " + d.getFieldName() + " at 0x" + Integer.toHexString(d.getOffset());
             old = true;
         }
@@ -185,13 +197,15 @@ public class ApplySync extends GhidraScript {
             case "quat": return dtm.getDataType("/MT/MtQuaternion");
             case "ptr": return new PointerDataType(VoidDataType.dataType, dtm);
         }
-        if (!t.startsWith("ptr:")) return null;
+        boolean built = t.startsWith("obj:");  // object built in, not a pointer to one
+        if (!t.startsWith("ptr:") && !built) return null;
         Namespace ns = currentProgram.getGlobalNamespace();
         for (String part : t.substring(4).split("::")) {
             ns = currentProgram.getSymbolTable().getNamespace(part, ns);
-            if (ns == null) return new PointerDataType(VoidDataType.dataType, dtm);
+            if (ns == null) return built ? null : new PointerDataType(VoidDataType.dataType, dtm);
         }
         Structure s = ns instanceof GhidraClass ? VariableUtilities.findExistingClassStruct((GhidraClass) ns, dtm) : null;
+        if (built) return s;
         return new PointerDataType(s == null ? VoidDataType.dataType : s, dtm);
     }
 
