@@ -1206,6 +1206,19 @@ LP1_MATERIAL_LM_FLOOR = {"s104": 1.0}
 # chamber floor (0.12 x 3.5 = 0.42) is stored lower and BC1 paints green / purple blotches into it; the clipped core
 # texels (x3.5 up to 4.9) didn't make LP1's glowing ceiling patch any brighter either (bloom / effects). So 1.0 = off.
 LP1_MATERIAL_LM_HEADROOM_MAX = 1.0
+# Look9 2026-12-23 (s104-VI28, the too bright sunlit snow): stages whose scenery takes LP1's own light: every material's
+# scale = LP1's gXfLightMapScale, not a601's 1.2 (s104: 1.0 on 130 of 157 materials), and the baked light keeps its top.
+# A bake holds 0..1, so LP1's light above 1 was cut (zimen_LM, the snow: 32 % of the texels, p99 1.53). Here the bake is
+# divided by its own highest value and the material's scale multiplied by it (the shader multiplies the two before
+# shadow and reflection, so nothing else changes). Goes with lp1_look.LP1_EXPOSURE (the exposure that belongs to it).
+# LPC_LP1_OWN_LM="" = off (the shared bake at 1.2 and the per-material bakes above).
+LP1_OWN_LM_STAGES = set(x for x in os.environ.get("LPC_LP1_OWN_LM", "s104").split(",") if x)
+TEMPLATE_LM_SCALE = 1.2   # a601's, lp1_mod.TEMPLATES word 20..22
+# The one place for this scale (agreed with Hive10 2026-12-23). Today s111's rock gets its level from lp1_scnshine.py (absolute
+# words 20..22). When s111 joins the list above, lp1_scnshine must read these words (its word 19 depends on them) and no longer
+# write them. Joining changes the light only: the exposure has its own list, lp1_look.LP1_OWN_LIGHT_LOOK.
+# Stages whose own bake leaves LP1's _OM out of the light: s111 is 9.2 % off LP1 with it, 5.6 % without (Hive10, 20 views).
+LP1_OWN_LM_NO_OM = {"s111"}
 
 
 def _py_lm_peak(src, scale, om, blend, q=0.999):
@@ -1241,6 +1254,7 @@ def lp1_material_lightmaps(e, mdl, rep, root, a, man):
     os.makedirs(os.path.dirname(cache_p), exist_ok=True)
     cache = json.load(open(cache_p)) if os.path.exists(cache_p) else {}
     done, rows = {}, man.setdefault("lp1_material_lightmaps", {})
+    own = a.stage.lower() in LP1_OWN_LM_STAGES
     for w2, mr in zip(mdl.materials, rep["materials"]):
         li = w2[3 + lp1_mod.SLOT_LM]
         t = mdl.textures[li - 1] if li else None
@@ -1250,22 +1264,26 @@ def lp1_material_lightmaps(e, mdl, rep, root, a, man):
         raw1 = mats1[mr["lp1"]]["raw"]
         names = [m1.textures[k - 1] if k else None for k in mats1[mr["lp1"]]["slots"]]
         s = f32(raw1[0x50 // 4])
-        om = names[8] if len(names) > 8 and names[8] and "_OM" in names[8].upper() and a.om else None
+        om = names[8] if len(names) > 8 and names[8] and "_OM" in names[8].upper() and a.om \
+            and not (own and a.stage.lower() in LP1_OWN_LM_NO_OM) else None
         omp = os.path.join(root, "lpc", om + ".tex") if om else None
         if omp and not os.path.exists(omp):
             om = omp = None
         blend = f32(raw1[0x6C // 4]) if om else 0.0
         if not (0.01 < s < 50.0):
             s = 1.0
-        if s <= LP1_MATERIAL_LM_FLOOR.get(a.stage.lower(), -1.0):   # Lumen15 2026-12-03: keep the shared bake
+        if not own and s <= LP1_MATERIAL_LM_FLOOR.get(a.stage.lower(), -1.0):   # Lumen15 2026-12-03: keep the shared bake
             continue
-        key = (t, round(s, 4), om, round(blend, 4))
+        word = s / TEMPLATE_LM_SCALE if own else 1.0   # own: LP1's scale sits in the material, one bake serves them all
+        key = (t, 0 if own else round(s, 4), om, round(blend, 4))
         if key not in done:
             src = open(info["src"], "rb").read()
             omg = decode_grey(open(omp, "rb").read()) if omp else None
-            scale = info["scale"] * s
+            scale = info["scale"] * (1.0 if own else s)
             ck = "%s|%s|%s|%.4f|%.4f|%s|%g|lp1mat2" % (info["src"], om, os.path.getmtime(info["src"]), scale, blend,
                                                      os.path.getmtime(omp) if omp else 0, LP1_MATERIAL_LM_HEADROOM_MAX)
+            if own:
+                ck += "|own"
             dst_rel = "%s_m%s" % (t, hashlib.md5(ck.encode()).hexdigest()[:6])
             dst = os.path.join(root, dst_rel + ".tex")
             if cache.get(dst, {}).get("key") == ck and os.path.exists(dst) and lm7_fresh(dst):
@@ -1273,7 +1291,8 @@ def lp1_material_lightmaps(e, mdl, rep, root, a, man):
             else:
                 if os.path.exists(os.path.join(mtlib.WORK, "STOP")):
                     sys.exit("work\\STOP present: stopped before the per-material bake of %s (re-run to resume)" % t)
-                hr = min(LP1_MATERIAL_LM_HEADROOM_MAX, max(1.0, _lm_peak(src, scale, omg, blend)))
+                hr = max(1.0, _lm_peak(src, scale, omg, blend, 1.0)) if own else \
+                    min(LP1_MATERIAL_LM_HEADROOM_MAX, max(1.0, _lm_peak(src, scale, omg, blend)))
                 write_baked(dst, src, scale / hr, omg, blend)
                 cache[dst] = dict(key=ck, headroom=hr)
                 save_cache(cache_p, cache)
@@ -1285,7 +1304,7 @@ def lp1_material_lightmaps(e, mdl, rep, root, a, man):
             mdl.textures.append(dst_rel)
         w2[3 + lp1_mod.SLOT_LM] = mdl.textures.index(dst_rel) + 1
         for c in range(3):
-            w2[20 + c] = u32(f32(w2[20 + c]) * hr)
+            w2[20 + c] = u32(f32(w2[20 + c]) * hr * word)
         rows["%s#%d" % (e.name, mr["lp1"])] = dict(lightmap=dst_rel, lp1_scale=round(s, 3), om=om, blend=round(blend, 3),
                                                   headroom=round(hr, 3))
     # lightmaps no material uses any more stay listed (harmless); the model's texture table only gains entries

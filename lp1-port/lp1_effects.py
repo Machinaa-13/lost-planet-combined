@@ -59,6 +59,11 @@ def pair(b, off):
 # Cine6 2026-11-26 (see the motion kind 1 branch): LP1 speed curves. "demo" (default) = cut-scene sets only (checked
 # against LP1 in d22x01); "all" = stage sets too (core hm__01/02/03/05, wp0301, wp4200, vs__05: not checked); "0" = off
 SPEED_CURVE = os.environ.get("LP1FX_SPEED_CURVE", "demo")
+# Room1 2026-12-24 (d70000, Gale's breath): LP1 key curve 6 = a sprite's size over its life; LP1 0x004DDEC0 / 0x004E6CD0 take it INSTEAD of
+# the size at +0x120. d70000_05_w has 1.0 there (2.56 m, whited out the picture) and 0.04 -> 0.15 in the curve (10 -> 38 cm). LP2's sprites have
+# the same curve (draw +0x34, tick 0x005DCEE0), so it goes over 1:1. "demo" (default) = cut-scene sets only; "all" = stage sets too
+# (core hm__01 / 02 / 03 / 05, hm0001, vs__05, om70000x: not checked against LP1); "0" = off.
+SIZE_CURVE = os.environ.get("LP1FX_SIZE_CURVE", "demo")
 
 
 # Cine7 2026-11-26: LP1 draws an element in the pass its header byte +0x03 names (0x004D86F0: 3 -> 5, 0 -> 6, 2 -> 7,
@@ -302,6 +307,29 @@ class Lp1Element:
             return None
         return keys
 
+    def size_curve_lp2(self, grow):
+        """Room1 2026-12-24: LP1 key curve 6 (sprite size) as an LP2 curve block, or None. LP1 header: u16 count, u8 loop, u8
+        interpolation (0 linear, 1 three-point, 2 spline, 3 hold), u8 id, u8 clock (0 / 1 = particle age), u8 "only at birth"; LP2 packs the
+        same into one u32 (0x005B0BB0, 0x0076E1C0). Keys (u32 tick, value, spread): LP1 value +- spread, LP2 value + rnd01 x spread.
+        LP1 adds the growth +0x128 as a constant while the curve runs (grow = its base; the spread of it is left out)."""
+        b, o = self.b, self.o
+        if not R(b, o + 0x98, "I"):
+            return None
+        q = (o + E.TYPE_SIZE[self.type] + E.FADE_SIZE[self.fk] + E.MOTION_SIZE[self.mk] + 0x10 * b[o + 0xC]
+             + 0xC0 * b[o + 0xB0])
+        x = R(b, q + 4 * 6, "I")
+        if not x or q + x + 8 > len(b):
+            return None
+        n, loop, interp, cid, clock, birth, _ = R(b, q + x, "H6B")
+        if not 1 <= n <= 255 or cid != 6 or interp > 3 or clock > 1 or q + x + 8 + 12 * n > len(b):
+            return None
+        out = struct.pack("<I", n | interp << 27 | (1 << 30 if loop else 0) | (1 << 31 if birth else 0))
+        for k in range(n):
+            t, v, r = R(b, q + x + 8 + 12 * k, "Iff")
+            v, r = v + (0.0 if birth else grow), abs(r)
+            out += struct.pack("<Iff", t, v - r, 2.0 * r)
+        return out, bool(birth)
+
     def colour_keys(self):
         """End9 2026-12-10 (m01-CS06): LP1 key curve 2 = the element colour over time: n keys of (u32 tick, colour B,
         colour A) as D3DCOLOR bytes B, G, R, A, 12 bytes each, same table as curve(). d22x00_03_v's cockpit buttons (LP1
@@ -515,11 +543,12 @@ MIST_GAIN = {("s111", "s11106"): float(os.environ.get("LP1FX_MIST_GAIN", "1.7"))
 # (s10400 alone hidden in both: mean +22.1 vs +28.3 levels, p90 73 vs 108; LP1 adds them before its convex level
 # correct, ours after our grade): the sprites' brightness (draw +0x18; alpha changed nothing on these additive sprites)
 # x gain, by measurement (LP1FX_LAMP_GAIN overrides; 1 = off)
-BRIGHT_GAIN = {("s104", "s10400"): float(os.environ.get("LP1FX_LAMP_GAIN", "1.3"))}
+# Look9 2026-12-23: 1.3 -> 1. The missing 1.2 was the scenery around them being 1.2 too bright (stage_mod.LP1_OWN_LM_STAGES).
+BRIGHT_GAIN = {("s104", "s10400"): float(os.environ.get("LP1FX_LAMP_GAIN", "1"))}
 # Lumen17 2026-12-04: s104's core00 GPU flakes (type 9) read fainter than LP1's at the same resolution and size (real LP1
 # LP1t 1600x900 at s1 / s4 / s2: flake top-hat height +42 / +40 / +33 levels over the snow, ours +32 / +33 / +30). Their
 # brightness (draw +0x18) x gain per stage (LP1FX_FLAKE_BRIGHT overrides; 1 = off). x1.4 gave +40 / +44 / +42 (mean 41.8
-# vs LP1 38.8, ours 33.0 at x1): 1.25. Size in LP1 mode already matches LP1 at 1600x900 (blob area p90 19-21 vs 22-35).
+# vs LP1 38.8, ours 33.0 at x1): 1.25 (Look9 2026-12-23: still needed with LP1's own scenery light: s1 cover 1.1 % at x1, LP1 2.6-4.4). Size in LP1 mode already matches LP1 at 1600x900 (blob area p90 19-21 vs 22-35).
 FLAKE_BRIGHT = {"s104": float(os.environ.get("LP1FX_FLAKE_BRIGHT", "1.25"))}
 # Lumen17 2026-12-04: generator sets (ESL +0x0E != 0: the ScrList row makes a uPlanetEffectFieldGenerator, LP1
 # 0x00679A70 / 0x009023A0) have their instances at (0, 0, 0); LP1 spawns one uPlanetEffectField per emitter point. For
@@ -1129,6 +1158,15 @@ class Converter:
         L.setf(d, 0x188, "ff", *aspectv)
         L.setf(d, 0x190, "f", 1.0)
         L.setf(d, 0x194, "I", 0)
+        if t in (0, 12) and not force_sprite and (SIZE_CURVE == "all" or (SIZE_CURVE == "demo" and getattr(self, "demo_sets", False))):
+            sc6 = el.size_curve_lp2(el.f(0x128, "f"))
+            if sc6:   # Room1 2026-12-24 (see SIZE_CURVE)
+                while len(d) % 16:
+                    d.append(0)
+                L.setf(d, 0x034, "I", len(d))
+                d += sc6[0]
+                if not sc6[1]:
+                    L.setf(d, 0x028, "ff", 0.0, 0.0)
         # ---- envelope
         ek = 0
         if el.fade is not None:

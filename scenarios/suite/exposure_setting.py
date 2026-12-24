@@ -4,7 +4,7 @@ camera), BrightnessLP1 / BrightnessLP2 (output black level after the tone map, w
 Fixed free-camera views, HUD and partners off, game time paused while the settings change (the hooks work on the draw,
 so a paused frame shows each change; the scene itself stays identical between shots):
   LP2 1-1 jungle, LP1 s104 street (outside) and warehouse (inside), LP1 s111 hive, an LP1 cut-scene (our d22x01 demo
-  over s104) and an LP2 cut-scene (aArea_2_18's event).
+  on its stage s223) and an LP2 cut-scene (aArea_2_18's event).
 Per view: EV -1 < 0 < +1 in mean luma (+1 at least 1.3x, -1 at most 0.75x of EV 0); the other game's EXPOSURE key
 changes nothing (within 2 %); EV back to 0 gives the EV 0 picture again. LP2 1-1 and s104 outside also: BRIGHTNESS 1.5
 lifts the darkest 5 % and keeps the clipped share (+-1 point), 0.5 deepens the shadows; GAMMA 1.5 brighter mids (LP2 1-1);
@@ -134,7 +134,7 @@ def run(s):
     ev_checks(s, I, "lp2_cutscene", "LP2", "LP1")
     s.resume()
 
-    # ---- LP1 s104: outside, warehouse, then a demo over it
+    # ---- LP1 s104: outside, warehouse; then a demo on s223
     s.warp("lp1 104"); s.party(False)
     view(s, S104_OUT)
     ev_checks(s, I, "s104_out", "LP1", "LP2", extra=True)
@@ -143,8 +143,13 @@ def run(s):
     ev_checks(s, I, "s104_in", "LP1", "LP2")
     s.resume()
     s.call("freecam", "off")
+    # Look9 2026-12-23: on its own stage s223, not s104: its grade is fitted there, and s104's scenery has LP1's own light now
+    s.warp("lp1 223")
     s.ok("mission", "demo", "play", "d22x01")
-    time.sleep(6.0)
+    for _ in range(300):   # f368 = the lit road; its first seconds are a dark smoke sheet no exposure touches
+        if (s.call("mission", "demo", "status").get("frame") or 0) >= 368:
+            break
+        time.sleep(0.1)
     st = s.call("mission", "demo")
     if s.check("LP1 demo d22x01 playing", st.get("state") == "playing" or st.get("demo") == "d22x01", state=st.get("state")):
         s.pause()

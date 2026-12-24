@@ -406,8 +406,9 @@ def tool_of(rev, repo):
     """The merge tools of another commit in a temp folder (what they import: merge, gamecopy, scenarios\\*.py)"""
     d = tempfile.mkdtemp(prefix="traintool-")
     tar = os.path.join(d, "t.tar")
+    more = [f for f in ("scenarios/pcload.py",) if git(repo, "ls-tree", "--name-only", rev, "--", f)]   # run.py needs it since 12-24
     git(repo, "archive", "-o", tar, rev, "merge", "gamecopy", "scenarios/run.py", "scenarios/depmap.py",
-        "scenarios/lib.py")
+        "scenarios/lib.py", *more)
     import tarfile
     with tarfile.open(tar) as f:
         f.extractall(d, filter="data")

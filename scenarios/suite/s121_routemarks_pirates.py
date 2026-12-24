@@ -9,7 +9,13 @@ too, so the visible change is group 51's two (zone 17 wakes it). lp1_routenodes.
 Real LP1 (LP1p, work\lp1ref\routemarks_s121.py, 2026-12-23): both run; node distance at 2 / 5 / 10 / 20 s: 85 / 6 / 4 /
 3 cm and 224 / 112 / 104 / 105 cm (side by side at the node). Ours (builds R8..R12): LP2's path search (0x00FB8EA0)
 fails for #82 every time and for #81 in 2 of 5 runs; when it works #81 arrives at ~2.0 s (94 / 87 / 79 cm), else both
-stand (~790 / ~935 cm). Open (engine\ai-and-think.md "LP1's marked route nodes"), so the distances are numbers only.
+stand (~790 / ~935 cm). Cause (Squad7 2026-12-23, job "objblock"): two uOm8639 near the node mark the nav polygons under
+them 0x400000 (cObjAdj::updatePush), which soldiers may not enter; LP1 has no such marking. lp1_objblock.cpp drops
+those marks on LP1 stages ([LP1Test] Lp1ObjNavBlock=0): both must be within 3 m at 20 s, and neither may stall (under
+20 cm/s for 1.5 s) more than 3 m from the node, i.e. run into a crate on the way.
+Squad7 2026-12-24: one pirate still stood in about half the runs: both thinks run their scripts at the same moment
+(two threads) and lp1_akai.cpp's route-run list took a slot without a lock, so one pirate's run step was not kept;
+locked now (20 of 20).
 Checks: the node data is loaded for s121, both pirates are up with kind 0x30, and both get the node as path goal
 (cmd 0x60000019, route marks log, unit +0x1810). [LP1Test] Lp1RouteMarks=0 = the old standing."""
 NAME = "s121: group 51's start-0x30 pirates run to their 0x200000 route node (LP1 0x00C83198)"
@@ -55,7 +61,12 @@ def run(s):
     t0 = time.time()
     seen = []
     marks = {}
+    track = {}   # addr -> [(t, pos)]
     for at in (5.0, 10.0, 20.0):
+        while time.time() - t0 < at - 0.5:
+            for u in pirates(s):
+                track.setdefault(u["addr"], []).append((time.time() - t0, u["pos"]))
+            s.sleep(0.5)
         s.sleep(max(0.0, at - (time.time() - t0)))
         ps = pirates(s)
         ds = [round(math.dist(u["pos"], NODE)) for u in ps]
@@ -75,4 +86,24 @@ def run(s):
     gx = [s.call("read", "@%s+0x1810:f32" % u["addr"]).get("value") for u in seen[0]]
     s.check("both carry the node as LP2 path goal (unit +0x1810 x = -21500)", len(gx) == 2 and all(
         v is not None and abs(v - NODE[0]) < 1 for v in gx), goal_x=gx)
-    s.number("pirates_within_3m_at_20s", sum(1 for d in marks[20.0] if d <= 300))   # LP1: 2; open, see the docstring
+    near = sum(1 for d in marks[20.0] if d <= 300)
+    s.number("pirates_within_3m_at_20s", near)   # LP1: 2
+    stalls = []
+    for addr, tr in track.items():
+        run_from = None
+        for (ta, pa), (tb, pb) in zip(tr, tr[1:]):
+            slow = math.dist(pa, pb) / max(tb - ta, 0.05) < 20.0 and math.dist(pb, NODE) > 300 and ta > 1.0
+            if slow and run_from is None:
+                run_from = ta
+            elif not slow:
+                run_from = None
+            if slow and run_from is not None and tb - run_from >= 1.5:
+                stalls.append((addr, round(run_from, 1), [round(x) for x in pb]))
+                break
+    objs = [u for u in s.call("units", "--class", "uOm8639", "--raw", "--limit", "0").get("units", []) if u.get("pos")
+            and math.dist(u["pos"], NODE) < 1500]
+    closest = min((math.dist(p, o["pos"]) for tr in track.values() for _, p in tr for o in objs), default=-1)
+    s.number("closest_to_uOm8639_cm", round(closest))
+    if s.read("ini:LP1Test.Lp1ObjNavBlock", 0) in (0, "0", None):
+        s.check("both pirates within 3 m of the node at 20 s (LP1: 6 / 105 cm)", near == 2, cm=marks[20.0])
+        s.check("no pirate stalls on the way (a crate in its path)", not stalls, stalls=stalls)
