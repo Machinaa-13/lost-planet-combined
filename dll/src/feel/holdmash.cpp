@@ -7,7 +7,10 @@
 //   cThinkHuman::vfunc_05 0x00924460 task 8 (objects you work on), 0xC (repairing a Vital Suit from outside); task 9
 //     (data posts) has its own setting, DataPostHold (datapost.cpp). The detour is sprint.cpp's (same function).
 //   cThinkPlVs::vfunc_185 0x009447C0: repairing the suit you sit in (only while its press window +0x2558 runs)
-//   cKeyCommand::CmdWork::vfunc_21 0x00F7D470: key command 8 = five quick presses (getting free from traps and grabs)
+//   cKeyCommand::CmdWork::vfunc_21 0x00F7D470: key command 8 = five quick presses (climbing out of a Vital Suit)
+//   cKeyCommand::CmdWork::vfunc_22 0x00F7D5C0: key command 9 = getting free (damage states (3, 0xB / 0xC / 0xD / 0x14 /
+//     0x20)). It counts new directions of the move stick or keys (cPlayer +0x3F4, 0x10000..0x80000) down from +0x14; a
+//     held direction is one. Here it counts again and again. (2026-12-24)
 // Only this PC's own input; the game counts the presses as its own, so co-op needs nothing.
 #include "feel.h"
 
@@ -81,9 +84,29 @@ static uint32_t __fastcall hkCmd(uint8_t* w) {
     return r;
 }
 
+static Cmd_t oFree;
+static uint32_t __fastcall hkFree(uint8_t* w) {
+    if (!g_set.holdToMash || *(int*)(w + 0x14) <= 0) return oFree(w);
+    uint8_t* pl = *(uint8_t**)(w + 8);
+    uint32_t add = 0;
+    if (pl && pl == *(uint8_t**)kLocalPlayer) {
+        bool held = *(uint32_t*)(pl + 0x430) >= 12000;   // the move stick or keys
+        uint32_t& trg = *(uint32_t*)(pl + 0x3F4);
+        if (trg & 0xF0000) g_last = Now();   // a real one: that counts
+        else if (held && Pulse()) {
+            trg |= add = 0x10000;
+            g_set.mashPresses++;
+        }
+    }
+    uint32_t r = oFree(w);
+    if (add) *(uint32_t*)(pl + 0x3F4) &= ~add;
+    return r;
+}
+
 void HoldMashInstall() {
     HookCode((void*)0x009447C0, (void*)hkVs, (void**)&oVs, "cThinkPlVs::vfunc_185 0x009447C0 (HoldToMash: repair from inside)");
     HookCode((void*)0x00F7D470, (void*)hkCmd, (void**)&oCmd, "cKeyCommand mash command 0x00F7D470 (HoldToMash)");
+    HookCode((void*)0x00F7D5C0, (void*)hkFree, (void**)&oFree, "cKeyCommand rattle command 0x00F7D5C0 (HoldToMash: getting free)");
     Log("feel: HoldToMash=%d (holdmash.cpp)", g_set.holdToMash);
 }
 

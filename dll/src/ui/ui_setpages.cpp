@@ -192,8 +192,8 @@ const PRow kGameplay[] = {
      V { OnOff(o, n, feel::g_set.dataPostHold); },
      S { (void)d; auto& s = feel::g_set; s.dataPostHold = !s.dataPostHold; IniWrite(L"Feel", L"DataPostHold", s.dataPostHold ? "1" : "0"); }, nullptr},
     // Mods1 2026-12-23: no button mashing (feel\holdmash.cpp), personal
-    {"HOLD INSTEAD OF MASHING", "Accessibility: hold the key or button wherever the game wants you to tap it fast: getting "
-                                "free, working on objects, repairing Vital Suits. Off: LP2's own (tap).", 0,
+    {"HOLD INSTEAD OF MASHING", "Accessibility: hold the key or button instead of tapping it fast when you repair a Vital Suit, "
+                                "and hold any direction when something has caught you. Off: LP2's own (tap).", 0,
      V { OnOff(o, n, feel::g_set.holdToMash); },
      S { (void)d; auto& s = feel::g_set; s.holdToMash = !s.holdToMash; IniWrite(L"Feel", L"HoldToMash", s.holdToMash ? "1" : "0"); }, nullptr},
     HEADER("PARTNERS AND HINTS"),

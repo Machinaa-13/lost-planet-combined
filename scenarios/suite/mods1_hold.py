@@ -1,6 +1,7 @@
 r"""Mods1 2026-12-24: HOLD INSTEAD OF MASHING ([Feel] HoldToMash, dll\src\feel\holdmash.cpp): repairing a Vital Suit from
-outside (X) and from inside (U), the key held with the setting off and on, and tapped ten times a second."""
-NAME = "Settings: holding the key repairs a Vital Suit like tapping it, off = LP2's own"
+outside (X) and from inside (U), and getting free (stuck, act (3, 0xB), with 20 swings to go): the key held with the
+setting off and on, tapped ten times a second, and no key."""
+NAME = "Settings: holding the key repairs a Vital Suit and gets you free like tapping it, off = LP2's own"
 NEEDS = "dev"
 TAGS = ("mods1", "hold", "input", "accessibility")
 XFAIL = None
@@ -15,6 +16,7 @@ import _mods1 as M  # noqa: E402
 
 X, U = 32, 64          # dev.keys2: repair from outside, from inside
 ENERGY = 0x18E4
+LIMIT = 7       # game seconds
 
 
 def press(s, bit, seconds, tap):
@@ -47,6 +49,37 @@ def repair(s, ref, energy_of, bit, seconds):
     return got
 
 
+def get_free(s, me):
+    """game seconds until you are out (LIMIT = still stuck). LP2 sets the swings needed (key command 9, CmdWork +0x14)
+    when something catches you; the test sets them itself and asks for the state."""
+    pl = M.raw(s, 0x01852078, "u32")
+    think = M.raw(s, M.raw(s, pl + 0x480, "u32") + 0x38, "u32")
+    left = "@0x%X:u32" % (M.raw(s, M.raw(s, think + 0x228, "u32") + 0xC + 4 * 9, "u32") + 0x14)
+    act = lambda: M.raw(s, me + 0x18, "u32") >> 8 & 0xFFFF
+    s.cleanups.append(lambda: s.write("dev.keys", 0, undo=False))
+    s.cleanups.append(lambda: s.call("write", left, 0, unsafe=True))   # 0 = free at once
+    got = {}
+    for name, on, tap, key in (("held, off", 0, False, 1), ("held, on", 1, False, 1), ("tapped, off", 0, True, 1), ("no key, on", 1, False, 0)):
+        s.write("feel.holdToMash", on, undo=False)
+        s.ok("write", left, 20, unsafe=True)
+        s.ok("mission", "knock", "req", 3, 0xB)
+        time.sleep(0.2)
+        s.check("stuck (%s)" % name, act() == 0x0B03, act="%04X" % act())
+        g0, k = s.gnow(), key
+        while act() == 0x0B03 and s.gnow() - g0 < LIMIT:
+            s.write("dev.keys", k, undo=False)
+            time.sleep(0.05)
+            k = key - k if tap else k
+        got[name] = round(min(s.gnow() - g0, LIMIT), 1)
+        s.write("dev.keys", 0, undo=False)
+        s.ok("write", left, 0, unsafe=True)
+        time.sleep(1.5)
+    s.write("feel.holdToMash", 0, undo=False)
+    s.check("getting free: holding a direction works like tapping; with the setting off or no key you stay",
+            got["tapped, off"] < 5 and got["held, on"] < 4 and got["held, off"] == LIMIT
+            and got["no key, on"] == LIMIT, seconds=got)
+
+
 def judge(s, name, got):
     off, on, tap, none = (got[k][0] for k in ("held, off", "held, on", "tapped, off", "no key, on"))
     s.check("%s: holding repairs like tapping; with the setting off or no key it doesn't" % name,
@@ -60,6 +93,9 @@ def run(s):
     s.cleanups.append(lambda: s.write("feel.holdToMash", was, undo=False))
     s.cleanups.append(lambda: s.write("dev.keys2", 0, undo=False))
     me = M.raw(s, 0x01852068, "u32")
+    s.ok("cheat", "god", "on")
+    get_free(s, me)
+    s.ok("cheat", "god", "off")
     p = s.pos()
     q = s.ok("spawn", "uVs05")
     x, _, z = [float(v) for v in q["new"].split(" at ")[1].split()[:3]]
