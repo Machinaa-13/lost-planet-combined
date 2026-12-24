@@ -26,7 +26,20 @@ def run(s):
     s.check("zone s6 wakes group 23", w.get("ok"))
     s.sleep(6.0)
     s.teleport(-7302.0, -16850.0, -4375.0)   # h8: event 1:6, as Fence's tour
-    s.sleep(25.0)
+    # Turbo3 2026-12-23: the hits come from their uAk89, and the pirates kill it 15..25 s after it woke: in one run of
+    # three before it had hit any of them ("spared 0"), and nobody can after that. So its life is kept full until the
+    # first such hit (at most 90 s); at least 25 s in all, and no pirate may die in any of it
+    ak = [u["ref"] for u in s.units("--class", "uAk89", "--kind", "all") if u.get("life")]
+    s.check("their uAk89 is awake", bool(ak))
+    t = 0.0
+    while t < 25.0 or (t < 90.0 and s.ok("mission", "odds").get("spared_hits", 0) <= before):
+        for r in ak:
+            m = s.call("read", "unit:%s.mLifeMax" % r).get("value")
+            if m:
+                s.call("write", "unit:%s.mLife" % r, m, unsafe=True)
+        s.sleep(1.0)
+        t += 1.0
+    s.number("fight_s", t, " s")
     evs = s.events(seq)
     killed = [e for e in evs if e.get("kind") == "unit_killed" and e.get("class") == "uHm43"]
     for e in killed[:4]:

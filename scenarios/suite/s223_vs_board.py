@@ -14,6 +14,9 @@ NAME = "s223 / s104 VS entry: LP1's follow camera, 1.8 s ride-in, gate + hint af
 NEEDS = None
 TAGS = ("lp1", "s223", "s104", "vs", "board")
 XFAIL = None
+# Turbo3 2026-12-23: game time (exact 60 fps steps): with 28 frame spikes in one train run the 1.8 s ride-in took more than
+# the 5 s this scenario watched on the wall, and its end came after the waits below
+GAME_CLOCK = True
 BAY_VS = (715, 2198, -55034)
 
 
@@ -31,11 +34,13 @@ def board(s, behind, secs):
     """hold the action key behind the VS; rows of (t, class, act, camera mode, camera pos, hint state)"""
     s.call("write", "lp1.hintClose", 1)
     s.teleport(behind[0], behind[1], behind[2], settle=1.5)
-    rows, t0, held = [], time.time(), True
+    rows, t0, held = [], s.gnow(), True
     s.call("write", "dev.keys", 128)
     try:
-        while time.time() - t0 < secs:
-            t = time.time() - t0
+        while True:
+            t = s.gnow() - t0
+            if t >= secs:
+                break
             if held and t > 1.0:
                 s.call("write", "dev.keys", 0)
                 held = False
@@ -45,7 +50,7 @@ def board(s, behind, secs):
             rows.append((t, p.get("class"), s.call("read", "player.mActNo").get("value"), c.get("mode"), c.get("pos"), h))
             if h == 2:
                 s.call("write", "lp1.hintClose", 1)
-            time.sleep(0.03)
+            time.sleep(0.01)
     finally:
         s.call("write", "dev.keys", 0)
     return rows
@@ -86,11 +91,11 @@ def run(s):
     s.check("no LP2 ride-in camera motion (camera mode 0x0E / 0x10): LP1 keeps the follow camera", 14 not in modes and 16 not in modes, modes=modes)
     behind = [r for r in vs if r[4] and r[4][2] < BAY_VS[2] - 50]
     s.check("the camera stays behind the VS (south of it; the VS faces north)", len(behind) >= 0.9 * len(vs), behind=len(behind), of=len(vs))
-    trig = s.wait_event("lp1_log", since=seq, timeout=3, text="*uOm8318*triggered*")
-    done = s.wait_event("lp1_log", since=seq, timeout=3, text="*vs board: the ride-in took*")
+    trig = s.wait_event("lp1_log", since=seq, timeout=10, text="*uOm8318*triggered*")
+    done = s.wait_event("lp1_log", since=seq, timeout=10, text="*vs board: the ride-in took*")
     s.check("uOm8318 sees the VS when the ride-in ends (LP1: 1.81 s after E), not at its start", trig.get("ok") and done.get("ok")
             and abs(trig["event"]["t"] - done["event"]["t"]) < 0.2, trig=trig.get("event"), done=done.get("event"))
-    hint = s.wait_event("lp1_log", since=seq, timeout=4, text="*you got into uVs00: hint 1/5*")
+    hint = s.wait_event("lp1_log", since=seq, timeout=10, text="*you got into uVs00: hint 1/5*")
     if hint.get("ok") and done.get("ok"):
         dt = hint["event"]["t"] - done["event"]["t"]
         s.number("vs_yours_to_hint_s", round(dt, 2), " s (LP1 1.26)")

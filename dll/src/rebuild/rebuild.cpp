@@ -38,9 +38,19 @@ static LiveUnit g_camera;  // uCtrlCamera seen by the camera update this frame
 static uint8_t* LiveCamera() { uint8_t* c = g_camera.raw(); return c && g_camera.is(c) ? c : nullptr; }
 
 static volatile DWORD g_cameraTick;  // GetTickCount of the last camera update (dev door: is g_camera still live?)
-void NoteCamera(void* cam) { g_camera.set(cam); g_cameraTick = GetTickCount(); }
+static volatile LONG g_gameFrame, g_cameraFrame;
+void NoteFrame() { InterlockedIncrement(&g_gameFrame); }
+void NoteCamera(void* cam) { g_camera.set(cam); g_cameraTick = GetTickCount(); g_cameraFrame = g_gameFrame; }
 void* Camera() { return LiveCamera(); }
-void* CameraIfFresh() { void* c = LiveCamera(); return c && GetTickCount() - g_cameraTick < 500 ? c : nullptr; }
+// Turbo3 2026-12-23: old = more than 0.5 s AND more than 2 game frames without a camera update. By the clock alone one long
+// frame (PC at 100 %: 0.6 .. 1.2 s) said "not in gameplay" for a frame: the mission code, the HUD and the door lost the
+// player (s104 "--near needs your character", "spawn uAk09: not in gameplay")
+void* CameraIfFresh() {
+    void* c = LiveCamera();
+    if (!c) return nullptr;
+    DWORD age = GetTickCount() - g_cameraTick;
+    return age < 500 || (age < 10000 && g_gameFrame - g_cameraFrame <= 2) ? c : nullptr;
+}
 
 // raw camera state for working out situations (logged by the camera sampler)
 void LogCameraState() {
