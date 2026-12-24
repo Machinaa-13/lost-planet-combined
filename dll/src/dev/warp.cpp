@@ -42,6 +42,7 @@
 bool Lp1SetTable(const std::string& tables);  // lp1_redirect.cpp
 std::string Lp1CurrentTable();
 
+extern volatile LONG g_lpcAreaMoveOn;   // hooks.cpp [Dev] HookThreads: hooks on other threads while this runs (team/locks)
 namespace {
 
 // ---------------------------------------------------------------- game addresses
@@ -996,6 +997,7 @@ void __fastcall hkAreaExit(BYTE* self, void* edx) {
 }
 
 void __fastcall hkAreaMove(BYTE* self, void* edx) {
+    struct On { On() { g_lpcAreaMoveOn = 1; } ~On() { g_lpcAreaMoveOn = 0; } } on;
     Lp2LockSnap lockSnap;   // Hang 2026-11-25: a lock our frame work leaks is given back before LP2's update
     rb::NoteFrame();   // Turbo3 2026-12-23: how old the camera is, in frames (rb::CameraIfFresh)
     DkGameThread();   // DebugKit 2026-11-29: the spike watch samples this thread in late frames

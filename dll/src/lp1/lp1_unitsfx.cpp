@@ -160,6 +160,12 @@ volatile LONG g_playerRunning = 0;            // your character moves at LP1's r
 float g_runSpeed = 250.f;                     // "runspeed <cm/s>" row
 std::map<u8*, HumPlay> g_humPlay;
 std::map<std::string, unsigned> g_humActs;    // census "who mode step sub mot" -> count (logged at the unload)
+// Squad7 team/locks 2026-12-24: hit / act hooks write it from LP2's move workers too (hkHumHit: 2 threads seen; it
+// was outside Crash4's WkLock): every write through here
+void HumAct(const char* k, bool capped = true) {
+    WkLock l;
+    if (!capped || g_humActs.size() < 400 || g_humActs.count(k)) g_humActs[k]++;
+}
 unsigned g_humSeN, g_humStarts, g_humFootSe, g_runSteps;
 unsigned g_humHits, g_humHitNone, g_humHitLogged, g_healSe;   // Sound11 2026-11-30: HM_COMMON_00 hit / heal SEs
 double g_humNow;                              // the last frame's time (mission clock)
@@ -559,11 +565,12 @@ void OnUnload(const char*) {
     ReleaseAll();
     g_banks.clear(); g_classes.clear(); g_stage.clear(); g_floor = Floor();
     g_akType.clear(); g_akrid.clear(); g_drop.clear(); g_unitMot.clear(); g_death.clear(); g_akLife.clear(); g_subst.clear();
-    if (!g_humActs.empty()) {   // Sound8 2026-11-28: census of the act / motion changes of you and the squad
+    std::map<std::string, unsigned> acts;
+    { WkLock l; acts.swap(g_humActs); }
+    if (!acts.empty()) {   // Sound8 2026-11-28: census of the act / motion changes of you and the squad
         std::string a;
-        for (auto& kv : g_humActs) { char b[64]; _snprintf_s(b, _TRUNCATE, " [%s]:%u", kv.first.c_str(), kv.second); a += b; }
+        for (auto& kv : acts) { char b[64]; _snprintf_s(b, _TRUNCATE, " [%s]:%u", kv.first.c_str(), kv.second); a += b; }
         Log("lp1 unitsfx: human acts (who mode step sub LP2motion -> LP1motion):%s", a.c_str());
-        g_humActs.clear();
     }
     Log("lp1 unitsfx: human action sounds: %u LP1 motions started, %u SE requests; grapple wire %u; bullet hits %u (%u without an LP1 material), on units %u",
         g_humStarts, g_humSeN, g_wireN, g_impacts, g_impactNoMat, g_unitHits);
@@ -682,7 +689,7 @@ void WireStop(u8* human, HumPlay& H, const char* why) {
     StopOwned(g_anchorBank, 14, (int)(uintptr_t)human);
     char k[48];
     _snprintf_s(k, _TRUNCATE, "wire 14 stop (%s)", why);
-    if (g_humActs.size() < 400 || g_humActs.count(k)) g_humActs[k]++;
+    HumAct(k);
 }
 void AnchorFrame(u8* human, HumPlay& H, char who, int mode, int step, int mot, bool motChanged) {
     if (g_anchorBank.empty()) return;
@@ -722,7 +729,7 @@ void AnchorFrame(u8* human, HumPlay& H, char who, int mode, int step, int mot, b
     else if (cur == 8 && prev >= 1 && prev <= 6) req = 12;
     char k[48];
     _snprintf_s(k, _TRUNCATE, "%c anchor %d -> %d (WP_0000 %d)", who, prev, cur, req);
-    if (g_humActs.size() < 400 || g_humActs.count(k)) g_humActs[k]++;
+    HumAct(k);
     // Sound10 2026-11-29 (m01-AU07: LP1's MT_GLASS 6 in s223 is the anchor hitting the glass hatch; LP1's MT_METAL 6 x
     // ~9 per tour are anchor hits too): LP1's anchor sticking (uWp00 0x0084A600) finds the surface's material with a ray
     // +-50 cm along the shot (0x007024A0) and plays 0x0068E930(material, 0x600, 0.8, anchor): the stage's material bank
@@ -931,7 +938,7 @@ void HumanFrame(double now, float dt) {
                 lp1 = H.mot == 0x104 ? 0xB0 : 0xB1;
             char k[48];
             _snprintf_s(k, _TRUNCATE, "%c %d %X %d %X -> %X", who, rno[0], rno[1], rno[2], mot, lp1 < 0 ? 0xFFFF : lp1);
-            if (g_humActs.size() < 400 || g_humActs.count(k)) g_humActs[k]++;
+            HumAct(k);
             if (g_actLog && who == 'P') Log("lp1 unitsfx: act %s (frame %.1f)", k, fr);   // Sound12 ([LP1Test] ActLog)
             if (lp1 >= 0) HumBegin(u, H, lp1, real ? fr : start, real, now);
             H.mode = rno[0]; H.step = rno[1]; H.sub = rno[2]; H.mot = mot;
@@ -944,7 +951,7 @@ void HumanFrame(double now, float dt) {
                 H.dropping = false;
                 char k[48];
                 _snprintf_s(k, _TRUNCATE, "S drop landing -> 14");
-                g_humActs[k]++;
+                HumAct(k, false);
                 HumBegin(u, H, 0x14, 0.f, false, now);
             } else if (now - H.at > 8.0) H.dropping = false;
             H.lastY = y;
@@ -1021,7 +1028,7 @@ void __fastcall hkHumHit(u8* self, void* edx, u8* hit, u8* att) {
     if (PlayAt(K->se3, req, p)) g_humHits++;
     char k[48];
     _snprintf_s(k, _TRUNCATE, "%c hit -> HM_COMMON_00 %d", who, req);
-    if (g_humActs.size() < 400 || g_humActs.count(k)) g_humActs[k]++;
+    HumAct(k);
 }
 
 // ---------------------------------------------------------------- Sound9 2026-11-29: debris contacts (s104 MT_HAVOK_ROCK)
@@ -1311,7 +1318,7 @@ void __fastcall hkVsHit(u8* self, void* edx, u8* hit) {
     if (req >= 0 && PlayAt(g_vsHitBank, req, p)) g_vsHitSe++;
     char k[48];
     _snprintf_s(k, _TRUNCATE, "VS hit kind %X%s -> VS_COMMON %d", kind, early ? " (early)" : "", req);
-    if (g_humActs.size() < 400 || g_humActs.count(k)) g_humActs[k]++;
+    HumAct(k);
 }
 
 // ---------------------------------------------------------------- Sound9 2026-11-29: VS motion SEs
@@ -1375,7 +1382,7 @@ void VsDeathFrame(u8* u, double now) {
         }
         char k[48];
         _snprintf_s(k, _TRUNCATE, "VS death step %X", step);
-        if (g_humActs.size() < 400 || g_humActs.count(k)) g_humActs[k]++;
+        HumAct(k);
     }
     if (L.loopUntil > 0 && now >= L.loopUntil) {   // LP1 stops it by its 150-frame timer only (LP2o: the act moves on to mode 0xA first)
         if (BYTE* r = BankRes(g_vsDieBank)) Lp1SoundLoopHold(r, g_vsDieLoop, (int)(intptr_t)u, false);
@@ -1774,7 +1781,7 @@ void Lp1UnitSfxSquadAct(int handle, unsigned act, const float* target) {
     if (lp1 < 0) return;
     char k[48];
     _snprintf_s(k, _TRUNCATE, "S script %04X -> %X", act, lp1);
-    g_humActs[k]++;
+    HumAct(k, false);
     HumBegin(u, H, lp1, 0.f, false, now);
 }
 
@@ -1791,7 +1798,7 @@ void Lp1UnitSfxHealBegin(void* unit) {
     if (PlayAt(K->se3, 0x20, p)) g_healSe++;
     char k[48];
     _snprintf_s(k, _TRUNCATE, "%c heal begin -> HM_COMMON_00 32", who);
-    if (g_humActs.size() < 400 || g_humActs.count(k)) g_humActs[k]++;
+    HumAct(k);
 }
 
 // GreenEye 2026-11-28: one of an LP1 Akrid's own SE slots (0 = its class bank, 3 = AK_COMMON_00; unitsfx.txt "akrid"
