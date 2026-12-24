@@ -178,6 +178,40 @@ def held_static(el2, lel=None):
     return cyc == 0 and cycr == 0 and pause == 0 and pauser == 0
 
 
+# Cine14 2026-12-24: LP1 header layer 1 = draw pass 10, after the screen filters of pass 9 (tone map, level correct): such sprites
+# are not exposed nor graded. The DLL ([LP1Test] FxLatePass) takes draw block byte 1 = 4 as "after the grade" (LP2 pass 16). d22x01
+# f712: the dark puffs (15_s) were 2x too bright in pass 11 (42,56,62), LP1 (21,26,26), now (26,30,30).
+# LP1FX_LATE = d22 (default: the d22x0? scenes; d70000 / d11x00's breath sets were tuned without it) | all | 0
+LATE = os.environ.get("LP1FX_LATE", "d22")
+
+
+# LP1's picture keeps values above white after the exposure (a cloud over the breath, which is several times over white, stays
+# white); ours is clamped before pass 16, the cloud greyed the core (d22x01 f305: 137, LP1 234, without the cloud 235). Such a
+# cloud is drawn first instead (pass 11, behind the breath), its brightness divided by the scene's exposure: file -> factor
+LATE_UNDER = {"d22x01_15_s_g3": 1 / 2.59}   # building_smk1, f175-365
+
+
+def late_under(name, lst):
+    k = LATE_UNDER.get(name[:-4].lower()) if LATE != "0" else None
+    for el in lst if k else ():
+        if getattr(el, "lp1_layer", None) == 1 and el.blocks[1]:
+            b = bytearray(el.blocks[1])
+            b[1] = 2   # pass 11 (the whole set's file, written before, marked the same element)
+            struct.pack_into("<2f", b, 0x18, *(v * k for v in struct.unpack_from("<2f", b, 0x18)))
+            el.blocks[1] = bytes(b)
+            el.lp1_layer = 3   # LP1's first pass: X.draw_order's farthest band
+
+
+def late_pass(demo, lst):
+    if LATE == "0" or (LATE != "all" and not demo.startswith(LATE)):
+        return
+    for el in lst:
+        if getattr(el, "lp1_layer", None) == 1 and el.blocks[1] and len(el.blocks[1]) >= 0x18 and el.kinds[1] != 10:
+            b = bytearray(el.blocks[1])
+            b[1] = 4
+            el.blocks[1] = bytes(b)
+
+
 def convert_demo(demo, game, log=print, lpc_out=None):
     lpc = os.path.join(game, "lpc")
     lpc_in = lpc
@@ -212,7 +246,9 @@ def convert_demo(demo, game, log=print, lpc_out=None):
     gpu = []             # Cine4 2026-11-25: "<efl> i,j": elements converted from LP1 type-9 GPU flakes, per written file
 
     def put(name, lst):  # one demo .efl (+ its gpu line: lp1_fx sizes these flakes by [Display] WeatherParticles)
+        late_under(name, lst)
         lst = X.draw_order(lst)
+        late_pass(demo, lst)
         cv.write(X.PREFIX + "demo" + B + demo + B + name, L.build(lst))
         idx = [str(i) for i, e in enumerate(lst) if getattr(e, "lp1_gpu", False)]
         if idx:
