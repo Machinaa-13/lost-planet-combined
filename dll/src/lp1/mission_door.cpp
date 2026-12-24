@@ -30,10 +30,12 @@
 #include "lp1_npcaim.h"  // Gait 2026-11-08: mission npcaim
 #include "lp1_ledge.h"   // Ledge 2026-11-24: mission ledge
 #include "lp1_move.h"    // Ledge 2026-11-24: mission move
+#include "lp1_routenodes.h"   // Squad7 2026-12-23: mission routes
 
 namespace door {
 
 Json DemoCommand(const std::vector<std::string>& args, const std::string& agent);   // Cine 2026-11-03 (lp1_demo.cpp)
+Json GunsCommand(const std::vector<std::string>& args);  // Guns1 2026-12-23 (lp1_guns.cpp)
 Json ToughCommand(const std::vector<std::string>& args, const std::string& agent);  // Akfix 2026-11-24 (lp1_tough.cpp)
 Json GreenEyeCommand(const std::vector<std::string>& args, const std::string& agent);  // GreenEye 2026-11-28 (lp1_greeneye.cpp)
 Json ObjDmgCommand(const std::vector<std::string>& args, const std::string& agent);  // Crumble6 2026-11-29 (lp1_objdmg.cpp)
@@ -47,6 +49,7 @@ Json MissionCommand(const std::vector<std::string>& args, const std::string& age
     if (sub.empty() || sub == "status" || sub == "flags" || sub == "zones") return Lp1MissionJson(sub.empty() ? "status" : sub);
     if (sub == "doors") return Lp1DoorsJson();   // Hatch 2026-11-02
     if (sub == "ak10") return Ak10Command(args, agent);   // Ak10 2026-11-03: LP1 uAk10 status (lp1_ak10.cpp)
+    if (sub == "guns") return GunsCommand(args);   // Guns1 2026-12-23: LP1 machine gun / shotgun / VS gatling (lp1_guns.cpp)
     if (sub == "tough") return ToughCommand(args, agent);   // Akfix 2026-11-24: LP1 toughness / co-op health (lp1_tough.cpp)
     if (sub == "greeneye") return GreenEyeCommand(args, agent);   // GreenEye 2026-11-28: Green Eye break effects / SE / glow / shapes (lp1_greeneye.cpp)
     if (sub == "grapple") return Lp1GrappleJson();        // Squad2 2026-11-08: AI grapple spots / events (lp1_grapple.cpp)
@@ -56,6 +59,14 @@ Json MissionCommand(const std::vector<std::string>& args, const std::string& age
     if (sub == "lost") return LostCommand(args, agent);     // Crumble6 2026-11-30: LP1 lost-target rule (lp1_lost.cpp)
     if (sub == "knock") return KnockCommand(args, agent);   // Hybrid1 2026-12-08: knock-down rule + counts (lp1_knock.cpp)
     if (sub == "hitside") return HitSideCommand(args, agent);   // Roof105 2026-12-06: LP1 same-side contacts (lp1_hitside.cpp)
+    if (sub == "routes") {   // Squad7 2026-12-23: LP1 marked route nodes (lp1_routenodes.cpp)
+        unsigned c[5] = {};
+        Lp1RouteCounters(&c[0], &c[1], &c[2], &c[3], &c[4]);
+        Json j = Json::Object();
+        j["ok"] = true; j["on"] = Lp1RouteOn(); j["conds"] = (double)c[0]; j["conds_yes"] = (double)c[1];
+        j["points"] = (double)c[2]; j["points_missed"] = (double)c[3]; j["to_player"] = (double)c[4]; j["run_vetoes"] = (double)Lp1RouteVetoes();
+        return j;
+    }
     if (sub == "odds") return Lp1OddsCommand(args);              // Odds 2026-11-08: rotors, damage gates, deaths (lp1_odds.cpp)
     if (sub == "ledge") {   // Ledge 2026-11-24: ledge rappel rim status (lp1_ledge.cpp)
         Json r = Json::Object();

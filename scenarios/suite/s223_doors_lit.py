@@ -48,6 +48,20 @@ def door_y(s, at):
     return None
 
 
+def door_rest(s, at, limit=15.0):
+    """door_y once it has stopped moving: the same height four times in a row, 0.5 s apart, for at most <limit> s.
+    A busy train caught the tower door at 2424.6 on its way down to 2371 (2026-12-23)"""
+    last, same = door_y(s, at), 0
+    for _ in range(int(limit / 0.5)):
+        s.sleep(0.5)
+        y = door_y(s, at)
+        same = same + 1 if None not in (y, last) and abs(y - last) < 0.1 else 0
+        last = y
+        if same >= 3:
+            break
+    return last
+
+
 def rule(s, name, at, yaw):
     """the lights at LP1's light point of the door (the joint at its hinge edge)"""
     t = math.radians(yaw)
@@ -72,7 +86,7 @@ def run(s):
     s.cleanups.append(lambda: s.call("write", "shot.hideHud", 0))
 
     s.teleport(*SHUTS, settle=4.0)
-    y = door_y(s, VIEWS[0][1])
+    y = door_rest(s, VIEWS[0][1])
     s.check("the tower door is shut", y is not None and abs(y - VIEWS[0][1][1]) < 5, height=y, shut=VIEWS[0][1][1])
     keep = rule(s, *VIEWS[0][:3])
     s.check("1. the closed door's shadow light still dims the 0x2000 lights", bool(keep) and max(keep) < 0.9, keep=sorted(set(keep)))

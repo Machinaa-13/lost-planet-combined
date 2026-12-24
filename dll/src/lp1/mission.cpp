@@ -1088,6 +1088,7 @@ void Lp1MissionInstall() {
     { void Lp1Wp03Install(); Lp1Wp03Install(); }   // Wp03 2026-12-02: LP1's energy gun as LP2's own uWp03 (lp1_wp03.cpp), [LP1Test] EnergyGun
     { void Lp1BanderoInstall(); Lp1BanderoInstall(); }   // Bandero 2026-12-10: Bandero's pistol = uWp0C variant 0x0B (lp1_bandero.cpp), [LP1Test] Bandero
     { void Lp1LoadoutInstall(); Lp1LoadoutInstall(); }   // Loadout1 2026-12-08: LP1's start loadout at a mission start / Retry, carried across stages (lp1_loadout.cpp), [Rules] Loadout
+    { void Lp1NadesInstall(); Lp1NadesInstall(); }       // Nades 2026-12-23: LP1 stages: hand grenades count throws, 10 a pack, 20 at most (lp1_nades.cpp), [LP1Test] GrenadeThrows
     { void Lp1PickupsInstall(); Lp1PickupsInstall(); }   // Pickup 2026-11-26: LP1 stages: finite MG rounds, LP1's same-weapon pickup rule, uWp08 pickups as uWp15 (lp1_pickups.cpp)
     { void Lp1BaseMapsInstall(); Lp1BaseMapsInstall(); }   // SnowCover 2026-11-28: LP1's per-placement base maps (snowy wrecks, drums, target marks) + ground pickups lit as objects (lp1_basemaps.cpp), [LP1Test] BaseMaps / PickupLight
     { void Lp1PickupLookInstall(); Lp1PickupLookInstall(); }   // SnowCover2 2026-11-28: ground weapons / target marks solid near the camera (lp1_pickuplook.cpp), [LP1Test] PickupSolid
@@ -1105,6 +1106,7 @@ void Lp1MissionInstall() {
     { void Lp1Ak09RunInstall(); Lp1Ak09RunInstall(); }   // Squad6 2026-11-26: s223 tutorial Akrid entrance act (lp1_ak09run.cpp), [LP1Test] Ak09EntranceAct
     { void Lp1HitSideInstall(); Lp1HitSideInstall(); }   // Roof105 2026-12-06: LP1's same-side contact rule, Akrid volumes never touch Akrid (lp1_hitside.cpp), [LP1Test] Lp1HitSide
     { void Lp1ToughInstall(); Lp1ToughInstall(); }       // Akfix 2026-11-24: LP1 time-to-kill + co-op health per unit, LP1 stages only (lp1_tough.cpp), [LP1Test] Toughness
+    { void Lp1GunsInstall(); Lp1GunsInstall(); }         // Guns1 2026-12-23: LP1 machine gun / shotgun / VS gatling, LP1 stages only (lp1_guns.cpp), [LP1Test] GunsLp1
     { void Lp1GreenEyeInstall(); Lp1GreenEyeInstall(); }   // GreenEye 2026-11-28: Green Eye break effects / SE / glow / shapes (lp1_greeneye.cpp), [LP1Test] GreenEyeFx / GreenEyeSe / GreenEyeGlow / GreenEyeShapes
     { void Lp1TengInstall(); Lp1TengInstall(); }         // Thermal: THERMAL ENERGY host rule, LP1 drain / heal / empty gauge (lp1_teng.cpp), [Rules] ThermalEnergy
     { void Lp1LedgeInstall(); Lp1LedgeInstall(); }       // Ledge 2026-11-24: ledge rappel, the wire catches the rim (lp1_ledge.cpp), [LP1Test] LedgeRim
@@ -1842,3 +1844,96 @@ int Lp1MissionNumber() { std::lock_guard<std::recursive_mutex> l(g_lock); return
 std::string Lp1MissionNextStage() { std::lock_guard<std::recursive_mutex> l(g_lock); return g_loaded && g_st.lastOfMission ? g_st.nextStage : std::string(); }   // Roar6 2026-12-23
 void* Lp1MissionPlayer() { return Me(); }
 int Lp1MissionRespawns() { return g_respawns; }   // Roar7 2026-12-23 (lp1_loadout.cpp: LP2's respawn gets the Retry's set)
+
+// ---------------------------------------------------------------- co-op (CoopSync 2026-12-23)
+// The host's load decision state goes with its stage order (lp1_coop.cpp), so a guest's OnStageLoaded decides the same
+// way (mission start / jump / retry, the flags carried, the checkpoint): "key=value" lines, numbers in hex.
+static std::string HexWords(const unsigned* w, int n) { std::string s; char b[12]; for (int i = 0; i < n; i++) { _snprintf_s(b, _TRUNCATE, "%s%x", i ? "," : "", w[i]); s += b; } return s; }
+static void ReadWords(const std::string& v, unsigned* w, int n) { const char* p = v.c_str(); for (int i = 0; i < n && *p; i++) { w[i] = strtoul(p, (char**)&p, 16); if (*p == ',') p++; } }
+static std::string Fl(float f) { char b[32]; _snprintf_s(b, _TRUNCATE, "%.3f", f); return b; }
+
+std::string Lp1MissionCoopState() {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    std::string s;
+    auto kv = [&](const char* k, const std::string& v) { s += std::string("m.") + k + "=" + v + "\n"; };
+    kv("mission", std::to_string(g_missionNo));
+    kv("cleared", g_cleared ? "1" : "0");
+    kv("global", HexWords(g_flags.global, 8));
+    kv("flags", HexWords(g_flags.mission, 16));
+    kv("cp", g_cp.valid ? "1" : "0");
+    if (g_cp.valid) {
+        kv("cp.stage", g_cp.stage);
+        kv("cp.from", g_cp.from);
+        kv("cp.pos", Fl(g_cp.pos[0]) + "," + Fl(g_cp.pos[1]) + "," + Fl(g_cp.pos[2]) + "," + Fl(g_cp.angle));
+        kv("cp.global", HexWords(g_cp.flags.global, 8));
+        kv("cp.flags", HexWords(g_cp.flags.mission, 16));
+        std::string w;
+        for (int g : g_cp.woken) w += (w.empty() ? "" : ",") + std::to_string(g);
+        kv("cp.woken", w);
+    }
+    kv("jump", g_jump.active ? "1" : "0");
+    if (g_jump.active) {
+        kv("jump.stage", g_jump.stage);
+        kv("jump.pos", Fl(g_jump.pos[0]) + "," + Fl(g_jump.pos[1]) + "," + Fl(g_jump.pos[2]) + "," + Fl(g_jump.angle));
+        kv("jump.haspos", g_jump.hasPos ? "1" : "0");
+        kv("jump.why", g_jump.why);
+    }
+    return s;
+}
+
+void Lp1MissionCoopApply(const std::map<std::string, std::string>& m, const char* why) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    auto get = [&](const char* k) { auto it = m.find(std::string("m.") + k); return it == m.end() ? std::string() : it->second; };
+    auto pos = [](const std::string& v, float* p, float* a) { sscanf_s(v.c_str(), "%f,%f,%f,%f", &p[0], &p[1], &p[2], a); };
+    if (get("mission").empty()) return;
+    g_missionNo = atoi(get("mission").c_str());
+    g_cleared = get("cleared") == "1";
+    g_panel = false;
+    ReadWords(get("global"), g_flags.global, 8);
+    ReadWords(get("flags"), g_flags.mission, 16);
+    g_cp = Checkpoint();
+    if (get("cp") == "1") {
+        g_cp.valid = true;
+        g_cp.stage = get("cp.stage");
+        g_cp.from = get("cp.from");
+        pos(get("cp.pos"), g_cp.pos, &g_cp.angle);
+        ReadWords(get("cp.global"), g_cp.flags.global, 8);
+        ReadWords(get("cp.flags"), g_cp.flags.mission, 16);
+        std::string w = get("cp.woken");
+        for (const char* p = w.c_str(); *p;) { g_cp.woken.insert((int)strtol(p, (char**)&p, 10)); if (*p == ',') p++; else break; }
+    }
+    g_jump = Jump();
+    if (get("jump") == "1") {
+        g_jump.active = true;
+        g_jump.stage = get("jump.stage");
+        pos(get("jump.pos"), g_jump.pos, &g_jump.angle);
+        g_jump.hasPos = get("jump.haspos") == "1";
+        g_jump.at = Now();
+        g_jump.why = get("jump.why");
+    }
+    Event("co-op: the host's mission state for %s: mission %d, checkpoint %s, jump %s", why, g_missionNo,
+          g_cp.valid ? g_cp.from.c_str() : "none", g_jump.active ? g_jump.why.c_str() : "none");
+}
+
+// CoopSync 2026-12-23 (step 2): the host's mission clear for its guests. Cleared = the clear reached this stage's mission
+// code (g_cleared; a Construct end doesn't count); the guest's clear sets the same bit LP1's clear sets (mission [15]
+// bit 31, as door "mission clear"), so everything after it (Action Report, demos, InterMission, LP1 voice) runs as solo.
+bool Lp1MissionCoopCleared(int* mission, std::string* stage) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    if (!g_loaded) return false;
+    if (mission) *mission = g_st.mission;
+    if (stage) *stage = g_st.name;
+    return g_cleared && !g_profileClear;
+}
+bool Lp1MissionCoopClear(const char* why, std::string* err) {
+    {
+        std::lock_guard<std::recursive_mutex> l(g_lock);
+        if (!g_loaded) { if (err) *err = "no LP1 stage loaded"; return false; }
+        if (g_cleared) return true;
+    }
+    unsigned o = 0, n = 0;
+    std::string w;
+    if (!Lp1MissionFlagNow(15, 31, 1, &o, &n, &w)) { if (err) *err = w; return false; }
+    Event("co-op: the host cleared the mission (%s): the clear here too", why);
+    return true;
+}
