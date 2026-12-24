@@ -10,10 +10,10 @@ import _aim  # noqa: E402
 
 RULES = {"EnemySenses": "Normal", "EnemySpeed": "Normal", "EnemyDamage": "Normal", "AkridSize": "Normal", "WeakSpots": "Normal",
          "Ammo": "Normal", "FireRate": "Normal", "BlastSize": "Normal", "VsArmor": "Normal", "Gravity": "Normal", "LifeSteal": "Off",
-         "RespawnTime": "Normal", "EnemyAggression": "Normal"}
+         "RespawnTime": "Normal", "EnemyAggression": "Normal", "VsEnergy": "Normal", "HoverTime": "Normal"}
 SHORT = {"EnemySenses": "senses", "EnemySpeed": "speed", "EnemyDamage": "damage", "AkridSize": "size", "WeakSpots": "weak",
          "Ammo": "ammo", "FireRate": "rate", "BlastSize": "blast", "VsArmor": "armor", "Gravity": "gravity", "LifeSteal": "steal",
-         "RespawnTime": "respawn", "EnemyAggression": "aggro"}
+         "RespawnTime": "respawn", "EnemyAggression": "aggro", "VsEnergy": "vsEnergy", "HoverTime": "hover"}
 
 
 def setup(s, god=True):
@@ -136,10 +136,13 @@ def drops(s, key, want, sec, refill=None):
     return out
 
 
-def ring_shots(s, a, key, sec=0.8):
-    """fires at the enemy from 8 sides: Counter of its life drops (one bullet each)"""
-    tot = collections.Counter()
-    for ang in range(0, 360, 45):
+def ring_shots(s, a, key, sec=0.8, enough=0, limit=90):
+    """Fires at the enemy from 8 sides: Counter of its life drops (one bullet each). With <enough>: goes on, from the sides
+    that hit something other than its hide, until two different drops were each seen that often (at most <limit> s). An
+    enemy that turned can leave one round with a single hit on the glowing back (trains 183533 / 184413, 2026-12-23)."""
+    tot, best, t1 = collections.Counter(), collections.Counter(), time.time()
+
+    def side(ang):
         p = pos(s, a)
         s.teleport(p[0] + 700 * math.sin(math.radians(ang)), p[1] + 5, p[2] + 700 * math.cos(math.radians(ang)), settle=0.4)
         _aim.aim(s, [p[0], p[1] + 100, p[2]], tol=0.5)
@@ -149,8 +152,54 @@ def ring_shots(s, a, key, sec=0.8):
         while time.time() - t0 < sec:
             q = s.read(key)
             if q < l - 0.01:
-                tot[round(l - q, 1)] += 1
+                d = round(l - q, 1)
+                tot[d] += 1
+                if d > 10.5:
+                    best[ang] += 1
             l = q
             time.sleep(0.004)
         s.write("dev.fire", 0, undo=False)
+
+    def done():
+        return sum(1 for n in tot.values() if n >= enough) >= 2
+    for ang in range(0, 360, 45):
+        side(ang)
+    while enough and not done() and time.time() - t1 < limit:
+        for ang in [x for x, _ in best.most_common(2)] or range(0, 360, 45):
+            side(ang)
+        if not done():      # it may have turned: look at every side again
+            best.clear()
+            for ang in range(0, 360, 45):
+                side(ang)
     return dict(tot)
+
+
+def refill_grenades(s, n=375):
+    """LP2 counts one hand grenade as 100; an LP1 stage before this one leaves 10, which is a single throw"""
+    for i in range(7):
+        w = hand(s, i)
+        if w and (raw(s, w + 0x1C, "u32") >> 16) & 0xFF in range(0x15, 0x1A):
+            s.ok("write", "@0x%08X:u32" % (w + 0x20FC), n | (n << 16), unsafe=True)
+
+
+def ride(s, cls):
+    """spawns a Vital Suit, walks up and gets in (Q): its address"""
+    q = s.ok("spawn", cls)
+    x, _, z = [float(v) for v in q["new"].split(" at ")[1].split()[:3]]
+    for _ in range(3):
+        p = s.pos()
+        d = math.hypot(x - p[0], z - p[2]) or 1.0
+        s.teleport(x - (x - p[0]) / d * 160, p[1], z - (z - p[2]) / d * 160, settle=1.0)
+        s.write("dev.keys", 128, undo=False)
+        time.sleep(1.2)
+        s.write("dev.keys", 0, undo=False)
+        t0 = time.time()
+        while time.time() - t0 < 6:
+            me = [u for u in s.units("--raw") if u.get("you")]
+            if me and me[0]["class"] == cls:
+                time.sleep(3)
+                s.check("in the Vital Suit", True, you=cls)
+                return int(me[0]["addr"], 16), me[0]["ref"]
+            time.sleep(0.3)
+    s.check("in the Vital Suit", False)
+    raise RuntimeError("could not get into " + cls)

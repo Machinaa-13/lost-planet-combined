@@ -85,7 +85,11 @@ using Cond_t = unsigned(__fastcall*)(void* self, void* edx, u8* unit, int arg);
 Cond_t oCond;
 unsigned __fastcall hkCond(void* self, void* edx, u8* unit, int arg) {
     if (int a = unit ? ModsAttackAsk() : 0) return a > 0 ? 1u : 0u;   // Mods1 2026-12-23: ENEMY AGGRESSION, both campaigns
-    if (!unit || !Lp1BossStageUp()) return oCond(self, edx, unit, arg);
+    if (!unit || !Lp1BossStageUp()) {
+        unsigned r = oCond(self, edx, unit, arg);
+        ModsAttackAnswer(r != 0);
+        return r;
+    }
     unsigned attr = 0;
     __try {
         using V = unsigned(__fastcall*)(void*, void*);
@@ -93,7 +97,11 @@ unsigned __fastcall hkCond(void* self, void* edx, u8* unit, int arg) {
         attr = f(unit, nullptr);
     } __except (EXCEPTION_EXECUTE_HANDLER) { return oCond(self, edx, unit, arg); }
     int k = (attr & 0x17F77) ? 1 : 0;
-    if (g_on > 0) return Grant(k) ? 1u : 0u;
+    if (g_on > 0) {
+        bool yes = Grant(k);
+        ModsAttackAnswer(yes);
+        return yes ? 1u : 0u;
+    }
     unsigned r = oCond(self, edx, unit, arg);   // LP2's rule, counted the same way (A/B on LP1 stages)
     InterlockedIncrement(&g_asks[k]);
     InterlockedIncrement(r ? &g_granted[k] : &g_denied[k]);

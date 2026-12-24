@@ -5,13 +5,24 @@ NEEDS = "lp1 104"
 TAGS = ("modifiers", "mods1", "respawn")
 XFAIL = None
 
-import math
 import os
 import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _mods1 as M  # noqa: E402
+
+
+def bind(s):
+    """LP2's live key map (sPlanetPad +0xF50, 45 entries of 16 bytes from +8: bits, key, mouse id): entry 7 SHOT and 8
+    GRENADE listen to dev.keys2's 8 / 16 as keys for the test (LP2 asks mouse buttons another way)."""
+    pad = M.raw(s, 0x018DE7F4, "u32")
+    for i, vk in ((7, 1), (8, 2)):
+        for off, v in ((8, vk), (12, 0xFFFFFFFF)):
+            a = pad + 0xF50 + 8 + 16 * i + off
+            old = M.raw(s, a, "u32")
+            s.cleanups.append(lambda a=a, old=old: s.call("write", "@0x%X:u32" % a, old, unsafe=True))
+            s.ok("write", "@0x%X:u32" % a, v, unsafe=True)
 
 
 def die(s):
@@ -43,6 +54,7 @@ def run(s):
     M.setup(s)
     s.cleanups.append(lambda: s.write("dev.keys2", 0, undo=False))
     s.cleanups.append(lambda: s.call("mission", "gauge", "off"))
+    bind(s)
     s.ok("mission", "gauge", "on")
     r = {}
     for i, (v, o) in enumerate((("Normal", 0), ("Fast", 1), ("Slow", 2), ("Normal", 0))):
@@ -57,18 +69,7 @@ def run(s):
     s.party(False)
     s.ok("cheat", "god", "on")
     s.ok("cheat", "notarget", "on")
-    q = s.ok("spawn", "uVs00")
-    x, _, z = [float(v) for v in q["new"].split(" at ")[1].split()[:3]]
-    p = s.pos()
-    d = math.hypot(x - p[0], z - p[2]) or 1.0
-    s.teleport(x - (x - p[0]) / d * 160, p[1], z - (z - p[2]) / d * 160, settle=1.0)
-    s.write("dev.keys", 128, undo=False)
-    time.sleep(1.2)
-    s.write("dev.keys", 0, undo=False)
-    time.sleep(5)
-    me = [u for u in s.units("--raw") if u.get("you")][0]
-    s.check("in the Vital Suit", me["class"] == "uVs00", you=me["class"])
-    a = int(me["addr"], 16)
+    a, _ = M.ride(s, "uVs00")
 
     def guns():
         return [M.ammo(s, w)[0] for w in (M.raw(s, a + 0x1688 + 4 * i, "u32") for i in (0, 1)) if w]

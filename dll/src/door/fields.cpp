@@ -350,6 +350,7 @@ MODSF(senses) MODSF(speed) MODSF(damage) MODSF(size) MODSF(weak) MODSF(ammo) MOD
 MODSF(armor) MODSF(gravity) MODSF(steal) MODSF(hitsEnemy) MODSF(hitsArmor) MODSF(hitsWeak) MODSF(lastFactor) MODSF(lastShape)
 MODSF(stolen) MODSF(speedUnits) MODSF(speedOwn) MODSF(rateTicks) MODSF(blasts) MODSF(blastWas) MODSF(blastNow) MODSF(gravityCalls) MODSF(sized)
 MODSF(respawn) MODSF(respawns) MODSF(respawnWas) MODSF(respawnNow) MODSF(aggro) MODSF(asks) MODSF(asksYes)
+MODSF(vsEnergy) MODSF(vsSpends) MODSF(vsSaved) MODSF(hover) MODSF(hoverWas) MODSF(hoverNow)
 #undef MODSF
 #define MCF(n) bool GetMc_##n(double* v) { return MouseClipDoorGet(#n, v); }
 MCF(confine) MCF(simulateActive) MCF(simulateLoss) MCF(clipTest) MCF(clipMode) MCF(clipHeld) MCF(clipOurs) MCF(clipBy)
@@ -564,9 +565,15 @@ const Field kFields[] = {
     {"mods.respawns", nullptr, 0, T::Fn, 0, 0, false, "player", "deaths that wait for LP2's respawn", GetMods_respawns, NoSet},
     {"mods.respawnWas", nullptr, 0, T::Fn, 0, 0, false, "player", "the last one: LP2's shortest wait, seconds", GetMods_respawnWas, NoSet},
     {"mods.respawnNow", nullptr, 0, T::Fn, 0, 0, false, "player", "the last one: the wait in force, seconds", GetMods_respawnNow, NoSet},
-    {"mods.aggro", nullptr, 0, T::Fn, 0, 0, false, "player", "ENEMY AGGRESSION in force: 0 Normal 1 Calm 2 Relentless", GetMods_aggro, NoSet},
-    {"mods.asks", nullptr, 0, T::Fn, 0, 0, false, "player", "attack starts enemies asked for while it is not Normal", GetMods_asks, NoSet},
+    {"mods.aggro", nullptr, 0, T::Fn, 0, 0, false, "player", "ENEMY AGGRESSION in force: 0 Normal 1 Calm 2 Very calm", GetMods_aggro, NoSet},
+    {"mods.asks", nullptr, 0, T::Fn, 0, 0, false, "player", "attack starts enemies asked for", GetMods_asks, NoSet},
     {"mods.asksYes", nullptr, 0, T::Fn, 0, 0, false, "player", "of these, granted", GetMods_asksYes, NoSet},
+    {"mods.vsEnergy", nullptr, 0, T::Fn, 0, 0, false, "player", "VS ENERGY in force: 0 Normal 1 Half 2 Free", GetMods_vsEnergy, NoSet},
+    {"mods.vsSpends", nullptr, 0, T::Fn, 0, 0, false, "player", "times a suit of yours spent energy under VS ENERGY", GetMods_vsSpends, NoSet},
+    {"mods.vsSaved", nullptr, 0, T::Fn, 0, 0, false, "player", "energy it saved", GetMods_vsSaved, NoSet},
+    {"mods.hover", nullptr, 0, T::Fn, 0, 0, false, "player", "HOVER TIME in force: 0 Normal 1 Long 2 Very long", GetMods_hover, NoSet},
+    {"mods.hoverWas", nullptr, 0, T::Fn, 0, 0, false, "player", "your suit's last hover: LP2's time, ticks of 1/29.97 s", GetMods_hoverWas, NoSet},
+    {"mods.hoverNow", nullptr, 0, T::Fn, 0, 0, false, "player", "the time in force", GetMods_hoverNow, NoSet},
     {"teng.mode", nullptr, 0, T::Fn, 0, 0, false, "player", "THERMAL ENERGY rule in force: 0 Normal (LP2), 1 LP1 drain, 2 Infinite ([Rules] ThermalEnergy; a co-op guest: the host's)", GetTeng_mode, NoSet},  // Thermal 2026-11-24
     {"teng.fromHost", nullptr, 0, T::Fn, 0, 0, false, "player", "1 = the rule came from the session host (co-op guest)", GetTeng_fromHost, NoSet},  // Thermal 2026-11-24
     {"teng.level", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 difficulty level for the drain (0 Easy .. 3 Extreme, from LP2's difficulty)", GetTeng_level, NoSet},  // Thermal 2026-11-24

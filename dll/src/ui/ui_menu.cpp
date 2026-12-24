@@ -244,9 +244,14 @@ const RuleDef kRules[] = {
     {L"RespawnTime", "RESPAWN TIME", {"Normal", "Fast", "Slow"}, 3, true,
      "How long you wait after a death before you can press fire to come back: 3 seconds, 1 (Fast) or 10 (Slow). Only where a death "
      "brings you back (Battle Gauge, co-op), not on the Mission Failed screen."},
-    {L"EnemyAggression", "ENEMY AGGRESSION", {"Normal", "Calm", "Relentless"}, 3, true,
-     "How readily enemies attack. Calm: one attack starts every 2.5 seconds, however many there are. Relentless: nobody "
-     "waits for the others. Their damage stays the same. Both campaigns; can be changed during the game."},
+    {L"EnemyAggression", "ENEMY AGGRESSION", {"Normal", "Calm", "Very calm"}, 3, true,
+     "How often enemies start an attack. Calm: one every 2.5 seconds at most, Very calm: one every 6 seconds, however many "
+     "there are. Their damage stays the same. Both campaigns; can be changed during the game."},
+    {L"VsEnergy", "VS ENERGY", {"Normal", "Half", "Free"}, 3, true,
+     "How much thermal energy the Vital Suit you ride uses up for running, hovering and its weapons. Hits you take still "
+     "cost energy. Both campaigns; can be changed during the game."},
+    {L"HoverTime", "HOVER TIME", {"Normal", "Long", "Very long"}, 3, true,
+     "Vital Suits that can hover stay in the air 2 or 4 times as long. Can be changed during the game."},
 };
 constexpr int kRuleN = sizeof(kRules) / sizeof(kRules[0]);
 int g_rule[kRuleN];
@@ -663,7 +668,7 @@ constexpr RuleCat kCats[] = {
     {"ENEMIES", {L"EnemyScaling", L"CoopHealthPerPlayer", L"CoopBotWeight", L"EnemyHitReactions", L"EnemySenses", L"EnemySpeed",
                  L"EnemyDamage", L"AkridSize", L"EnemyAggression"}},
     {"MOVEMENT", {L"Movement", L"Knockdowns", L"DoubleRoll", L"Gravity"}},
-    {"VITAL SUITS", {L"VsMovement", L"VsArmor"}},   // Mods1 2026-12-23
+    {"VITAL SUITS", {L"VsMovement", L"VsArmor", L"VsEnergy", L"HoverTime"}},   // Mods1 2026-12-23
     {"SPRINT", {L"Sprint", L"SprintOmni", L"SprintSwap", L"SprintTeng", L"LP2Dash"}},
     {"GRAPPLE", {L"GrappleRange", L"GrappleInAir", L"GrappleChain", L"GrappleAfterFlip", L"GrappleShoot"}},
 };
