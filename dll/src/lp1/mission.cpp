@@ -496,7 +496,7 @@ void Spawn(int g, const char* who, float floorY = NAN) {
         Event("%s: group %d re-armed: created again by %d ObjSet control(s)", who, g, n);
     }
     // Bosses whose LP2 class crashes when woken (uAk40: never placed by LP2 itself; its Havok part update calls through
-    // a non-body pointer ~1 s after the wake, EIP 0 from sHavok::setBodyPosition 0x00808670; Forge 2026-11-02):
+    // a non-body pointer ~1 s after the wake, EIP 0 from sHavok::setBodyLinearVelocity 0x00808670 (was named setBodyPosition); Forge 2026-11-02):
     // remove the sleeping unit first, wake the rest of the group, and put an LP2 unit in its place as the boss.
     std::vector<Boss*> standIns;
     for (auto& b : g_st.bosses) {
