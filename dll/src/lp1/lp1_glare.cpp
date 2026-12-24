@@ -5,6 +5,8 @@
 // knee, so neither can be keyed on LP2's own filters. This runs LP1's passes with LP1's numbers:
 //   bright pass (LP1 0x00595800, PS 0x488c8): b = h' / (h' + offset), h' = max(h - threshold, 0) of the unclipped HDR
 //     picture (LP1 HDR=HIGH keeps it in a 16-bit float target); w = 1 / max(1, max(b)); rgb = b w colour, a = w.  288 x 288
+//     with mEnableStarHSV (technique 8, PS 0x48ffc; d70000): the HSV saturation of b w += mStarHSV.y, at most 1. A grey has
+//     hue 0, so it turns slightly red, as in LP1.
 //   star (0x00596A90, PS 0x4f668): 256 x 256; per line `passes` rounds of 8 taps along the line, 1 screen pixel apart, x 8
 //     per round; weight = colour[passes - 1 - p][i] x attenuation^(k 8^p i) x (p + 1) / 2, k = (atan(pi / 8) + 0.1) x
 //     280 / (w + h) x 1.2; a tap 0.9 of the screen away or more counts 0; the lines are averaged.
@@ -65,12 +67,18 @@ VO vs(uint id : SV_VertexID) {
     o.uv = t; o.pos = float4(t * float2(2, -2) + float2(-1, 1), 0, 1); return o;
 }
 float3 Hdr(float2 uv) { return max(t0.SampleLevel(sPoint, uv, 0).rgb * compressDecode * relativeEncode, 0); }
-// a = (threshold, offset), b = colour
+// a = (threshold, offset), b = (colour, saturation shift)
 float4 ps_bright(VO i) : SV_Target {
     float3 h = max(Hdr(i.uv) - a.x, 0);
     h /= h + a.y;
     float w = 1 / max(max(h.r, max(h.g, h.b)), 1);
-    return float4(h * w * b.rgb, w);
+    h *= w;
+    float v = max(h.r, max(h.g, h.b)), c = v - min(h.r, min(h.g, h.b));
+    if (b.w != 0 && v > 0) {
+        float s = min(c / v + b.w, 1);
+        h = c > 0 ? v - (v - h) * (s * v / c) : float3(v, v * (1 - s), v * (1 - s));
+    }
+    return float4(h * b.rgb, w);
 }
 float4 ps_mean(VO i) : SV_Target {   // 2 x 2 taps, each over its own a; a.xy = step
     float3 c = 0;
@@ -227,10 +235,11 @@ void Pass(Ps ps, const Params& p, ID3D11RenderTargetView* to, UINT n, ID3D11Shad
 }
 void Pass(Ps ps, const Params& p, Tg to, Tg from) { Pass(ps, p, g_tg[to].rtv, kSize[to], &g_tg[from].srv, 1); }
 
-void Bright(ID3D11ShaderResourceView* scene, float thr, float ofs, const float* col) {
+void Bright(ID3D11ShaderResourceView* scene, float thr, float ofs, const float* col, float sat = 0.f) {
     Params p{};
     p.a[0] = thr; p.a[1] = ofs > 1e-4f ? ofs : 1e-4f;
     for (int i = 0; i < 3; i++) p.b[i] = col[i];
+    p.b[3] = sat;
     Pass(kBright, p, g_tg[kBr].rtv, kSize[kBr], &scene, 1);
 }
 
@@ -239,7 +248,7 @@ const float kChroma[8][3] = {{.5f, .5f, .5f}, {.8f, .3f, .3f}, {1.f, .2f, .2f}, 
                              {.2f, .2f, 1.f}, {.2f, .3f, .7f}, {.2f, .6f, .2f}, {.3f, .5f, .3f}};
 
 void Star(ID3D11ShaderResourceView* scene, const Lp1Glare& s, float w, float h) {
-    Bright(scene, s.starThreshold, s.starOffset, s.starColor);
+    Bright(scene, s.starThreshold, s.starOffset, s.starColor, s.starSat);
     Params none{};
     Pass(kCopy, none, kSs, kBr);
     // the fade along a line depends on the picture's size in LP1; a wider picture than 16:9 counts as 16:9 of its height

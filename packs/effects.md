@@ -5,15 +5,15 @@ Full list: `effects.csv`. Decompiles of these functions from the main Ghidra pro
 
 | | |
 |---|---|
-| Functions | 1213 (high 1121, medium 60, low 32) |
-| With a real name | 1127 |
+| Functions | 1214 (high 1123, medium 59, low 32) |
+| With a real name | 1129 |
 | Code size | 1035.7 KB |
 | Engine manual | `notes\engine\effects.md` |
 | Our DLL touches | 19 functions (8 hooked) |
 
 ## Classes (47)
 
-`uEffect` (476), `uEffect2D` (122), `uPlanetEffectVFR` (55), `sPlanetEffectVFR` (39), `uSimpleEffect` (35), `sEffect` (34), `rEffectStrip` (26), `uBaseEffect` (23), `rEffectList` (18), `uPlanetEffectVFRWeather` (18), `rEffect2D` (12), `uSampleBoidEffect` (12), `uEffectEmitter` (11), `uPlanetEffect2D` (11), `uPlanetEffectLaserSight` (11), `rEffectTessellation` (10), `uProjectionEffect` (10), `uPlanetEffectDoubleParentLine` (10), `uPlanetEffectTentacle` (9), `rEffectProvider` (8), `rEffectAnim` (7), `sPlanetEffectVFR::ImpactAreaFactor` (7), `cEfcMotSync` (7), `sPlanetEffectVFR::ImpactAreaCollection` (6), `uPlanetEffectEmitter` (5), `uPlanetEffectField` (5), `uPlanetEffectVFRWaterSurf` (5), `uPlanetSimpleEffect` (5), `uShellEffectLinear` (5), `rEffectProvider::EffectParam` (5), `rEffectProvider::EffectSet` (5), `rEffectProvider::INFO_EFFECT` (5), `uPlanetEffectFreezeCrush` (4), `uPlanetEffectUGenRandParent` (4), `rEffectProvider::EffectList` (4), `rEffectProvider::INFO_E2D` (4), `rEffectProvider::E2DGroup` (4), `uPlanetEffectVFRWeatherWaterSurfCol` (3), `rEffectProvider::E2DMaterial` (3), `rEffectProvider::INFO_PROV` (3), `cFSMCharacterBase::EffectSetParameter` (3), `cFSMCharacterBase::EffectSetResParameter` (3), `cEfcMotSync::SyncManageFactor` (2), `rEffectProvider::EffectMotSyncParam` (2), `rEffectProvider::EffectLODParam` (2), `cFSMCharacterBase::EffectSynchroSetParameter` (2), `rEffectProvider::INFO_BASE` (1)
+`uEffect` (477), `uEffect2D` (123), `uPlanetEffectVFR` (55), `sPlanetEffectVFR` (39), `uSimpleEffect` (35), `sEffect` (34), `rEffectStrip` (26), `uBaseEffect` (23), `rEffectList` (18), `uPlanetEffectVFRWeather` (18), `rEffect2D` (12), `uSampleBoidEffect` (12), `uEffectEmitter` (11), `uPlanetEffect2D` (11), `uPlanetEffectLaserSight` (11), `rEffectTessellation` (10), `uProjectionEffect` (10), `uPlanetEffectDoubleParentLine` (10), `uPlanetEffectTentacle` (9), `rEffectProvider` (8), `rEffectAnim` (7), `sPlanetEffectVFR::ImpactAreaFactor` (7), `cEfcMotSync` (7), `sPlanetEffectVFR::ImpactAreaCollection` (6), `uPlanetEffectEmitter` (5), `uPlanetEffectField` (5), `uPlanetEffectVFRWaterSurf` (5), `uPlanetSimpleEffect` (5), `uShellEffectLinear` (5), `rEffectProvider::EffectParam` (5), `rEffectProvider::EffectSet` (5), `rEffectProvider::INFO_EFFECT` (5), `uPlanetEffectFreezeCrush` (4), `uPlanetEffectUGenRandParent` (4), `rEffectProvider::EffectList` (4), `rEffectProvider::INFO_E2D` (4), `rEffectProvider::E2DGroup` (4), `uPlanetEffectVFRWeatherWaterSurfCol` (3), `rEffectProvider::E2DMaterial` (3), `rEffectProvider::INFO_PROV` (3), `cFSMCharacterBase::EffectSetParameter` (3), `cFSMCharacterBase::EffectSetResParameter` (3), `cEfcMotSync::SyncManageFactor` (2), `rEffectProvider::EffectMotSyncParam` (2), `rEffectProvider::EffectLODParam` (2), `cFSMCharacterBase::EffectSynchroSetParameter` (2), `rEffectProvider::INFO_BASE` (1)
 
 ## Singletons
 

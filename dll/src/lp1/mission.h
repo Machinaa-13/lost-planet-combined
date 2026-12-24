@@ -86,3 +86,5 @@ std::string Lp1MissionCoopState();
 void Lp1MissionCoopApply(const std::map<std::string, std::string>& kv, const char* why);
 bool Lp1MissionCoopCleared(int* mission, std::string* stage);   // CoopSync step 2: this stage's mission is cleared
 bool Lp1MissionCoopClear(const char* why, std::string* err);    // CoopSync step 2: a guest takes the host's clear
+std::string Lp1MissionCoopLive();   // CoopSync step 3: the host's live mission state ("s." lines, full)
+int Lp1MissionCoopApplyLive(const std::map<std::string, std::string>& kv, std::string* what);   // a guest takes it; returns changes

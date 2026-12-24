@@ -6,7 +6,7 @@ Full list: `motion.csv`. Decompiles of these functions from the main Ghidra proj
 | | |
 |---|---|
 | Functions | 480 (high 371, medium 78, low 31) |
-| With a real name | 457 |
+| With a real name | 458 |
 | Code size | 308.8 KB |
 | Engine manual | `notes\engine\units-and-characters.md`, `notes\motion.md` |
 | Our DLL touches | 5 functions (1 hooked) |
@@ -68,7 +68,6 @@ From `rebuild\hooks.csv`:
 
 | address | name | size | callers | evidence |
 |---|---|---|---|---|
-| `0x0078fba0` | `FUN_0078fba0` | 1366 | 1 | all 1 callers are Motion/Animation |
 | `0x006e19e0` | `FUN_006e19e0` | 170 | 1 | all 1 callers are Motion/Animation |
 | `0x006e1a90` | `FUN_006e1a90` | 90 | 1 | all 1 callers are Motion/Animation |
 | `0x0069d320` | `uCnsIK::vfunc_11` | 22 | 0 | class uCnsIK (class rule) |
@@ -88,6 +87,7 @@ From `rebuild\hooks.csv`:
 | `0x0071dab0` | `rChain::vfunc_06` | 6 | 0 | class rChain (class rule) |
 | `0x0071dad0` | `rChainCol::vfunc_06` | 6 | 0 | class rChainCol (class rule) |
 | `0x007504a0` | `rMotion::vfunc_06` | 6 | 0 | class rMotion (class rule) |
+| `0x00dd28b0` | `uScr::vfunc_09` | 5 | 0 | class uScr (parent uSwingModel) |
 
 ## Open questions
 

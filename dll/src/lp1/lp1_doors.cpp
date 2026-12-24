@@ -28,6 +28,7 @@
 #include <mutex>
 #include <string>
 #include <vector>
+const float* Lp1LightPointAt(const float* point);
 void Lp1LightPointSet(int slot, const float* from, const float* to);   // Doors1 2026-12-23: lp1_shadowlights.cpp
 bool Lp1VsDoorCylinder();   // VsMove2 2026-11-26: lp1_vsmove.cpp (the VS door-cylinder rule)
 
@@ -72,6 +73,7 @@ struct Door {
     int state = 0;            // 0 closed, 1 triggered (waiting LP1's delay), 3 open (hidden, no collision)
     double trigAt = 0;
     int force = -1;           // door command: -1 auto, 0 closed, 1 open
+    bool coopForced = false;  // CoopSync 2026-12-23: held open because the host's is open (a guest)
     bool hidden = false, flagSet = false;
     int pushes = 0;
     std::map<u8*, int> side;  // per pushed unit: which side of the door it was on (+1 / -1 local z)
@@ -745,7 +747,7 @@ void OnFrame(const char* stage, double now, float dt) {
     g_frames++;
     g_now = now;
     for (auto& d : g_doors) {
-        if (d.unit && (g_frames & 31) == 0 && !OnLine(d.lit ? kLitLine : kScrLine, d.unit)) {
+        if (d.unit && ((g_frames + d.n) & 31) == 0 && !OnLine(d.lit ? kLitLine : kScrLine, d.unit)) {
             Event("door %d: our unit %p is gone (area reloaded?); placing it again", d.n, d.unit);
             d.unit = nullptr; d.hidden = false; d.shown = -1;   // Hive2: the flipbook frame goes on again
         }
@@ -846,6 +848,8 @@ Json Lp1DoorsJson() {
             float y = 0, c[3] = {}; Rd(d.unit + 0x34, &y); for (int i = 0; i < 3; i++) Rd(d.unit + 0x210 + 4 * i, &c[i]);
             e["y"] = (double)y;
             Json q = Json::Array(); for (int i = 0; i < 3; i++) q.push(Json((double)c[i])); e["lp2_light_point"] = q;
+            const float* lp = Lp1LightPointAt(c);
+            Json u = Json::Array(); for (int i = 0; i < 3; i++) u.push(Json((double)lp[i])); e["light_point"] = u;   // the one used
         }
         e["state"] = st[d.state & 3];
         e["blocking"] = Blocking(d);
@@ -986,4 +990,47 @@ bool Lp1DoorIsOpen(int n) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     for (auto& d : g_doors) if (d.n == n) return d.state == 3;
     return false;
+}
+
+// CoopSync 2026-12-23 (step 3): doors for co-op. The host's door states ("n:state,..."; 0 closed, >0 opening / open)
+// go to its guests; a guest opens what the host opened (a closed door on one PC stops that player completely). Flag
+// doors follow the host's mission flags by themselves; the rest (static = broken open, near / vsgate / lift / sink) are
+// triggered here. Props never open.
+std::string Lp1DoorStatesText() {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    std::string s;
+    for (auto& d : g_doors) {
+        if (!d.unit) continue;
+        char b[24];
+        _snprintf_s(b, _TRUNCATE, "%s%d:%d", s.empty() ? "" : ",", d.n, d.state > 0 ? 1 : 0);
+        s += b;
+    }
+    return s;
+}
+int Lp1DoorFollowHost(const std::string& states) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    int opened = 0;
+    for (size_t i = 0; i < states.size();) {
+        size_t e = states.find(',', i);
+        if (e == std::string::npos) e = states.size();
+        int n = -1, st = 0;
+        if (sscanf_s(states.substr(i, e - i).c_str(), "%d:%d", &n, &st) == 2) {
+            for (auto& d : g_doors) {
+                if (d.n != n || !d.unit || d.kind == "flag" || d.kind == "prop") continue;   // static: s104's warehouse door, broken on the host
+                if (st > 0 && d.force != 1) {
+                    d.force = 1;   // held open as by the door command (a plain trigger is shut again by the door's own rule next frame)
+                    d.coopForced = true;
+                    Event("door %d (%s): open: the host's door is open (co-op)", d.n, d.kind.c_str());
+                    opened++;
+                } else if (st == 0 && d.coopForced) {   // the host's shut again (a near door behind the team): back to its own rule
+                    d.force = -1;
+                    d.coopForced = false;
+                    Event("door %d (%s): back to its own rule: the host's door is shut (co-op)", d.n, d.kind.c_str());
+                    opened++;
+                }
+            }
+        }
+        i = e + 1;
+    }
+    return opened;
 }

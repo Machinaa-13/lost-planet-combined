@@ -60,7 +60,7 @@ ALL = ["s" + s for s in ORDER]
 M0M1 = ["s104", "s111", "s223"]
 # per-stage extras the dev game has for Missions 0-3 only (doors, effects, LP1 look / interiors): the same set here
 MIS03 = ["s102", "s104", "s105", "s106", "s111", "s121", "s123", "s124", "s223"]   # = lp1_look_fit.json's stages
-DOOR_STAGES = ["s102", "s104", "s111", "s123", "s124", "s223"]
+DOOR_STAGES = ["s102", "s104", "s105", "s111", "s123", "s124", "s223"]
 # effects: Missions 2-3 first, then s223 s111 s104 (the order of the dev game's last runs: shared lists are last-wins)
 FX_STAGES = ["s102", "s105", "s106", "s121", "s123", "s124", "s223", "s111", "s104"]
 SQUAD = ["s223"]
@@ -134,6 +134,7 @@ STEPS = [
     ("objectives", "once", "lp1-port/lp1_objectives.py", [], None, "objectives for the Tab / Start screens"),
     ("hints", "once", "lp1-port/lp1_hints.py", [], None, "LP1 hint screens"),
     ("postarrow", "once", "lp1-port/lp1_postarrow.py", [], None, "LP1 arrow to the next data post (PostArrow)"),
+    ("hudart", "once", "lp1-port/lp1_hud.py", [], None, "LP1's classic HUD: pictures + tables (HudArt)"),
     ("intermission", "once", "lp1-port/lp1_intermission.py", [], None, "InterMission picture"),
     ("enemy_names", "once", "lp1-port/lp1_enemy_names.py", [], None, "enemy display names"),
     ("vs08", "once", "lp1-port/lp1_vs08.py", [], None, "the squad leader's VS (uVs08 on uVs00)"),
