@@ -118,6 +118,8 @@ def one_start(copy, label, xlive_src, do_save=False):
             done = wait(lambda: (lambda v: v if v in (3, 4) else None)(d(copy, "read", "custom.saveState").get("value")), 60, 1)
             res["save_state"] = {3: "done", 4: "failed"}.get(done, "no answer")
             time.sleep(3)
+            d(copy, "write", "custom.open", "0")   # saved already; close the loadout room (warp starts only from the title)
+            wait(lambda: d(copy, "read", "scene").get("scene") != "aCustomize", 30, 1)
             # then play on: a chapter start (the Continue line itself isn't pressed; warp starts the chapter)
             w = d(copy, "warp", "lp2", "1", "2")
             st = wait(lambda: (lambda s: s if s.get("state") in ("done", "failed") else None)(d(copy, "warp", "status")), 180, 3)
