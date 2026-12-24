@@ -32,6 +32,13 @@ std::vector<std::string> Split(const std::string& s, char c, size_t max) {
     return out;
 }
 
+int AlertId() {   // LP2's own alert box (sInfoManager 0x01852238: isReq +0x9F40, id +0x9F30); -2 = none
+    __try {
+        BYTE* info = *(BYTE**)0x01852238;
+        if (!info || !info[0x9F40]) return -2;
+        return *(int*)(info + 0x9F30);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return -2; }
+}
 int OfflineFlag() {   // sGameManager +0x25F: 1 = Connection Type Offline
     __try {
         BYTE* gm = *(BYTE**)0x018520C0;
@@ -94,6 +101,20 @@ void NetStatusFrame() {
         UiNotify(t.c_str(), UiNotifyKind::Error);
     }
     std::string scene = CurrentScene() ? CurrentScene() : "";
+    // Create Game / Quick Match on System Link or Online that LP2 answers with its own alert box (seen: 0x28 with
+    // Backend=Dummy, the lobby never opens): say why under it
+    static int s_alert = -2;
+    int al = scene == "aCampaign" ? AlertId() : -2;
+    if (al != s_alert) {
+        s_alert = al;
+        if (al != -2 && OfflineFlag() == 0) {
+            std::string why = NetCoopUnavailable();
+            if (!why.empty()) {
+                Log("net: aCampaign (LP2 alert 0x%X): %s", al, why.c_str());
+                UiNotify(why.c_str(), UiNotifyKind::Error);
+            }
+        }
+    }
     if (scene == g_scene) return;
     g_scene = scene;
     bool coop = scene == "aCampaignList" || (scene == "aCampaignLobby" && OfflineFlag() == 0);

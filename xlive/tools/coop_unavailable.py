@@ -9,8 +9,9 @@ One start of a claimed copy per case (start_copy.ps1), never touching Steam itse
     noapi    Backend=Steam with the copy's steam_api.dll link taken away (put back after; game\\LP2's untouched)
                                                                             -> "... steam_api.dll is missing ..."
 Measured per case: seconds from the first LPC.log line to "warp: profile loaded" (title, save read), xlive's status
-line, a solo warp to LP2 1-02 (must arrive), then door "coop host" (Connection Type -> System Link -> Create Game)
-and the one-sentence notice in LPC.log ("net: aCampaignLobby: ..."). LPCNet.ini is put back after every case.
+line, a solo warp to LP2 1-02 (must arrive), QUIT back to the title (our pause menu), then door "coop host"
+(Campaign -> System Link -> Create Game) and the one-sentence notice in LPC.log ("net: aCampaignList/Lobby: ..." or,
+when LP2 answers Create Game with its own alert box, "net: aCampaign (LP2 alert 0x28): ..."). LPCNet.ini is put back after every case.
 Exit 0 when every case passes.
 """
 import argparse
@@ -123,14 +124,31 @@ def run_case(copy, name):
         res["boot_s"] = round(ts(prof) - ts(first), 1) if prof and first else None
         res["profile"] = prof.split("] ", 1)[-1] if prof else None
         res["xlive"] = [l.split("] ", 1)[-1] for l in tail(xl_log, o2).splitlines() if "net status:" in l or "steam:" in l][-3:]
+        # solo first: a chapter start from the title
         w = d(copy, "warp", "lp2", "1", "2")
         arrived = wait(lambda: (lambda s: s if s.get("state") in ("done", "failed") else None)(d(copy, "warp", "status")), 180, 3)
         res["solo_warp"] = (arrived or {}).get("text") or (arrived or {}).get("state") or w.get("error")
+        # back to the title through our pause menu (QUIT, then LP2's own yes), as a player would
+        time.sleep(3)
+        d(copy, "write", "ui.pause", "1")
+        time.sleep(1)
+        d(copy, "write", "ui.tab", "10")
+        d(copy, "write", "menu.nav", "16")
+        for _ in range(20):
+            time.sleep(2)
+            if d(copy, "read", "ui.alert").get("value"):
+                d(copy, "write", "ui.alert", "1")
+            if d(copy, "read", "scene").get("scene") in ("aTitle", "aMainMenu"):
+                break
+        res["back_to_title"] = d(copy, "read", "scene").get("scene")
+        time.sleep(3)
+        # then co-op, from the title: the door presses Campaign -> System Link -> Create Game like a player
         h = d(copy, "coop", "host", timeout=20)
         res["coop_host"] = h.get("ok") and "asked" or h.get("error")
         note = wait(lambda: next((l.split("] ", 1)[-1] for l in tail(lpc_log, o1).splitlines()
-                                  if re.search(r"net: aCampaign(Lobby|List): ", l)), None), 150, 3)
+                                  if re.search(r"net: aCampaign(Lobby|List)?( \(LP2 alert 0x[0-9A-F]+\))?: ", l)), None), 150, 3)
         res["notice"] = note
+        d(copy, "coop", "cancel")
         res["pass"] = bool(prof) and bool(arrived and arrived.get("state") == "done") and bool(note and want in note)
         res["seconds"] = round(time.time() - t0)
         say("%s: boot %s s, solo warp: %s, notice: %s -> %s" % (name, res["boot_s"], res["solo_warp"], note,
