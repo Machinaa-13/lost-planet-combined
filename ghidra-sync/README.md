@@ -11,8 +11,23 @@ Full story and numbers: `notes\ghidra-sync.md`. Run everything from PowerShell w
 | `names_merge.py` | the one names source: function_map + names_to_apply / lp1_names + harvest + `resolved.csv` -> `merged_lp2.csv`, `merged_lp1.csv`, `conflicts.csv`, `comments_*.csv`, `fields_*.csv` |
 | `resolved.csv` | the lead's decisions on `conflicts.csv` rows (`game,address,kind,namespace,name,note`); always win |
 | `apply.py` + `ApplySync.java` | backup (`ghidra-backups\<date>-ledger-<game>`) + apply to `ghirdra-projects\LP1\|LP2`; refuses while a project is open |
+| `build_index.py` | builds the search index of the Ghidra server offline from a project copy, with 8 decompilers, into a folder of your choice (steps below) |
 | `disk_report.py` -> `deletable.csv` | per copy: size, last modified/used, harvested, lossless, owner, deletable (nothing is ever deleted here) |
 | `twin\` | not ours: teammate Twin's LP1<->LP2 matching scripts |
 
 LPC.sym: `work\dll\tools\gen_symbols.py` reads `names_merge.merge("LP2")`; `install.bat` regenerates it every install,
 `build.bat` refreshes it in build folders. State/caches: `work\scratch\ledger\` (harvest_state.json, exports, logs).
+
+The notes of the naming batches ("Names1 2026-12-23 (code only, ...): text [evidence]") become plate comments through
+`names_merge.py` -> `comments_*.csv`; `ApplySync` only sets them where a function has no comment yet.
+
+## New search index after a sync
+
+The server keeps the index it has, with the old names in the text, until someone replaces it:
+
+1. Copy the project (`LP2.gpr` + `LP2.rep`; safe while the read-only server runs) and apply the names to the copy.
+2. `tools\pyghidra-mcp\venv\Scripts\python.exe work\ghidra-sync\build_index.py --gpr <copy>.gpr --out <new folder>`
+   (LP1: `--heap 3g`). Below normal priority. `--check 200` first compares one against eight decompilers.
+3. Ask the users of the server for a short pause; whoever started the server stops it.
+4. `apply.py --game LP2` (makes the backup), rename `<LP2>-pyghidra-mcp\chromadb` to `chromadb-old-<date>`, move the new
+   folder in as `chromadb`, start the server, ask one test question. If it fails: swap the folders back.

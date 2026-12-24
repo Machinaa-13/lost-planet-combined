@@ -1,1 +1,5 @@
 game,address,kind,namespace,name,note
+LP1,0x0082D5C0,function,,mt_nullsub,Names1 2026-12-23: empty function (RET) used in many slots; the twin name GThread::OnExit means nothing here
+LP1,0x0041F0C0,function,,mt_nullsub,Names1 2026-12-23: empty function (RET) used in many slots; the twin name uMovie::set_DelaySound means nothing here
+LP1,0x007BC570,function,,mt_returnZero,"Names1 2026-12-23: returns 0, used in many slots; not uControl::MyDTI::newInstance"
+LP1,0x006A8C50,function,,mt_returnTrue,"Names1 2026-12-23: returns 1, used in many slots; not GAcquireInterface::CanAcquire"
