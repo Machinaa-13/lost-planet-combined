@@ -1017,7 +1017,8 @@ class Converter:
         mask = b[o + 0xA8]
         L.setf(d, 0x040, "H", (0x10 if mask & 0x10 else 0) | (0xF if mask & 0xF else 0))
         cb, ca = list(el.f(0xA4, "4B")), list(el.f(0xA0, "4B"))
-        ck_on = COLOUR_KEYS == "all" or (COLOUR_KEYS == "demo" and getattr(self, "demo_sets", False))
+        ck_on = (COLOUR_KEYS == "all" or (COLOUR_KEYS == "demo" and getattr(self, "demo_sets", False))
+                 or getattr(self, "colour_keys_on", False))   # Break7: per set (lp1_fxtwin rule option "keys")
         ck = el.colour_keys() if ck_on else None
         if ck:   # End9 2026-12-10 (see colour_keys / COLOUR_KEYS)
             cb, ca = colour_key_mean(ck)
