@@ -344,6 +344,17 @@ def queue_add(a):
                         print("gate.py --queue: NOT queued: --%s \"%s\": %s" % (kind, c, txt))
                         return 2
                     notes.append("--%s \"%s\": %s" % (kind, c, txt))
+                # Room1 2026-12-23: and does it run the way install.py calls it (no --out)?
+                wt, scr = ml.worktree_of(branch), stp.script_of(c)[0]
+                if not wt or not os.path.isdir(wt) or ml.git_rc(wt, "diff", "--quiet", tip, "--", scr)[0] != 0:
+                    notes.append("--%s \"%s\": not tried without --out (no worktree with the queued %s)" % (kind, c, scr))
+                    continue
+                bad = stp.install_call_problem(wt, c)
+                if bad and bad[0] == "ERROR":
+                    print("gate.py --queue: NOT queued: --%s \"%s\": %s" % (kind, c, bad[1]))
+                    return 2
+                if bad:
+                    notes.append("--%s \"%s\": %s" % (kind, c, bad[1]))
     except Exception as e:  # noqa: BLE001  (a courtesy check never blocks the queue)
         notes.append("(step check failed: %s)" % e)
     wt = ml.worktree_of(branch)
