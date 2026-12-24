@@ -46,9 +46,10 @@ def run(s):
     s.check("five canisters, each with walk collision slot 2 (lp1_doors.py s104)",
             len(cans) == 5 and len(lines) == 5 and all(" walkslot=2" in l for l in lines),
             doors=[d["n"] for d in cans], walkslots=[l.count("walkslot=2") for l in lines])
-    units0 = {u["ref"]: u for u in s.units("--kind", "all", "--limit", "0") if u.get("pos")}
+    units0 = {u["ref"]: u for u in s.units("--kind", "all", "--limit", "0", "--raw") if u.get("pos")}
+    own = {int(d["unit"], 16) for d in cans}   # Doors1 2026-12-23: they are units themselves now (lit uPlanetModel)
     stuck = [(u["class"], [round(v) for v in u["pos"]]) for u in units0.values()
-             if any(inside(u["pos"], d["matrix"], d["pos"], 20) for d in cans) and u["class"] != "uOm8200"]
+             if any(inside(u["pos"], d["matrix"], d["pos"], 20) for d in cans) and int(str(u.get("addr") or "0"), 16) not in own]
     s.check("no unit stands inside a canister column", not stuck, units=stuck[:8])
     c3 = next((d for d in cans if d["n"] == 3), None)
     if c3:
@@ -62,7 +63,7 @@ def run(s):
         s.check("canister 3: walking at its side stops 40 cm + your radius from its axis (LP1's capsule), not through",
                 not reached and 40 <= gap <= 140, gap=round(gap), end=[round(v) for v in end], local=[round(v) for v in lz])
     s.sleep(8.0)
-    units1 = {u["ref"]: u for u in s.units("--kind", "all", "--limit", "0") if u.get("pos")}
+    units1 = {u["ref"]: u for u in s.units("--kind", "all", "--limit", "0", "--raw") if u.get("pos")}
     moved = []
     for ref, u in units1.items():
         u0 = units0.get(ref)

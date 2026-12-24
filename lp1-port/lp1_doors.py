@@ -123,6 +123,8 @@ PROPS = {
     "uOm8627": "wall piece: 4 m wall piece (uOm86xx debris)",
     "uOm8628": "wall piece: 3.6 m wall piece (uOm86xx debris)",
     "uOm8629": "wall piece: 8.5 m tall wall piece (uOm86xx debris)",
+    # Doors1 2026-12-23: uOm8200 is a dead soldier lying face down with two tanks on his back, not a gas canister (seen in
+    # LP1, all five in s104). The name below stays: tests and tables use it.
     # uOm82XX: uOm8200 (ctor 0x00879B50, set-up uOm82XX::vfunc_52 0x00879C40): a 1.2 m canister lying on the ground;
     # it breaks into uOm8201 debris (LP1 has 161-197 uOm8201 after fights).
     "uOm8200": "canister: 1.2 m canister (uOm82XX, breaks into uOm8201 debris)",
@@ -651,6 +653,31 @@ def lp1_obj_lights(stage, group=LP1_OBJ_GROUP):
     return out
 
 
+# Doors1 2026-12-23 (parity s223-OB02): LP1 lights these as units (uCharacter::vfunc_52 0x0070A620: group 0x2002), so its
+# gate is dark and teal on one side and bright on the other, with highlights on the edges; our scenery stand-in is one flat
+# grey. The door table names a second model for them, LP2's own lit one-joint object layout with LP1's shading words
+# (lp1_casing.convert), which lp1_doors.cpp draws as a uPlanetModel: the stage's lights reach it, it casts a shadow, and
+# the gate moves instead of playing a flipbook. joint= : LP1's light point, the model's joint (uOm8318: 342.6 to the side).
+# The stand-in stays in the table for [LP1Test] DoorLit=0. Later stages: not looked at yet.
+# class -> (LP1's mTransMode, read live in LP1d: 0x04 receives a shadow, 0x08 casts one; the mesh groups LP1 draws, None = all).
+# Not yet: uOm8604 (0x2D, (0, 1)): its dark sides come right (3..7 levels off), but the 0x2000 per-pixel sun's highlight adds
+# 41 levels to the +z faces, LP1 has next to none there (door 4 front 95 / LP1 51, door 5 behind 89 / 49; flat: 77 / 54).
+# uOm8637: LP1's group is 0x8002, the DLL gives them all 0x2000. uOm8300 (s111): SUN_PROPS above.
+# uOm863f: its constructor 0x0087CA30 leaves only group 0 on (the whole pane); 1..4 are the pieces of the break.
+LIT_UNITS = {"uOm8318": (0x2B, None), "uOm8200": (0x27, None), "uOm8653": (0x2F, None), "uOm863f": (0x27, (0,))}
+LIT_UNIT_STAGES = ("s223", "s104", "s111")
+
+
+def lit_model(lp1_data, groups=None):
+    """(LP2 one-joint object MOD, report, LP1's light point in model space). LP1 lights a unit at the middle of the box round
+    its joints' spheres (uModel::updateBounds 0x005C5530: every joint's place and its parent's, each +- the joint's own
+    radius) = unit +0x2A0. Read live: uOm8318 342.6 to the side, uOm8653 (-98.3, 176.5, -9.7), uOm8604 (0, 134.7, 0)."""
+    import lp1_casing
+    data, rep, skin = lp1_casing.convert(lp1_data, "lpc" + B, lp1_words=True, groups=groups)
+    w = [(skin.world[j], b[4]) for i, b in enumerate(skin.binfo) for j in (i, b[1]) if j != 255]
+    return data, rep, [(min(p[a] - r for p, r in w) + max(p[a] + r for p, r in w)) / 2 for a in range(3)]
+
+
 def _nrm(v):
     ln = math.sqrt(sum(c * c for c in v)) or 1.0
     return tuple(c / ln for c in v)
@@ -1052,6 +1079,7 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
              "# door <n> kind=<flag|near|vsgate|lift|sink> cls= rec=Om[i] model=<world-space model> pos=x,y,z ang=ax,ay,az (deg) box=min,max (model space) mat=<3x4 rotation rows, model -> world, without pos> ...",
              "# mirror <kind> <no>: an LP1 flag bit our runtime copies into LP2's own flag word (LP2-native uOm8317 doors)"]
     done_models = {}
+    lit = {}          # Doors1 2026-12-23: class -> its keys in the door table (LIT_UNITS)
     suns = {}         # Hive10 2026-12-23: class -> its light and highlight cube (SUN_PROPS)
     walk_boxes = []   # Props2 2026-11-08
     sep_walk = []     # Flicker2 2026-11-24: (door n, [boxes], matrix, slot) per WALK_SEPARATE object
@@ -1102,6 +1130,13 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
                     mrep["sun"] = dict(cube=su["cm"], ramp=su["lm"], lights=[L["name"] for L in sl], power=su["bake"][1])
                     suns[cls] = su
             rep["files"] += [mpath + ".mod", lm + ".tex"]
+            if cls in LIT_UNITS and stage in LIT_UNIT_STAGES:
+                trans, groups = LIT_UNITS[cls]
+                ldata, lrep, joint = lit_model(e.data, groups)
+                write(_lpc(out_root, mpath + "_lit.mod"), ldata, dry)
+                rep["files"].append(mpath + "_lit.mod")
+                lit[cls] = dict(lit=mpath + "_lit", trans="0x%02X" % trans, joint=",".join("%.1f" % x for x in joint))
+                mrep["lit_unit"] = dict(lrep, joint=joint)
             conv = {}
             for t in mrep["textures"]:
                 if not t.startswith("lpc\\model\\") and not props2_texture_wanted(t, nat):   # Props2 2026-11-08
@@ -1162,6 +1197,7 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
         write(_lpc(out_root, wpath + ".mod"), bake(local, mat, lit_fn, sun and sun["bake"]), dry)
         rep["files"].append(wpath + ".mod")
         extra = hive2_anim(stage, packs, cls, kind, extra, n, mname, local, mat, nat, scr, rep, dry, out_root, suns)   # Hive2 2026-11-24
+        extra = dict(extra, **lit.get(cls, {}))
         f = lambda v: ",".join("%.1f" % x for x in v)
         ex = " ".join("%s=%s" % (k, v) for k, v in extra.items())
         lines.append("door %d kind=%s cls=%s rec=Om[%d] model=%s pos=%s ang=%s box=%s,%s mat=%s ud=%s %s" % (
