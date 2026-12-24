@@ -162,6 +162,9 @@ static std::string EnvOut(const char* name) {   // CoopSync 2026-12-23
 }
 static std::string g_syncPublished;    // CoopSync 2026-12-23: what our host lobbies carry as "sync"
 static std::string g_syncIn = "-";     // what LPC_HOST_SYNC_IN holds ("-" = never set)
+static std::string g_livePublished;    // CoopSync 2026-12-23 (step 3): the host's live LP1 mission state ("live")
+static std::string g_liveIn = "-";     // what LPC_HOST_LIVE_IN holds
+static unsigned g_liveSets;
 static std::string g_role = "-";       // what LPC_NET_ROLE holds
 static std::string g_membersOut = "-"; // what LPC_NET_MEMBERS holds (host)
 static std::string g_stateSent;        // our member data "state" (client)
@@ -199,6 +202,8 @@ static void WriteLobby(Session* s) {
     p->LobbySetData(s->lobby, "rules", g_rulesPublished);
     g_syncPublished = EnvOut("LPC_HOST_SYNC_OUT");   // CoopSync 2026-12-23
     p->LobbySetData(s->lobby, "sync", g_syncPublished);
+    g_livePublished = EnvOut("LPC_HOST_LIVE_OUT");   // step 3
+    p->LobbySetData(s->lobby, "live", g_livePublished);
     std::string qos = LocalQosBlob(&s->info.sessionID);
     p->LobbySetData(s->lobby, "qos", Hex(qos.data(), qos.size()));
 }
@@ -724,7 +729,7 @@ void SessionsFrame() {
     static DWORD lastSync;
     if (p && now - lastSync >= 100) {
         lastSync = now;
-        std::string in, sync, role, members;
+        std::string in, sync, live, role, members;
         bool client = false;
         for (auto& kv : g_sess) {
             Session* s = kv.second;
@@ -735,12 +740,19 @@ void SessionsFrame() {
                     p->LobbySetData(s->lobby, "sync", out);
                     Logf("emu: co-op order published (%u bytes)", (unsigned)out.size());
                 }
+                std::string live = EnvOut("LPC_HOST_LIVE_OUT");   // step 3: changes only (flags, zones, doors: a few a minute)
+                if (live != g_livePublished) {
+                    g_livePublished = live;
+                    p->LobbySetData(s->lobby, "live", live);
+                    if (++g_liveSets == 1 || g_liveSets % 50 == 0) Logf("emu: co-op live state published (%u bytes, %u times)", (unsigned)live.size(), g_liveSets);
+                }
             }
             if (role.empty()) role = (s->host ? "host " : "client ") + std::to_string(s->members.size());
             if (!s->host && s->lobby && !client) {
                 client = true;
                 in = "v1\n" + p->LobbyGetData(s->lobby, "rules");
                 sync = "v1\n" + p->LobbyGetData(s->lobby, "sync");
+                live = "v1\n" + p->LobbyGetData(s->lobby, "live");
                 std::string st = EnvOut("LPC_GUEST_STATE_OUT");
                 if (st != g_stateSent) { g_stateSent = st; p->LobbySetMemberData(s->lobby, "state", st); }
             }
@@ -759,7 +771,11 @@ void SessionsFrame() {
             SetEnvironmentVariableA("LPC_NET_MEMBERS", members.empty() ? nullptr : members.c_str());
             g_membersOut = members;
         }
-        if (!client) { in.clear(); sync.clear(); }
+        if (!client) { in.clear(); sync.clear(); live.clear(); }
+        if (live != g_liveIn) {
+            SetEnvironmentVariableA("LPC_HOST_LIVE_IN", client ? live.c_str() : nullptr);
+            g_liveIn = live;
+        }
         if (in != g_rulesIn) {
             SetEnvironmentVariableA("LPC_HOST_RULES_IN", client ? in.c_str() : nullptr);
             if (client || g_rulesIn != "-") Logf("emu: host rules for dinput8: %s (%u bytes)", client ? "the host's" : "none (not a client)", (unsigned)in.size());
