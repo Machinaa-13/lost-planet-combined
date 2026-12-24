@@ -294,6 +294,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x010313f0,cFSMOrder::CameraVibSetParameter::createProperty,455,0,1,high,class cFSMOrder::CameraVibSetParameter (class rule),
 0x01031610,cFSMOrder::CameraMotionSetParameter::MyDTI::newInstance,54,0,1,high,class cFSMOrder::CameraMotionSetParameter::MyDTI (class rule),
 0x01031650,cFSMOrder::CameraMotionSetParameter::createProperty,455,0,1,high,class cFSMOrder::CameraMotionSetParameter (class rule),
+0x009bc3e0,uCharacterBase::requestCameraShakeAt,471,29,0,medium,name requestCameraShakeAt,
 0x007ddd10,uControl::getCameraPos,88,21,0,medium,name getCameraPos,
 0x008e7720,uControl::getCameraWorldMatrix,3502,18,0,medium,name getCameraWorldMatrix,
 0x009ccfa0,uCharacterBase::createProperty,20550,9,9,medium,job 02: string 'Camera',

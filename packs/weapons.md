@@ -6,7 +6,7 @@ Full list: `weapons.csv`. Decompiles of these functions from the main Ghidra pro
 | | |
 |---|---|
 | Functions | 3448 (high 3146, medium 144, low 158) |
-| With a real name | 3063 |
+| With a real name | 3065 |
 | Code size | 997.0 KB |
 | Engine manual | `notes\engine\weapons.md` |
 | Our DLL touches | 55 functions (30 hooked) |
@@ -134,7 +134,6 @@ From `rebuild\hooks.csv`:
 | `0x00e5f970` | `FUN_00e5f970` | 1764 | 2 | job 02: all 2 callers are Weapons |
 | `0x00e44e10` | `FUN_00e44e10` | 1553 | 2 | job 02: all 2 callers are Weapons |
 | `0x00e0f570` | `FUN_00e0f570` | 1303 | 1 | all 1 callers are Weapons |
-| `0x00c3c750` | `FUN_00c3c750` | 1188 | 1 | all 1 callers are Weapons |
 | `0x00e10400` | `FUN_00e10400` | 1173 | 1 | all 1 callers are Weapons |
 | `0x00df2cb0` | `FUN_00df2cb0` | 1141 | 1 | job 02: all 1 callers are Weapons |
 | `0x00e0b950` | `FUN_00e0b950` | 1069 | 1 | all 1 callers are Weapons |
@@ -146,6 +145,7 @@ From `rebuild\hooks.csv`:
 | `0x00e51fc0` | `FUN_00e51fc0` | 861 | 2 | job 02: all 2 callers are Weapons |
 | `0x00e4e610` | `FUN_00e4e610` | 777 | 1 | job 02: all 1 callers are Weapons |
 | `0x00e477f0` | `FUN_00e477f0` | 728 | 1 | all 1 callers are Weapons |
+| `0x00e47ae0` | `FUN_00e47ae0` | 709 | 1 | all 1 callers are Weapons |
 
 ## Open questions
 

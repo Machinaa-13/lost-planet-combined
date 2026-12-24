@@ -88,6 +88,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00f50120,uSoundSeGenerator::setResource,388,3,7,high,class uSoundSeGenerator (class rule),
 0x00f515d0,uSoundSequenceSe::clearTracks,98,3,0,high,class uSoundSequenceSe (class rule),
 0x00f528e0,uSoundSubMixer::setSlotResource,237,3,2,high,class uSoundSubMixer (class rule),
+0x00ff7730,rSoundMotionSe::getFirstSeRequest,30,3,1,high,class rSoundMotionSe (class rule),
 0x0056fce0,sSound::applyRandomVolume,180,2,0,high,class sSound (class rule),
 0x0056fda0,sSound::applyRandomPitch,110,2,0,high,class sSound (class rule),
 0x0056ff30,sSound::setVoiceOutputs,180,2,0,high,class sSound (class rule),

@@ -707,8 +707,6 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00fb3390,cAITerrainVisibilityAnalyzer::ctorWithParams,174,1,5,high,class cAITerrainVisibilityAnalyzer (subsystem_classes.csv),
 0x00fb3ab0,cAITerrainNearCornerAnalyzer::cAITerrainNearCornerAnalyzer,166,1,4,high,class cAITerrainNearCornerAnalyzer (subsystem_classes.csv),
 0x00fb4650,cAIPathTrace::setPointIndex,42,1,0,high,class cAIPathTrace (subsystem_classes.csv),
-0x00fb51f0,cAIPlanMoveTrace::findLinkAhead,1275,1,4,high,class cAIPlanMoveTrace (subsystem_classes.csv),
-0x00fb6f80,cAIPlanMoveTrace::aimAnchorLink,1108,1,1,high,class cAIPlanMoveTrace (subsystem_classes.csv),hooked src/lp1/lp1_grapple.cpp
 0x00fb9d60,cIntelligenceBox::copyGoalArea,175,1,0,high,class cIntelligenceBox (subsystem_classes.csv),
 0x00fb9e10,cIntelligenceBox::copyAvoidArea,151,1,0,high,class cIntelligenceBox (subsystem_classes.csv),
 0x00fb9f20,cIntelligenceBox::copySwimArea,91,1,0,high,class cIntelligenceBox (subsystem_classes.csv),
@@ -2071,7 +2069,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00834fe0,uTeamAI::addMember,41,1,0,low,all 1 callers are AI,
 0x009006f0,uCharacterBase::isEatenDeath,24,1,0,low,all 1 callers are AI,
 0x00900770,FUN_00900770,21,1,1,low,job 02: all 1 callers are AI,
-0x009008b0,FUN_009008b0,41,1,0,low,job 02: all 1 callers are AI,
+0x009008b0,uCharacterBase::getAlertPos,41,1,0,low,job 02: all 1 callers are AI,
 0x009008e0,FUN_009008e0,44,1,0,low,job 02: all 1 callers are AI,
 0x00900a10,FUN_00900a10,21,1,0,low,job 02: all 1 callers are AI,
 0x00900ac0,sInfoManager::takeSightTestTurn,72,1,3,low,job 02: all 1 callers are AI,

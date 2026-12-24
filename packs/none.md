@@ -5,11 +5,11 @@ Full list: `none.csv`. Decompiles of these functions from the main Ghidra projec
 
 | | |
 |---|---|
-| Functions | 4166 (high 0, medium 0, low 0) |
-| With a real name | 2172 |
-| Code size | 1020.3 KB |
+| Functions | 4160 (high 0, medium 0, low 0) |
+| With a real name | 2170 |
+| Code size | 1018.9 KB |
 | Engine manual | (none yet) |
-| Our DLL touches | 36 functions (11 hooked) |
+| Our DLL touches | 35 functions (10 hooked) |
 
 ## Already hooked / called by our DLL
 
@@ -17,7 +17,6 @@ Full list: `none.csv`. Decompiles of these functions from the main Ghidra projec
 |---|---|---|---|
 | `0x007e7ea0` | `sInfoManager::isEpisodeClearedAllDifficulties` | calls | src/ui/ui_map.cpp |
 | `0x0099e480` | `cThinkActionTable::setPickCount` | calls | src/lp1/lp1_teng.cpp |
-| `0x009a8640` | `FUN_009a8640` | hooked | src/mods.cpp |
 | `0x009bb350` | `uCharacterBase::checkAbyss` | hooked | src/dev.cpp |
 | `0x009bbbd0` | `uCharacterBase::stepFadeOut` | calls | src/lp1/lp1_tough.cpp, src/lp1/mission.cpp |
 | `0x00f5a420` | `cCharParam::inViewRange` | hooked | src/lp1/lp1_difficulty.cpp, src/ui/ui_hud.cpp |
@@ -57,7 +56,6 @@ From `rebuild\hooks.csv`:
 - `0x009bb350` uCharacterBase::checkAbyss(floorAttr): __thiscall, 1 arg, RET 4, AL (dll/src/dev.cpp, patch): [Dev] Enabled=1 only: while dev fly is on, answers no for the flying character (no abyss / fall-insurance death); otherwise the original
 - `0x00f73f90` cInfoGame::scaleEnemyDamage: thiscall (int dmg, attacker) RET 8 (dll/src/lp1/lp1_difficulty.cpp, patch): LP1 stages: LP1's damage per level instead of LP2's. [LP1Test] DifficultyDamage (Vs9 2026-12-22)
 - `0x009b7a60` Akrid weak-spot damage ratio: thiscall (float) RET 4; only caller uCharacterBase::vfunc_151 (dll/src/mods.cpp, patch): WEAK SPOTS (Akrid). [Rules] WeakSpots (Mods1 2026-12-23)
-- `0x009a8640` unit update top: fastcall (unit), plain RET (dll/src/mods.cpp, patch): ENEMY SPEED: scales the unit's own time step +0x14. [Rules] EnemySpeed (Mods1 2026-12-23)
 
 ## Most-called named functions
 

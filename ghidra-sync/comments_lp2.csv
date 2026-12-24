@@ -5,6 +5,8 @@ address,type,text,origin
 0x00808670,plate,"(vec, body): was called setBodyPosition; motion slot 0x40; proven by the Havok motion table in the exe copy (setters write +0xD0 linear, +0xE0 angular) and the reflected fields mHavokSpeed / mHavokPos / mSetSpeed / mSetAngular  (read from the code, not checked in the game)",names
 0x00808dc0,plate,"(out, body): was called getBodyPosition; body +0x1B0; proven by the Havok motion table in the exe copy (setters write +0xD0 linear, +0xE0 angular) and the reflected fields mHavokSpeed / mHavokPos / mSetSpeed / mSetAngular  (read from the code, not checked in the game)",names
 0x00b2a830,plate,"was called typeSwitch: act (0,3), start of the jump, by kind of VS  (read from the code, not checked in the game)",names
+0x00fb6f80,plate,"this = the trace manager (fields up to +0xA0), (float* aim), RET 4: next 5 path points within 2 m on a polygon with attr 0x800 / 0x2000000 (0x400 when carrying) whose next point is higher: aim = first point after the link minus 10 / 70 / 20 cm; the caller presses the anchor  (read from the code, not checked in the game)",names
+0x00fb51f0,plate,"this = the trace manager (fields up to +0xA0; cAIPlanMoveTrace is 0x60 bytes): link kinds within the next path points, node attr & 0x49C00: 0x400 jump, 0x800 up, 0x1000 first point only, 0x40000 drop, 0x8000; sets +0x60 exit point, +0x54 / +0xA0  (read from the code, not checked in the game)",names
 0x009aaf00,plate,"true when another PC runs this unit: bit 0x20000 of mUCharFlag0 along the rider chain (+0x2334 while mUCharFlag2 bit 22)  (read from the code, not checked in the game)",names
 0x00df11a0,plate,"slot 52 = set-up of every shell class (calls uShellBase::vfunc_52_setup first); Havok shell types: creates the body (0x0080E310), gives it mSpd +0xC30 as an impulse (0x00808720), then clears mSpd; hooked by lp1_tough hkShell52 (LP1 grenade arc)  (read from the code, not checked in the game)",names
 0x00808720,plate,"(vec, body): was called setBodyLinearVelocity; motion slot 0x4C, velocity += impulse x 1/mass; proven by the Havok motion table in the exe copy (setters write +0xD0 linear, +0xE0 angular) and the reflected fields mHavokSpeed / mHavokPos / mSetSpeed / mSetAngular  (read from the code, not checked in the game)",names
@@ -1747,7 +1749,7 @@ address,type,text,origin
 0x00ab89f0,plate,"this in ecx: remembers motion number, frame, speed, position and rotation at +0x..750  (read from the code, not checked in the game)",names
 0x00ab9a30,plate,"up to 4 living player bodies into +0x2364.., returns the number  (read from the code, not checked in the game)",names
 0x00ab9df0,plate,"nodes 0..7 on / off  (read from the code, not checked in the game)",names
-0x00ab9f20,plate,"this in ecx, (side 0 / 1, attack on, second set on): enables the hit nodes of one side and loads attack rows 1, 7, 8, 9  (read from the code, not checked in the game)",names
+0x00ab9f20,plate,"the game's own word for this attack is AtckTongue (property page of the class); (side 0 / 1, attack on, second set on): hit nodes of one tongue and attack rows 1, 7, 8, 9  (read from the code, not checked in the game)",names
 0x00abaf70,plate,"display bits 100..120 on and 0, 9, 13, 14 off, or back  (read from the code, not checked in the game)",names
 0x00abb020,plate,"(bool): sets display bits 0x96..0xB6 (unit +0x158 bit list) together  (read from the code, not checked in the game)",names
 0x00abb1b0,plate,"(bool): hit nodes 100, 101, 102 on / off, attack data rows 4, 5, 6 and new attack ids  (read from the code, not checked in the game)",names
@@ -1794,7 +1796,7 @@ address,type,text,origin
 0x00b07c00,plate,"(kind, bool): switches its cBtnAct nodes of a kind on / off  (read from the code, not checked in the game)",names
 0x00b07ea0,plate,"this in ecx for delta time, (angle inout, goal, max step, divisor): angle += difference / divisor limited to max step, wrapped to +-pi; returns the step  (read from the code, not checked in the game)",names
 0x00b08fd0,plate,"destructor body: frees its resource sets and those of its shells  (read from the code, not checked in the game)",names
-0x00b0b9e0,plate,"this in ecx, (part 0..9, show, use stored): one model part bit 18..27 on or off and requests the enemy set mUserWork-based id + 0x5F  (read from the code, not checked in the game)",names
+0x00b0b9e0,plate,"(hole 0..9, on, use stored): a player climbs into a core hole: shows that body part, drops its items, marks the body as entered (+0x2374, +0x2375 = 1: no second player), effect 0x5B and loop sound, enemy set mUserWork based id + 0x5F  (read from the code, not checked in the game)",names
 0x00b0bca0,plate,"(pos, target, maxSpeed, divisor): moves a position a share of the way, limited speed  (read from the code, not checked in the game)",names
 0x00b0dbb0,plate,"(): host writes shot start and target, others take them over  (read from the code, not checked in the game)",names
 0x00b14d00,plate,"(no, ..): sound from the class bank slot 3, optional pitch / volume change  (read from the code, not checked in the game)",names
@@ -1815,8 +1817,8 @@ address,type,text,origin
 0x00b22f70,plate,"(slot, no, joint, unit): looping version, returns the handle  (read from the code, not checked in the game)",names
 0x00b22fb0,plate,"(i, slot, no, joint, unit): looping sound, handle kept in the byte +0x245F + i  (read from the code, not checked in the game)",names
 0x00b23000,plate,"as 0x00B22FB0, but through the menu sound path when its player's camera is in view 2  (read from the code, not checked in the game)",names
-0x00b23100,plate,"this in ecx: hover / dash speed by model from the table 0x01872D5C  (read from the code, not checked in the game)",names
-0x00b233d0,plate,"this in ecx: while the hover flag is on and the mode allows it, enables cHit node +0x25C0 with attack data 0x0186F000 and renews its hit number every 10 frames  (read from the code, not checked in the game)",names
+0x00b23100,plate,"hover time in ticks by model from the table 0x01872D5C, for the hover while moving (move type 0xB; getHoverTime 0x00B23280 is the one of act0Step1B, move type 0xD); walkStep1 and act0HoverStep9 store it as the time left (+0x23E0) and as the full time (+0x23E4)  (read from the code, not checked in the game)",names
+0x00b233d0,plate,"the body shape mBodyHitNodeNo +0x25C0 is an attack while a manned suit moves (action category +0x13C8 not 0, not in the modes 3, 4, 5, 0xB, 0x22): active byte, attack data 0x0186F000, new attack number every 10 ticks  (read from the code, not checked in the game)",names
 0x00b23720,plate,"(u32 no < 24): sound from the table 0x017C50B0, class bank slot 1, at most once in 30 seconds or frames (+0x2468)  (read from the code, not checked in the game)",names
 0x00b23c40,plate,"unit in ecx, (dir, out forward weight, out side weight): 1 / 2 forward or back plus 4 / 8 side; 0x10 for no direction  (read from the code, not checked in the game)",names
 0x00b23f10,plate,"(): another manned suit within 2000 that accepts it (vtable +0x6F4)  (read from the code, not checked in the game)",names
@@ -6347,7 +6349,7 @@ address,type,text,origin
 0x00ac9400,plate,"(half angle, .., test, skip downed): nearest player unit whose yaw is within the angle around its back, up to 200 m; runs over 16 members  (read from the code, not checked in the game)",names
 0x00aca850,plate,"Head and joints turned to their targets, then the joint matrices  (read from the code, not checked in the game)",names
 0x00aced90,plate,"Speed of its motion goes in small steps to the wanted one, up to 1.3 / 1.5 times by the place of its target; some motions always 1  (read from the code, not checked in the game)",names
-0x00ad2f40,plate,"(claw 0 / 1): one frame of a claw attack: warning sound, aim, blow with camera and shake, back again  (read from the code, not checked in the game)",names
+0x00ad2f40,plate,"the game's own word for this attack is AtckTongue (property page of the class); (tongue 0 / 1): one frame of a tongue attack: warning sound, aim, blow with camera and shake, back again  (read from the code, not checked in the game)",names
 0x00ad4840,plate,"All running attacks, damage counters and body hit shapes back to zero, motion speed to BaseSpd  (read from the code, not checked in the game)",names
 0x00ad58b0,plate,"(out kind): unit to attack next: with enough damage taken the farthest player, else by chance the nearest one in front  (read from the code, not checked in the game)",names
 0x00ad6fb0,plate,"acts (3, 0x95) and (3, 0x96): all six parts come back and fade in  (read from the code, not checked in the game)",names
@@ -10084,10 +10086,10 @@ address,type,text,origin
 0x00a9da90,plate,"act (0, 0x13): motion 1, glides to the point 50 m in front of it, ends after 120 ticks  (read from the code, not checked in the game)",names
 0x00a9dce0,plate,"act (0, 0x19): as 0x13 but gives the act free at once and keeps gliding  (read from the code, not checked in the game)",names
 0x00a9ed10,plate,"Dispatcher of act mode 4 (death)  (read from the code, not checked in the game)",names
-0x00a9ed80,plate,"(unit, normal size): removes the old uOm8321 helper (+0x2480) and makes a new one 7 m in front  (read from the code, not checked in the game)",names
+0x00a9ed80,plate,"(unit, normal size): removes the old push area uOmMovementFloor (+0x2480) and makes a new one 7 m in front  (read from the code, not checked in the game)",names
 0x00a9ee70,plate,"Parts 0..7: break effect, whole mesh off (20..27), broken mesh on (30..37)  (read from the code, not checked in the game)",names
 0x00a9efd0,plate,"Dispatcher of act mode 0; 7..0x12 move to the fixed places 0..11  (read from the code, not checked in the game)",names
-0x00a9f100,plate,"(unit): makes seven uOm8321 helpers tied to its joints with the sizes from the table 0x017B4480 and keeps them at +0x2464  (read from the code, not checked in the game)",names
+0x00a9f100,plate,"(unit): makes seven push areas uOmMovementFloor (model 0x8321) tied to its joints, sizes from the table 0x017B4480, kept at +0x2464  (read from the code, not checked in the game)",names
 0x00a9f8a0,plate,"Late update: base; in act (0, 0x92) a target with flag 0x100000 (mUCharFlag2) gets +0x2378 added to its thermal energy  (read from the code, not checked in the game)",names
 0x00a9f8f0,plate,"act 0: motion 0, stands still  (read from the code, not checked in the game)",names
 0x00a9fd00,plate,"(hit node): effect 0x82 on a weak shape, else 0x80  (read from the code, not checked in the game)",names
@@ -10133,7 +10135,7 @@ address,type,text,origin
 0x00ab8650,plate,"+0x1D68  (read from the code, not checked in the game)",names
 0x00ab8ef0,plate,"plays the motion sounds of its six motion layers from the new trigger bits +0x4CE4..+0x4CF8 as sequences, number 0x1C or 0x12 by whether layers 3 / 4 run  (read from the code, not checked in the game)",names
 0x00ab92a0,plate,"phase 2 under 71 %, phase 3 under 36 % life  (read from the code, not checked in the game)",names
-0x00aba080,plate,"(arm 0 / 1): gives the arm's chain the spring +0x26AC and the weight +0x26A4 and cuts the speed of all nine nodes to a tenth  (read from the code, not checked in the game)",names
+0x00aba080,plate,"the game's own word for this attack is AtckTongue (property page of the class); (tongue 0 / 1): gives the chain the spring +0x26AC and the weight +0x26A4 and cuts the speed of its nine nodes to a tenth  (read from the code, not checked in the game)",names
 0x00aba3b0,plate,"(target A, target B): 0 with fewer than 2 parts left or while checkAreaInTimer runs, 1 normally; under half life with 30 % chance 2, if neither target is a unit of kind 2 and the motion frame fits  (read from the code, not checked in the game)",names
 0x00aba8b0,plate,"(weight): writes one weight into all three weight fields of a fixed list of joints in motion layer 2 (table at +0x590, 0x60 bytes a joint)  (read from the code, not checked in the game)",names
 0x00abac00,plate,"true when two or more of the three parts of one side (0..2 or 3..5) are broken and the motion allows the reaction now; if not now, +0x4ABE remembers it  (read from the code, not checked in the game)",names
@@ -10150,7 +10152,7 @@ address,type,text,origin
 0x00ac0de0,plate,"the oriented box +0x27B0: centre (-3000, 1100, 1250), half sizes 600 / 300 / 950  (read from the code, not checked in the game)",names
 0x00ac0f40,plate,"the oriented box +0x26D0: centre (1050, 550, -2950), half sizes 450 / 550 / 750  (read from the code, not checked in the game)",names
 0x00ac1a80,plate,"true when a living player on the near side (x up to 20000) is within 18 m (22 m in motions 4 and 5) of the line through joints 3 and 5  (read from the code, not checked in the game)",names
-0x00ac2dc0,plate,"(arm 0 / 1, first joint): puts the chain's nodes on the present joint positions and sets its weights again  (read from the code, not checked in the game)",names
+0x00ac2dc0,plate,"the game's own word for this attack is AtckTongue (property page of the class); (tongue 0 / 1, first joint): puts the chain's nodes on the present joint positions and sets its weights again  (read from the code, not checked in the game)",names
 0x00ac5150,plate,"act mode 4 (death), step 0: life 0 and game info flag bit 0x13  (read from the code, not checked in the game)",names
 0x00ac51a0,plate,"true when no player is beyond x 20000, no arm or tackle attack runs and the motion isn't in one of its bound stretches  (read from the code, not checked in the game)",names
 0x00ac5230,plate,"after act (3, 0x99): six explosions on its body at 30, 70 .. 230 ticks; each takes a seventh of its life and throws out thermal energy and item boxes; then sets +0x4AE7  (read from the code, not checked in the game)",names
@@ -10171,7 +10173,7 @@ address,type,text,origin
 0x00ad9090,plate,"ends arm attacks and the chase, motion speed and hit nodes back to normal  (read from the code, not checked in the game)",names
 0x00ad9a60,plate,"ends arm attacks and the tackle, motion speed and hit nodes back to normal  (read from the code, not checked in the game)",names
 0x00ada860,plate,"act (3, 0x9A): the big explosion at the end: takes a uAkC8 at its place, drops thermal energy and item boxes, life 1, swells while it fades, then life 0  (read from the code, not checked in the game)",names
-0x00adbac0,plate,"runs the claw attack of its state (+0x2401) and kind (+0x23FF): start with effect 0x4C, then the steps of that kind, motions 0x57..0x59 on the body  (read from the code, not checked in the game)",names
+0x00adbac0,plate,"the game's own word for this attack is AtckTongue (property page of the class); runs the tongue attack of its state (+0x2401) and kind (+0x23FF): start with effect 0x4C, then the steps of that kind, motions 0x57 to 0x59 on the body  (read from the code, not checked in the game)",names
 0x00adc930,plate,"(0xB7..0xB9, 0xBB): entrance acts of mode 0: motions 0x14, 0x15 or 0x18, effects 0x42 and 0x43; 0xBB gives all parts back when it comes a second time  (read from the code, not checked in the game)",names
 0x00adcf00,plate,"dispatcher of act mode 0: 0x91..0xA6 start a walk motion at a fixed frame, 0xB3..0xBF special acts  (read from the code, not checked in the game)",names
 0x00add8d0,plate,"base, then +0x2350 / 54, its list +0x2358 (count +0x23D8) and 16 x 3 effect links from +0x23E8  (read from the code, not checked in the game)",names
@@ -10357,7 +10359,7 @@ address,type,text,origin
 0x00b56940,plate,"[slot 71 = hitReceive; body; code only]  (read from the code, not checked in the game)",names
 0x00b56ae0,plate,"[body calls 743 per broken part; code only]  (read from the code, not checked in the game)",names
 0x00b57190,plate,"an enemy VS with a pilot turns to the body of the LOCAL player, on every PC to its own  (read from the code, not checked in the game)",names
-0x00b57740,plate,"hit nodes 0x23..0x25  (read from the code, not checked in the game)",names
+0x00b57740,plate,"hit nodes 0x23 to 0x25 of the body: copies mIsRunOverHitOn +0x2696 (not in robot form) into their active byte, attack data, new attack number when mIsRunOverHitRenew +0x2697 is set; the driving acts set both, not the melee  (read from the code, not checked in the game)",names
 0x00b578e0,plate,"(angle); in vehicle mode blended by the angle  (read from the code, not checked in the game)",names
 0x00b57d50,plate,"[slot 501 = updateEngineSe; body; code only]  (read from the code, not checked in the game)",names
 0x00b582c0,plate,"(camera): view 0 with a 3 frame blend, zoom off, own flag +0x2828 off  (read from the code, not checked in the game)",names
@@ -12068,7 +12070,7 @@ address,type,text,origin
 0x00f67200,plate,"used by player, customise figure and event model  (read from the code, not checked in the game)",names
 0x00f67c40,plate,"(unit): for its list of (motion, layer, frame, effect, sub number) starts the effect once when that motion passes the frame, tied to the motion  (read from the code, not checked in the game)",names
 0x00f6a400,plate,"one block per camera; special camera places in 7-00, 7-02, 7-0B  (read from the code, not checked in the game)",names
-0x00f73350,plate,"two blocks of 0xE8 bytes; mode 1..6 keeps the other pages  (read from the code, not checked in the game)",names
+0x00f73350,plate,"two blocks of 0xE8 bytes; mode 1..6 keeps the other pages; this = the config block, NOT the manager, so its offsets are not sInfoManager fields  (read from the code, not checked in the game)",names
 0x00f74470,plate,"Raises saved energy to at least 1000 and ammo to at least the weapon's start value, both split-screen players  (read from the code, not checked in the game)",names
 0x00f7ae20,plate,"part number back to 1, +0x1854, +0x1974 (4 players) and +0x1E00  (read from the code, not checked in the game)",names
 0x00f7be70,plate,"Constructor  (read from the code, not checked in the game)",names
@@ -13504,7 +13506,7 @@ address,type,text,origin
 0x0080fe70,plate,"(player, award): hands it to both cockpit screens  (read from the code, not checked in the game)",names
 0x00810890,plate,"(kind 0..5, text, value): puts a number or name in place of a tag in the tip text  (read from the code, not checked in the game)",names
 0x00810df0,plate,"random order for the tips shown in the versus lobby  (read from the code, not checked in the game)",names
-0x00810f60,plate,"wait time of the lobby ranking, clears the busy flags when it is over  (read from the code, not checked in the game)",names
+0x00810f60,plate,"time of the lobby tip text: while +0xA744 is 1, counts +0xA73C up to +0xA740, then clears +0xA744 and +0xA745  (read from the code, not checked in the game)",names
 0x00811740,plate,"score of a member, never below 0  (read from the code, not checked in the game)",names
 0x008117d0,plate,"(page 5 / 6, player): start values and all change bits  (read from the code, not checked in the game)",names
 0x00812280,plate,"(record block of 0x164 bytes): copies wins, kills and the like of three match kinds to +0x9F48 and picks the 3 most used of 12  (read from the code, not checked in the game)",names
@@ -14055,9 +14057,9 @@ address,type,text,origin
 0x00965700,plate,"Think mode 0x82: goes to 0x85 as soon as script variable 0 is set  (read from the code, not checked in the game)",names
 0x00965790,plate,"(unit, hit): 0 when the base gives any death, -1 in the first steps of act (0, 0xBC)  (read from the code, not checked in the game)",names
 0x00965820,plate,"(): script variable 1 = attack that fits the motion it has just played; always true; script condition 2  (read from the code, not checked in the game)",names
-0x009659a0,plate,"(unit): claw attack state +0x2401 is not 0; script condition 0xF  (read from the code, not checked in the game)",names
-0x00965c00,plate,"(unit): the claw attack in its holding state 4 has to stop: down, bigger reaction, time over, or 15 s; script condition 0x14  (read from the code, not checked in the game)",names
-0x00965d20,plate,"(unit, kind 0 to 2): kind of the claw attack +0x23FF; script condition 0x19  (read from the code, not checked in the game)",names
+0x009659a0,plate,"(unit): tongue attack state +0x2401 is not 0; script condition 0xF  (read from the code, not checked in the game)",names
+0x00965c00,plate,"(unit): the tongue attack in its holding state 4 has to stop: down, bigger reaction, time over, or 15 s; script condition 0x14  (read from the code, not checked in the game)",names
+0x00965d20,plate,"(unit, kind 0 to 2): kind of the tongue attack +0x23FF; script condition 0x19  (read from the code, not checked in the game)",names
 0x00965ea0,plate,"(unit): the chase (+0x2850 = 3) has to end: time over or the target is close ahead; script condition 0x1F  (read from the code, not checked in the game)",names
 0x00965ec0,plate,"(unit): no shot is asked for and the trample attack is possible now: switched on, right foot phase, a player near the body line; script condition 0x20  (read from the code, not checked in the game)",names
 0x00966080,plate,"(unit): it is in the first steps of act (0, 0xBC) = start on a new host; script condition 0x26  (read from the code, not checked in the game)",names
@@ -14329,7 +14331,7 @@ address,type,text,origin
 0x00a576a0,plate,"Dispatcher of act mode 1 (attacks)  (read from the code, not checked in the game)",names
 0x00a58150,plate,"(out): ground point below it by a Havok ray 50000 units down; its own place when nothing is hit  (read from the code, not checked in the game)",names
 0x00a59990,plate,"goal of the flight (+0x2420): 3 m in front of the camera of the local player, 3 m up, 1.5 m by chance  (read from the code, not checked in the game)",names
-0x00a59d80,plate,"looks for a living Ak13 and keeps it (+0x2460); only kinds 6 to 8  (read from the code, not checked in the game)",names
+0x00a59d80,plate,"looks for a living Vital Suit uVs13 (type 0x0213) and keeps it in mpCtrlChar +0x2460; only kinds 6 to 8  (read from the code, not checked in the game)",names
 0x00a59f20,plate,"loop sound 0 while the unit the camera follows is within 1500  (read from the code, not checked in the game)",names
 0x00a5a0d0,plate,"next point number of its route (+0x23EB): forward to the last one, then back again  (read from the code, not checked in the game)",names
 0x00a5a260,plate,"Base, then mpCtrlChar when that unit is gone  (read from the code, not checked in the game)",names
@@ -14393,7 +14395,7 @@ address,type,text,origin
 0x00a818a0,plate,"the gun points at the target within 15 degrees  (read from the code, not checked in the game)",names
 0x00a830f0,plate,"With a target: turns the gun to it; +0x2352 = not there yet  (read from the code, not checked in the game)",names
 0x00a83c60,plate,"Without an effect: only asks for the shape  (read from the code, not checked in the game)",names
-0x00a84190,plate,"(1 standing, 2 moving): effect 0x40 with sub number 0 or 1, not changed again for 90 ticks; sync bits 4 and 8  (read from the code, not checked in the game)",names
+0x00a84190,plate,"(1 standing, 2 moving): effect 0x40 with sub number 0 or 1, not changed again for 90 ticks  (read from the code, not checked in the game)",names
 0x00a849b0,plate,"puts a weapon into slot n (+0x1688) of a unit: owner, team, line 0x1B  (read from the code, not checked in the game)",names
 0x00a84b00,plate,"(unit): for each open flag of mIsWepGiveReq[2] lets one of its 3 weapon rings hand that weapon (0x49 / 0x4A) to the unit  (read from the code, not checked in the game)",names
 0x00a85460,plate,"Makes the three weapon rings at fixed heights and keeps them in mpWepRing  (read from the code, not checked in the game)",names
@@ -14461,19 +14463,19 @@ address,type,text,origin
 0x00ab5140,plate,"two rows of four uShellA3 at fixed places of the VsF0, and tells the VsF0 about it  (read from the code, not checked in the game)",names
 0x00ab8610,plate,"Moves a value toward zero by a step without passing it  (read from the code, not checked in the game)",names
 0x00ab86e0,plate,"(group 0 = parts 0 to 2, 1 = parts 3 to 5): counts a broken leg of uAkC0 for that group, false after two  (read from the code, not checked in the game)",names
-0x00ab8880,plate,"Constructor of one of the two arm records (0x140 bytes) in the claw work, on top of cClothSim  (read from the code, not checked in the game)",names
+0x00ab8880,plate,"the game's own word for this attack is AtckTongue (property page of the class); constructor of one of the two tongue records (0x140 bytes) on top of cClothSim  (read from the code, not checked in the game)",names
 0x00ab8aa0,plate,"(speed): speed of motion layer 0 now, also kept as present and wanted speed (+0x2894, +0x2898)  (read from the code, not checked in the game)",names
 0x00ab9250,plate,"Base update, then clears bit 0x10 of mUCharFlag1; in episode 14 its transparency is always 1  (read from the code, not checked in the game)",names
 0x00ab9eb0,plate,"True when the motion on layer 3 (+0x5A4) is one of its arm or tackle attack motions (0x20.., 0x32.., 0x3E.., 0x44.., 0x4C, 0x50..0x52)  (read from the code, not checked in the game)",names
-0x00aba4f0,plate,"State of the claw attack that is running (+0x2400 = side): 0 not in the catching steps 3 to 5, 1 waiting, 2 the unit it holds is in act (3,0x16), 3 the time is up  (read from the code, not checked in the game)",names
+0x00aba4f0,plate,"the game's own word for this attack is AtckTongue (property page of the class); state of the running tongue attack (+0x2400 = side): 0 not in the catching steps 3 to 5, 1 waiting, 2 the unit it holds is in act (3,0x16), 3 the time is up  (read from the code, not checked in the game)",names
 0x00aba6a0,plate,"(damage): while it lies down (act (3,0x94), step 6) adds the damage to +0x4AB8; at DamageDownDamageMax the counter stops and a random reaction 1 or 2 is chosen at +0x4ABD  (read from the code, not checked in the game)",names
 0x00abb070,plate,"(part 0 to 5, out unit, ..): creates the uOm4030 that falls off for this part (type 0 to 5 from the part), copies the enemy set number and mUserWork; false in a demo without objects  (read from the code, not checked in the game)",names
 0x00abb820,plate,"(part): adds 20 ticks to the timer of that part (+0x4820 + part * 0x60), at most 20; vfunc_53_update counts it down  (read from the code, not checked in the game)",names
 0x00abc070,plate,"Only calls the base: plays a motion on layer 0  (read from the code, not checked in the game)",names
 0x00abc0a0,plate,"Only calls the base: plays a motion on a layer  (read from the code, not checked in the game)",names
-0x00abc540,plate,"(arm 0 / 1): sets the step of that arm record (+0x2500 + arm * 0x140) to 1; false when claw attacks are switched off or not ready  (read from the code, not checked in the game)",names
-0x00abc580,plate,"(kind 0 to 2): when mIsEnableAtckTongueProp and its ready flag are set: kind to +0x23FF, claw state +0x2401 = 1, hit marks cleared  (read from the code, not checked in the game)",names
-0x00abc5d0,plate,"Constructor of the member at +0x2400 with the state of the claw attack: head fields, two arm records of 0x140 bytes, end values  (read from the code, not checked in the game)",names
+0x00abc540,plate,"the game's own word for this attack is AtckTongue (property page of the class); (tongue 0 / 1): step of that record (+0x2500 + n * 0x140) to 1; false when tongue attacks are switched off or not ready  (read from the code, not checked in the game)",names
+0x00abc580,plate,"the game's own word for this attack is AtckTongue (property page of the class); (kind 0 to 2): when mIsEnableAtckTongueProp and mIsEnableAtckTongue are set: kind to +0x23FF, state +0x2401 = 1, hit marks cleared  (read from the code, not checked in the game)",names
+0x00abc5d0,plate,"the game's own word for this attack is AtckTongue (property page of the class); constructor of the member at +0x2400 with the state of the tongue attack and two records of 0x140 bytes  (read from the code, not checked in the game)",names
 0x00abc710,plate,"(1 / 2): puts a tackle that runs into its step 7 or 10 (+0x283B)  (read from the code, not checked in the game)",names
 0x00abc7d0,plate,"True when its tackle target (+0x11A4) stands at x over 20000, the other half of the arena  (read from the code, not checked in the game)",names
 0x00abc800,plate,"When the chase is enabled: state +0x2850 = 4, from there the speed goes back to BaseSpd and the chase ends  (read from the code, not checked in the game)",names
@@ -14500,8 +14502,8 @@ address,type,text,origin
 0x00ad6f60,plate,"Progress of the tackle in its steps 4 to 6, by its kind: 0 none, 1 running, 2 unit caught, 3 broken off  (read from the code, not checked in the game)",names
 0x00ad7820,plate,"(use yaw, use pitch): turns the head to its target (+0x1198, +0x119C or +0x11A8), or back when there is none  (read from the code, not checked in the game)",names
 0x00ad8160,plate,"Attack act at one of five fixed frames of the long motions 4 and 5  (read from the code, not checked in the game)",names
-0x00ad8300,plate,"steps of the attack with one claw (kind 0 of +0x23FF)  (read from the code, not checked in the game)",names
-0x00ad86e0,plate,"steps of the attack with both claws one after the other (kind 1)  (read from the code, not checked in the game)",names
+0x00ad8300,plate,"the game's own word for this attack is AtckTongue (property page of the class); steps of the attack with one tongue (kind 0 of +0x23FF)  (read from the code, not checked in the game)",names
+0x00ad86e0,plate,"the game's own word for this attack is AtckTongue (property page of the class); steps of the attack with both tongues one after the other (kind 1)  (read from the code, not checked in the game)",names
 0x00ad9b20,plate,"steps of the ""runs after"" state +0x2850: blend up, 10 / 20 / 30 seconds, blend down  (read from the code, not checked in the game)",names
 0x00ad9d10,plate,"(wait in seconds): the whole falling down after too many lost legs: stops attacks, falls, hits the ground with quake and attack shapes, lies for the wait time, gets up; true at the end  (read from the code, not checked in the game)",names
 0x00ada830,plate,"act (3, 0x94): lies down for FootLossDownWaitSec, then act (3, 0x95) which gives the legs back  (read from the code, not checked in the game)",names
@@ -19159,7 +19161,7 @@ address,type,text,origin
 0x00806260,plate,"takes the stack buffer back and frees the thread memory made by attach  (read from the code, not checked in the game)",names
 0x008068c0,plate,"destructor of the engine's Havok contact listener  (read from the code, not checked in the game)",names
 0x00807230,plate,"allocates 0x10 bytes and runs ThreadMemory_init with a 0x40000 stack  (read from the code, not checked in the game)",names
-0x0080e4e0,plate,"copies the first 0x1E0 bytes of the campaign work, field by field  (read from the code, not checked in the game)",names
+0x0080e4e0,plate,"copies the first 0x1E0 bytes of the campaign work, field by field; this = the work block, NOT the manager, so its offsets are not sInfoManager fields  (read from the code, not checked in the game)",names
 0x0080e9c0,plate,"sets +0x5E1 (LOCK): a checkpoint waits to be put into the save  (read from the code, not checked in the game)",names
 0x0080eaa0,plate,"factor of an enemy model for the kill score, 1 if it has none  (read from the code, not checked in the game)",names
 0x0080ebe0,plate,"clears the alert data +0x9F24 to +0x9F43 when the alert box that ends is the current one  (read from the code, not checked in the game)",names
@@ -19927,7 +19929,7 @@ address,type,text,origin
 0x00a5bd40,plate,"turns to a place and picks the motion for the way it has to turn; ends the walk when it arrives  (read from the code, not checked in the game)",names
 0x00a5cc20,plate,"act 0/0x18: flies up to y -11400, along minus x to -52940 and down to -11840  (read from the code, not checked in the game)",names
 0x00a5cd30,plate,"act 0/0x19: flies up to y -11400, along plus x to -51240 and down to -12240, then tells its uAk13  (read from the code, not checked in the game)",names
-0x00a5d0a0,plate,"types 6 to 8 circle their uAk13 or keep a place beside it  (read from the code, not checked in the game)",names
+0x00a5d0a0,plate,"types 6 to 8 circle their uVs13 (+0x2460) or keep a place beside it; the circle turns 1 degree per call  (read from the code, not checked in the game)",names
 0x00a5da00,plate,"act mode 3, reactions: act 0 flinch, 9 stun, 0x14  (read from the code, not checked in the game)",names
 0x00a5dbd0,plate,"touching a human gives it act 0/0x15, then the base slot  (read from the code, not checked in the game)",names
 0x00a5dc40,plate,"base slot, and starts a wait when the hit came from a player's side  (read from the code, not checked in the game)",names
@@ -19972,7 +19974,7 @@ address,type,text,origin
 0x00aafb30,plate,"true for act requests (0, 0), (0, 1) and all of modes 1, 2 and 3: these go out over the net  (read from the code, not checked in the game)",names
 0x00aafb60,plate,"true only for mode 2 with act 4, 6 or 7  (read from the code, not checked in the game)",names
 0x00aafcc0,plate,"(layer, speed, forward motion, backward motion, ..): chooses the motion by the sign of the speed and sets the play speed to its size  (read from the code, not checked in the game)",names
-0x00aba5b0,plate,"the hold of the claw attack (step 4) must end: part broken, time over, or motion at its end  (read from the code, not checked in the game)",names
+0x00aba5b0,plate,"the game's own word for this attack is AtckTongue (property page of the class); the hold of the tongue attack (step 4) must end: part broken, time over, or motion at its end  (read from the code, not checked in the game)",names
 0x00abad30,plate,"(.., shape number): true for hit shapes 0x33 to 0x38, 0x40 and 0x41  (read from the code, not checked in the game)",names
 0x00abc760,plate,"a grabbed unit (+0x1198 or +0x119C) is at x above 20000, the place where units are parked out of the area  (read from the code, not checked in the game)",names
 0x00abc900,plate,"(out): the field CatchOffset; uCharacter::vfunc_47_applySpeed places what the unit has caught with it  (read from the code, not checked in the game)",names
@@ -20227,7 +20229,7 @@ address,type,text,origin
 0x00bf25f0,plate,"ends the shot motion when it is over  (read from the code, not checked in the game)",names
 0x00bf3930,plate,"clears its resource list  (read from the code, not checked in the game)",names
 0x00c008c0,plate,"not while it turns or its count at +0x2068 is above 0  (read from the code, not checked in the game)",names
-0x00c008f0,plate,"true when the second suit (+0x3FEC) is missing or its value +0x2068 is down to 0  (read from the code, not checked in the game)",names
+0x00c008f0,plate,"true when the loading machine uOm8342 (mpLoaderOm +0x3FEC) is missing or its motion counter +0x2068 is down to 0  (read from the code, not checked in the game)",names
 0x00c022a0,plate,"swings mSearchLightAng by mSearchLightAddAng, turns round at mSearchLightLimitAng  (read from the code, not checked in the game)",names
 0x00c04f90,plate,"is it more than 10 degrees off from its partner's direction?  (read from the code, not checked in the game)",names
 0x00c09c20,plate,"(unit): 0 or 1 in the two pointers at +0x39C, -1 when it is neither  (read from the code, not checked in the game)",names
@@ -21941,3 +21943,14 @@ address,type,text,origin
 0x01038540,plate,"(timer number): mission time within the repeating period of that timer (+0x14C8)  (read from the code, not checked in the game)",names
 0x01038600,plate,"frame: runs its order when that is active  (read from the code, not checked in the game)",names
 0x0103a250,plate,"(number): turns the four corners of an area from world places into places relative to its unit or joint; plain copy without a unit  (read from the code, not checked in the game)",names
+0x009a8640,plate,"while mHitStopTimer runs, saves bit 0x10 of the attribute word of all 8 motion layers in mHitStopMotAttr +0xD2C and freezes them; otherwise only the clean-up of the step  (read from the code, not checked in the game)",names
+0x009a8a30,plate,"turns mIsOutline +0x1162 into bit 0x1000 of the draw mode (wanted, applied and live word), then the draw slots 0x168 / 0x164 and the shader update  (read from the code, not checked in the game)",names
+0x009a8c30,plate,"(warm): mPlaceFlag +0xCF6 = bit 3 when the floor material is 1, plus bits 0 and 2 (cold place) when the argument is 0  (read from the code, not checked in the game)",names
+0x009b3440,plate,"(shooter, place, range): walks all enemies of another side, tests isInSenseRange and gives them the place (setAlertPos) and the shooter (noteAttacker)  (read from the code, not checked in the game)",names
+0x009008b0,plate,"(out): copy of mAlertPos +0x18C0  (read from the code, not checked in the game)",names
+0x009bc3e0,plate,"(direction, time, size, place, priority, range): stores a camera shake that comes from a place (+0x1E60 to +0x1ED0) when none of higher priority or nearer waits; not while this PC's own unit forbids it  (read from the code, not checked in the game)",names
+0x009cb5d0,plate,"times of the rapid-hit chain: 30-tick window, 90 ticks open, then 150 ticks guard with bit 0x800 of mMomentFlag and an effect at its start  (read from the code, not checked in the game)",names
+0x008fdd40,plate,"(kind 0..2, scheduler path): switches sun light, shadows, bloom, depth of field and noise units off, keeps them at +0x124 to +0x164 and starts the filter's scheduler at +0x14C  (read from the code, not checked in the game)",names
+0x008fea30,plate,"switches mIsNightVision +0xBB with the player's key, sounds 0x5E / 0x5F, starts or ends the filter ansi  (read from the code, not checked in the game)",names
+0x00c3c750,plate,"throw of a grenade by the menu figure: motions, mpPreviewGrenade +0x1FD8 thrown, last shell removed, back to waiting  (read from the code, not checked in the game)",names
+0x00ff7730,plate,"(resource): sound request list (+0x54) of its first entry, 0 when there is none  (read from the code, not checked in the game)",names
