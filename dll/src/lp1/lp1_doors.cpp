@@ -908,3 +908,37 @@ bool Lp1DoorIsOpen(int n) {
     for (auto& d : g_doors) if (d.n == n) return d.state == 3;
     return false;
 }
+
+// CoopSync 2026-12-23 (step 3): doors for co-op. The host's door states ("n:state,..."; 0 closed, >0 opening / open)
+// go to its guests; a guest opens what the host opened (a closed door on one PC stops that player completely). Flag
+// doors follow the host's mission flags by themselves; the rest (static = broken open, near / vsgate / lift / sink) are
+// triggered here. Props never open.
+std::string Lp1DoorStatesText() {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    std::string s;
+    for (auto& d : g_doors) {
+        if (!d.unit) continue;
+        char b[24];
+        _snprintf_s(b, _TRUNCATE, "%s%d:%d", s.empty() ? "" : ",", d.n, d.state > 0 ? 1 : 0);
+        s += b;
+    }
+    return s;
+}
+int Lp1DoorFollowHost(const std::string& states) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    int opened = 0;
+    for (size_t i = 0; i < states.size();) {
+        size_t e = states.find(',', i);
+        if (e == std::string::npos) e = states.size();
+        int n = -1, st = 0;
+        if (sscanf_s(states.substr(i, e - i).c_str(), "%d:%d", &n, &st) == 2 && st > 0) {
+            for (auto& d : g_doors) {
+                if (d.n != n || !d.unit || d.state != 0 || d.kind == "flag" || d.kind == "prop") continue;   // static: s104's warehouse door, broken on the host
+                Trigger(d, g_now, "the host's door (co-op)");
+                opened++;
+            }
+        }
+        i = e + 1;
+    }
+    return opened;
+}
