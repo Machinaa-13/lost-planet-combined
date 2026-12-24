@@ -1407,6 +1407,7 @@ address,type,text,origin
 0x00a04920,plate,"Dtor body of cWordID  (read from the code, not checked in the game)",names
 0x00a04940,plate,"Text of the word id from sWordIDManager; empty when unknown  (read from the code, not checked in the game)",names
 0x00a04ec0,plate,"Sets the id from a text: looks the word up, else adds it; -1 for none  (read from the code, not checked in the game)",names
+0x007c3d20,plate,"hover time by model from the table 0x00CAC630, for the hover while moving  (read from the code, not checked in the game)",names
 0x00403670,plate,"stores an MtString in a string property: releases the old one, counts the new one up, or calls the setter when it has one  (read from the code, not checked in the game)",names
 0x00404b40,plate,"Start, end and radius  (read from the code, not checked in the game)",names
 0x00404b80,plate,"Matrix and half size  (read from the code, not checked in the game)",names
@@ -3891,6 +3892,7 @@ address,type,text,origin
 0x00a01c00,plate,"Name and text from the runtime object  (read from the code, not checked in the game)",names
 0x00a01ee0,plate,"Reads the state machine from an XML file  (read from the code, not checked in the game)",names
 0x00a01f40,plate,"Writes the state machine as XML  (read from the code, not checked in the game)",names
+0x007dc420,plate,"hit nodes 0x23 to 0x25 of the body: active byte from +0x1C35 (not in robot form, +0x1C10), attack data, new attack number when +0x1C36 is set  (read from the code, not checked in the game)",names
 0x00401530,plate,"takes size + 0x10 bytes with VirtualAlloc, keeps the size in front of the block, adds it to the used total and mTotalSize  (read from the code, not checked in the game)",names
 0x004017a0,plate,"destructor body of MtHeapAllocator  (read from the code, not checked in the game)",names
 0x00401c80,plate,"destructor body of MtBlockAllocator  (read from the code, not checked in the game)",names

@@ -18,6 +18,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x008f9ec0,cThinkPlayer::addHitRecord,46,2,0,high,class cThinkPlayer (class rule),
 0x008fb130,uCtrlPlayer::spawnBody,2234,2,23,high,class uCtrlPlayer (class rule),hooked src/lp1/lp1_bandero.cpp;src/lp1/lp1_loadout.cpp;src/teng_supplier.cpp
 0x008fd230,uCtrlPlayer::checkQuickTurn,300,2,2,high,class uCtrlPlayer (class rule),hooked src/feel/feel.h;src/feel/quickturn.cpp
+0x008fdd40,uCtrlPlayer::startScreenFilter,1506,2,2,high,class uCtrlPlayer (class rule),
 0x008fe790,uCtrlPlayer::copyStickToCamera,631,2,9,high,class uCtrlPlayer (class rule),calls src/feel/mouse.cpp;src/feel/quickturn.cpp
 0x009210f0,cThinkPlHm::hitReactionStanding,1758,2,5,high,class cThinkPlHm (class rule),calls src/lp1/lp1_knock.cpp
 0x0093b830,cThinkPlayer::vfunc_07_update,2988,2,32,high,class cThinkPlayer (class rule),hooked src/feel/reloadcancel.cpp
@@ -41,6 +42,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x008fe3d0,uCtrlPlayer::markEquipComboWp34Wp30,185,1,2,high,class uCtrlPlayer (class rule),
 0x008fe490,uCtrlPlayer::markEquipComboWp0CWp31,166,1,1,high,class uCtrlPlayer (class rule),
 0x008fe540,uCtrlPlayer::markEquipComboWp15Wp31,113,1,1,high,class uCtrlPlayer (class rule),
+0x008fea30,uCtrlPlayer::updateNightVision,829,1,7,high,class uCtrlPlayer (class rule),
 0x008fed70,uCtrlPlayer::updatePdaFilter,682,1,6,high,class uCtrlPlayer (class rule),
 0x008ff020,uCtrlPlayer::updateNickNameRecords,736,1,6,high,class uCtrlPlayer (class rule),
 0x00926e80,cThinkPlHm::hitReactionPick,1482,1,27,high,class cThinkPlHm (class rule),calls src/lp1/lp1_knock.cpp

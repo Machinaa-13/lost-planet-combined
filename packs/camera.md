@@ -5,9 +5,9 @@ Full list: `camera.csv`. Decompiles of these functions from the main Ghidra proj
 
 | | |
 |---|---|
-| Functions | 338 (high 295, medium 27, low 16) |
-| With a real name | 319 |
-| Code size | 212.2 KB |
+| Functions | 339 (high 295, medium 28, low 16) |
+| With a real name | 320 |
+| Code size | 212.7 KB |
 | Engine manual | `notes\engine\camera.md` |
 | Our DLL touches | 31 functions (26 hooked) |
 
@@ -72,6 +72,7 @@ From `rebuild\hooks.csv`:
 | address | function | callers | size | confidence |
 |---|---|---|---|---|
 | `0x00548210` | `sCamera::setViewportCamera` | 29 | 75 | high |
+| `0x009bc3e0` | `uCharacterBase::requestCameraShakeAt` | 29 | 471 | medium |
 | `0x008cbc60` | `uCustomCamera::uCustomCamera` | 26 | 243 | high |
 | `0x007ddd10` | `uControl::getCameraPos` | 21 | 88 | medium |
 | `0x008e7720` | `uControl::getCameraWorldMatrix` | 18 | 3502 | medium |
@@ -100,7 +101,6 @@ From `rebuild\hooks.csv`:
 | `0x008dec90` | `uCtrlCamera::GetModelJoint` | 4 | 109 | high |
 | `0x008df220` | `uCtrlCamera::Param::Get34` | 4 | 93 | high |
 | `0x008e15d0` | `uCtrlCamera::ViewControl::startBlend` | 4 | 384 | high |
-| `0x008e6620` | `uCtrlCamera::startExtraTarget` | 4 | 82 | high |
 
 ## Biggest functions without a real name (start here)
 

@@ -203,7 +203,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00f82580,cObjSetControl::spawnWpPickup,64,1,2,high,class cObjSetControl (class rule),calls src/lp1/lp1_pickups.cpp
 0x00f84180,cObjSetControl::spawnGroup,676,1,8,high,class cObjSetControl (class rule),calls src/lp1/lp1_objwake.cpp;src/lp1/mission.cpp
 0x00f9e9c0,cHit::copyAttackData,133,1,0,high,class cHit (class rule),calls src/lp1/lp1_break.cpp
-0x00fb6f80,cAIPlanMoveTrace::aimAnchorLink,1108,1,1,high,class cAIPlanMoveTrace (subsystem_classes.csv),hooked src/lp1/lp1_grapple.cpp
+0x00fb6f80,cTraceManager::aimAnchorLink,1108,1,1,high,class cTraceManager (class rule),hooked src/lp1/lp1_grapple.cpp
 0x0046c5c0,uRadialBlurFilter::draw,4624,0,9,high,class uRadialBlurFilter (class rule),hooked src/lp1/lp1_demopost.cpp
 0x00531c40,uInfiniteLight::vfunc_14_attenuate,39,0,1,high,class uInfiniteLight (subsystem_classes.csv),hooked src/lp1/lp1_shadowlights.cpp
 0x00532970,uPointLight::vfunc_14_attenuate,534,0,2,high,class uPointLight (subsystem_classes.csv),hooked src/lp1/lp1_shadowlights.cpp
