@@ -11,10 +11,11 @@ from s223_vs_board import board, BAY_VS
 from hud_preview import ROOT, T_SET, P_HUD, ACCEPT, R_WEAPON
 
 NAME = "HUD short checks: inside a Vital Suit, Halo menu theme (pictures)"
-NEEDS = None
+NEEDS = "lp2 1 3"
 TAGS = ("hud", "hudscale", "pictures")
 XFAIL = None
 OPT_IN = True
+NIGHTLY_ONLY = True   # HudScale2 2026-12-24: never through a tag (the hud tag of gates/trains): pictures only, and its VS boarding at s223 can stall the next scenario's warp; --only runs it
 
 
 def run(s):
@@ -33,24 +34,7 @@ def run(s):
             shutil.copyfile(f, os.path.join(out, tag + ".png"))
         return f
 
-    # 1. inside a Vital Suit
-    s.party(False)
-    s.warp("lp1 104")
-    s.warp("lp1 223")
-    skip_demos(s)
-    for kind in (1, 2):
-        s.call("mission", "flag", str(kind), "5", "0")
-    s.sleep(2.0)
-    rows = board(s, (BAY_VS[0], BAY_VS[1] + 40, BAY_VS[2] - 170), 5.0)
-    vs = [r for r in rows if "Vs" in str(r[1])]
-    s.check("you are in the VS", bool(vs))
-    s.call("write", "lp1.hintClose", 1)
-    s.sleep(3.0)
-    s.check("VS picture", bool(shot("vs_hud")))
-    s.party(True)
-
-    # 2. Halo theme: the HUD page with its preview, then hold F
-    s.warp("lp2 1 3", timeout=120)
+    # 1. Halo theme: the HUD page with its preview, then hold F
     s.sleep(4.0)
     s.cleanups.append(lambda: s.write("ui.theme", 1, undo=False))
     s.write("ui.theme", 0, undo=False)
@@ -76,3 +60,22 @@ def run(s):
     s.sleep(0.8)
     s.check("Halo: layout screen picture", bool(shot("halo_layout")))
     s.ok("write", "keys.layout", 0)
+    s.write("ui.pause", 0, undo=False)
+    s.call("time", "resume")
+    s.sleep(1.0)
+
+    # 2. inside a Vital Suit (last: a warp out of the VS stalled the next warp)
+    s.party(False)
+    s.warp("lp1 104")
+    s.warp("lp1 223")
+    skip_demos(s, 40)
+    for kind in (1, 2):
+        s.call("mission", "flag", str(kind), "5", "0")
+    s.sleep(2.0)
+    rows = board(s, (BAY_VS[0], BAY_VS[1] + 40, BAY_VS[2] - 170), 5.0)
+    vs = [r for r in rows if "Vs" in str(r[1])]
+    s.check("you are in the VS", bool(vs))
+    s.call("write", "lp1.hintClose", 1)
+    s.sleep(3.0)
+    s.check("VS picture", bool(shot("vs_hud")))
+    s.party(True)
