@@ -21,9 +21,9 @@ TAGS = ("lp1", "render", "look", "slow")
 NIGHTLY_ONLY = True
 XFAIL = None
 
-ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
-sys.path.insert(0, os.path.join(ROOT, "work", "lp1-port"))
-FIT = os.path.join(ROOT, "work", "lp1-port", "lp1_look_fit.json")
+PORT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lp1-port"))   # this tree's
+sys.path.insert(0, PORT)   # (it read the main checkout's fit, so a branch's own values were never tested; Doors1 2026-12-23)
+FIT = os.path.join(PORT, "lp1_look_fit.json")
 # per view, game vs the fit's offline prediction: LP1's snow / blizzard effects differ from one moment to the next
 # (s104 a01 / a06 swing 15-25 % between runs), so the per-view check is a share, the zone means are the strict part
 PV_REL, PV_ABS, PV_SHARE = 0.12, 6.0, 0.85
