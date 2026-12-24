@@ -63,13 +63,26 @@ def sha(p):
         return None
 
 
-def tail(p, off):
+def mark(path):
+    """Where a log stands now: (size, its first bytes)."""
     try:
-        with open(p, "rb") as f:
-            f.seek(off)
-            return f.read().decode("utf-8", "replace")
+        with open(path, "rb") as f:
+            data = f.read()
+    except OSError:
+        return (0, b"")
+    return (len(data), data[:256])
+
+
+def tail(path, m):
+    """What the log got since mark m. LPC.log starts afresh with every game start: then all of it is new."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
     except OSError:
         return ""
+    off, head = m
+    same = off and len(data) >= off and data[:len(head)] == head
+    return (data[off:] if same else data).decode("utf-8", "replace")
 
 
 def one_start(copy, label, xlive_src, do_save=False):
@@ -80,7 +93,7 @@ def one_start(copy, label, xlive_src, do_save=False):
     res = {"step": label, "xlive": saveguard.xlive_features(os.path.join(g, "xlive.dll")).split(";")[0] or "0.1.0 (old)",
            "save_before": sha(sf), "config_before": sha(cf)}
     lp = os.path.join(g, "LPC.log")
-    off = os.path.getsize(lp) if os.path.exists(lp) else 0
+    off = mark(lp)
     env = dict(os.environ, LPC_SAVEGUARD_SELFTEST="1")   # saveguard.py leaves this copy's LPCNet.ini as we set it
     r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                         os.path.join(WORK, "gamecopy", "start_copy.ps1"), "-Copy", copy, "-Guard"],
