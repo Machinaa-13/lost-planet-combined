@@ -9,6 +9,7 @@
     gate.py --queue (problems_of_branch)
  3. gamecopy\\saveguard.py's lpc alarm: silent when only install.py wrote; names the file otherwise
  4. scenarios\\run.py, merge\\train.py, merge\\install.py stop on it
+ 5. the program files: the alarm covers them, gamecopy\\install_build.ps1 never writes through a link, pool.py claim warns
 """
 import argparse
 import ast
@@ -264,9 +265,10 @@ def test_converters(d):
 def made_up_game(d):
     """saveguard on a made-up game folder: LP2 with 60 files, LP2x with hard links to them"""
     import saveguard as sg
-    keep = {k: getattr(sg, k) for k in ("LPC_ROOT", "LPC_GUARD", "LPC_REF", "LPC_LOG", "INSTALL_LOCK", "LPC_SAMPLE")}
+    keep = {k: getattr(sg, k) for k in ("GAME", "LPC_ROOT", "LPC_GUARD", "LPC_REF", "LPC_LOG", "INSTALL_LOCK", "LPC_SAMPLE")}
     root, copy = os.path.join(d, "LP2", "nativePC", "lpc"), os.path.join(d, "LP2x", "nativePC", "lpc")
-    sg.LPC_ROOT, sg.LPC_GUARD = root, os.path.join(d, "lpc-guard")
+    sg.GAME = d
+    sg.LPC_ROOT, sg.LPC_GUARD = os.path.join(d, "LP2"), os.path.join(d, "lpc-guard")
     sg.LPC_REF, sg.LPC_LOG = os.path.join(sg.LPC_GUARD, "reference.json"), os.path.join(sg.LPC_GUARD, "alarm.log")
     sg.INSTALL_LOCK, sg.LPC_SAMPLE = os.path.join(d, "install.lock"), 1000
     for i in range(60):
@@ -279,6 +281,9 @@ def made_up_game(d):
     finally:
         for k, v in keep.items():
             setattr(sg, k, v)
+
+
+L = "nativePC/lpc/"
 
 
 def quiet(fn, *a, **k):
@@ -297,11 +302,11 @@ def test_alarm(d):
         v = os.path.join(copy, "s101", "f1.bin")
         put(v, b"hud")
         c, _ = sg.lpc_check()
-        assert [x[0] for x in c] == ["s101/f1.bin"] and "other content (50 -> 3 bytes" in c[0][1], c
+        assert [x[0] for x in c] == [L + "s101/f1.bin"] and "other content (50 -> 3 bytes" in c[0][1], c
         r, said = quiet(sg.lpc_guard, "test")
         assert r and "LPC ALARM" in said and "s101/f1.bin" in said and "s101/f1.bin" in rd(sg.LPC_LOG).decode()
         # accepted by the lead
-        quiet(sg.lpc_accept, ["s101\\f1.bin"], "lead")
+        quiet(sg.lpc_accept, ["nativePC\\lpc\\s101\\f1.bin"], "lead")
         assert sg.lpc_check() == ([], "")
         # the right way: the copy gets its own file, game\LP2 keeps its own
         import lpcio
@@ -315,13 +320,13 @@ def test_alarm(d):
         st = os.stat(p)
         put(p, b"5" * 50)
         os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))
-        assert [x[0] for x in sg.lpc_check()[0]] == ["s104/f4.bin"]
+        assert [x[0] for x in sg.lpc_check()[0]] == [L + "s104/f4.bin"]
         quiet(sg.lpc_accept, ["all"], "lead")
         # new, gone; the game's own folder doesn't count
         put(os.path.join(root, "extra.txt"), b"x")
         os.remove(os.path.join(root, "s100", "f0.bin"))
         put(os.path.join(root, "construct", "map.json"), b"x")
-        assert {x[0]: x[1].split()[1] for x in sg.lpc_check()[0]} == {"extra.txt": "new", "s100/f0.bin": "gone"}
+        assert {x[0]: x[1].split()[1] for x in sg.lpc_check()[0]} == {L + "extra.txt": "new", L + "s100/f0.bin": "gone"}
         # an install is running: not compared; its lock left behind by a dead process: compared
         with open(sg.INSTALL_LOCK, "w") as f:
             f.write("%d x" % os.getpid())
@@ -399,6 +404,91 @@ def test_stops(d):
         assert quiet(install.lpc_changed, i, {})[0] is False
 
 
+def test_program(d):
+    with made_up_game(d) as (sg, root, copy):
+        g, c = os.path.join(d, "LP2"), os.path.join(d, "LP2x")
+        for f in ("dinput8.dll", "xlive.dll", "LPC.sym", "LPC.types", "LPC.ini", "LP2DX11.exe"):
+            put(os.path.join(g, f), f.encode() * 9)
+        for f in ("dinput8.dll", "LP2DX11.exe"):
+            os.link(os.path.join(g, f), os.path.join(c, f))
+        for f in ("LPC.sym", "LPC.ini"):
+            put(os.path.join(c, f), b"own")
+        # the copy's DLL is Chris's: said at the claim; the exe is shared on purpose
+        said = []
+        assert sg.shared_warning("LP2x", said.append) and len(said) == 1, said
+        assert "LP2x\\dinput8.dll is the same file as game\\LP2\\dinput8.dll" in said[0] and "CHRIS" in said[0], said
+        assert sg.shared_files("LP2x") == [("dinput8.dll", ["game\\LP2"])]
+        sg.lpc_reference("test")
+        assert sg.lpc_check() == ([], "")
+        # Squad7's case: a test build written through the copy's DLL
+        put(os.path.join(c, "dinput8.dll"), b"test build")
+        assert [x[0] for x in sg.lpc_check()[0]] == ["dinput8.dll"]
+        quiet(sg.lpc_accept, ["all"], "lead")
+        # LPC.ini: somebody else's change alarms, Chris's own (the game ran since) doesn't; a DLL alarms either way
+        put(os.path.join(g, "LPC.ini"), b"changed")
+        assert [x[0] for x in sg.lpc_check()[0]] == ["LPC.ini"]
+        put(os.path.join(g, "LPC.log"), b"started")
+        t = time.time() + 60
+        os.utime(os.path.join(g, "LPC.log"), (t, t))
+        assert sg.lpc_check() == ([], "")
+        put(os.path.join(g, "xlive.dll"), b"other")
+        assert [x[0] for x in sg.lpc_check()[0]] == ["xlive.dll"]
+
+
+def test_install_build(d):
+    """The real script in a made-up tree: ...\\work\\gamecopy\\install_build.ps1, ...\\game\\LP2 and LP2x"""
+    import ctypes
+    import shutil
+    ps = os.path.join(d, "work", "gamecopy", "install_build.ps1")
+    os.makedirs(os.path.dirname(ps))
+    shutil.copyfile(os.path.join(TOP, "gamecopy", "install_build.ps1"), ps)
+    g, c, b = os.path.join(d, "game", "LP2"), os.path.join(d, "game", "LP2x"), os.path.join(d, "build")
+    own = ("dinput8.dll", "LPC.sym", "LPC.types", "lpc_game.dll", "dinput8.pdb")
+    for f in own + ("LP2DX11.exe",):
+        put(os.path.join(g, f), b"chris " + f.encode())
+        os.makedirs(c, exist_ok=True)
+        os.link(os.path.join(g, f), os.path.join(c, f))
+    for f in own:
+        put(os.path.join(b, f), b"test build " + f.encode())
+    put(os.path.join(b, "mod", "lpc_game_120000.pdb"), b"mod pdb")
+
+    def inst(to="LP2x"):
+        r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps, "-Build", b, "-Copy", to],
+                           capture_output=True, text=True)
+        return r.returncode, r.stdout + r.stderr
+    rc, said = inst()
+    assert rc == 0, said
+    for f in own:
+        assert rd(os.path.join(g, f)) == b"chris " + f.encode(), "written through: " + f
+        assert rd(os.path.join(c, f)) == b"test build " + f.encode(), f
+        assert "LP2x\\%s was the same file as" % f in said, said
+    assert said.count("CHRIS'S GAME") == len(own) and "(swapped in)" in said, said
+    assert rd(os.path.join(c, "lpc_game_120000.pdb")) == b"mod pdb"
+    rest = [f for f in os.listdir(c) if ".new" in f or ".swap" in f or ".old" in f]
+    assert not rest, rest
+    rc, said = inst()                       # again, nothing shared any more: nothing to say
+    assert rc == 0 and "same file" not in said and "WARN" not in said, said
+    # a loaded DLL can't be deleted: it moves aside, as before
+    real = os.path.join(os.environ["SystemRoot"], "System32", "version.dll")
+    p = os.path.join(c, "dinput8.dll")
+    os.remove(p)
+    shutil.copyfile(real, p)
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    k.LoadLibraryW.restype = ctypes.c_void_p
+    k.FreeLibrary.argtypes = [ctypes.c_void_p]
+    h = k.LoadLibraryW(p)
+    assert h, ctypes.get_last_error()
+    try:
+        rc, said = inst()
+        assert rc == 0 and "renamed to dinput8.dll.old1" in said, said
+        assert rd(p) == b"test build dinput8.dll" and os.path.getsize(p + ".old1") == os.path.getsize(real)
+        assert "dinput8.dll.old1" in rd(os.path.join(c, "LPC.installed")).decode()
+    finally:
+        k.FreeLibrary(h)
+    rc, said = inst("LP2")                  # Chris's own install is a swap too
+    assert rc == 0 and rd(os.path.join(g, "dinput8.dll")) == b"test build dinput8.dll", said
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--list", action="store_true")
@@ -409,7 +499,7 @@ def main():
                 print("%s:%d  [%s]  %s" % (f, ln, RAW_OK.get(f, (0, "NOT ALLOWED"))[1], t))
         return 0
     bad = 0
-    for fn in (test_helper, test_converters, test_alarm, test_stops):
+    for fn in (test_helper, test_converters, test_alarm, test_stops, test_program, test_install_build):
         t = time.time()
         with tempfile.TemporaryDirectory(prefix="lpcguard-") as d:
             try:

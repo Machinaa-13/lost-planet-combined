@@ -24,8 +24,11 @@ never touched.
                                                           Documents\\CAPCOM\\LOST PLANET 2, one level of folders) and
                                                           LP1's (AppData\\Local\\capcom\\lostplanet); verify exits 1
                                                           and names every file that changed (the train's guard)
-    python work\\gamecopy\\saveguard.py lpc-check          game\\LP2\\nativePC\\lpc against what install.py wrote last: exit 1
-                                                          and every file that something else changed (below)
+    python work\\gamecopy\\saveguard.py lpc-check          Chris's game\\LP2 (nativePC\\lpc and the program files) against
+                                                          what install.py wrote last: exit 1 and every file that
+                                                          something else changed (below)
+    python work\\gamecopy\\saveguard.py shared <copy|all>  the copy's own files (DLLs, ini) that are in truth the same
+                                                          file as game\\LP2's or another copy's; pool.py claim warns too
     python work\\gamecopy\\saveguard.py lpc-accept --by <you> <file ...|all>
                                                           the lead, after looking: these files are right as they are
 Never writes under Documents or AppData; never writes game\\LP2.
@@ -248,12 +251,22 @@ def diff(before, after):
 # scenarios\\run.py and the train compare before and after: size and date of all files (0.4 s), the hash only where one
 # of them moved, and LPC_SAMPLE files at random. os.stat on every path, never os.scandir's cached entry: NTFS keeps the
 # old size and date in a folder's listing when the file is written through ANOTHER of its links - this very accident.
-LPC_ROOT = os.path.join(GAME, "LP2", "nativePC", "lpc")
+# The same for the program files (2026-12-24: LP2f\\dinput8.dll was a hard link to Chris's, install_build.ps1 wrote a test
+# build through it). LPC.ini may change once Chris has played: LPC.log is written at every start of the game.
+LPC_ROOT = os.path.join(GAME, "LP2")
+LPC_DATA = "nativePC/lpc"
+PROGRAM = ("dinput8.dll", "dinput8.pdb", "lpc_game.dll", "xlive.dll", "xlive_dummy.dll", "steam_api.dll", "LPC.sym",
+           "LPC.types", "LPC.ini", "LPCNet.ini", "LP2DX11.exe")
+PLAYER_MAY = ("LPC.ini", "LPCNet.ini")
+# files a copy must have for itself (make_second_instance.ps1's list + what the installs and the game write)
+OWN = ("dinput8.dll", "dinput8.pdb", "lpc_game.dll", "xlive.dll", "xlive_dummy.dll", "LPC.sym", "LPC.types", "LPC.ini",
+       "LPCNet.ini", "LPC.laa", "LPC.warp", "LPC.log", "xlive.log", "LPCStats.ini", "LPCUnlocks.ini", "LPCChallenges.ini",
+       "LPC.installed", "LPCNet.installed", "LPC.installed_data.json", "files-used.csv", "door-log.csv", "rebuild-verify.csv")
 LPC_GUARD = os.path.join(GAME, "lpc-guard")
 LPC_REF = os.path.join(LPC_GUARD, "reference.json")
 LPC_LOG = os.path.join(LPC_GUARD, "alarm.log")
 INSTALL_LOCK = os.path.join(ROOT, "work", "scratch", "merge", "install.lock")
-LPC_SKIP = ("construct/",)      # the game itself writes here (Construct: maps, prefabs, bakes)
+LPC_SKIP = ("nativepc/lpc/construct/",)      # the game itself writes here (Construct: maps, prefabs, bakes)
 LPC_SAMPLE = 40
 
 
@@ -273,10 +286,16 @@ def _lpc_hashes(root, rels):
 
 
 def lpc_scan(root=None):
-    """{relative path: (size, date in ns)}"""
+    """{path relative to game\\LP2: (size, date in ns)} of the program files and everything under nativePC\\lpc"""
     root = root or LPC_ROOT
     out = {}
-    for dp, _, fns in os.walk(root):
+    for f in PROGRAM:
+        try:
+            st = os.stat(os.path.join(root, f))
+            out[f] = (st.st_size, st.st_mtime_ns)
+        except OSError:
+            pass
+    for dp, _, fns in os.walk(os.path.join(root, LPC_DATA)):
         for f in fns:
             p = os.path.join(dp, f)
             rel = os.path.relpath(p, root).replace("\\", "/")
@@ -346,9 +365,15 @@ def lpc_check(root=None, own_install=False):
         old, now = ref["files"], lpc_scan(root)
         moved = [r for r, st in now.items() if r in old and tuple(old[r][:2]) != st]
         same = [r for r in now if r in old and tuple(old[r][:2]) == now[r]]
-        h = _lpc_hashes(root, moved + random.sample(same, min(LPC_SAMPLE, len(same))))
+        h = _lpc_hashes(root, moved + [r for r in same if r in PROGRAM] + random.sample(same, min(LPC_SAMPLE, len(same))))
+        try:
+            played = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(os.stat(os.path.join(root, "LPC.log")).st_mtime)) > ref["at"]
+        except OSError:
+            played = False
         out = []
         for r in sorted(set(old) | set(now)):
+            if played and r in PLAYER_MAY:
+                continue
             when = time.strftime("%m-%d %H:%M:%S", time.localtime(now[r][1] / 1e9)) if r in now else ""
             if r not in now:
                 out.append((r, "is gone (%d bytes)" % old[r][0]))
@@ -367,7 +392,7 @@ def lpc_check(root=None, own_install=False):
 def lpc_alarm(where, changed, show=30):
     """Loud: prints the files, and one entry in game\\lpc-guard\\alarm.log. Returns the text."""
     ref = _lpc_load() or {}
-    lines = ["LPC ALARM %s (%s): %d file(s) of Chris's game\\LP2\\nativePC\\lpc were changed, and not by install.py "
+    lines = ["LPC ALARM %s (%s): %d file(s) of Chris's game\\LP2 were changed, and not by install.py "
              "(reference: %s, %s):" % (time.strftime("%Y-%m-%d %H:%M:%S"), where, len(changed), ref.get("by"), ref.get("at"))]
     lines += ["  %s  %s" % c for c in changed[:show]]
     if len(changed) > show:
@@ -402,6 +427,42 @@ def lpc_guard(where, say=print):
     return False
 
 
+def shared_files(copy):
+    """[(file, the other places)]: files of OWN that this copy shares with game\\LP2 or another copy (one file, two
+    names: whoever writes one writes both)."""
+    out, others = [], None
+    for f in OWN:
+        p = os.path.join(GAME, copy, f)
+        try:
+            if os.stat(p).st_nlink < 2:
+                continue
+        except OSError:
+            continue
+        if others is None:
+            others = [c for c in sorted(os.listdir(GAME)) if c != copy and os.path.isdir(os.path.join(GAME, c))]
+        at = []
+        for c in others:
+            q = os.path.join(GAME, c, f)
+            try:
+                if os.path.samefile(p, q):
+                    at.append("game\\" + c)
+            except OSError:
+                pass
+        out.append((f, at or ["another name of the same file"]))
+    return out
+
+
+def shared_warning(copy, say=print):
+    """pool.py claim. True when there was something to say."""
+    s = shared_files(copy)
+    for f, at in s:
+        say("WARN game\\%s\\%s is the same file as %s (hard link): writing one writes the other%s. Tell the lead; "
+            "install_build.ps1 cuts it for the files it installs." % (
+                copy, f, ", ".join(a + "\\" + f if a.startswith("game") else a for a in at),
+                " - CHRIS'S GAME" if "game\\LP2" in at else ""))
+    return bool(s)
+
+
 def lpc_accept(names, by):
     ref = _lpc_load()
     if not ref:
@@ -432,6 +493,7 @@ def main(argv=None):
     sub.add_parser("snapshot").add_argument("file")
     sub.add_parser("verify").add_argument("file")
     sub.add_parser("lpc-check")
+    sub.add_parser("shared").add_argument("copy", help="LP2b..LP2z, or all")
     sub.add_parser("lpc-reference").add_argument("--by", required=True)
     p = sub.add_parser("lpc-accept")
     p.add_argument("--by", required=True)
@@ -461,6 +523,12 @@ def main(argv=None):
             return 1
         print("saveguard: lpc compared in %.1f s: no alarm" % (time.time() - t))
         return 0
+    if a.cmd == "shared":
+        import pool
+        cs = [c for c in pool.copies() if COPY_RX.match(c)] if a.copy == "all" else [a.copy]
+        bad = [c for c in cs if shared_warning(c)]
+        print("saveguard: %d copies looked at, %d share a file they should have for themselves" % (len(cs), len(bad)))
+        return 1 if bad else 0
     if a.cmd == "lpc-reference":
         t = time.time()
         n, h = lpc_reference(a.by)

@@ -276,6 +276,7 @@ def claim(name, why="", prefer=None, exclude=(), allow=()):
             continue
         look_warning(c)         # here, so the train and the nightly runner say it too
         save_guard(c)
+        shared_warning(c)
         return c
     return None
 
@@ -291,6 +292,16 @@ def save_guard(c):
             print("saveguard: game\\%s will not start: %s" % (c, why), file=sys.stderr)
     except Exception as e:   # noqa: BLE001
         print("saveguard: game\\%s not checked (%s); start_copy.ps1 checks it" % (c, e), file=sys.stderr)
+
+
+def shared_warning(c):
+    """Turbo3 2026-12-24: a DLL or ini of the copy that is a hard link to Chris's (LP2f\\dinput8.dll was). Never fails."""
+    try:
+        sys.path.insert(0, HERE)
+        import saveguard
+        saveguard.shared_warning(c, say=lambda s: print(s, file=sys.stderr))
+    except Exception as e:   # noqa: BLE001
+        print("shared files of game\\%s not checked (%s)" % (c, e), file=sys.stderr)
 
 
 class PoolBusy(Exception):
