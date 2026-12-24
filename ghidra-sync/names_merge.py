@@ -278,11 +278,28 @@ def harvested_extras(game, conflicts):
     return comments, fields
 
 
+NOTE_RE = re.compile(r"^Names\w* [\d-]+ \((code only|automatic by its slot)[^)]*\): (.+?)(?: \[[^\[\]]*\])?$")
+
+
+def naming_notes(path, comments):
+    """The one-line notes of the naming batches (Names1 and the others, 2026-12-23) as plate comments, so they show in every
+    decompile, in ask.py where and in the search index. ApplySync only sets them where there is no comment yet."""
+    have = {(int(c["address"], 16), c["type"]) for c in comments}
+    for r in _rows(path):
+        m = NOTE_RE.match(" ".join((r.get("evidence") or "").split()))
+        a = int(r["address"], 16) if m else 0
+        if m and (a, "plate") not in have:
+            how = "read from the code" if m.group(1) == "code only" else "automatic, by its slot"
+            comments.append(dict(address="0x%08x" % a, type="plate", origin="names",
+                                 text="%s  (%s, not checked in the game)" % (m.group(2), how)))
+
+
 def write():
     allc, report = [], {}
     for game in ("LP2", "LP1"):
         funcs, labels, conflicts, stats = merge(game)
         comments, fields = harvested_extras(game, conflicts)
+        naming_notes(os.path.join(FMAP, "names_to_apply.csv" if game == "LP2" else "lp1_names.csv"), comments)
         _write(os.path.join(SYNC, "comments_%s.csv" % game.lower()), comments, ["address", "type", "text", "origin"])
         _write(os.path.join(SYNC, "fields_%s.csv" % game.lower()), fields, ["struct", "offset", "name", "origin"])
         stats["comments"], stats["fields"] = len(comments), len(fields)
