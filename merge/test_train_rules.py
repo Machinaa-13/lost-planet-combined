@@ -393,6 +393,74 @@ def fps_cases():
     return bad
 
 
+def watchdog_cases():
+    """Turbo3 2026-12-24: run.py's watchdog asks a silent door again before it calls the copy hung"""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scenarios"))
+    import run as R
+    bad, real = [], (R.door.call, R.time, R.pcload.snap, R.pcload.busy, R.pcload.text, R.say)
+
+    class Clock:
+        t = 0.0
+
+        def time(self):
+            return self.t
+
+        def sleep(self, s):
+            self.t += s
+
+    def go(answers, load=0.3, busy_until=1e9, ends=None):
+        """answers: per try True = the door answers, False = 5 s of silence (the last one repeats)"""
+        c, n = Clock(), [0]
+        wd = R.Watchdog("LP2p", "test", None, start=False)
+        wd.cur = cur = ("x.py", None, 0.0)
+
+        def call(*a, **k):
+            ok = answers[min(n[0], len(answers) - 1)]
+            n[0] += 1
+            if ends and n[0] >= ends:
+                wd.cur = None
+            if ok:
+                return {"last_safe_point_s": 0.1}
+            c.t += 5
+            raise ConnectionError("busy")
+        R.door.call, R.time = call, c
+        R.pcload.snap = lambda: c.t
+        R.pcload.busy = lambda a, b: load if c.t <= busy_until else 0.2
+        R.pcload.text = lambda a, b: "PC CPU (cl.exe x9)"
+        st, why = wd.ask(cur, 0.0)
+        return st, why, n[0], c.t, wd.notes
+    R.say = lambda s: None
+    try:
+        st, why, n, _, notes = go([True])
+        if not st or n != 1 or notes:
+            bad.append("a door that answers: %s %s" % (why, notes))
+        st, why, n, _, notes = go([False, True], load=1.0)
+        if not st or why or n != 2 or "cl.exe" not in notes[0]:
+            bad.append("one silent try: %s %s" % (why, notes))
+        st, why, n, t, _ = go([False])
+        if st or n != 2 or t > 20 or "cl.exe" not in why:
+            bad.append("a dead door on a free PC: %d tries, %.0f s, %s" % (n, t, why))
+        st, why, n, t, _ = go([False] * 4 + [True], load=1.0)
+        if not st:
+            bad.append("a PC at 100 %% for 35 s: %s" % why)
+        st, why, n, t, _ = go([False], load=1.0)
+        if st or not why or t > 80:
+            bad.append("a dead door on a full PC: %s after %.0f s" % (why, t))
+        st, why, n, t, _ = go([False], ends=1)
+        if st or why:
+            bad.append("the scenario ended meanwhile: %s" % why)
+    finally:
+        R.door.call, R.time, R.pcload.snap, R.pcload.busy, R.pcload.text, R.say = real
+    a = R.pcload.snap()
+    t0 = time.time()
+    while time.time() - t0 < 0.5:
+        pass
+    b = R.pcload.snap()
+    if not 0 <= R.pcload.busy(a, b) <= 1 or not any(n.lower().startswith("py") for _, n, _ in R.pcload.shares(a, b)):
+        bad.append("pcload names this process: %s" % R.pcload.text(a, b))
+    return bad
+
+
 def main():
     args = [x for x in sys.argv[1:] if x != "-v"]
     t0 = time.time()
@@ -418,7 +486,12 @@ def main():
         failed += bool(bad)
         print("%-6s %-32s %s" % ("FAIL" if bad else "ok", "fps", "; ".join(bad) or "hitch passes with a note, slow / stalling "
                                  "/ dead fails, a stale warp isn't over"))
-    print("%d case(s), %d failed, %.0f s" % (len(names) + 1, failed, time.time() - t0))
+    if not args or "watchdog" in args:
+        bad = watchdog_cases()
+        failed += bool(bad)
+        print("%-6s %-32s %s" % ("FAIL" if bad else "ok", "watchdog", "; ".join(bad) or "a silent door is asked again, longer "
+                                 "on a full PC, dead is dead"))
+    print("%d case(s), %d failed, %.0f s" % (len(names) + 2, failed, time.time() - t0))
     return 1 if failed else 0
 
 
