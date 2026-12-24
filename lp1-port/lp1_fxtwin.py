@@ -319,6 +319,7 @@ def convert(out, log=print):
     if os.environ.get("LP1FXTWIN_TRAIL2", "1") != "0":
         X.TRAIL2 = "all"
     written, missing = set(), []
+    keys0 = X.COLOUR_KEYS   # Break7: option "keys" switches LP1 colour keys on per set (below)
     rest_tpl = lp2_rest_motion() if os.environ.get("LP1FXTWIN_REST", "1") != "0" else None
     rules = ["# LP1 effect twins for LP2's effect requests on LP1 stages (lp1_fxtwin.py, Fx3). Generated; do not edit.",
              "# twin <LP2 effect list> <owner class|*> <mode> <LP1 file> [g=<n>] [g2=<n>]"]
@@ -334,7 +335,7 @@ def convert(out, log=print):
         # Break7 2026-12-23 (s223-OB16, the cyan rim): LP1 colours some elements through key curve 2 (colour over time)
         # instead of their base colour: om710001's ring of 32 sprites round the post's cap is cyan (2, 147, 184) by its
         # keys, orange (232, 170, 3) alpha 10 by its base colour. Option "keys" = the keys' time mean (as the demo sets)
-        cv.colour_keys_on = " keys" in " " + opts and os.environ.get("LP1FXTWIN_KEYS", "1") != "0"
+        X.COLOUR_KEYS = "all" if " keys" in " " + opts and os.environ.get("LP1FXTWIN_KEYS", "1") != "0" else keys0
         esl = "effect" + B + "sl_" + lp1[:2].upper() + B + lp1
         d = cv.find(X.T_ESL, esl)
         if not d:
@@ -405,6 +406,7 @@ def convert(out, log=print):
             log("twin %-14s %s group %s material %s: %d elements" % (name, esl, g, v, len(els)))
     cv.srccolor_sq = False
     rules.append("# foot <LP2 class> <LP1 set> [g=<n>] mat=0: an Akrid's foot plant, variant by LP1's floor material")
+    X.COLOUR_KEYS = keys0
     for cls, lp1, g, src in FEET:
         esl = "effect" + B + "sl_AK" + B + lp1
         d = cv.find(X.T_ESL, esl)
