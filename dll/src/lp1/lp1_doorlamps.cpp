@@ -45,7 +45,7 @@ const Lamp kLamps[4] = {{2, "lpc\\fx\\unit\\lamp_om831700_g0"}, {1, "lpc\\fx\\un
 template <class T> bool Rd(const void* p, T* out) {
     __try { *out = *(const T*)p; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
-int g_on = -1, g_light = 1;
+int g_on = -1, g_light = 0;
 bool g_loaded;
 void* g_efl[4];
 std::vector<void*> g_res;
@@ -270,7 +270,10 @@ void Lp1DoorLampsInstall() {
     // Hive2 2026-11-24 (Parity s223-WC01: "door panel drawn pale white"): LP2's uOm8317 doors are lit by the LP1 stage's
     // light group 0x2000 (LP1's hemisphere x 1.5, env_mod.py), which washes their object shader out; LP2's character rig
     // 0x10000 instead, as Kin2's frozen Akrid (lp1_akrid.cpp). [LP1Test] DoorLight=1.
-    g_light = GetPrivateProfileIntW(L"LP1Test", L"DoorLight", 1, (g_gameDir + L"\\LPC.ini").c_str());
+    // Doors1 2026-12-22: default 0. That fit was against a stage light we no longer write (x 1.5); the rig itself was later cut to
+    // x 0.3 (lp1_look.txt charlight), which left the doors near black. With LP1's own light values (env_mod.py) the
+    // stage group 0x2000 draws them as LP1.
+    g_light = GetPrivateProfileIntW(L"LP1Test", L"DoorLight", 0, (g_gameDir + L"\\LPC.ini").c_str());
     g_screensOn = GetPrivateProfileIntW(L"LP1Test", L"LockScreens", 1, (g_gameDir + L"\\LPC.ini").c_str());   // Map223b 2026-12-04
     Lp1MissionAddHook(&kHook);
     Log("lp1 door lamps: %s, lock screens %s ([LP1Test] DoorLamps / LockScreens; lpc\\fx\\unit\\lamp_*.efl, lockscreen_*.efl from "

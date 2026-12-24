@@ -50,6 +50,12 @@ bool Lp1FxLoadResList(const char* rel);                      // lp1_fx.cpp
 
 bool Lp1BossStageUp();   // lp1_boss.cpp: an LP1 stage is up (aArea_1_08 + an LP1 table set)
 
+// Hive10 2026-12-23: lp1_shadowlights.cpp
+int Lp1LightWatch(const float* c, uint32_t group);
+void Lp1LightWatchMove(int i, const float* c);
+void Lp1LightWatchEnd(int i);
+int Lp1LightWatchSum(int i, float* sh);
+
 namespace {
 
 using u8 = uint8_t;
@@ -270,8 +276,8 @@ void NestFrame(u8* u, uintptr_t vt, double now) {
 //    hemisphere = white, with only LP1's sun / directions / shadow = ice). Fix: on LP1 stages a frozen unit's light
 //    group (uBaseModel +0x14C) takes LP2's character rig 0x10000 (the scheduler's HM_Light objects, LP2's own values,
 //    left alone by env_mod) instead of 0x2000: a blue, see-through ice body as in LP2 and close to LP1's.
-//    [LP1Test] Lp1IceLight=1.
-int g_iceLight = 1;
+//    [LP1Test] Lp1IceLight=1. Hive10 2026-12-23: 2 is the default now, see IceUnlit.
+int g_iceLight = 2;
 long g_iceFixed;
 // Kin2 2026-11-07 (Chris: "sort of clear and also show the T-energy inside the body"): LP1's frozen Akrid is
 // see-through ice with the orange T-ENG glowing inside (LP1 had mIceTransparency / mTransmit for it; LP2's freeze shader
@@ -312,7 +318,7 @@ using Kill_t = void(__thiscall*)(u8* unit);
 constexpr int kMaxGlows = 4;
 // exits: AreaExitCount() when the glows were spawned. Effects come back at the same addresses after a stage change, so a
 // glow of an earlier area instance is never killed or moved (Crash.md; GreenEye2 2026-11-29).
-struct Frozen { u8* fx[kMaxGlows] = {}; double tried = -1; bool seen = false; unsigned exits = AreaExitCount(); };
+struct Frozen { int watch = -1; bool unlit = false; u8* fx[kMaxGlows] = {}; double tried = -1; bool seen = false; unsigned exits = AreaExitCount(); };
 std::unordered_map<u8*, Frozen> g_frozen;
 void* g_coreRes = nullptr;
 bool g_coreLooked = false;
@@ -406,16 +412,57 @@ bool IsFrozenIce(u8* u) {
 // frozen, the alpha write below put 128 x 32 bytes at camera +0xD0C: a demo actor's joints (d70000), a squad member's
 // joints (s223), a T-ENG supplier's cEfcMotSync (s111). Only units whose class really has these fields.
 constexpr DWORD kIceEnd = 0x1D98;
+
+// Hive10 2026-12-23 (m01-EN02): LP1's ice takes NO stage light. LP1 lays the ice picture (ice_BM-01 + a cube reflection,
+// XfMaterialFreeze, blended at mIceTransparency 0.3 by 0x0070AA90) over the lit body as it is; LP2's freeze shader
+// (RenderDoc) adds a constant to the ice picture and lights the sum:
+// (body x (1 - t) + (ice + mCorrectColor x 1.85) x t) x light. With LP2's 0.41 / 0.41 / 0.46 that is 1.42 x light: flat
+// white in s111 (light 0.9), about right in s104's garage. So mCorrectColor (freeze work +0x70) is set per unit so that
+// (ice + colour x 1.85) x light = ice. light = from the SH the shader gets (its mean checked against the shader's own
+// constants in a RenderDoc capture). The light group stays LP1's 0x2000. Needs [LP1Look] ShadowPerUnit=1 (its hooks).
+// [LP1Test] Lp1IceLight=2 (1 = Kin2's human rig 0x10000: blue; 0 = LP2's colour in LP1's light: white).
+long g_iceUnlit;
+void IceUnlit(u8* u, Frozen& fz) {
+    constexpr float kIce[3] = {0.66f, 0.67f, 0.71f};   // ice_BM-01's mean, the same picture in both games
+    V3 c{};
+    u8* fw = nullptr;
+    if (!BodyCentre(u, &c) || !Rd(u + 0x1D88, &fw) || !fw) return;
+    if (fz.watch < 0) { uint32_t g = 0; Rd(u + 0x14C, &g); fz.watch = Lp1LightWatch(&c.x, g); }
+    Lp1LightWatchMove(fz.watch, &c.x);
+    float sh[36];
+    static float last = 0.9f;   // a body that freezes off camera has no answer yet: start from the last one seen
+    const bool lit = Lp1LightWatchSum(fz.watch, sh) > 0;
+    if (!lit && fz.unlit) return;
+    // the strength only: the light's tint stays, as LP1's reflection and lit body under the ice carry it (per channel,
+    // s104's garage came out grey, blue share 0.34 vs LP1's 0.38)
+    // The mean over the upper half (first coefficient x 0.2821, the y one x -0.3257 x 1/2): you look down on the bodies.
+    float light = 0.f;
+    const float kLuma[3] = {0.299f, 0.587f, 0.114f};
+    for (int i = 0; i < 3; i++) light += kLuma[i] * (sh[12 * i] * 0.2821f - sh[12 * i + 1] * 0.1629f);
+    if (!lit) light = last;
+    if (!(light > 0.1f)) light = 0.1f;   // (also NaN) near-dark spots
+    if (light > 8.f) light = 8.f;
+    last = light;
+    float col[3];
+    for (int i = 0; i < 3; i++) col[i] = kIce[i] * (1.f / light - 1.f) / 1.85f;
+    __try { for (int i = 0; i < 3; i++) *(float*)(fw + 0x70 + 4 * i) = col[i]; }
+    __except (EXCEPTION_EXECUTE_HANDLER) { return; }
+    if (lit && !fz.unlit) {
+        fz.unlit = true;
+        if (g_iceUnlit++ < 20) Log("akrid: frozen %p: light %.2f, ice colour %.2f %.2f %.2f (LP1's unlit ice)", u, light, col[0], col[1], col[2]);
+    }
+}
 void IceFrame(u8* u, double now) {
     if (!UnitHas(u, kIceEnd)) return;
     if (!IsFrozenIce(u)) return;
     uint32_t grp = 0;
-    if (g_iceLight > 0 && Rd(u + 0x14C, &grp) && (grp & 0x2000)) {
+    if (g_iceLight == 1 && Rd(u + 0x14C, &grp) && (grp & 0x2000)) {
         __try { *(uint32_t*)(u + 0x14C) = (grp & ~0x2000u) | 0x10000u; g_iceFixed++; } __except (EXCEPTION_EXECUTE_HANDLER) {}
     }
     Frozen& fz = g_frozen[u];
-    if (fz.exits != AreaExitCount()) fz = Frozen();   // an entry of a gone area (its unit and glows went with it)
+    if (fz.exits != AreaExitCount()) { Lp1LightWatchEnd(fz.watch); fz = Frozen(); }   // an entry of a gone area (its unit and glows went with it)
     fz.seen = true;
+    if (g_iceLight == 2) IceUnlit(u, fz);
     if (g_iceAlpha >= 0 && g_iceAlpha < 255) {
         uint32_t f2 = 0, b20 = 0;
         u8 a = 0;
@@ -479,12 +526,12 @@ void IceFrame(u8* u, double now) {
 
 void IceSweep() {   // frozen units gone (shattered, deleted) or thawed: their glow goes too
     for (auto it = g_frozen.begin(); it != g_frozen.end();) {
-        if (!it->second.seen) { for (u8* fx : it->second.fx) FxKill(fx, it->second.exits); it = g_frozen.erase(it); }
+        if (!it->second.seen) { Lp1LightWatchEnd(it->second.watch); for (u8* fx : it->second.fx) FxKill(fx, it->second.exits); it = g_frozen.erase(it); }
         else { it->second.seen = false; ++it; }
     }
 }
 void IceClear() {
-    for (auto& kv : g_frozen) for (u8* fx : kv.second.fx) FxKill(fx, kv.second.exits);
+    for (auto& kv : g_frozen) { Lp1LightWatchEnd(kv.second.watch); for (u8* fx : kv.second.fx) FxKill(fx, kv.second.exits); }
     g_frozen.clear();
     g_coreRes = nullptr;   // the reference stays with the stage's cache (released when the area unloads its archive)
     g_coreLooked = false;
@@ -588,7 +635,7 @@ void Lp1AkridInstall() {
         g_handover = (float)_wtof(hv);
         if (!(g_handover >= 0.f && g_handover < 60.f)) g_handover = 3.5f;
     }
-    g_iceLight = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceLight", 1, ini.c_str());   // Kin2 2026-11-07 (Chris: white Akrid)
+    g_iceLight = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceLight", 2, ini.c_str());   // Kin2 2026-11-07 (Chris: white Akrid); 2 = Hive10
     g_iceAlpha = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceAlpha", 128, ini.c_str());   // Kin2 2026-11-07: 255 = opaque (off)
     g_iceCore = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceCore", 1, ini.c_str());   // 1 glow by default (Chris 11-08: "glow less")       // Kin2 2026-11-07: T-ENG glows inside (0 = off)
     g_iceLift = GetPrivateProfileIntW(L"LP1Test", L"Lp1IceCoreLift", 30, ini.c_str());  // Kin2 2026-11-07: cm above the root joint

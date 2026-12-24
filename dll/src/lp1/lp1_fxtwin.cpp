@@ -125,7 +125,7 @@ std::vector<Foot> g_feet;   // twin.txt "foot <class> <LP1 set> [g=<n>] [mat=<ar
 // group 0) and the scene (vfunc_43: sh0003 group 1, the surface's material variant, along the surface normal); LP2 asks
 // the same list from both, uShell00::vfunc_93 0x00DEB4B0 (unit) and vfunc_94 0x00DEC8A0 (scene, hooked below)
 struct Rule { std::string lp2, cls, lp1; Mode mode = M_AT; int g = -1, g2 = -1, mat = -1, idx = -1, gi = -1, hit = -1; float up = 0.f; bool gfloor = false, free = false, replace = false, ok = false; unsigned hits = 0, fails = 0, none = 0;
-             std::vector<int> joints; unsigned jointHits = 0, jointMiss = 0; bool hold = false; };
+             std::vector<int> joints; unsigned jointHits = 0, jointMiss = 0; bool hold = false, lp2depth = false; };
 // Fx4: contact <class> <LP1 set> g= mat=: an Akrid's ground-contact dust (LP1 uAk15::vfunc_458; see hkContactDust)
 struct Contact { std::string cls, lp1; int g = 0, mat = 0; unsigned n = 0, none = 0, fails = 0; };
 std::vector<Contact> g_contacts;
@@ -133,8 +133,10 @@ std::vector<Contact> g_contacts;
 struct Breath { std::string lp1; int g = 0, joint = 11, every = 60; unsigned n = 0, fails = 0; };
 std::vector<Breath> g_breath;
 std::vector<Rule> g_rules;
+SRWLOCK g_ruleLock = SRWLOCK_INIT;   // g_rules: rewritten by OnLoad, read here from any thread at any time
 bool g_rulesRead = false, g_resLoaded = false;
 int g_on = 1;
+int g_earlyOn = 1;   // [LP1Test] FxTwinEarly (Hive10, KeepEarly below)
 int g_offSteps = 1;   // [LP1Test] FxOffscreenSteps (below)
 float g_footRange = 2500.f;   // [LP1Test] FxFootRange (Fx4, below; 0 = LP2's)
 int g_parentFix = 1;   // [LP1Test] FxParentFix (Fx5: SpawnOn writes the whole mParentNo)
@@ -148,6 +150,7 @@ volatile LONG g_reqs = 0, g_twinned = 0, g_dropped = 0, g_offThread = 0;
 void ReadIni() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_on = GetPrivateProfileIntW(L"LP1Test", L"FxTwin", 1, ini.c_str());
+    g_earlyOn = GetPrivateProfileIntW(L"LP1Test", L"FxTwinEarly", 1, ini.c_str());
     g_offSteps = GetPrivateProfileIntW(L"LP1Test", L"FxOffscreenSteps", 1, ini.c_str());
     wchar_t mb[32] = {};
     GetPrivateProfileStringW(L"LP1Test", L"FxOffscreenStepsMask", L"0x800", mb, 32, ini.c_str());
@@ -217,6 +220,10 @@ void ReadRules() {
         // Break6 2026-12-23: " hold" = a kept set (LP1 keeps it while its owner's state lasts: the data post's lamp); the
         // converter holds its particles; LP2 asks for it while the stage loads, so the DLL asks again once the stage runs
         { const char* hash = strchr(line, '#'); const char* hd = strstr(line, " hold"); r.hold = hd && (!hash || hd < hash); }
+        // Break8 2026-12-23: " lp2depth" = the set's units keep LP2's sprite depth offset (not on lp1_fx's no-shift
+        // table, Own): the open data post's big yellow glow (LP1 depth offset -45 cm) sits on the post's axis inside
+        // the core tube; with no shift the tube hid it, LP1 draws it over the tube
+        { const char* hash = strchr(line, '#'); const char* ld = strstr(line, " lp2depth"); r.lp2depth = ld && (!hash || ld < hash); }
         // Break5 2026-12-22: " up=<cm>" (with " free") = that far above the parent's origin (LP1's shatter instances sit
         // on body joints; at the carcass origin the slow ice pieces started in the snow and were never seen; the
         // carcass's joint matrices are not kept up, a joint read gave (0, 0, 0))
@@ -252,7 +259,8 @@ void Quat(const float d[3], float q[4]) {   // rotation (0, 0, 1) -> d (shortest
     float qx = -y, qy = x, qw = 1.f + z, s = sqrtf(qx * qx + qy * qy + qw * qw);
     q[0] = qx / s; q[1] = qy / s; q[2] = 0.f; q[3] = qw / s;
 }
-void Own(void* fx) { if (fx) Lp1FxDepthOffsetUnit(fx); }
+bool g_lp2Depth = false;   // Break8: the spawn in progress keeps LP2's depth offset (rule " lp2depth"); game thread
+void Own(void* fx) { if (fx && !g_lp2Depth) Lp1FxDepthOffsetUnit(fx); }
 // Parented sets must not outlive their parent (an effect whose uCoord parent +0x24 was freed crashes at its next move:
 // Cine2's frozen effects): every set spawned on a unit is kept here and ended when the parent is gone (mission frame,
 // and right before each new spawn). LiveUnit: never a raw pointer across frames (Tracer).
@@ -341,7 +349,11 @@ bool KeptBeforeLoad(void* mgr, u8* owner, u8* prov, unsigned idx, int sub, float
     if (!g_stage.empty() || !prov || (idx & 0xFFFF) == 0xFFFF || g_on <= 0 || !g_rulesRead || !IsUnit(owner)) return false;
     char e0[160]; int g0 = 0;
     ReqEfl(prov, idx, sub, e0, sizeof e0, &g0);
-    if (!e0[0] || !KeptRule(ClassOf(owner), LastPart(e0), idx) || !KeptStageLp1()) return false;
+    if (!e0[0]) return false;
+    AcquireSRWLockShared(&g_ruleLock);   // OnLoad rewrites g_rules on the main thread
+    bool rule = KeptRule(ClassOf(owner), LastPart(e0), idx);
+    ReleaseSRWLockShared(&g_ruleLock);
+    if (!rule || !KeptStageLp1()) return false;
     KeepRequest(mgr, owner, prov, idx, sub, info, flag);
     InterlockedIncrement(&g_keptSwallowed);
     return true;
@@ -352,6 +364,8 @@ bool AskKept(KeptReq* k, u8* o) {   // no C++ objects here (__try)
 }
 void KeptFrame(double now) {   // main thread, mission frame
     if (g_stage.empty() || now - g_loadT < 1.0) return;
+    AcquireSRWLockShared(&g_keptLock); bool none = g_kept.empty(); ReleaseSRWLockShared(&g_keptLock);
+    if (none || Lp1TableStage() != g_stage) return;   // the next stage is loading: its units' requests wait for it
     std::vector<KeptReq> ask;
     AcquireSRWLockExclusive(&g_keptLock);
     for (size_t i = 0; i < g_kept.size();) {
@@ -512,6 +526,75 @@ void Enqueue(Pending& p) {
     else InterlockedIncrement(&g_queueLost);
     ReleaseSRWLockExclusive(&g_pendLock);
 }
+// Hive10 2026-12-22: requests made while the NEXT LP1 stage is still loading. A stage's units ask for their standing
+// effects when they are made, the twins only switch on (OnLoad) at the stage's first frame: on some stage
+// changes (s223 / s104 -> s111, 1.3 s) all the eggs kept LP2's egg light (orange halo + dark blotch). A matching "on" rule is kept here
+// (LP2's effect is not made) and done at the first frame of that stage. [LP1Test] FxTwinEarly=0 = before.
+struct Early { int rule = -1, joint = -1; unsigned idx = 0; std::string lp2, stage; LiveUnit owner, parent; bool hasParent = false; };
+std::vector<Early> g_early;   // g_pendLock
+volatile LONG g_earlyKept = 0, g_earlyDone = 0;
+// The list's effect name can't be read on some loads (half of the eggs' requests: "?" in the census, LP2 still makes its
+// effect): a rule with its own class and idx= matches without the name.
+bool RuleFits(const Rule& r, const std::string& lp2, const char* cls, unsigned idx) {
+    bool byIdx = r.idx >= 0 && (unsigned)r.idx == (idx & 0xFFFF);
+    if (r.idx >= 0 && !byIdx) return false;
+    if (r.cls != "*" && _stricmp(r.cls.c_str(), cls) != 0) return false;
+    return lp2 == "?" ? g_earlyOn > 0 && byIdx && r.cls != "*" : r.lp2 == lp2 || r.lp2 == "*";
+}
+// Doors1 2026-12-23: every matching rule is kept, as hkReq makes every matching one (the data post's request has two: ring and
+// core light; only the first came on a first load). A " hold" rule's request is also handed to Break6's KeptFrame.
+bool KeepEarly(void* mgr, u8* owner, u8* prov, unsigned idx, int sub, float* info, int flag) {
+    if (g_on <= 0 || g_earlyOn <= 0 || !g_rulesRead) return false;
+    std::string next;
+    if (g_stage.empty() && (next = Lp1TableStage()).empty()) return false;   // LP2's own chapters
+    char efl[160];
+    int groups = 0;
+    ReqEfl(prov, idx, sub, efl, sizeof efl, &groups);
+    std::string lp2 = efl[0] ? LastPart(efl) : std::string("?");
+    const char* cls = ClassOf(owner);
+    Early e;
+    std::vector<std::pair<int, std::string>> fit;   // rule, its LP2 effect name
+    bool hold = false;
+    AcquireSRWLockShared(&g_ruleLock);
+    for (size_t i = 0; i < g_rules.size(); i++) {
+        const Rule& r = g_rules[i];
+        if (r.mode == M_ON && r.hit < 0 && r.lp2 != "*" && RuleFits(r, lp2, cls, idx)) { fit.push_back({(int)i, r.lp2}); hold = hold || r.hold; }
+    }
+    ReleaseSRWLockShared(&g_ruleLock);
+    if (fit.empty()) return false;
+    if (next.empty()) next = Lp1TableStage();
+    if (next.empty() || next == g_stage) return false;   // the stage is on: the normal way
+    u8* parent = nullptr;
+    if (info) {
+        Rd((u8*)info + 0x5C, &parent);
+        if (!IsUnit(parent)) parent = nullptr;
+        uint32_t jw = 0xFFFFFFFF; Rd(info + 0xB, &jw); if (jw < 256) e.joint = (int)jw;
+    }
+    e.idx = idx; e.stage = next;
+    e.owner.set(owner);
+    if (parent) { e.parent.set(parent); e.hasParent = true; }
+    AcquireSRWLockExclusive(&g_pendLock);
+    if (!g_early.empty() && g_early[0].stage != next) g_early.clear();
+    bool kept = g_early.size() + fit.size() <= 512;
+    if (kept) for (auto& f : fit) { e.rule = f.first; e.lp2 = f.second; g_early.push_back(e); InterlockedIncrement(&g_earlyKept); }
+    ReleaseSRWLockExclusive(&g_pendLock);
+    if (kept && hold && IsUnit(owner)) KeepRequest(mgr, owner, prov, idx, sub, info, flag);
+    return kept;
+}
+void DoEarly() {   // the stage's first mission frame
+    if (g_early.empty()) return;
+    std::vector<Early> v;
+    AcquireSRWLockExclusive(&g_pendLock); v.swap(g_early); ReleaseSRWLockExclusive(&g_pendLock);
+    unsigned made = 0, gone = 0;
+    for (Early& e : v) {
+        u8* owner = e.stage == g_stage ? e.owner.getQuick() : nullptr;
+        u8* parent = e.hasParent ? e.parent.getQuick() : nullptr;
+        if (!owner || (e.hasParent && !parent) || e.rule >= (int)g_rules.size() || g_rules[e.rule].lp2 != e.lp2) { gone++; continue; }
+        float pos[3] = {}, dir[3] = {0, 0, 1};
+        if (Do(g_rules[e.rule], owner, parent, pos, dir, e.joint, e.idx)) { made++; InterlockedIncrement(&g_earlyDone); }
+    }
+    Log("lp1 fxtwin: %s: %u standing effect(s) asked for while the stage loaded: %u made, %u units gone", g_stage.c_str(), (unsigned)v.size(), made, gone);
+}
 bool Twin(const Rule& r, u8* owner, float* info, unsigned idx, bool main, const float* normal = nullptr) {
     if (r.mode == M_DROP) {   // Dead3 2026-12-10: per rule too (fxtwin status "rules": the drop rules' counts)
         InterlockedIncrement(&g_dropped); const_cast<Rule&>(r).hits++; return true;
@@ -578,7 +661,9 @@ bool Do(const Rule& r, u8* owner, u8* parent, float pos[3], float dir[3], int jo
         u8* on = parent ? parent : owner;
         int ri = (int)(&r - g_rules.data());
         if (r.replace) EndRuleSets(on, ri);
+        g_lp2Depth = r.lp2depth;
         fx = SpawnOn(e, on, joint < 0 ? 0 : joint);
+        g_lp2Depth = false;
         if (fx && r.replace && !g_children.empty() && g_children.back().fx.raw() == fx) g_children.back().rule = ri;
     } else if (parent && r.free) {   // Break5: at the parent, not on it (pos is local to it: the parent's position)
         float at[3] = {world[0], world[1] + r.up, world[2]};
@@ -642,6 +727,7 @@ void __fastcall hkShellHitScene(u8* self, void* edx, float* pos, float* nrm, uns
 }
 
 void __fastcall hkReq(void* mgr, void* edx, u8* owner, u8* prov, unsigned idx, int sub, float* info, int flag) {
+    if (prov && (idx & 0xFFFF) != 0xFFFF && KeepEarly(mgr, owner, prov, idx, sub, info, flag)) return;
     if (KeptBeforeLoad(mgr, owner, prov, idx, sub, info, flag)) return;   // Break6: a kept rule's request before OnLoad
     if (g_stage.empty() || !prov || (idx & 0xFFFF) == 0xFFFF) { oReq(mgr, edx, owner, prov, idx, sub, info, flag); return; }
     InterlockedIncrement(&g_reqs);
@@ -653,10 +739,9 @@ void __fastcall hkReq(void* mgr, void* edx, u8* owner, u8* prov, unsigned idx, i
     bool main = GetCurrentThreadId() == g_mainThread;
     if (!g_rulesRead && main) ReadRules();
     bool done = false;
-    if (g_on > 0 && efl[0]) {   // every matching rule (an LP1 moment can make two sets, e.g. a hit + its em__ glow)
+    if (g_on > 0) {   // every matching rule (an LP1 moment can make two sets, e.g. a hit + its em__ glow)
         for (Rule& r : g_rules) {
-            if ((r.lp2 != lp2 && r.lp2 != "*") || (r.cls != "*" && _stricmp(r.cls.c_str(), cls) != 0)) continue;
-            if (r.idx >= 0 && (unsigned)r.idx != (idx & 0xFFFF)) continue;
+            if (!RuleFits(r, lp2, cls, idx)) continue;
             if (r.hit >= 0 && r.hit != (t_scene.depth > 0 ? 1 : 0)) continue;
             if (!main) InterlockedIncrement(&g_offThread);
             done = Twin(r, owner, info, idx, main, r.hit == 1 && t_scene.hasN ? t_scene.n : nullptr) || done;
@@ -1114,7 +1199,7 @@ void OnLoad(const char* stage) {
     ReadIni();
     g_stage = stage ? stage : "";
     g_mainThread = GetCurrentThreadId();
-    ReadRules();
+    AcquireSRWLockExclusive(&g_ruleLock); ReadRules(); ReleaseSRWLockExclusive(&g_ruleLock);
     g_loadT = door::Now();   // Break6: kept requests are asked again 1 s after this
     g_files.clear();
     OffscreenSteps(g_offSteps > 0);
@@ -1243,17 +1328,27 @@ void Drain() {
         Do(g_rules[p.rule], owner, parent, p.pos, p.dir, p.joint, p.idx);
     }
 }
-void OnFrame(const char*, double now, float dt) { g_mainThread = GetCurrentThreadId(); Sweep(); Drain(); FootFrame(); BreathFrame(dt); FootRangeFrame(now); KeptFrame(door::Now()); }
+void OnFrame(const char*, double now, float dt) { g_mainThread = GetCurrentThreadId(); Sweep(); DoEarly(); Drain(); FootFrame(); BreathFrame(dt); FootRangeFrame(now); KeptFrame(door::Now()); }
 void OnUnload(const char*) {
     if (!g_stage.empty()) {
         unsigned h = 0, f = 0;
         for (Rule& r : g_rules) { h += r.hits; f += r.fails; }
         Log("lp1 fxtwin: %s unloaded: %ld requests, %ld twinned (%u ok / %u failed), %ld dropped, %ld off-thread", g_stage.c_str(), g_reqs, g_twinned, h, f, g_dropped, g_offThread);
     }
+    std::string next = Lp1TableStage();
+    AcquireSRWLockExclusive(&g_pendLock);   // g_early stays: the next stage's
+    if (g_earlyOn > 0 && next == g_stage && !next.empty())   // the same stage again: its new units' standing effects wait here
+        for (Pending& p : g_pending)
+            if (p.rule >= 0 && p.rule < (int)g_rules.size() && g_rules[p.rule].mode == M_ON && g_early.size() < 512) {
+                Early e; e.rule = p.rule; e.joint = p.joint; e.idx = p.idx; e.lp2 = g_rules[p.rule].lp2; e.stage = next;
+                e.owner = p.owner; e.parent = p.parent; e.hasParent = p.hasParent;
+                g_early.push_back(e); InterlockedIncrement(&g_earlyKept);
+            }
+    g_pending.clear();
+    ReleaseSRWLockExclusive(&g_pendLock);
     g_stage.clear();
     OffscreenSteps(false);
     g_children.clear();   // the area frees its units itself
-    AcquireSRWLockExclusive(&g_pendLock); g_pending.clear(); ReleaseSRWLockExclusive(&g_pendLock);
 }
 const Lp1StageHook kHook = {"effect twins (Fx3)", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
 
@@ -1267,7 +1362,7 @@ bool Lp1FloorBelow(const float q[3], float down, float hit[3]) {
 
 void Lp1FxTwinInstall() {
     ReadIni();
-    ReadRules();   // Break6: kept rules are needed before the first stage's OnLoad (LP2 asks during the load)
+    ReadRules();   // Hive10 / Break6: LP2 asks for the first stage's standing effects during its load, before OnLoad
     Lp1MissionAddHook(&kHook);
     bool ok = HookCode((void*)kReq, (void*)hkReq, (void**)&oReq, "LP2 effect request 0x00843C40 (LP1 unit / weapon effects, Fx3)");
     bool cd = HookCode((void*)kContact, (void*)hkContactDust, (void**)&oContact, "uAk15::vfunc_470 0x00A6F7D0 (Akrid contact dust: LP1 ak1502 for uAk40, Fx4)");
@@ -1391,6 +1486,7 @@ Json FxTwinCommand(const std::vector<std::string>& args, const std::string& agen
     } else if (sub != "status") {
         j["ok"] = false; j["error"] = "fxtwin [status] | census [reset] | reload | on | off | test <lp1 efl> [x y z [dx dy dz]] | request <class> <efl part>"; return j;
     }
+    j["early_kept"] = (double)g_earlyKept; j["early_made"] = (double)g_earlyDone;
     j["enabled"] = g_on; j["stage"] = Json(g_stage); j["requests"] = (double)g_reqs; j["twinned"] = (double)g_twinned;
     j["dropped"] = (double)g_dropped; j["off_thread"] = (double)g_offThread;
     j["scene_hits"] = (double)g_sceneHits; j["scene_no_normal"] = (double)g_sceneNoNormal;

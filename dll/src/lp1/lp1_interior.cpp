@@ -51,6 +51,8 @@ void Lp1ShadowLightsStage(const std::string& stage);
 bool Lp1ShadowLightsActive();
 void Lp1ShadowLightsUpdate();
 float Lp1ShadowLightsScale(uint32_t g);
+bool Lp1ShadowLightsPerUnit(uint32_t attr);   // Doors1 2026-12-22
+uint32_t Lp1ShadowLightsGroup(const uint8_t* light, int kind, uint32_t g);   // Doors1 2026-12-23
 
 namespace {
 
@@ -78,6 +80,15 @@ struct Look {                            // Lumen3 2026-11-07: lp1_look.txt
     // luminance (uToneMapControl mAvgLuminance[0] +0x44 = M: dark view big); the exposure written as min = max is
     // lum x (clamp(M_smoothed, Mlo, Mhi) / Mref)^k, M smoothed over tau seconds of game time. k = 0: fixed (as before).
     float adK = 0.f, adRef = 1.f, adLo = 0.f, adHi = 1e9f, adTau = 0.5f;
+    // Look8 2026-12-22: "lp1exp <unit> <gray> <lo> <hi> <mc>" = LP1's own exposure outside (its uToneMapFilter with
+    // EnableMaxLuminance; W = 1 / max^2 = 1 makes it linear: picture x mMiddleGray / La, La = the whole picture's average
+    // luminance clamped to mMinLimit..mMaxLimit): exposure = unit x gray / clamp(mc / M, lo, hi). LP2 weights the middle
+    // of the picture (mCenterRegion / mCenterWeight +0x114 / +0x118); weight 0 = the whole picture, as LP1. Inside zones
+    // keep "adapt" and LP2's weight, blended by the inside share. "shadow <r> <g> <b> <a>" = LP1's uShadow mShadowColor:
+    // LP2's scenery shader does LM = lerp(LM, min(LM, ambient), mask x atten) in cast shadow, so ambient = rgb and both
+    // attens = a (uAmbientLight mColor +0x40, mLightMapAtten +0x1A0, mEnvMapAtten +0x1A4) is LP1's rule exactly.
+    bool haveExp = false, haveShadow = false;
+    float ex[5] = {}, shadow[4] = {};
     // Lumen8 2026-11-29: "ocean <u> <v>" = LP1's OceanWater mBumpSpeed_X / _Z (repeats per second): the converted sea
     // (stage_mod's unlit plane, base map ...lpc_ocean_BM) scrolls its texture like LP1's first wave octave
     bool ocean = false;
@@ -110,8 +121,13 @@ LiveRef g_tm;                            // uToneMapControl whose exposure we fi
 int g_tmLine = -1;
 float g_tmOrig[2];                       // its own mMinLuminance / mMaxLuminance
 bool g_tmOurs;
+float g_tmCenter = 0.f;                  // Look8 2026-12-22: its own mCenterWeight, while g_tmCenterOurs
+bool g_tmCenterOurs = false;
+int g_lp1Exp = 0, g_lp1Shadow = 1;       // [LP1Look] LP1Exposure (test, off) / LP1Shadow
+float g_inShare = 0.f;                   // this frame's eased inside share (0 = outside)
 int g_adapt = 1;                         // Lumen8 2026-11-29: [LP1Look] Adapt (0 = the look's fixed lum)
 int g_adaptDoor = -1;                    // door "interior adapt on|off" (-1 = the ini's; the ini re-read every 10 s keeps it)
+bool g_expDoorOff = false;               // Look8 2026-12-22: door "interior adapt <k> .." pins the exposure (test) until reload
 float g_adM = -1.f, g_adLum = 0.f;       // smoothed mAvgLuminance[0], the exposure last written
 // Lumen8 2026-11-29: the scrolling sea (Look::ocean)
 int g_oceanOn = 1;                       // [LP1Test] OceanWaves (0 = static, as before)
@@ -185,6 +201,12 @@ void ReadIni() {
     g_fGamma = (fg >= 0.f && fg <= 1.5f) ? fg : 0.5f;
     g_fSat = (fs >= 0.f && fs <= 1.5f) ? fs : 0.5f;
     g_adapt = IniF(L"Adapt", 1.f) != 0.f;   // Lumen8 2026-11-29
+    {   // Look8 2026-12-22: LP1Exposure=1 = lp1_look_exp.txt (LP1's exposure formula outside: right in clear weather, too
+        // dark in s104's snowfall, so off) / LP1Shadow=0 = LP2's own shaded ground
+        int e = IniF(L"LP1Exposure", 0.f) != 0.f;
+        if (e != g_lp1Exp) { g_lp1Exp = e; g_reload = true; }
+        g_lp1Shadow = IniF(L"LP1Shadow", 1.f) != 0.f;
+    }
     {   // Lumen8 2026-11-29: the sea's waves ([LP1Test], live within 10 s)
         wchar_t b[32];
         GetPrivateProfileStringW(L"LP1Test", L"OceanWaves", L"1", b, 32, Ini().c_str());
@@ -277,7 +299,8 @@ void Reshape() {   // Lumen3 2026-11-07: after a load or an ini read
 
 void LoadLook(const std::wstring& dir, const std::string& stage) {   // Lumen3 2026-11-07
     g_look = Look();
-    FILE* c = _wfopen((dir + L"lp1_look.txt").c_str(), L"rb");
+    FILE* c = g_lp1Exp ? _wfopen((dir + L"lp1_look_exp.txt").c_str(), L"rb") : nullptr;   // Look8 2026-12-22
+    if (!c) c = _wfopen((dir + L"lp1_look.txt").c_str(), L"rb");
     if (!c) { Log("lp1 look: %s: no env\\lp1_look.txt (LP1Filter has nothing to apply)", stage.c_str()); return; }
     char line[1024];
     int got = 0, gotIn = 0, gotPre = 0;
@@ -294,6 +317,16 @@ void LoadLook(const std::wstring& dir, const std::string& stage) {   // Lumen3 2
             if (v[0] >= 0.f && v[0] <= 2.f && v[1] > 0.f && v[2] >= 0.f && v[3] > v[2] && v[4] >= 0.f && v[4] < 30.f) {
                 g_look.adK = v[0]; g_look.adRef = v[1]; g_look.adLo = v[2]; g_look.adHi = v[3]; g_look.adTau = v[4];
             }
+            continue;
+        }
+        if (sscanf_s(line, "lp1exp %f %f %f %f %f", &v[0], &v[1], &v[2], &v[3], &v[4]) == 5) {   // Look8 2026-12-22
+            if (v[0] > 0.f && v[1] > 0.f && v[2] > 0.f && v[3] >= v[2] && v[4] > 0.f) {
+                memcpy(g_look.ex, v, sizeof(g_look.ex)); g_look.haveExp = true;
+            }
+            continue;
+        }
+        if (sscanf_s(line, "shadow %f %f %f %f", &v[0], &v[1], &v[2], &v[3]) == 4) {   // Look8 2026-12-22
+            if (v[3] >= 0.f && v[3] <= 1.f) { memcpy(g_look.shadow, v, sizeof(g_look.shadow)); g_look.haveShadow = true; }
             continue;
         }
         if (sscanf_s(line, "charlight %f %f", &v[0], &v[1]) == 2) {   // Lumen3 2026-11-08
@@ -587,19 +620,31 @@ float ExposureLum() {
         g_adM += (m - g_adM) * a;
     }
     float c = (std::min)(g_look.adHi, (std::max)(g_look.adLo, g_adM));
-    return lum * powf(c / g_look.adRef, g_look.adK);
+    float fit = lum * powf(c / g_look.adRef, g_look.adK);
+    // Look8 2026-12-22: outside LP1's own law; the door's "interior adapt" test values win (g_expDoorOff)
+    if (!g_look.haveExp || g_inShare >= 1.f || g_expDoorOff) return fit;
+    const float* x = g_look.ex;
+    float e = x[0] * x[1] / (std::min)(x[3], (std::max)(x[2], x[4] / (std::max)(g_adM, 1e-3f)));
+    return g_inShare <= 0.f ? e : expf(logf(e) + (logf(fit) - logf(e)) * g_inShare);
 }
 
 void ExposureWrite(bool on) {
     __try {
         float* l = (float*)(g_tm + 0xC0);
         if (on) {
-            if (!g_tmOurs) { g_tmOrig[0] = l[0]; g_tmOrig[1] = l[1]; g_tmOurs = true; }
+            if (!g_tmOurs) { g_tmOrig[0] = l[0]; g_tmOrig[1] = l[1]; g_tmOurs = true; g_tmCenterOurs = false; }
             float lum = ExposureLum();   // Lumen8 2026-11-29
             g_adLum = lum;
             if (l[0] != lum) l[0] = lum;
             if (l[1] != lum) l[1] = lum;
+            float* cw = (float*)(g_tm + 0x118);   // Look8 2026-12-22: mCenterWeight (0 = the whole picture, LP1's average)
+            if (g_look.haveExp) {
+                if (!g_tmCenterOurs) { g_tmCenter = *cw; g_tmCenterOurs = true; }
+                float want = g_tmCenter * g_inShare;
+                if (*cw != want) *cw = want;
+            } else if (g_tmCenterOurs) { *cw = g_tmCenter; g_tmCenterOurs = false; }
         } else {
+            if (g_tmCenterOurs) { *(float*)(g_tm + 0x118) = g_tmCenter; g_tmCenterOurs = false; }
             l[0] = g_tmOrig[0]; l[1] = g_tmOrig[1]; g_tmOurs = false;
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) { g_tm = nullptr; g_tmOurs = false; }
@@ -714,7 +759,9 @@ void LooksExtra(bool on) {
                 uint32_t g = 0;
                 if (!ReadU(u + 0x28, &g)) continue;                       // uLight mGroup
                 float k = (g & 0x210000) ? g_look.charRig : (g & 0x2000) ? g_look.charStage : 1.f;   // human rig / LP1's
-                if (shadows) k *= Lp1ShadowLightsScale(g);   // Lumen10 2026-12-02
+                uint32_t attr = 0;
+                if (shadows && !(c < 3 && ReadU(u + 0x24, &attr) && Lp1ShadowLightsPerUnit(attr)))   // Doors1: SH lights dim per unit
+                    k *= Lp1ShadowLightsScale(Lp1ShadowLightsGroup(u, c, g));   // Lumen10 2026-12-02; Doors1: LP1's own group
                 bool mine = false;
                 for (auto& x : g_owned) if (x.unit == u && x.off == 0x40) { mine = true; break; }
                 if (k == 1.f && !mine) continue;   // Lumen10: once owned, keep writing (back to x1 when out of shadow)
@@ -729,6 +776,15 @@ void LooksExtra(bool on) {
         for (auto& [u, line] : us) {
             Own(u, line, 0x50, 1, 1, &g_look.bloomThr);                    // mBloomThrethold
             Own(u, line, 0x60, 3, 1, g_look.bloomCol);                     // mBloomColor
+        }
+    }
+    if (on && g_look.haveShadow && g_lp1Shadow) {   // Look8 2026-12-22: LP1's cast-shadow strength on the scenery
+        us.clear();
+        Lp1LightsFind("uAmbientLight", us);
+        for (auto& [u, line] : us) {
+            Own(u, line, 0x40, 3, 1, g_look.shadow);                       // mColor
+            Own(u, line, 0x1A0, 1, 1, &g_look.shadow[3]);                  // mLightMapAtten
+            Own(u, line, 0x1A4, 1, 1, &g_look.shadow[3]);                  // mEnvMapAtten
         }
     }
     // what we no longer want (look off, values gone): bases back on live units; dead units just dropped
@@ -942,6 +998,7 @@ void Lp1InteriorFrame() {
     if (tables != g_table || g_reload) {
         RestoreBase();   // else our curves would become the next "scheduler" base (seen after a door reload)
         g_reload = false;
+        g_expDoorOff = false; g_inShare = 0.f;   // Look8 2026-12-22
         g_table = tables;
         g_stage = StageOf(tables);
         Lp1ShadowLightsStage(g_stage);   // Lumen10 2026-12-02
@@ -978,6 +1035,7 @@ void Lp1InteriorFrame() {
     if (g_w < goal) g_w = (std::min)(goal, g_w + step);
     else if (g_w > goal) g_w = (std::max)(goal, g_w - step);
     float e = g_w * g_w * (3.f - 2.f * g_w);   // eased: no visible start / stop of the blend
+    g_inShare = (std::min)(1.f, e);             // Look8 2026-12-22: the exposure and centre weight follow it (next frame)
     float a = g_d.haveCurve ? e * g_strength : 0.f;
 
     uint8_t* u = FindUnit();
@@ -1011,7 +1069,7 @@ Json InteriorCommand(const std::vector<std::string>& args, const std::string& ag
     } else if (sub == "adapt") {   // Lumen8 2026-11-29: interior adapt <k> <Mref> <Mlo> <Mhi> <tau> | on | off (test)
         std::string v = Lower(arg(1));
         if (v == "on" || v == "off") g_adaptDoor = v == "on";
-        else if (v == "ini") g_adaptDoor = -1;
+        else if (v == "ini") { g_adaptDoor = -1; g_expDoorOff = false; }
         else {
             float k = (float)atof(arg(1).c_str()), r = (float)atof(arg(2).c_str()), lo = (float)atof(arg(3).c_str());
             float hi = (float)atof(arg(4).c_str()), tau = (float)atof(arg(5).c_str());
@@ -1019,6 +1077,7 @@ Json InteriorCommand(const std::vector<std::string>& args, const std::string& ag
                 j["ok"] = false; j["error"] = "interior adapt <k> <Mref> <Mlo> <Mhi> <tau> | on | off | ini"; return j;
             }
             g_look.adK = k; g_look.adRef = r; g_look.adLo = lo; g_look.adHi = hi; g_look.adTau = tau;
+            g_expDoorOff = true;   // Look8 2026-12-22
         }
         Log("lp1 look: door adapt %s k %.3f ref %.3f clamp %.2f..%.2f tau %.2f (%s)", (g_adaptDoor >= 0 ? g_adaptDoor : g_adapt) ? "on" : "off", g_look.adK,
             g_look.adRef, g_look.adLo, g_look.adHi, g_look.adTau, agent.c_str());
@@ -1061,6 +1120,9 @@ Json InteriorCommand(const std::vector<std::string>& args, const std::string& ag
     j["adapt_k"] = g_look.adK;
     j["adapt_ref"] = g_look.adRef;
     j["adapt_M"] = g_adM;
+    j["lp1_exposure"] = g_look.haveExp && !g_expDoorOff;     // Look8 2026-12-22
+    j["lp1_shadow"] = g_look.haveShadow && g_lp1Shadow;
+    j["inside_share"] = g_inShare;
     j["exposure_lum"] = g_adLum;
     j["ocean"] = g_look.ocean && g_oceanOn;                  // Lumen8 2026-11-29: the sea's waves
     j["ocean_found"] = g_oceanMat != nullptr;

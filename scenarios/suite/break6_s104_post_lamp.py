@@ -14,7 +14,7 @@ import time
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lp1-port"))
 import lp2_efl as L  # noqa: E402
 
-NAME = "s104 data post: LP1's lamp sets (cyan ring, core quads) on the post after the load; taken swaps them"
+NAME = "s104 data post: LP1's lamp sets (cyan ring, core quads, held glow) on the post after the load; taken swaps them"
 NEEDS = None
 TAGS = ("lp1", "fx", "post", "break6")
 XFAIL = None
@@ -39,6 +39,16 @@ def files(s):
     g0 = twin_els(s, "om710002_g0")
     quads = sum(1 for e in g0 if e.kinds[1] == 2)
     s.check("the taken set's core light: LP1's 8 quads laid as LP1 (draw kind 2)", quads == 8, quads=quads, elements=len(g0))
+    # Break8 2026-12-23: the taken set's big yellow glow (LP1 element 960, motion kind 1, still) held like the rest, and the
+    # post rules keep LP2's depth offset ("lp2depth": the glow sits on the axis inside the core tube, LP1 draws it over it)
+    env = g0[0].blocks[2] if g0 else b""
+    hold = struct.unpack_from("<H", env, 4)[0] if len(env) >= 8 else 0
+    s.check("the taken set's big glow held (hold 0xFFFF)", hold == 0xFFFF, hold=hold, motion=g0[0].kinds[3] if g0 else None)
+    rules = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "game", s.copy, "nativePC", "lpc",
+                              "fx", "twin", "twin.txt")).read().splitlines()
+    post = [r for r in rules if r.startswith("twin act_om7100_ikd_dataposts ")]
+    s.check("the post rules keep LP2's depth offset (lp2depth)", len(post) == 3 and all(" lp2depth" in r.split("#")[0] for r in post),
+            rules=len(post))
 
 
 def rule_counts(st):

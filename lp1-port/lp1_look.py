@@ -105,6 +105,20 @@ ADAPT_STRENGTH = {"s104": 1.0, "s223": 0.25, "s111": 1.0}
 ADAPT_STRENGTH_DEFAULT = 0.5   # Mission 2 (not reviewed with the adaptation on): half LP1's swing, as s104
 
 
+# Look8 2026-12-22: TEST, off ([LP1Look] LP1Exposure=1 loads lp1_look_exp.txt): LP1's exposure formula outside instead of the
+# fitted pre curve. LP1's tone map (XfFilter 0x65c48, flags 0x1D) is x (1 + x W) / (1 + x), x = picture x mMiddleGray /
+# La, La = the average of the per-pixel luminance clamped to mMinLimit..mMaxLimit over the whole picture (0x45e2c,
+# 0x473f4), W = 1 / max^2 = 1 at mMaxLimit 1.0: linear, clipped by the level correct. exposure = unit x gray / clamp(mc /
+# M, floor, 1) with LP2's centre weight at 0. Clear weather, 10 s104 spots: right within 6 % (sunlit snow 183 / 226 / 251
+# in LP1, ours 177 / 229 / 254, fitted look 255 / 255 / 255). Snowfall, 32 outside route views: 11-23 levels too dark,
+# mean distance 25-31 against the fitted look's 16. Not understood yet (brighter haze puffs x1.21 did not help): off.
+LP1_EXPOSURE = {"s104": dict(unit=2.32, mc=1.0, floor=0.44)}
+LP1_EXPOSURE_XS = [0.0, 0.04, 0.1, 0.2, 0.35, 0.55, 0.8334, 1.0]   # 0.8334 = LP1's clip (inWhite 150 / outWhite 180)
+# LP1's uShadow mShadowColor (rgb, a): ground in cast shadow = lit x (1 - a) + rgb x a. LP2 used min(light map, ambient)
+# instead: near-black shadows (s104 22 / 48 / 60, LP1 67 / 109 / 146). s111 has its shadows off (stage flag).
+LP1_SHADOW_STAGES = ("s104",)
+
+
 def adapt_line(stage, lum):
     try:
         tm = env_mod.lp1_env(stage).get("tonemap") or {}
@@ -183,10 +197,28 @@ def with_lp1_grade(fit):
     return f
 
 
-def text(stage, fit, identity=False):
+def with_lp1_exposure(fit):
+    """the outside curve = LP1's level correct alone; the inside curves as they are, at the new x points"""
+    lc, old, xs = fit["lp1grade"]["lc"], fit.get("xs", XS), LP1_EXPOSURE_XS
+    f = dict(fit, xs=xs)
+    f["out"] = [[min(1.0, lc_eval(lc, c, x)) for x in xs] for c in range(3)]
+    f["inside"] = [[interp(x, old, ys) for x in xs] for ys in fit["inside"]]
+    if fit.get("w_in"):
+        f["w_in"] = rebin(fit["w_in"], old, xs)
+    if fit.get("w_out_lp1exp"):
+        f["w_out"] = fit["w_out_lp1exp"]
+    elif fit.get("w_out"):
+        f["w_out"] = rebin(fit["w_out"], old, xs)
+    return f
+
+
+def text(stage, fit, identity=False, test_exp=False):
+    """test_exp = the look with LP1's own exposure (lp1_look_exp.txt, [LP1Look] LP1Exposure=1)"""
     lum = stage_lum(stage, fit)
+    tm = (env_mod.lp1_env(stage).get("tonemap") or {}) if stage in LP1_EXPOSURE else {}
+    exp = stage in LP1_EXPOSURE and bool(fit.get("lp1grade")) and "mMinLimit" in tm and not identity and test_exp
     if not identity:
-        fit = with_lp1_grade(fit)
+        fit = with_lp1_exposure(fit) if exp else with_lp1_grade(fit)
     xs = fit.get("xs", XS)
     lines = ["# LP1 look for %s (lp1_look.py, Lumen3 2026-11-07): %s" % (stage, "identity curves (fit input)" if identity else fit.get("note", "")),
              *(["# " + fit["lp1grade"]["note"]] if fit.get("lp1grade") and not identity else []),
@@ -201,6 +233,13 @@ def text(stage, fit, identity=False):
     al = adapt_line(stage, lum) if not identity else None   # Lumen8 2026-11-29 (identity = the fit input: fixed lum)
     if al:
         lines.append(al)
+    if exp:   # Look8 2026-12-22
+        x = LP1_EXPOSURE[stage]
+        lines.append("lp1exp %g %.4g %.4g %.4g %g" % (x["unit"], tm["mMiddleGray"], max(x["floor"], tm["mMinLimit"]), tm["mMaxLimit"], x["mc"]))
+    if stage in LP1_SHADOW_STAGES and not identity:
+        sc = (env_mod.lp1_env(stage).get("shadow") or {}).get("color")
+        if sc:
+            lines.append("shadow %g %g %g %g" % tuple(sc))
     # Lumen8 2026-11-29: the converted sea (stage_mod's unlit ocean plane) scrolls at LP1's OceanWater mBumpSpeed
     if stage in env_mod.stage_mod.OCEAN_LOOK_STAGES:
         oc = env_mod.lp1_ocean(stage)
@@ -236,6 +275,10 @@ def main():
         tmp = p + ".tmp"
         open(tmp, "w", newline="\r\n").write(text(st, fit, a.identity))
         os.replace(tmp, p)   # a new file: never writes through a game copy's hard link
+        if st in LP1_EXPOSURE:   # Look8 2026-12-22: the look for [LP1Look] LP1Exposure=1
+            q = os.path.join(d, "lp1_look_exp.txt")
+            open(q + ".tmp", "w", newline="\r\n").write(text(st, fit, a.identity, test_exp=True))
+            os.replace(q + ".tmp", q)
         print("%s: %s (exposure %s)" % (st, p, stage_lum(st, fit)))
 
 

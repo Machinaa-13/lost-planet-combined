@@ -56,7 +56,7 @@ How the game builds a human (notes\\customization.md): four part models hd/bd/bk
 import collections, json, math, os, shutil, struct, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import mtlib, lp1_geo, lp1_tex, stage_mod
+import mtlib, lp1_geo, lp1_tex, stage_mod, lp1_shade
 
 SRC1 = os.path.join(mtlib.ROOT, "source-files", "LP1")
 GAME2 = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC")
@@ -263,7 +263,8 @@ class Lp1Skin:
         # triangle) used to give a triangle with no bones; they take their first joint
         bones = bones or [(self.pals[pal][j[0]], 255)]
         u, v = struct.unpack_from("<HH", d, o + 24)
-        return dict(p=p, bones=bones, n=d[o + 16:o + 20], t=d[o + 20:o + 24], uv=(half(u), half(v)))
+        return dict(p=p, bones=bones, n=d[o + 16:o + 20], t=d[o + 20:o + 24], uv=(half(u), half(v)),
+                    shade=d[o + 23])
 
     def is_shadow(self, mi):
         f, bits = self.mats[mi][0], self.mats[mi][1]
@@ -612,7 +613,7 @@ def convert(lp1_data, tex_prefix, skeleton="pl00", split=True, drop=None, keep_o
     return out, rep
 
 
-def build_model(skin, ref, tris, vert, tex_prefix, tangents=True, all_bones=False, extra=()):
+def build_model(skin, ref, tris, vert, tex_prefix, tangents=True, all_bones=False, extra=(), shade="people"):
     """One LP2 skinned MOD from a list of (LP1 mesh index, triangle). Parts carry the bones they use (+ ancestors),
     like LP2's own parts, plus `extra` (Grip 2026-11-02: the part's attach joints, see ATTACH); a whole model
     (all_bones) carries LP2's whole human skeleton (hmff's 40 + 101), so unit code that looks a joint up by ID
@@ -693,6 +694,7 @@ def build_model(skin, ref, tris, vert, tex_prefix, tangents=True, all_bones=Fals
                 buf += struct.pack("<3hH", *qq, 0) + bytes(j) + bytes(ws) + nrm + b"\xff"
             else:
                 tan = bytes(v["t"][:3]) + b"\xff" if tangents and v["t"][:3] != b"\xff\xff\xff" else b"\xc8\xc8\xc8\xff"
+                tan = tan[:3] + bytes([lp1_shade.of(v, shade)])      # Paint1 / Paint2
                 w0 = int(round(w[0][1] * 32767))
                 buf += struct.pack("<3hh", *qq, w0) + nrm + b"\x7f" + tan + bytes(j)
                 buf += struct.pack("<HHHH", f16(v["uv"][0]), f16(v["uv"][1]), f16(w[1][1]), f16(w[2][1]))
