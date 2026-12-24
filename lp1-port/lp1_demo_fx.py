@@ -63,8 +63,11 @@ QUAD_STAND = tuple(tuple(float(v) for v in p.split(",")) for p in
 # (255, 113, 12) sprites along the overhead lamp tubes; overlapping in LP2's HDR buffer and doubled by the demo exposure
 # they summed to lime yellow (211, 211, 34) where LP1's 8-bit buffer gives orange (248, 194, 6); 0.15 gave
 # (212, 155, 12), 0.3 (211, 194, 17). d22x02_vs00r4 is the same 89 sprites.
+# Room1 2026-12-23: 0.18 was fitted under the old demo exposure and left the tubes orange (f5702 (245, 204, 4), LP1
+# (243, 237, 6)). 0.5 = LP1's own: its sprite shader halves the colour (XfPrim x 0.5) before the exposure 1 / 0.45, ours has
+# the same exposure (lum 2.222) without the half.
 SET_BRIGHT = {k.lower(): float(v) for k, v in (e.split(":") for e in
-              os.environ.get("LP1FX_SET_BRIGHT", "d22x00_03b_v:0.18,d22x02_vs00r4:0.18").split(",") if e)}
+              os.environ.get("LP1FX_SET_BRIGHT", "d22x00_03b_v:0.5,d22x02_vs00r4:0.5").split(",") if e)}
 def _per_set(name, default):
     return {k.lower(): float(v) for k, v in (e.split(":") for e in os.environ.get(name, default).split(",") if e)}
 
@@ -80,14 +83,16 @@ SET_LUM = _per_set("LP1FX_SET_LUM", "d22x01_08b_a:0.77,d22x01_03_s:0.77,d22x01_1
 # soldier. LP1 has the haze just in front of him at f473 (pale body) and just behind at f484 (clear): -100 is the value
 # that does both (0 / -80: he stays dark at f473; -120: covered at f484). "" = off.
 SET_DEPTH = _per_set("LP1FX_SET_DEPTH", "d22x01_08b_a:-100")
+# Room1 2026-12-23: + d22x02_vs00r2 / r3 / r4 (screen text + veil, tube sprites; one emit, every joint -1). They died after
+# ~14 ticks: at f126 and f469 the tubes were dull and the monitor a flat bright green. vs00r3 also needs NO_FADE_SETS below.
 HOLD_WORLD_SETS = [x for x in os.environ.get("LP1FX_HOLD_WORLD_SETS",
-                   "d22x00_03_v,d22x02_011_v,d22x02_081_v,d22x02_181_v").lower().split(",") if x]
+                   "d22x00_03_v,d22x02_011_v,d22x02_081_v,d22x02_181_v,d22x02_vs00r2,d22x02_vs00r3,d22x02_vs00r4").lower().split(",") if x]
 # End10 2026-12-22 (m01-CS06, d22x02 f2277): sets on the cockpit model (omc017's mEffectEmitter, every instance joint
 # -1) got the blanket near-camera fade of demo world sets (draw flags04 0x4: alpha 0 closer than 2.56 m); the camera
 # sits < 1 m from the screen, so the screen text / veil (vs00r2) and the lamp sprites (vs00r4) never showed. LP1 fades
 # them only by their own renderFlags 0x10 (none set). These sets keep that, like sets on a joint.
 # End11 2026-12-22 (m01-CS06 point 1): + d22x02_182, the spark streaks flying past the camera inside the cockpit at f2277 (e01, groups 1-3: type-1 streaks, type-0 sparks, type-15 lights); LP1 sets no renderFlags 0x10 on them. Of the 21 other jointless demo sets only this one showed a hidden effect (A/B at the closest camera moment per set, work\scratch\end11\ab2_sheet_*.png); the breath sets (d11x00_06_h, d22x01_09_h) stay faded: LP1's close-ups show no breath (d11x00 f1042-1163) and ours would add a thick puff.
-NO_FADE_SETS = [x for x in os.environ.get("LP1FX_NO_FADE_SETS", "d22x02_vs00r2,d22x02_vs00r4,d22x02_182").lower().split(",") if x]
+NO_FADE_SETS = [x for x in os.environ.get("LP1FX_NO_FADE_SETS", "d22x02_vs00r2,d22x02_vs00r3,d22x02_vs00r4,d22x02_182").lower().split(",") if x]
 
 
 # Cine9 2026-12-22 (m01-CS08): sets (name prefixes) whose LP1 quads keep LP1's own plane, angles and rotation order
@@ -108,7 +113,12 @@ FLOOR_MODE = os.environ.get("LP1FX_FLOOR_MODE", "lp2")
 # close-ups (f4682) was the type-13 glare halo: NO_HALO_SETS leave it out for these sets (f899 red 209 with or without
 # it; f4682 white halo gone). LP1FX_DEMO_NO_HALO="" = halo everywhere.
 NO_HALO_SETS = [x for x in os.environ.get("LP1FX_DEMO_NO_HALO", "d22x00_07_h").lower().split(",") if x]
-EXACT_QUADS = [x for x in os.environ.get("LP1FX_EXACT_QUADS", "d22x06_3,d22x06_5,d22x01_03_s").lower().split(",") if x]
+# Room1 2026-12-23 (m01-CS31, d22x00 f5702: keypad and dials dark): the cockpit's side panels (x +-40: keypad lights, dial
+# glows, warning lamps) are LP1 quads of plane 1 (YZ, mirrored); QUAD_STAND's turn for plane 1 was never checked and showed them
+# edge-on, as thin upright lines. LP1's own planes and angles (quad_exact) put them flat on the panel.
+COCKPIT_QUADS = "d22x00_03_v,d22x02_011_v,d22x02_081_v,d22x02_181_v,d22x02_vs00r2,d22x02_vs00r3"
+EXACT_QUADS = [x for x in os.environ.get("LP1FX_EXACT_QUADS",
+               "d22x06_3,d22x06_5,d22x01_03_s," + COCKPIT_QUADS).lower().split(",") if x]
 
 
 def held_static(el2):
@@ -207,7 +217,14 @@ def convert_demo(demo, game, log=print, lpc_out=None):
             if floor and FLOOR_MODE == "lp2":
                 el2, exact = X.quad_lp2(el2, lq), False
             if exact:   # Cine9 2026-12-22 (EXACT_QUADS)
+                small = struct.unpack_from("<f", el2.blocks[1], 0x20)[0]
                 el2 = X.quad_exact(el2, lq)
+                # Room1 2026-12-23: quad_exact writes size 1.0, which draw_order takes for a big, far element. LP1 sorts by depth: the
+                # monitor's dark veil (plane 0, 16.1 x 8.5 cm) lies 2 cm behind the text and bars, the black shading sheets of
+                # d22x02 (listed last) over the keys. The veil stays in the far band, the rest keeps its sprite's size.
+                veil = lq.b[lq.o + 0x14C] == 0 and lq.f(0x120, "f") <= X.QUAD_MAX_CM
+                if el2.kinds[1] == 2 and not veil and any(esl.split(B)[-1].lower().startswith(p) for p in COCKPIT_QUADS.split(",")):
+                    el2.sort_size = small
                 if el2.kinds[1] == 2 and any(esl.split(B)[-1].lower().startswith(p) for p in FLOOR_QUADS):   # End13
                     db = bytearray(el2.blocks[1]); L.setf(db, 0x038, "I", 0); el2.blocks[1] = bytes(db)
             if (el2 and not exact and X.QUAD_ASPECT in ("demo", "all") and X.quad_ok(lq) and lq.b[lq.o + 0x14C] in (0, 1, 2, 3)

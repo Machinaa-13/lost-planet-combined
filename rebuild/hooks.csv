@@ -161,3 +161,7 @@ address,target,file,effect,what
 0x00c7a790,"uWeapon::tickTimer: per-frame shot timer",dll/src/mods.cpp,patch,"FIRE RATE. [Rules] FireRate (Mods1 2026-12-23)"
 0x00e2b110,"uShellA3::init: thiscall (13 args) RET 0x34",dll/src/mods.cpp,patch,"BLAST SIZE. [Rules] BlastSize (Mods1 2026-12-23)"
 0x00f7bed0,"cJump::update: thiscall (float* y, char) ",dll/src/mods.cpp,patch,"GRAVITY: your side's jumps and falls. [Rules] Gravity (Mods1 2026-12-23)"
+0x00c77ed0,"uWeapon::vfunc_404_setupFromParam: thiscall (rows, flag) RET 8",dll/src/lp1/lp1_nades.cpp,patch,"LP1 stages, [Rules] Loadout=Game: uWp15 gets row copies that count throws (10 / 20, cost 1). [LP1Test] GrenadeThrows (Nades 2026-12-23)"
+0x00c9fc60,uWp15::vfunc_381 start count: thiscall short() RET 0,dll/src/lp1/lp1_nades.cpp,patch,answers from the row copy in use (Nades 2026-12-23)
+0x00c9fce0,uWp15::vfunc_382 most: thiscall short(int) RET 4,dll/src/lp1/lp1_nades.cpp,patch,answers from the row copy in use (Nades 2026-12-23)
+0x00c9fd70,uWp15::vfunc_383 cost per throw: thiscall short(int) RET 4,dll/src/lp1/lp1_nades.cpp,patch,answers from the row copy in use: the HUD's number (Nades 2026-12-23)
