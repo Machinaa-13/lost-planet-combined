@@ -76,6 +76,7 @@ struct Seq {
     std::vector<std::string> fx;
     std::vector<void*> models;   // our references, nullptr = not loaded yet
     int next = 0;
+    bool lm = false;              // the frames' light map asked for (Look9)
 };
 struct Play {
     int n = 0;
@@ -163,6 +164,13 @@ bool LoadFrame(Seq& s, int k) {
     if (s.models[k]) return true;
     std::string p = FramePath(s, k);
     if (!FileThere(p, L".mod")) return false;
+    if (!s.lm && s.cls.size() > 1) {   // Look9 2026-12-23: the frames ask for the flat light map from the cache only, and a door
+        s.lm = true;                   // with LP1's own light (uOm8653) uses lpc_door_LMramp_<stage> instead: nothing else loads it
+        std::string t = "lpc\\doors\\" + s.cls.substr(1) + "\\lpc_door_LM";
+        for (size_t i = 10; i < t.size() && t[i] != '\\'; i++) t[i] = (char)tolower((unsigned char)t[i]);
+        if (FileThere(t, L".tex"))
+            if (void* r = GetRes(DtiFrom(kTexGetDTI), t)) g_held.push_back(r);
+    }
     s.models[k] = GetRes(kModelDti, p);
     return s.models[k] != nullptr;
 }
@@ -302,7 +310,7 @@ void LoadTable(const std::string& stage) {
     if (!g_seqs.empty()) Event("%s: %zu LP1 break sequences (lpc\\%s\\crumble.txt)", stage.c_str(), g_seqs.size(), stage.c_str());
 }
 void ReleaseAll() {
-    for (auto& q : g_seqs) for (auto& m : q.models) { if (m) Release(m); m = nullptr; }
+    for (auto& q : g_seqs) { q.lm = false; for (auto& m : q.models) { if (m) Release(m); m = nullptr; } }
     for (void* r : g_held) Release(r);
     g_held.clear();
     g_fx.clear();
