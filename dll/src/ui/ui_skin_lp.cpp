@@ -285,6 +285,7 @@ void SkinNoteInput(const InputFrame& in) {
 }
 
 void SkinMark(int kind) { g_kindNow |= kind; }
+void SkinUnmark() { g_kindNow = 0; }   // HudScale2: the full-screen HUD preview (no menu look over the HUD)
 bool SkinMenuFrame() { return g_kindNow != 0; }
 
 void SkinFrameBegin(ImDrawList* dl, float W, float H, float dt) {

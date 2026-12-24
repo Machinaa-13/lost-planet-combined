@@ -6,6 +6,8 @@ Checks, by the settings rows' own path (door keys.page / keys.sel / keys.step = 
   2. WEAPON +2 steps writes [UI] HudSizeWeapon 110 and the preview changes at once; stepping back gives the very same
      picture again (nothing left over from the preview)
   3. HUD SCALE +2 steps (1.10x) changes the preview; back to 1.00x the same picture again
+  4. the full-screen preview (hold F / pad Y; door keys.peek): the menu goes away (its left half changes a lot), the
+     door says it shows; let go = the very same menu picture again
 Pictures: work\\scratch\\hudscale\\preview\\<case>.png (HUDP_OUT = another folder)."""
 import os
 import shutil
@@ -21,7 +23,7 @@ XFAIL = None
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 T_SET, P_HUD = 6, 4
 ACCEPT = 16
-R_SCALE, R_VITALS, R_WEAPON, R_RADIO = 2, 8, 9, 12   # ui_setpages.cpp kHud (headers count as rows)
+R_LAYOUT, R_SCALE, R_VITALS, R_WEAPON, R_RADIO = 2, 3, 9, 10, 13   # ui_setpages.cpp kHud (headers count as rows)
 
 
 def _load(p):
@@ -34,12 +36,12 @@ def _load(p):
     raise RuntimeError("no picture " + p)
 
 
-def _diff(a, b):
+def _diff(a, b, box=None):
     """pixels under the list, right half (help text and preview; the lit rows above are animated) that differ by more
     than 24"""
     from PIL import ImageChops
     w, h = a.size
-    box = (w // 2, int(h * 0.58), w, h)
+    box = box or (w // 2, int(h * 0.58), w, h)
     a, b = a.crop(box), b.crop(box)
     d = ImageChops.difference(a, b).convert("L").point(lambda v: 255 if v > 24 else 0)
     return sum(1 for v in d.getdata() if v)
@@ -113,3 +115,20 @@ def run(s):
     s.check("back to 1.00x: the very same picture", m0 < 50, px=m0)
     sel(R_RADIO)
     take("sel_radio")
+
+    # 4. the full-screen preview
+    sel(R_WEAPON)
+    menu = take("peek_before")
+    s.cleanups.append(lambda: s.write("keys.peek", 0, undo=False))
+    s.ok("write", "keys.peek", 1)
+    full = take("peek_full")
+    shown = s.read("keys.peek")
+    s.ok("write", "keys.peek", 0)
+    after = take("peek_after")
+    w, h = menu.size
+    left = (0, int(h * 0.1), w // 2, int(h * 0.85))
+    p1, p0 = _diff(menu, full, left), _diff(menu, after)
+    s.number("peek_px", p1, " px")
+    s.check("hold F: the full-screen preview shows (door)", shown == 1, peek=shown)
+    s.check("hold F: the menu goes away", p1 > w * h * 0.02, px=p1)
+    s.check("let go: the very same menu again", p0 < 50, px=p0)

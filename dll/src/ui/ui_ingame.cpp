@@ -1010,13 +1010,14 @@ void ConfirmPanel(ImDrawList* dl, float x, float y, float w, float a, const Inpu
 
 void Hints(ImDrawList* dl, const InputFrame& in, float a) {
     struct H { const char* k; const char* l; };
-    H kb[] = {{"ENTER", "Select"}, {"ESC", g_focus || g_confirm >= 0 ? "Back" : "Resume"}, {"ARROWS", "Move"}, {"CLICK", "Edit value"}};
-    H pd[] = {{"A", "Select"}, {"B", g_focus || g_confirm >= 0 ? "Back" : "Resume"}, {"D-PAD", "Move"}, {"", ""}};
+    H kb[] = {{"ENTER", "Select"}, {"ESC", g_focus || g_confirm >= 0 ? "Back" : "Resume"}, {"ARROWS", "Move"}, {"CLICK", "Edit value"}, {"F", "Hold: full-screen HUD"}};
+    H pd[] = {{"A", "Select"}, {"B", g_focus || g_confirm >= 0 ? "Back" : "Resume"}, {"D-PAD", "Move"}, {"Y", "Hold: full-screen HUD"}, {"", ""}};
     int nh = 3;
     // Menus 2026-11-28: value pages (SETTINGS, MODIFIERS): Left / Right change the highlighted value; a click edits a row
     // (then the wheel changes it); while editing, how to finish
     bool values = g_confirm < 0 && (g_sel == RSettings || g_sel == RModifiers);
     if (values) { kb[2].l = "Move / Change"; pd[2].l = "Move / Change"; nh = in.pad ? 3 : 4; }
+    if (values && g_sel == RSettings && SettingsPagesOnHud()) nh = in.pad ? 4 : 5;   // HudScale2: the full-screen preview
     if (ValueEditingNow()) {
         kb[0] = {"ENTER", "Done"}; kb[1] = {"ESC", "Done"}; kb[2] = {"WHEEL", "Change"}; kb[3] = {"< >", "Change"};
         pd[0] = {"A", "Done"}; pd[1] = {"B", "Done"}; pd[2] = {"D-PAD", "Change"};
@@ -1262,6 +1263,7 @@ void IngameFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
     if (!InAreaScene() && g_action == 0) { Close("left gameplay"); return; }
     if (ConstructModeActive()) { ConstructPauseFrame(dl, W, H, dt, in); return; }   // Forge9
     ComputeLay(W, H);
+    if (g_sel == RSettings && g_confirm < 0 && SettingsPagesPeek(in)) { HudPeekFrame(dl, W, H, dt, false, in); return; }   // HudScale2
     g_appear = Approach(g_appear, 1.f, 9.f, dt);
     float a = g_appear;
     unsigned nav = in.nav;

@@ -61,6 +61,7 @@ def run(s):
     os.makedirs(out, exist_ok=True)
     s.cleanups.append(lambda: s.call("time", "resume"))   # the ini writes are undone by the runner
     s.ini("UI.HudAlways", "1")   # no idle fade: the same alpha in every picture
+    s.ini("UI.PartnerNames", "Off")   # names over partners sit where the partners are (any edge): not part of the layout
     for place, warp in (("lp2", "lp2 1 3"), ("lp1", "lp1 104")):
         s.warp(warp, timeout=120)
         s.call("cheat", "god", "on")

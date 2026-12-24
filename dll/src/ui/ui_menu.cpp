@@ -447,6 +447,11 @@ unsigned StandardHints(ImDrawList* dl, const InputFrame& in, float a, bool back)
         Hint c[] = {h[0], h[1], h[2], {"CLICK", "Edit value", 0}, h[3]};
         return KeyHints(dl, in, c, 5, a);
     }
+    if (g_screen == Screen::Settings && SettingsPagesOnHud()) {   // HudScale2: the full-screen preview (a held key: not clickable)
+        if (in.pad) { Hint c[] = {h[0], h[1], h[2], {"Y", "Hold: full-screen HUD", 0}}; return KeyHints(dl, in, c, 4, a); }
+        Hint c[] = {h[0], h[1], h[2], {"CLICK", "Edit value", 0}, {"F", "Hold: full-screen HUD", 0}};
+        return KeyHints(dl, in, c, 5, a);
+    }
     if (in.pad) return KeyHints(dl, in, h, 3, a);
     Hint c[] = {h[0], h[1], h[2], {"CLICK", "Edit value", 0}};
     return KeyHints(dl, in, c, 4, a);
@@ -2032,6 +2037,10 @@ void MenuFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in)
         debugScreen = 0;
     }
     if (!title && g_countdown >= 0.f) g_countdown = -1.f;  // the scene moved on under us: no start
+    if (title && !starting && g_countdown < 0.f && g_screen == Screen::Settings && !CustomActive() && SettingsPagesPeek(in)) {
+        HudPeekFrame(dl, W, H, dt, true, in);   // HudScale2: the full-screen HUD preview / the layout screen
+        return;
+    }
     if (title || starting) {
         BackdropDraw(dl, W, H, starting ? 0.15f : 0.f);
         LeftShade(dl, a);

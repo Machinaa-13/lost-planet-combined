@@ -38,6 +38,19 @@ int SettingsPagesPage();
 bool SettingsPagesBusy();               // a rebind is waiting for its key (callers ignore Back)
 int SettingsPagesSel();                 // Expo 2026-11-07: the selected row of the page showing (door keys.sel)
 bool SettingsPagesSelect(int row);      // Expo 2026-11-07: select a row (headers refused), scrolls to it
+// HudScale2 2026-12-24: hold F / pad Y on the HUD page = the menu goes away, the HUD with sample values at its real size
+struct InputFrame;
+bool SettingsPagesPeek(const InputFrame& in);   // once per menu frame; true = draw HudPeekFrame instead of the menu
+void HudPeekFrame(struct ImDrawList* dl, float W, float H, float dt, bool backdrop, const InputFrame& in);   // or the layout screen
+// HudScale2 2026-12-24: the HUD layout screen (ui_hudlayout.cpp), opened by the HUD page's EDIT LAYOUT row
+void HudLayoutOpen();
+bool HudLayoutIsOpen();
+bool HudLayoutFrame(struct ImDrawList* dl, float W, float H, float dt, const InputFrame& in, bool backdrop);
+bool HudLayoutDoorGet(const char* w, double* v);
+bool HudLayoutDoorSet(const char* w, double v);
+bool SettingsPagesOnHud();                      // the HUD page showed last frame (key hint)
+bool SettingsPagesPeekShown();                  // door keys.peek
+void SettingsPagesPeekForce(bool on);           // door keys.peek: test input
 bool SettingsPagesStep(int d);          // Expo 2026-11-07: left (-1) / right (+1) on the selected row, as the menu does
 int SettingsPagesEditRow();             // Menus 2026-11-28: the row being edited (click-to-edit), -1 none
 
