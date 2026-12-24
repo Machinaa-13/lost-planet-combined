@@ -154,5 +154,4 @@ address,target,file,effect,what
 0x00bdab20,uWeapon::vfunc_379 (weapon reach): __thiscall float(),dll/src/lp1/lp1_guns.cpp,patch,"LP1 stages, your side's guns only: reach MG 38 m, shotgun 16 m, VS gatling 100 m. [LP1Test] GunsLp1 (Guns1 2026-12-23)"
 0x00c81c00,uWeapon::shotDirection: thiscall (6 args) RET 0x18,dll/src/lp1/lp1_guns.cpp,patch,LP1's scatter through a copy of the weapon row for the call. [LP1Test] GunsLp1 (Guns1 2026-12-23)
 0x00dee220,uShell00::vfunc_99_setHitRow: thiscall (6 args) RET 0x18,dll/src/lp1/lp1_guns.cpp,patch,"shotgun pellets: LP1's cone, stagger 110 / knock-back 135, 5 frames, radius 30; gatling bullets start in the middle of the muzzle. [LP1Test] GunsLp1 (Guns1 2026-12-23)"
-0x00c834b0,uWeapon::shotKickCamera: __thiscall void() RET 0,dll/src/lp1/lp1_guns.cpp,patch,your machine gun's kick x0.46 (LP1's climb) through a copy of the weapon row. [LP1Test] GunsLp1 (Guns1 2026-12-23)
 0x00942000,cThinkPlVs::vfunc_07: thiscall (2 args) RET 8,dll/src/lp1/lp1_guns.cpp,observe,test input only: door `mission guns vsfire <bits>` holds a Vital Suit's fire button (Guns1 2026-12-23)

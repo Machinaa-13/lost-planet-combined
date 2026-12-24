@@ -18,7 +18,6 @@
 //   - uWeapon::shotDirection 0x00C81C00 runs with a copy of the weapon's row that has LP1's two scatter numbers;
 //   - a shotgun pellet's set-up (0x00DEE220) gets LP1's wider pellet cone and a copy of its shot row with LP1's numbers;
 //   - a gatling bullet starts in the middle of the muzzle (LP2: one of four spots around it);
-//   - the machine gun's kick on your camera (0x00C834B0) is LP1's: 0.21 deg of climb a shot, LP2 0.44-0.48;
 //   - the gatling's rate is lp1_tough.cpp's MgRate (per unit, as the machine gun's).
 // Nothing is written into LP2's tables beyond one call, so LP2's stages and enemies keep LP2's values with nothing to put
 // back. LP1's third row per gun (enemies: gatling interval 6, shotgun pellets 120 / 50) is not used: enemies keep LP2's.
@@ -51,7 +50,9 @@ constexpr int kShellRowSize = 0x58, kShellRowPtr = 0xD54;
 
 struct Gun { DWORD type; float range; WORD area, areaMove; };
 constexpr Gun kGuns[] = {
-    {kMg, 3800.f, 0, 80},     // LP1 uWp01 0x00CAF678
+    // LP1 uWp01 0x00CAF678 has 80 while walking, but LP2's walk already moves the aim (sideways sd 0.48 deg without any of
+    // this); 80 on top gave 1.1, real LP1 has 0.66 (LP1b, 19 shots). 40 = LP1's spread, not its number.
+    {kMg, 3800.f, 0, 40},
     {kSg, 1600.f, 0, 40},     // LP1 uWp05 0x00CAFDD8
     {kGat, 10000.f, 0, 80},   // LP1 uWp41 0x00CB0748
 };
@@ -106,26 +107,6 @@ float* __fastcall hkDir(u8* w, void* edx, float* out, float* from, void* target,
     if (g->type == kSg && r) { for (int i = 0; i < 3; i++) t_sgMid[i] = r[i]; t_sg = true; }
     if (g->type == kGat && from) { for (int i = 0; i < 3; i++) t_gatFrom[i] = from[i]; t_gat = true; }
     return r;
-}
-
-// The kick of each shot on your camera: LP2 0x00C834B0 (__thiscall(weapon), RET 0; only for your own character) reads
-// TargetShake, row +0x38. A machine gun held for 2 s climbs 8 deg in LP2 (0.44-0.48 a shot), 0.21 a shot in LP1 (58 shots
-// in 8 bursts, LP1b).
-constexpr float kMgKick = 0.46f;
-using Kick_t = void(__fastcall*)(u8* w);
-Kick_t oKick;
-void __fastcall hkKick(u8* w) {
-    const Gun* g = GunOf(w);
-    u8* row = nullptr;
-    if (!g || g->type != kMg || !Rd(w + kRow, &row) || !row) return oKick(w);
-    thread_local u8 t_row[kRowSize];
-    bool ok = false;
-    __try { memcpy(t_row, row, kRowSize); ok = true; } __except (EXCEPTION_EXECUTE_HANDLER) {}
-    if (!ok) return oKick(w);
-    *(WORD*)(t_row + 0x38) = (WORD)(*(WORD*)(t_row + 0x38) * kMgKick);
-    Wr<u8*>(w + kRow, t_row);
-    __try { oKick(w); }
-    __finally { Wr<u8*>(w + kRow, row); }
 }
 
 struct Shot { unsigned seq; double t; int type; float from[3], to[3], reach, frames, speed; int shrink, blown; float radius; };
@@ -228,7 +209,6 @@ void Lp1GunsInstall() {
     HookCode((void*)0x00BDAB20, (void*)hkRange, (void**)&oRange, "uWeapon::vfunc_379 0x00BDAB20 (LP1 gun reach, Guns1)");
     HookCode((void*)0x00C81C00, (void*)hkDir, (void**)&oDir, "uWeapon::shotDirection 0x00C81C00 (LP1 gun scatter, Guns1)");
     HookCode((void*)0x00DEE220, (void*)hkSetup, (void**)&oSetup, "uShell00::vfunc_99 0x00DEE220 (LP1 shotgun pellets, Guns1)");
-    HookCode((void*)0x00C834B0, (void*)hkKick, (void**)&oKick, "weapon kick on your camera 0x00C834B0 (LP1's machine gun, Guns1)");
     HookCode((void*)0x00942000, (void*)hkVsThink, (void**)&oVsThink, "cThinkPlVs::vfunc_07 0x00942000 (test input: VS fire, Guns1)");
     g_hooked = oRange && oDir && oSetup;
     Log("lp1 guns: [LP1Test] GunsLp1=%d (machine gun, shotgun, VS gatling as LP1's on LP1 stages)", g_on);

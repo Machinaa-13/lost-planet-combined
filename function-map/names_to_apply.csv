@@ -105646,7 +105646,7 @@ address,kind,namespace,name,confidence,evidence
 0x00f9d0e0,function,cHitList,addShape,medium,"from the LP1 twin 0x009B5420 cHitList::addShape (pair high, callgraph 1.000; Names1 2026-12-23, the LP2 code itself was not read)"
 0x00facee0,function,cScrAdj,vfunc_03_createProperty,medium,"from the LP1 twin 0x009C0AA0 cScrAdj::createProperty (pair high, unique_string 0.240; Names1 2026-12-23, the LP2 code itself was not read)"
 0x00ff1200,function,,yawAngleTo,medium,"from the LP1 twin 0x009F1190 ::yawAngleTo (pair high, bsim 0.925; Names1 2026-12-23, the LP2 code itself was not read)"
-0x00c834b0,function,uWeapon,shotKickCamera,high,Guns1 2026-12-23: row TargetShake (+0x38) to your camera and pad vibration; checked in game (row copy with +0x38 x 0.46 halves the climb)
+0x00c834b0,function,uWeapon,shotKickCamera,high,Guns1 2026-12-23: row TargetShake (+0x38) to your camera and pad vibration; read in the code; not confirmed in game: a row copy with +0x38 x 0.46 changed the climb only from 0.46 to 0.43 deg a shot
 0x00f73f10,function,cInfoGame,tengDecAmount,high,Tuning / Guns1 2026-12-23: T-ENG lost per interval (TengDecEnergy per difficulty)
 0x00f591a0,function,,tengDecTimer,medium,"Guns1 2026-12-23: timer +0x144, returns the T-ENG lost when it runs out"
 0x00f73e70,function,cInfoGame,addTengDecInterval,high,"Tuning / Guns1 2026-12-23: corrects addAttackInterval; extra seconds between two T-ENG losses (TengDecEnergyInterval per difficulty), caller 0x00F591A0 is the drain timer"
