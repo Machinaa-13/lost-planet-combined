@@ -192,6 +192,12 @@ SHADOW_LIGHTS = ("uInfiniteLight", "uPointLight", "uSpotLight")
 # foot hides below the floor shows through it as a dark patch. LP1 moves sets by a few cm in some cuts (d22x00's s222 0 / -4 / -10 ...):
 # those get a copy of the set with the pose in its vertices. LP1DEMO_BAKE_POSE=0 = before.
 BAKE_POSE = os.environ.get("LP1DEMO_BAKE_POSE", "1") == "1"
+# Where LP1's shadow reaches on a set: (1) not on faces turned from the light (receiver: discard at dot(N, -mInfiniteLightDir) < 0);
+# (2) with file mShadowType 1 (the unit's 2, uniform, 0x00622520) only inside a box across the light, mShadowViewSize to each side of
+# the CAMERA'S TARGET. LP2's shadow has neither: d11x00 f913's walls got sharp slanted bars LP1 has none of (box 1.45 x 4 m around the
+# table). So in a cut with a shadow a set is two copies: the triangles the shadow reaches, which receive, and the others, which don't. People keep LP2's own rule (their lights
+# are too strong on dark sides: LP1's rule was further off on 10 of 10 frames). LP1DEMO_SHADOW_FACES=0 = one copy, all receive.
+SHADOW_FACES = os.environ.get("LP1DEMO_SHADOW_FACES", "1") == "1"
 if SHADOW_DEMOS:
     CLASS_MAP["uShadow"] = "uEventLightSpaceShadow"
 
@@ -1155,6 +1161,96 @@ def step_at(vals, frames, f, default):
     return v
 
 
+SHADOW_BOX_SPARE = 20.0          # cm: the camera's small own offsets (mTrackTarget / mTrackPos / mOffsetPos) are not in the camera list
+
+
+def shadow_boxes(src, s, i):
+    """{first frame of a span: (X, Y, x0, x1, y0, y1)} or None there: LP1's uniform shadow box (see SHADOW_FACES), every span between keys
+    of the cut, the type, the size or the direction; X / Y = the box's axes, the range covers the camera target of every frame"""
+    cam = next((x for x in s.objects() if s.cls(x) == "uMotionCamera"), None)
+    lv, _ = s.field(cam, "mpCameraList") if cam is not None else (None, None)
+    lcm = src.get(lv[0][1], b"LCM\0") if lv and isinstance(lv[0], tuple) else None
+    (tk, tv), (zk, zv) = shadow_keys(s, i, "mShadowType", 1), shadow_keys(s, i, "mShadowViewSize", None)
+    if not lcm or zv[0] is None:
+        return {0: None}
+    dk, dv = shadow_keys(s, i, "mInfiniteLightDir", (0.0, -1.0, 0.0, 0.0))
+    cv, ck = s.field(cam, "mCut")
+    fs = sorted(f for f in set(tk) | set(zk) | set(dk) | set(ck) | {0} if f < s.frames)
+    unit = lambda v: tuple(x / math.sqrt(sum(y * y for y in v)) for x in v)
+    cross = lambda a, b: (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+    out = {}
+    for f, end in zip(fs, fs[1:] + [s.frames]):
+        if step_at(tv, tk, f, 1) != 1:
+            out[f] = None
+            continue
+        way = unit(step_at(dv, dk, f, None)[:3])
+        ax = unit(cross((0.0, 0.0, 1.0) if abs(way[1]) > 0.9999 else (0.0, 1.0, 0.0), way))
+        ay = cross(way, ax)
+        o = struct.unpack_from("<I", lcm, 8 + 4 * step_at(cv, ck, f, 0))[0]
+        n, at, st = struct.unpack_from("<I", lcm, o)[0], struct.unpack_from("<I", lcm, o + 16)[0], max(k for k in ck if k <= f)
+        ts = [struct.unpack_from("<3f", lcm, at + 12 * min(max(q - st, 0), n - 1)) for q in range(f, end)]
+        w = [x + SHADOW_BOX_SPARE for x in step_at(zv, zk, f, None)[:2]]
+        r = [[sum(a * b for a, b in zip(t, x)) for t in ts] for x in (ax, ay)]
+        out[f] = (ax, ay, min(r[0]) - w[0], max(r[0]) + w[0], min(r[1]) - w[1], max(r[1]) + w[1])
+    return out
+
+
+def face_split(mod, light, turn=0.0, box=None):
+    """per mesh of an LP2 scenery MOD (its pose in the vertices): which triangles LP1's shadow reaches: toward the light by the vertex
+    normals (light = the way it goes, turn = the set's own turn about y) and touching the box of shadow_boxes"""
+    import lp1_mod
+    m, c, sn = lp1_mod.Lp2Model(mod), math.cos(turn), math.sin(turn)
+    lx, ly, lz = light[0] * c - light[2] * sn, light[1], light[2] * c + light[0] * sn
+    out = []
+    for me in m.meshes:
+        idx = m.indices[me["istart"]:me["istart"] + me["icount"]]
+        d, q = {}, {}
+        for k in set(idx):
+            o = me["voff"] + k * me["stride"] + 12
+            d[k] = (m.vb[o] - 127) * lx + (m.vb[o + 1] - 127) * ly + (m.vb[o + 2] - 127) * lz
+            if box:
+                x, y, z = struct.unpack_from("<3f", m.vb, o - 12)
+                q[k] = [x * a[0] + y * a[1] + z * a[2] for a in box[:2]]
+        near = lambda t: all(min(q[x][a] for x in t) <= box[3 + 2 * a] and max(q[x][a] for x in t) >= box[2 + 2 * a] for a in (0, 1))
+        tris = [idx[k:k + 3] for k in range(0, len(idx) - 2, 3)]
+        out.append([sum(d[x] for x in t) <= 0 and (not box or near(t)) for t in tris])
+    return out
+
+
+def face_set(mod, split, side):
+    """the triangles of a scenery MOD with split == side as their own model (their vertices only, the vertex runs as before)"""
+    import lp1_mod, lp1_char
+    m = lp1_mod.Lp2Model(mod)
+    meshes, boxes, idx, runs, nb = [], [], [], {}, 0
+    for me, sp in zip(m.meshes, split):
+        ids, nb = [struct.unpack_from("<I", b)[0] for b in m.boxes[nb:nb + me["nbox"]]], nb + me["nbox"]
+        tri = m.indices[me["istart"]:me["istart"] + me["icount"]]
+        tri = [x for k, t in enumerate(sp) if t == side for x in tri[3 * k:3 * k + 3]]
+        if not tri:
+            continue
+        used, run = sorted(set(tri)), runs.setdefault(me["voff"], bytearray())
+        st = me["stride"]
+        assert len(run) % st == 0, "one stride per vertex run"
+        first = len(run) // st
+        new = {x: first + n for n, x in enumerate(used)}
+        for x in used:
+            run += m.vb[me["voff"] + x * st:me["voff"] + (x + 1) * st]
+        pts = [struct.unpack_from("<3f", m.vb, me["voff"] + x * st) for x in used]
+        me = dict(me, istart=len(idx), icount=len(tri), vstart=first, vcount=len(used), imin=first, imax=first + len(used) - 1)
+        idx += [new[x] for x in tri]
+        boxes += [lp1_char.bounds_box(pts, b) for b in ids]
+        meshes.append(me)
+    vb, off = bytearray(), {}
+    for o in sorted(runs):
+        off[o] = len(vb)
+        vb += runs[o]
+    for me in meshes:
+        me["voff"] = off[me["voff"]]
+    assert max(idx) <= 0xFFFF
+    m.meshes, m.boxes, m.indices, m.vb = meshes, boxes, idx, bytes(vb)
+    return m.encode()
+
+
 def scenery_poses(s, i):
     """(frames, (x, y, z, turn about y)) of a set LP1 moves or turns; None = always at zero, scaled, tilted or moving between keys"""
     fs, at = {0}, {}
@@ -1322,14 +1418,17 @@ def build(name, models_done):
                     files.setdefault(os.path.join(out_dir, vn + ".mod"), caster_set(moddata))
                     preload.append(("rModel", rel + vn))
                     return cls, rel + vn
-                sc, pose = sc[:3], sc[3:]              # Cine9 2026-12-23 (BAKE_POSE)
-                if any(abs(c - 1.0) > 1e-3 for c in sc) or any(pose):
+                sc, pose, face = sc[:3], sc[3:7], sc[7:]   # Cine9 2026-12-23 (BAKE_POSE, SHADOW_FACES)
+                if any(abs(c - 1.0) > 1e-3 for c in sc) or any(pose) or face:
                     vn = "%s_lm%02X%02X%02X" % ((path.split(B)[-1],) + tuple(min(255, int(round(c * 100))) for c in sc))
                     if any(pose):
                         vn += "_" + hashlib.md5(repr([round(x, 4) for x in pose]).encode()).hexdigest()[:4]
+                    if face:                           # (True = the faces that receive, the split)
+                        vn += "_%s%s" % ("t" if face[0] else "a", hashlib.md5(repr(face[1]).encode()).hexdigest()[:6])
                     vp = os.path.join(out_dir, vn + ".mod")
                     if vp not in files:
-                        files[vp] = scaled_lightmaps(posed_set(moddata, pose) if any(pose) else moddata, sc)
+                        md = posed_set(moddata, pose) if any(pose) else moddata
+                        files[vp] = scaled_lightmaps(face_set(md, face[1], face[0]) if face else md, sc)
                     preload.append(("rModel", rel + vn))
                     return cls, rel + vn
             return cls, mrel
@@ -1506,6 +1605,7 @@ def build(name, models_done):
         else:
             report["dropped"].append("%s (%s)" % (s.name(i), c))
     shadow_rec = next((i for i in keep if s.cls(i) == "uShadow"), None)   # Cine9 2026-12-23
+    boxes = None
     # an attached model whose parent we drop is dropped too
     changed = True
     while changed:
@@ -1672,37 +1772,61 @@ def build(name, models_done):
                 freeze_copy[i] = 1
                 report["objects"].append("%s frozen copy (mFreezeSet %s)" % (s.name(i), list(zip(ff, fv))))
         poses = scenery_poses(s, i) if scenery and BAKE_POSE and shadow_rec is not None else None   # Cine9 2026-12-23
-        if scenery and (LM_SCALE and s.name(i) not in LM_SCALE_SKIP or poses):   # Room1 2026-12-22 (see LM_SCALE)
+        faces = None                                   # Cine9 2026-12-23 (SHADOW_FACES): (frames, the shadow light's way or None)
+        if scenery and SHADOW_FACES and shadow_rec is not None and "sky" not in mv[0][1].lower() \
+                and any(x & 4 for x in shadow_keys(s, i, "mTransMode", 0x35)[1]):
+            (ok, ov), (dk, dv) = shadow_on(s, shadow_rec), shadow_keys(s, shadow_rec, "mInfiniteLightDir", (0.0, -1.0, 0.0, 0.0))
+            if boxes is None:
+                boxes = shadow_boxes(src, s, shadow_rec)
+            ff = sorted(set(ok) | set(dk) | set(boxes) | {0})
+            faces = ff, [(tuple(step_at(dv, dk, f, None)[:3]), boxes[max(k for k in boxes if k <= f)]) if step_at(ov, ok, f, 0) else None for f in ff]
+            gm = os.path.join(GAME, "lpc", *mv[0][1].split(B)) + ".mod"
+            geo = open(gm, "rb").read() if os.path.exists(gm) else None
+            faces, splits = faces if geo and any(faces[1]) else None, {}
+        if scenery and (LM_SCALE and s.name(i) not in LM_SCALE_SKIP or poses or faces):   # Room1 2026-12-22 (see LM_SCALE)
             lv, lf = s.field(i, "mLightMapScale")
             if s.name(i) in LM_SCALE_SKIP:
                 lv, lf = None, None
             tv, tf = s.field(i, "Trans")
-            fs = [f for f in sorted(set(lf or [0]) | set(tf or [0]) | set(poses[0] if poses else ()) | {0}) if f < s.frames]
+            fs = [f for f in sorted(set(lf or [0]) | set(tf or [0]) | set(poses[0] if poses else ()) | set(faces[0] if faces else ()) | {0}) if f < s.frames]
             scs, use = [], []                          # distinct scales; per frame key the copy to show (-1 = hidden)
             for f in fs:
                 v = None
                 for x, k in zip(lv or [], lf or []):
                     if k <= f or v is None:
                         v = x[:3]
-                if (v is None and not poses) or not step_at(tv, tf, f, 1):
-                    use.append(-1)
+                if (v is None and not poses and not faces) or not step_at(tv, tf, f, 1):
+                    use.append(())
                     continue
                 v = v or (1.0, 1.0, 1.0)
                 if poses:
                     v = tuple(v) + step_at(poses[1], poses[0], f, (0.0,) * 4)
-                n = next((n for n, x in enumerate(scs) if all(abs(a - b) <= LM_SCALE_TOL for a, b in zip(x, v[:3])) and x[3:] == v[3:]), None)
-                if n is None:
-                    scs.append(v)
-                    n = len(scs) - 1
-                use.append(n)
+                way, parts = step_at(faces[1], faces[0], f, None) if faces else None, [()]
+                if way:                                # two copies: receives / turned from the light (one when it is all one side)
+                    pose = tuple(v[3:7]) if poses else ()
+                    if (way, pose) not in splits:
+                        splits[way, pose] = face_split(posed_set(geo, pose) if any(pose) else geo, way[0], pose[3] if pose else 0.0, way[1])
+                    sp = splits[way, pose]
+                    parts = [(side, sp) for side in (True, False) if any(side in x for x in sp)]
+                    v = tuple(v) + (() if poses else (0.0,) * 4)
+                    parts = [()] if len(parts) == 1 and parts[0][0] else parts
+                now = []
+                for part in parts:
+                    x = tuple(v) + part
+                    n = next((n for n, y in enumerate(scs) if all(abs(a - b) <= LM_SCALE_TOL for a, b in zip(y, x[:3])) and y[3:] == x[3:]), None)
+                    if n is None:
+                        scs.append(x)
+                        n = len(scs) - 1
+                    now.append(n)
+                use.append(tuple(now))
             if scs and poses:                          # the pose is in the copies: the record itself stays at zero
                 recs = [(j, k) for j, k in recs if isinstance(j, tuple) or s.name(j) not in ("mPos", "mAngle")]
                 print("    %s: poses in its vertices %s" % (s.name(i), " ".join("%d:%s" % (f, "/".join("%g" % round(x, 3) for x in p)) for f, p in zip(*poses))))
-            if scs and (len(scs) > 1 or any(abs(c - 1.0) > LM_SCALE_TOL for c in scs[0]) or poses):
+            if scs and (len(scs) > 1 or any(abs(c - 1.0) > LM_SCALE_TOL for c in scs[0][:3]) or poses):
                 keys = struct.pack("<%dI" % len(fs), *fs)
                 kw = (len(fs) << 16) | 0x0309
                 recs = [(j, k) for j, k in recs if isinstance(j, tuple) or s.name(j) != "Trans"]
-                recs.append((("Trans", [kw] * len(scs), [bytes(1 if u == n else 0 for u in use) for n in range(len(scs))],
+                recs.append((("Trans", [kw] * len(scs), [bytes(1 if n in u else 0 for u in use) for n in range(len(scs))],
                               [keys] * len(scs)), None))
                 lm_copies[i] = scs
                 print("    %s: lightmap scales %s" % (s.name(i), " ".join("%.2f/%.2f/%.2f" % tuple(x[:3]) for x in scs)))
@@ -1710,9 +1834,10 @@ def build(name, models_done):
             k, v = shadow_keys(s, i, "mTransMode", 0x35)
             n = len(lm_copies.get(i, [0]))
             cv = [CASTER_MODE] if any(x & 8 for x in v) and SHADOW_CASTER else []
-            mv = [x & ~8 for x in v] if SHADOW_CASTER else v
+            mvals = [x & ~8 for x in v] if SHADOW_CASTER else v
             pk = lambda q: struct.pack("<%dI" % len(q), *q)
-            recs.append((("mTransMode", [(len(k) << 16) | 0x606] * n + [0x10606] * len(cv), [pk(mv)] * n + [pk(cv)] * len(cv),
+            away = [len(x) > 7 and not x[7] for x in lm_copies.get(i, [()])]   # SHADOW_FACES: these don't receive
+            recs.append((("mTransMode", [(len(k) << 16) | 0x606] * n + [0x10606] * len(cv), [pk([x & ~4 for x in mvals] if a else mvals) for a in away] + [pk(cv)] * len(cv),
                           [pk(k)] * n + [pk([0])] * len(cv)), None))
             if cv:                                     # one more copy of the set: it only casts, in the cuts where LP1's does
                 shd = next(x for x in s.objects() if s.cls(x) == "uShadow")

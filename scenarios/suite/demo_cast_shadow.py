@@ -21,6 +21,10 @@ SHOTS = {
 }
 
 
+# d11x00 f913, back wall: LP1's shadow stops at its box around the camera's target (1.45 x 4 m), so no bars there. (beside a bar, on it)
+WALL = (285, 58, 305, 66), (312, 58, 342, 66)
+
+
 def _luma(path, box):
     from PIL import Image
     for k in range(40):   # the door writes the shot after its reply
@@ -77,3 +81,6 @@ def run(s):
             s.number("%s_f%d_lit" % (demo, frame), round(b, 1))
             s.check("%s f%d: %s casts a shadow (shadow / lit < %.2f; LP1 %.2f, without shadows %.2f)" % (demo, frame, what, limit, lp1, before),
                     abs(fr - frame) < 4 and a < limit * b, frame=round(fr, 1), ratio=round(a / max(b, 1), 2))
+            if frame == 913:
+                a, b = _luma(p, WALL[1]), _luma(p, WALL[0])
+                s.check("d11x00 f913: no bars on the back wall (> 0.85; LP1 1.0, shadow on every face 0.72)", a > 0.85 * b, ratio=round(a / max(b, 1), 2))
