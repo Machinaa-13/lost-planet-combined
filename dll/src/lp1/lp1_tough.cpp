@@ -23,6 +23,7 @@
 #include "../dev/freecam.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include "lp1_greeneye.h"   // GreenEye 2026-11-28: break / stage effects, SE, glow, shapes
+#include "lp1_enemylife.h"   // EnemyLife 2026-12-23: LP1's level factor for lives set outside unit setup
 #include <vector>
 #include <algorithm>
 #include <cmath>
@@ -53,7 +54,7 @@ template <class T> bool Wr(void* p, T v) {
 bool LifeGet(u8* u, float* v) { Lp2LockSnap lp2snap48; __try { *v = ((GetLife_t)0x009B6F80)(u); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap48, "lp1_tough.cpp:48")) { return false; } }
 bool LifeSet(u8* u, float v) { Lp2LockSnap lp2snap49; __try { ((SetLife_t)0x009B6FA0)(u, v); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap49, "lp1_tough.cpp:49")) { return false; } }
 
-struct Tracked { float baseMax = 0.f, ttk = 1.f, applied = 1.f; DWORD type = 0; };
+struct Tracked { float baseMax = 0.f, ttk = 1.f, applied = 1.f, lf = 1.f; DWORD type = 0; };   // lf: EnemyLife level factor taken here
 std::unordered_map<u8*, Tracked> g_units;
 std::map<std::string, float> g_ttk;   // class name -> factor (lpc\lp1_toughness.ini [Life])
 bool g_on = true;
@@ -890,16 +891,18 @@ void OnFrame(const char* stage, double now, float) {
                     Tracked t;
                     t.type = type;
                     if (Rd(u + 0x18D4, &t.baseMax) && t.baseMax > 0.f) {
+                        t.lf = Lp1EnemyLifeTake(u, t.baseMax);   // EnemyLife 2026-12-23: LP1's level factor once (1 if setup scaled it)
+                        t.baseMax *= t.lf;
                         auto c = g_ttk.find(ClassName(u));
                         t.ttk = c != g_ttk.end() ? c->second : 1.f;
-                        if (t.ttk != 1.f || g_coop != 1.f) { Apply(u, t, g_coop, false); g_adjusted++; }
+                        if (t.ttk != 1.f || g_coop != 1.f || t.lf != 1.f) { Apply(u, t, g_coop, false); g_adjusted++; }
                         g_units[u] = t;
                     }
-                } else if (float mx = 0.f; (it->second.ttk != 1.f || it->second.applied != 1.f) && Rd(u + 0x18D4, &mx) &&
+                } else if (float mx = 0.f; (it->second.ttk != 1.f || it->second.applied != 1.f || it->second.lf != 1.f) && Rd(u + 0x18D4, &mx) &&
                            mx > 0.f && std::fabs(mx - (std::max)(1.f, it->second.baseMax * it->second.ttk * it->second.applied)) > 0.5f) {
                     // Tough 2026-11-24: the class set its life again (uAk0B at its group's wake: 24 / 24 after our 18):
                     // that is the new class value; scale it again (life fraction kept)
-                    it->second.baseMax = mx;
+                    it->second.baseMax = mx * Lp1EnemyLifeTake(u, mx);   // EnemyLife 2026-12-23: LP1's level factor once (class set it itself)
                     float lf = 0.f;
                     if (LifeGet(u, &lf) && lf > 0.f) { Apply(u, it->second, g_coop, true); g_reapplied++; }
                 } else if (std::fabs(it->second.applied - g_coop) > 1e-4f) {
