@@ -493,7 +493,8 @@ int __fastcall hkHumanStep(void* step, void* edx, int mode, void* think, u8* u) 
 }
 
 // After the start (all kinds with one): cThinkEmHm40::vfunc_128_wake 0x00970BF0 ends it and hands the pirate to the fighting
-// brain, but on LP1 stages he then stood where he was for good, for two reasons (LP1: he walks or shoots the next frame):
+// brain, but in s121 (groups 54 / 55; not in s221 / s413, why is open) he then stood where he was for good, for two
+// reasons (LP1: he walks or shoots the next frame):
 //   - the script's last op is ACT 0xB502 / 0xB602, which leaves the script's mIsActRequested (+0xF98) set. The next script
 //     run clears it, but the plan brain (mode 0x86) runs no script: cThink::mIsActionRequested (+0x9E) stayed set and the
 //     plan's moves and shots were ignored. Cleared here, when the start is over;
