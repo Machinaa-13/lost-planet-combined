@@ -12,7 +12,7 @@
 #include <string>
 #include <cstdint>
 
-#define LPCNET_VERSION "0.1.0"
+#define LPCNET_VERSION "0.2.0"
 
 // ---- config (LPCNet.ini in the game folder, [Net]) ----
 enum class Backend { Dummy, Local, Steam };
@@ -26,6 +26,9 @@ struct Config {
     int localSlotHint = -1;     // Local backend: force an instance slot (default: first free)
     unsigned steamAppId = 480;  // Steam backend: Spacewar
     bool gameNetLog = true;     // route LP2's compiled-out network debug log into xlive.log
+    std::string profileName;    // [Net] ProfileName set in the file: also renames the dummy's profile (save folder)
+    std::wstring saveRoot;      // [Net] SaveRoot: the exe's Documents folder (capcom\LOST PLANET 2\ lives under it)
+    std::string steamSimulate;  // [Net] SteamSimulate=nosteam: test only, Steam start fails without contacting Steam
 };
 extern Config g_cfg;
 extern std::wstring g_gameDir;
@@ -36,6 +39,10 @@ void Logf(const char* fmt, ...);
 bool LogWant(int ord, uint32_t result);   // throttle for the per-call log
 void LogCall(int ord, uint32_t result, const char* fmt, ...);
 void LogSummary(const char* why);
+// XliveSetup 2026-12-24: what our DLL (dinput8) shows in the co-op menus. Env LPC_NET_XLIVE = "<version>|<backend>",
+// LPC_NET_STATUS = "<off|starting|ok|fail>|<reason>|<detail>", LPC_NET_NOTE = "<seq>|<kind>|<detail>" (one event).
+void NetStatus(const char* state, const char* reason, const char* detail = "");
+void NetNote(const char* kind, const char* detail = "");
 const char* OrdName(int ord);
 #define CALLLOG(ord, res, ...) do { if (g_cfg.log && LogWant(ord, (uint32_t)(res))) LogCall(ord, (uint32_t)(res), __VA_ARGS__); } while (0)
 

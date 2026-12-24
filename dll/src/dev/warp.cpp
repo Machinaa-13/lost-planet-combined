@@ -741,6 +741,7 @@ void Direct(BYTE* planetArea, const WarpLevel& l) {  // under g_lock
 
 void Tick(BYTE* planetArea) {
     Lp1CoopFrame();   // CoopSync 2026-12-23: host publishes its stage, a guest follows the host's order (outside g_lock)
+    { void NetStatusFrame(); NetStatusFrame(); }   // XliveSetup 2026-12-24: why co-op can't work, in one sentence (netstatus.cpp)
     double now = Now();
     std::string scene = CurrentScene();
     if (scene != g_lastScene) { g_lastScene = scene; g_sceneSince = now; }

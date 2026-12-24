@@ -46,10 +46,54 @@ static std::vector<std::wstring> Files(const std::wstring& dir) {  // relative p
     return out;
 }
 
-void SaveBackupInstall() {
+// XliveSetup 2026-12-24: LPCNet.ini [Net] SaveRoot (our xlive.dll) moves the game's Documents folder (test copies:
+// their own save and config.ini); back up that one. Read from the file: xlive's DllMain may run after ours.
+std::wstring SaveRootDir() {
+    wchar_t v[MAX_PATH] = {};
+    GetPrivateProfileStringW(L"Net", L"SaveRoot", L"", v, MAX_PATH, (g_gameDir + L"\\LPCNet.ini").c_str());
+    std::wstring s = v;
+    size_t c = s.find(L';');
+    if (c != std::wstring::npos) s = s.substr(0, c);
+    while (!s.empty() && (s.back() == L' ' || s.back() == L'\t' || s.back() == L'\\' || s.back() == L'/')) s.pop_back();
+    if (!s.empty() && (s.size() < 2 || s[1] != L':')) s = g_gameDir + L"\\" + s;
+    if (!s.empty()) return s;
     wchar_t docs[MAX_PATH];
-    if (FAILED(SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, 0, docs))) return;
-    std::wstring src = std::wstring(docs) + L"\\CAPCOM\\LOST PLANET 2";
+    if (FAILED(SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, 0, docs))) return L"";
+    return docs;
+}
+
+// XliveSetup 2026-12-24: a test copy (game\LP2b..LP2z) must never open the player's own save or config.ini. It runs
+// only with LPCNet.ini [Net] SaveRoot set AND an xlive.dll that knows SaveRoot (tag "LPCNET_FEATURES=...saveroot");
+// otherwise it stops here, before the game starts (gamecopy\saveguard.py ensure sets both up).
+static bool XliveKnowsSaveRoot() {
+    HANDLE h = CreateFileW((g_gameDir + L"\\xlive.dll").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    DWORD n = GetFileSize(h, nullptr), got = 0;
+    std::string b(n < (8u << 20) ? n : 0, '\0');
+    bool ok = !b.empty() && ReadFile(h, &b[0], (DWORD)b.size(), &got, nullptr) && got == b.size();
+    CloseHandle(h);
+    return ok && b.find("LPCNET_FEATURES=") != std::string::npos && b.find("saveroot;") != std::string::npos;
+}
+static void SaveGuard() {
+    std::wstring dir = g_gameDir;
+    size_t s = dir.find_last_of(L"\\/");
+    std::wstring leaf = s == std::wstring::npos ? dir : dir.substr(s + 1);
+    bool copy = leaf.size() == 4 && !_wcsnicmp(leaf.c_str(), L"LP2", 3) && iswalpha(leaf[3]);
+    if (!copy) return;
+    wchar_t v[MAX_PATH] = {};
+    GetPrivateProfileStringW(L"Net", L"SaveRoot", L"", v, MAX_PATH, (g_gameDir + L"\\LPCNet.ini").c_str());
+    const char* why = !v[0] ? "LPCNet.ini has no [Net] SaveRoot" : !XliveKnowsSaveRoot() ? "its xlive.dll is too old for SaveRoot" : nullptr;
+    if (!why) { Log("savebak: test copy %ls: save and config.ini under SaveRoot=%ls", leaf.c_str(), v); return; }
+    Log("FATAL: test copy %ls refuses to start: %s, so it would use the player's own save and config.ini in "
+        "Documents. Fix: python work\\gamecopy\\saveguard.py ensure %ls", leaf.c_str(), why, leaf.c_str());
+    TerminateProcess(GetCurrentProcess(), 0xC0000022);
+}
+
+void SaveBackupInstall() {
+    SaveGuard();
+    std::wstring docs = SaveRootDir();
+    if (docs.empty()) return;
+    std::wstring src = docs + L"\\CAPCOM\\LOST PLANET 2";
     std::vector<std::wstring> files = Files(src);
     if (files.empty()) { Log("savebak: no save folder yet (%ls)", src.c_str()); return; }
     int keep = GetPrivateProfileIntW(L"General", L"SaveBackups", 10, (g_gameDir + L"\\LPC.ini").c_str());

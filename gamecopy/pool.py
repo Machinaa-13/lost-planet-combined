@@ -275,8 +275,22 @@ def claim(name, why="", prefer=None, exclude=(), allow=()):
             release(c, name, force=True)
             continue
         look_warning(c)         # here, so the train and the nightly runner say it too
+        save_guard(c)
         return c
     return None
+
+
+def save_guard(c):
+    """XliveSetup 2026-12-24: the copy's own save and config.ini (saveguard.py ensure); start_copy.ps1 checks again
+    and refuses to start a copy that isn't set up. Never fails the claim: the message goes to stderr."""
+    try:
+        sys.path.insert(0, HERE)
+        import saveguard
+        why = saveguard.ensure(c, say=lambda s: print(s, file=sys.stderr))
+        if why:
+            print("saveguard: game\\%s will not start: %s" % (c, why), file=sys.stderr)
+    except Exception as e:   # noqa: BLE001
+        print("saveguard: game\\%s not checked (%s); start_copy.ps1 checks it" % (c, e), file=sys.stderr)
 
 
 class PoolBusy(Exception):
