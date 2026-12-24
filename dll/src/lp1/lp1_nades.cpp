@@ -136,7 +136,7 @@ void Lp1NadesLeft(int throws) { g_left = throws; g_leftAt = GetTickCount64(); }
 void Lp1NadesFrame(void* bodyp) {
     if (g_left <= 0 || !bodyp) return;
     if (GetTickCount64() - g_leftAt > 120000) { g_left = 0; return; }
-    if (Lp1BossStageUp()) return;
+    if (Active()) return;   // an LP1 stage that counts throws; with Loadout = Custom the units are right on LP1 stages too
     for (int i = 0; i < 8; i++) {
         u8* w = nullptr;
         uintptr_t base = 0, row = 0;

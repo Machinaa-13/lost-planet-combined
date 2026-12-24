@@ -52,7 +52,15 @@ def throw(s):
 
 
 def left(s):
-    return s.read("lp1.loadoutThrows")
+    """your throws left. The door finds you through the gameplay camera, which goes missing for a moment on an overloaded PC
+    (lib.py player()): wait for the player first, so -1 means "no grenade" and never "no player just now"."""
+    s.player()
+    for _ in range(20):
+        v = s.read("lp1.loadoutThrows")
+        if v >= 0 or slot(s) == 0 and s.call("read", "player").get("available"):
+            return v
+        s.sleep(0.1)
+    return v
 
 
 def two_throws(s, tag, start):
@@ -133,6 +141,19 @@ def run(s):
     s.check("s223 start: no grenades (LP1)", left(s) == -1, count=left(s))
     take_one(s)
     two_throws(s, "s223 with a pack", 10)
+
+    # 4b. [Rules] Loadout = Custom: LP2's units again, the 8 throws you had stay 8
+    s.ini("Rules.Loadout", "Custom")
+    s.warp("lp1 104")
+    quiet()
+    a = left(s)
+    s.check("Loadout = Custom in s104: LP2's units, still 8 throws", a == 8 and rounds(s, slot(s))[1] == 800, throws=a,
+            units=rounds(s, slot(s))[1])
+    s.ini("Rules.Loadout", "Game")
+    s.warp("lp1 223", fresh=True)
+    quiet()
+    take_one(s)
+    two_throws(s, "s223 again", 10)
 
     # 5. (you come with 8 throws from s223) an LP2 chapter keeps LP2's units
     s.warp("lp2 1 1")
