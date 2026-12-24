@@ -779,6 +779,9 @@ void ClockNoteResult(unsigned long long seq, const std::string& result) {
 
 }  // namespace door
 
+// HudScale2 2026-12-24: the door's time pause is on (ui_hud.cpp keeps our HUD up on a paused frame for tests)
+bool DoorClockPaused() { return door::g.paused; }
+
 // crash.cpp: the last 50 door commands, oldest first (no waiting on a lock in a crash)
 std::string DoorCommandTail() {
     using namespace door;

@@ -2,6 +2,7 @@
 // (scene, player, camera, fps, party, status) and the per-frame sanity check the rollback watch uses.
 // Offsets come from our structs (game\types.h, feel\feel.h) and the notes they cite; add new ones to kFields.
 namespace ui { bool ThemeDoorGet(const char* name, double* v); bool ThemeDoorSet(const char* name, double v); }  // MenuTheme2 2026-12-03 (ui_theme.cpp: ui.theme*)
+namespace ui { void HudReloadSettings(); }  // HudScale2 2026-12-24: [UI] Hud* keys written through the door apply live
 #include "../lp1/lp1_teng.h"  // Thermal 2026-11-24: teng.* fields (TengDoorGet)
 #include "door_internal.h"
 #include "../lp2_locks.h"  // Hang 2026-11-25: locks.* fields
@@ -1333,6 +1334,7 @@ static const char* IniApplyLive(const std::wstring& sec, const std::wstring& key
         return "live";
     }
     if (!_wcsicmp(sec.c_str(), L"Rebuild")) return "next start or module reload (use 'door rebuild' to switch live)";
+    if (!_wcsicmp(sec.c_str(), L"UI") && !_wcsnicmp(key.c_str(), L"Hud", 3)) { ui::HudReloadSettings(); return "live"; }  // HudScale2
     if (!_wcsicmp(sec.c_str(), L"LP1Test") && !_wcsicmp(key.c_str(), L"Redirect")) return "next level load (use 'door warp table')";
     return "next start";
 }

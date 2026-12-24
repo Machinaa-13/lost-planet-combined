@@ -216,12 +216,26 @@ const PRow kGameplay[] = {
 // ---------------------------------------------------------------- HUD ([UI] Hud*, read live by ui_hud.cpp)
 const char* kRet[] = {"Cross", "Dot", "Circle", "Off"};
 const char* kNames[] = {"Always", "Aimed", "Off"};  // Nameplates 2026-11-28: [UI] PartnerNames
+// HudScale2 2026-12-24: one size row per HUD group (50..200 %, steps of 5)
+#define GROUP_SIZE(label, help, g) {label, help, 0, V { sprintf_s(o, n, "%d%%", IniInt(L"UI", HudGroupKey(g), 100)); }, \
+     S { int v = IniInt(L"UI", HudGroupKey(g), 100) + d * 5; v = v < 50 ? 50 : v > 200 ? 200 : v; char b[8]; sprintf_s(b, "%d", v); \
+         Hud(HudGroupKey(g), b); }, nullptr}
+// HudScale2 2026-12-24: the HUD group a HUD page row belongs to (the preview frames it), -1 = the whole HUD
+int HudRowGroup(const char* label) {
+    static const struct { const char* l; int g; } k[] = {
+        {"LIFE AND T-ENG", HgVitals}, {"WEAPON", HgWeapon}, {"RADAR AND COMPASS", HgRadar}, {"RETICLE", HgReticle},
+        {"RADIO AND MESSAGES", HgRadio}, {"NAMES AND MARKERS", HgNames}, {"RETICLE STYLE", HgReticle},
+        {"DAMAGE DIRECTION", HgReticle}, {"COMPASS", HgRadar}, {"DATA POST NOTICE", HgRadar}, {"PARTNER NAMES", HgNames},
+        {"BUTTON PROMPTS", HgNames}, {"DAMAGE NUMBERS", HgNames}, {"SUBTITLES", HgRadio}, {"SUBTITLE SIZE", HgRadio}};
+    for (auto& e : k) if (label && !strcmp(label, e.l)) return e.g;
+    return -1;
+}
 const PRow kHud[] = {
     {"NEW HUD", "Our HUD in place of LP2's cockpit HUD. The options below are for it.", 1,
      V { OnOff(o, n, IniInt(L"UI", L"NewHud", 0) != 0); },
      S { (void)d; IniWrite(L"UI", L"NewHud", IniInt(L"UI", L"NewHud", 0) ? "0" : "1"); }, nullptr},
     HEADER("LAYOUT"),
-    {"HUD SCALE", "Size of the whole HUD.", 0, V { sprintf_s(o, n, "%.2fx", IniF(L"UI", L"HudScale", "1.0")); },
+    {"HUD SCALE", "Size of the whole HUD. The sizes below are on top of it.", 0, V { sprintf_s(o, n, "%.2fx", IniF(L"UI", L"HudScale", "1.0")); },
      S { char b[16]; sprintf_s(b, "%.2f", Step(IniF(L"UI", L"HudScale", "1.0"), d, 0.05f, 0.5f, 2.5f)); Hud(L"HudScale", b); }, nullptr},
     {"HUD OPACITY", "How solid the HUD is.", 0, V { sprintf_s(o, n, "%.0f%%", IniF(L"UI", L"HudOpacity", "0.95") * 100.f); },
      S { char b[16]; sprintf_s(b, "%.2f", Step(IniF(L"UI", L"HudOpacity", "0.95"), d, 0.05f, 0.5f, 1.f)); Hud(L"HudOpacity", b); }, nullptr},
@@ -232,6 +246,14 @@ const PRow kHud[] = {
      S { HudFlag(L"HudAlways", 0, d); }, nullptr},
     {"FADED OPACITY", "How visible the faded HUD stays.", 0, V { sprintf_s(o, n, "%d%%", IniInt(L"UI", L"HudIdlePercent", 60)); },
      S { int v = IniInt(L"UI", L"HudIdlePercent", 60) + d * 10; v = v < 0 ? 0 : v > 100 ? 100 : v; char b[8]; sprintf_s(b, "%d", v); Hud(L"HudIdlePercent", b); }, nullptr},
+    HEADER("SIZES"),
+    // HudScale2 2026-12-24 (Chris: HUD scaling): a size per part of the HUD, [UI] HudSize<Group> percent, live
+    GROUP_SIZE("LIFE AND T-ENG", "Size of the health and thermal energy bars.", HgVitals),
+    GROUP_SIZE("WEAPON", "Size of the weapon panel: guns, ammo and grenades.", HgWeapon),
+    GROUP_SIZE("RADAR AND COMPASS", "Size of the compass, the data post arrow and the boss bar.", HgRadar),
+    GROUP_SIZE("RETICLE", "Size of the reticle, the hit direction marks and the reload bar.", HgReticle),
+    GROUP_SIZE("RADIO AND MESSAGES", "Size of radio calls, subtitles, notices and hint cards.", HgRadio),
+    GROUP_SIZE("NAMES AND MARKERS", "Size of partner names and the squad list, button prompts, data post markers and damage numbers.", HgNames),
     HEADER("ELEMENTS"),
     {"RETICLE STYLE", "Our reticle. Off: LP2's own.", 0,
      V { Put(o, n, kRet[Pick(IniStr(L"UI", L"HudReticle", "Cross"), kRet, 4)]); },
@@ -702,13 +724,37 @@ bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, flo
     }
     if (selView.label.empty() && sel >= 0 && sel < n) View(page, sel, &selView);
 
+    // HudScale2 2026-12-24 (Chris: "for HUD we can show them how it would look"): the HUD page shows the whole HUD in a
+    // small screen of the player's own shape, drawn by the HUD's own code with sample values; the selected row's part
+    // is framed. Main menu: under the help panel; pause menu: under the list, right of the help text.
+    auto hudPreview = [&]() {
+        if (page != PHud || a <= 0.05f) return;
+        ImVec2 ds = ImGui::GetIO().DisplaySize;
+        float pw, px, py;
+        if (!compact) { pw = helpW; px = helpX - H * 0.02f; py = helpY + H * 0.36f; }
+        else { pw = w * 0.42f; px = x + w - pw; py = listBottom + H * 0.015f; }
+        float ph = pw * ds.y / fmaxf(1.f, ds.x);
+        float maxH = compact ? (bottom - py - H * 0.03f) : H * 0.30f;
+        if (ph > maxH) { ph = maxH; pw = ph * ds.x / fmaxf(1.f, ds.y); if (compact) px = x + w - pw; }
+        if (ph <= H * 0.05f) return;
+        ImVec2 p0(floorf(px), floorf(py)), p1(floorf(px + pw), floorf(py + ph));
+        dl->AddRectFilledMultiColor(p0, p1, IM_COL32(28, 36, 44, 255), IM_COL32(28, 36, 44, 255), IM_COL32(10, 13, 17, 255),
+                                    IM_COL32(10, 13, 17, 255));
+        HudPreview(dl, p0, p1, ds.x, ds.y, dt, active || !compact ? HudRowGroup(selView.label.c_str()) : -1);
+        dl->AddRect(ImVec2(p0.x - 1, p0.y - 1), ImVec2(p1.x + 1, p1.y + 1), Alpha(col::SteelEdge, a), 0.f, 0, 1.f);
+        Text(dl, Font::Small, ImVec2(p0.x, p1.y + H * 0.006f), Alpha(col::Muted, a), "PREVIEW (sample values)");
+    };
+
     // ---- help
     if (!active && !used && compact) {
         Wrapped(dl, Font::Small, ImVec2(x, listBottom + H * 0.02f), Alpha(col::Muted, a),
-                "ENTER / A or a click on a row to change settings (click, then the wheel or < >). Q / E (LB / RB): pages.", w);
+                "ENTER / A or a click on a row to change settings (click, then the wheel or < >). Q / E (LB / RB): pages.",
+                page == PHud ? w * 0.55f : w);
+        hudPreview();
         return used;
     }
     float hx = compact ? x : helpX, hy = compact ? listBottom + H * 0.015f : helpY, hw = compact ? w : helpW;
+    if (compact && page == PHud) hw = w * 0.55f;   // HudScale2: the preview sits right of the help text
     if (!compact) {
         Panel(dl, ImVec2(hx - H * 0.02f, hy), ImVec2(hx + hw, hy + H * 0.34f), a);
         hy += H * 0.022f;
@@ -735,7 +781,8 @@ bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, flo
              : selView.applies == 1 ? "Applies the next time the game starts. Saved to LPC.ini."
              : selView.applies == 2 ? "Coming later: shown so the plan is visible; it has no effect yet." : "";
     }
-    if (when[0]) Wrapped(dl, Font::Small, ImVec2(hx, hy), Alpha(capturing ? col::Orange : col::Muted, a), when, hw);
+    if (when[0]) hy += Wrapped(dl, Font::Small, ImVec2(hx, hy), Alpha(capturing ? col::Orange : col::Muted, a), when, hw);
+    hudPreview();
     return used;
 }
 
