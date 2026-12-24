@@ -292,6 +292,9 @@ void Lp1LightPointSet(int slot, const float* from, const float* to) {
     if (g_movingEnd <= slot) g_movingEnd = slot + 1;
 }
 
+// where the lights measure a unit from: LP2's own point -> the point really used (the door list shows it)
+const float* Lp1LightPointAt(const float* point) { return LightPoint(point); }
+
 // Hive10 2026-12-23: watch the soft light at a place (centre, light group) -> slot, -1 = none free / hooks off
 int Lp1LightWatch(const float* c, uint32_t group) {
     if (g_perUnit <= 0 || !g_lp1Stage) return -1;

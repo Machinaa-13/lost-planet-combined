@@ -28,6 +28,7 @@
 #include <mutex>
 #include <string>
 #include <vector>
+const float* Lp1LightPointAt(const float* point);
 void Lp1LightPointSet(int slot, const float* from, const float* to);   // Doors1 2026-12-23: lp1_shadowlights.cpp
 bool Lp1VsDoorCylinder();   // VsMove2 2026-11-26: lp1_vsmove.cpp (the VS door-cylinder rule)
 
@@ -846,6 +847,8 @@ Json Lp1DoorsJson() {
             float y = 0, c[3] = {}; Rd(d.unit + 0x34, &y); for (int i = 0; i < 3; i++) Rd(d.unit + 0x210 + 4 * i, &c[i]);
             e["y"] = (double)y;
             Json q = Json::Array(); for (int i = 0; i < 3; i++) q.push(Json((double)c[i])); e["lp2_light_point"] = q;
+            const float* lp = Lp1LightPointAt(c);
+            Json u = Json::Array(); for (int i = 0; i < 3; i++) u.push(Json((double)lp[i])); e["light_point"] = u;   // the one used
         }
         e["state"] = st[d.state & 3];
         e["blocking"] = Blocking(d);

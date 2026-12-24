@@ -670,9 +670,15 @@ LIT_UNITS = {"uOm8318": (0x2B, None), "uOm8200": (0x27, None), "uOm863f": (0x27,
 # signs (the PROPS texts below call them wall pieces and poles), all mesh groups on.
 LIT_UNITS.update({"uOm861" + c: (0x27, None) for c in "bcde"})
 LIT_UNITS.update({"uOm862" + c: (0x2F, None) for c in "0123456789"})
-# s124's windows: LP1 hides the break pieces (uOm864a groups 1..4, uOm864b 1..9), our stand-ins drew them inside the whole pane.
-LIT_UNITS.update({"uOm864a": (0x27, (0,) + tuple(range(5, 9))), "uOm864b": (0x27, (0,) + tuple(range(10, 18))), "uOm864c": (0x27, None)})
-LIT_UNIT_STAGES = ("s223", "s104", "s111", "s102", "s105", "s124")
+# s124's windows stay flat stand-ins for now: measured 2026-12-24 lit is further from LP1 (gap 92..120 levels) than flat
+# (79..102), because all of s124 is far too bright in ours. LP1's values for later: uOm864a (0x27, (0, 5, 6, 7, 8)), uOm864b (0x27,
+# (0, 10 .. 17)), uOm864c (0x27, None), light points right; LP1 hides the break pieces (uOm864a groups 1..4, uOm864b 1..9).
+LIT_UNIT_STAGES = ("s223", "s104", "s111", "s102", "s105")
+# Doors1 2026-12-24: units LP1 makes but never draws. When it sets a unit up it looks for ground from 2 m above the unit's
+# position down to just under it (updateAreaStageNo 0x006FFDA0); none there -> area number +0xD8D 0xFF, not the stage's, and
+# updateDrawRange 0x007144C0 leaves the unit undrawn for good. Read live in LP1d for every stand-in of s102, s105, s104, s111, s223,
+# s123, s124: only these. Om record numbers: street lamps uOm8620, signs uOm8621 / 8625 / 8626.
+LP1_NEVER_DRAWN = {"s102": (110, 111, 113, 116, 117, 118, 121, 122)}
 
 
 def lit_model(lp1_data, groups=None):
@@ -1101,6 +1107,8 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
     for cls, r in recs:
         kind, extra = door_rule(stage, cls, r)
         extra = props2_extra(stage, cls, r, kind, extra)   # Props2 2026-11-08
+        if r["index"] in LP1_NEVER_DRAWN.get(stage, ()):
+            kind, extra = None, "LP1 never draws it (no ground under it, LP1_NEVER_DRAWN)"
         if kind is None:
             rep["left_out"].append(dict(cls=cls, rec="Om[%d]" % r["index"], pos=[round(x) for x in r["pos"]], why=extra))
             lines.append("# left out: %s Om[%d] at %s: %s" % (cls, r["index"], ",".join("%.0f" % x for x in r["pos"]), extra))
