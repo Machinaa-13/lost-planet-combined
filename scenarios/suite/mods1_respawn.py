@@ -1,5 +1,5 @@
 r"""Mods1 2026-12-23: RESPAWN TIME (dll\src\mods.cpp): the wait after a death that LP2 brings you back from (Battle Gauge
-on, as in co-op): LP2's 3 s, 1 s on Fast, 10 s on Slow, 3 s again. Then a Vital Suit's guns with FIRE RATE and AMMO."""
+on, as in co-op): LP2's 3 s, 1 s on Fast, 10 s on Slow, 3 s again. After it LP2 waits for a button press (nobody presses: 33 s). Then a Vital Suit's guns with FIRE RATE and AMMO."""
 NAME = "Modifiers: respawn time; fire rate and bottomless ammo on a Vital Suit's guns"
 NEEDS = "lp1 104"
 TAGS = ("modifiers", "mods1", "respawn")
@@ -21,7 +21,7 @@ def die(s):
     s.ok("mission", "die")
     s.wait("mods.respawns", ">", n0, timeout=20)
     g0, t0 = s.gnow(), time.time()
-    back = 0
+    back, press = 0, 0
     while time.time() - t0 < 60:
         try:
             if (s.read("player.mLife", 0) or 0) > 0:
@@ -29,7 +29,10 @@ def die(s):
                 break
         except Exception:
             pass
-        time.sleep(0.05)
+        press = 0 if press else 8   # a player keeps pressing fire: LP2 lets you back in at the first press after the wait
+        s.write("dev.keys2", press, undo=False)
+        time.sleep(0.1)
+    s.write("dev.keys2", 0, undo=False)
     was, now = round(s.read("mods.respawnWas"), 2), round(s.read("mods.respawnNow"), 2)
     s.settle()
     time.sleep(2)

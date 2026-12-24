@@ -37,7 +37,7 @@ template <class T> bool Wr(void* p, T v) {
 }
 
 // ---------------------------------------------------------------- the rules
-enum { rSenses, rSpeed, rDamage, rSize, rWeak, rAmmo, rRate, rBlast, rArmor, rGravity, rSteal, rRespawn, rN };
+enum { rSenses, rSpeed, rDamage, rSize, rWeak, rAmmo, rRate, rBlast, rArmor, rGravity, rSteal, rRespawn, rAggro, rN };
 struct Rule { const char* key; const char* names[3]; float f[3]; };
 const Rule kRule[rN] = {
     {"EnemySenses", {"Normal", "Dull", "Sharp"}, {1.f, 0.5f, 2.f}},
@@ -52,6 +52,7 @@ const Rule kRule[rN] = {
     {"Gravity", {"Normal", "Low", "Moon"}, {1.f, 0.6f, 0.35f}},
     {"LifeSteal", {"Off", "On", nullptr}, {0.f, 0.05f, 0.f}},
     {"RespawnTime", {"Normal", "Fast", "Slow"}, {0.f, 1.f, 10.f}},   // seconds; 0 = LP2's own (3 s, some versus rules 10 s)
+    {"EnemyAggression", {"Normal", "Calm", "Relentless"}, {0.f, 1.f, 2.f}},
 };
 std::atomic<float> g_f[rN];
 std::atomic<int> g_opt[rN];
@@ -363,6 +364,29 @@ bool ModsBottomless(const void* weapon) {
     return Rd((const u8*)weapon + 0x24, &holder) && Side(holder) == 1;
 }
 
+// ---------------------------------------------------------------- enemy aggression
+// Enemies ask before they start an attack (think condition 0x40000008, 0x0098A3F0; lp1_attackwin.cpp has the hook). LP2
+// (and LP1) let a few attack at once, then make all of them wait. Relentless: every ask is granted. Calm: one start in
+// 2.5 s of game time, for all enemies together. 0 = the game's own rule answers.
+long g_asks, g_asksYes;
+float g_calm;   // game frames (1/29.97 s) until the next start
+int AttackAsk() {
+    float f = F(rAggro);
+    if (f == 0.f) return 0;
+    InterlockedIncrement(&g_asks);
+    if (f == 1.f) {
+        if (g_calm > 0.f) return -1;
+        g_calm = 2.5f * 29.97f;
+    }
+    InterlockedIncrement(&g_asksYes);
+    return 1;
+}
+void CalmTick() {
+    u8* m = nullptr;
+    float dt = 0.f;
+    if (g_calm > 0.f && Rd((void*)0x018D08AC, &m) && m && Rd(m + 0x14810, &dt) && dt >= 0.f && dt < 10.f) g_calm -= dt;   // mTrueDeltaTime
+}
+
 // ---------------------------------------------------------------- respawn time
 // uCtrlPlayer::vfunc_17 0x008FF650 (thiscall, no arguments, RET): your death, step +0x19 0 -> 1 sets the shortest wait
 // +0x100 (ticks of 1/29.97 s, counts down on the true frame time) and the forced respawn +0xFC (33 s).
@@ -387,6 +411,7 @@ void ModsFrame() {
     ReadRules();
     g_demo = ui::CutsceneActive();
     SizeFrame();
+    CalmTick();
 }
 
 void ModsInstall() {
@@ -407,13 +432,15 @@ void ModsInstall() {
     HookCode((void*)0x00F7BED0, (void*)hkJump, (void**)&oJump, "cJump::update 0x00F7BED0 (GRAVITY)");
     HookCode((void*)0x008FF650, (void*)hkReborn, (void**)&oReborn, "uCtrlPlayer death / respawn 0x008FF650 (RESPAWN TIME)");
     g_installed = true;
-    Log("mods: gameplay modifiers installed (12 host rules, all Normal unless [Rules] says otherwise)");
+    Log("mods: gameplay modifiers installed (13 host rules, all Normal unless [Rules] says otherwise)");
 }
+
+int ModsAttackAsk() { return AttackAsk(); }
 
 bool ModsDoorGet(const char* n, double* v) {
     if (strncmp(n, "mods.", 5)) return false;
     n += 5;
-    static const char* const kOpt[rN] = {"senses", "speed", "damage", "size", "weak", "ammo", "rate", "blast", "armor", "gravity", "steal", "respawn"};
+    static const char* const kOpt[rN] = {"senses", "speed", "damage", "size", "weak", "ammo", "rate", "blast", "armor", "gravity", "steal", "respawn", "aggro"};
     for (int r = 0; r < rN; r++) if (!strcmp(n, kOpt[r])) { *v = g_opt[r]; return true; }
     if (!strcmp(n, "hitsEnemy")) { *v = g_dmgEnemy; return true; }
     if (!strcmp(n, "hitsArmor")) { *v = g_dmgArmor; return true; }
@@ -428,6 +455,8 @@ bool ModsDoorGet(const char* n, double* v) {
     if (!strcmp(n, "blastWas")) { *v = g_blastWas; return true; }
     if (!strcmp(n, "blastNow")) { *v = g_blastNow; return true; }
     if (!strcmp(n, "gravityCalls")) { *v = g_jumps; return true; }
+    if (!strcmp(n, "asks")) { *v = g_asks; return true; }
+    if (!strcmp(n, "asksYes")) { *v = g_asksYes; return true; }
     if (!strcmp(n, "respawns")) { *v = g_reborns; return true; }
     if (!strcmp(n, "respawnWas")) { *v = g_rebornWas; return true; }
     if (!strcmp(n, "respawnNow")) { *v = g_rebornNow; return true; }

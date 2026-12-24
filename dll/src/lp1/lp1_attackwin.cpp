@@ -18,6 +18,7 @@
 #include "../lpc.h"
 #include "mission.h"
 #include "lp1_attackwin.h"
+#include "../mods.h"   // Mods1 2026-12-23: ModsAttackAsk
 #include <cstdio>
 
 bool Lp1BossStageUp();   // lp1_boss.cpp: an LP1 stage is up
@@ -83,6 +84,7 @@ void Tick(float d) {
 using Cond_t = unsigned(__fastcall*)(void* self, void* edx, u8* unit, int arg);
 Cond_t oCond;
 unsigned __fastcall hkCond(void* self, void* edx, u8* unit, int arg) {
+    if (int a = unit ? ModsAttackAsk() : 0) return a > 0 ? 1u : 0u;   // Mods1 2026-12-23: ENEMY AGGRESSION, both campaigns
     if (!unit || !Lp1BossStageUp()) return oCond(self, edx, unit, arg);
     unsigned attr = 0;
     __try {

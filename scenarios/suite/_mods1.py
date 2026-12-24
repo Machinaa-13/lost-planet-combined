@@ -10,10 +10,10 @@ import _aim  # noqa: E402
 
 RULES = {"EnemySenses": "Normal", "EnemySpeed": "Normal", "EnemyDamage": "Normal", "AkridSize": "Normal", "WeakSpots": "Normal",
          "Ammo": "Normal", "FireRate": "Normal", "BlastSize": "Normal", "VsArmor": "Normal", "Gravity": "Normal", "LifeSteal": "Off",
-         "RespawnTime": "Normal"}
+         "RespawnTime": "Normal", "EnemyAggression": "Normal"}
 SHORT = {"EnemySenses": "senses", "EnemySpeed": "speed", "EnemyDamage": "damage", "AkridSize": "size", "WeakSpots": "weak",
          "Ammo": "ammo", "FireRate": "rate", "BlastSize": "blast", "VsArmor": "armor", "Gravity": "gravity", "LifeSteal": "steal",
-         "RespawnTime": "respawn"}
+         "RespawnTime": "respawn", "EnemyAggression": "aggro"}
 
 
 def setup(s, god=True):

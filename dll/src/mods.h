@@ -8,3 +8,4 @@ float ModsSenseRange();                          // ENEMY SENSES: factor on an e
 float ModsSenseAngle();                          // the same for its cone angle (hkAngle)
 bool ModsBottomless(const void* weapon);         // AMMO Bottomless: this weapon's shot spends nothing (lp1_bandero.cpp SpendC)
 bool ModsDoorGet(const char* name, double* v);   // door mods.*
+int ModsAttackAsk();                        // ENEMY AGGRESSION: 0 = the game decides, 1 = attack, -1 = wait (lp1_attackwin.cpp)

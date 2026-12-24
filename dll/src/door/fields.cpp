@@ -349,7 +349,7 @@ TENGF(hitLoss) TENGF(hitDrains)   // Diff2 2026-12-10
 MODSF(senses) MODSF(speed) MODSF(damage) MODSF(size) MODSF(weak) MODSF(ammo) MODSF(rate) MODSF(blast)
 MODSF(armor) MODSF(gravity) MODSF(steal) MODSF(hitsEnemy) MODSF(hitsArmor) MODSF(hitsWeak) MODSF(lastFactor) MODSF(lastShape)
 MODSF(stolen) MODSF(speedUnits) MODSF(speedOwn) MODSF(rateTicks) MODSF(blasts) MODSF(blastWas) MODSF(blastNow) MODSF(gravityCalls) MODSF(sized)
-MODSF(respawn) MODSF(respawns) MODSF(respawnWas) MODSF(respawnNow)
+MODSF(respawn) MODSF(respawns) MODSF(respawnWas) MODSF(respawnNow) MODSF(aggro) MODSF(asks) MODSF(asksYes)
 #undef MODSF
 #define MCF(n) bool GetMc_##n(double* v) { return MouseClipDoorGet(#n, v); }
 MCF(confine) MCF(simulateActive) MCF(simulateLoss) MCF(clipTest) MCF(clipMode) MCF(clipHeld) MCF(clipOurs) MCF(clipBy)
@@ -564,6 +564,9 @@ const Field kFields[] = {
     {"mods.respawns", nullptr, 0, T::Fn, 0, 0, false, "player", "deaths that wait for LP2's respawn", GetMods_respawns, NoSet},
     {"mods.respawnWas", nullptr, 0, T::Fn, 0, 0, false, "player", "the last one: LP2's shortest wait, seconds", GetMods_respawnWas, NoSet},
     {"mods.respawnNow", nullptr, 0, T::Fn, 0, 0, false, "player", "the last one: the wait in force, seconds", GetMods_respawnNow, NoSet},
+    {"mods.aggro", nullptr, 0, T::Fn, 0, 0, false, "player", "ENEMY AGGRESSION in force: 0 Normal 1 Calm 2 Relentless", GetMods_aggro, NoSet},
+    {"mods.asks", nullptr, 0, T::Fn, 0, 0, false, "player", "attack starts enemies asked for while it is not Normal", GetMods_asks, NoSet},
+    {"mods.asksYes", nullptr, 0, T::Fn, 0, 0, false, "player", "of these, granted", GetMods_asksYes, NoSet},
     {"teng.mode", nullptr, 0, T::Fn, 0, 0, false, "player", "THERMAL ENERGY rule in force: 0 Normal (LP2), 1 LP1 drain, 2 Infinite ([Rules] ThermalEnergy; a co-op guest: the host's)", GetTeng_mode, NoSet},  // Thermal 2026-11-24
     {"teng.fromHost", nullptr, 0, T::Fn, 0, 0, false, "player", "1 = the rule came from the session host (co-op guest)", GetTeng_fromHost, NoSet},  // Thermal 2026-11-24
     {"teng.level", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 difficulty level for the drain (0 Easy .. 3 Extreme, from LP2's difficulty)", GetTeng_level, NoSet},  // Thermal 2026-11-24
