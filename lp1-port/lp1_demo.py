@@ -174,10 +174,10 @@ if os.environ.get("LP1DEMO_VOLNOISE", "0") == "1":
     EXTRA_FIELDS["uVolumeNoiseFilter"] = [("mPriority", 0x00010606, struct.pack("<i", 26002))]
 # Cine9 2026-12-23 (m01-CS20; first try Room1 2026-12-22): LP1's cast shadow (uShadow, keyed per cut) -> LP2 events' own
 # uEventLightSpaceShadow (d100's record: three copies, LODType 1 / 2 / 4 = the quality setting's). LP2's mLightDir points at the
-# light, LP1's away from it. LP1's mShadowType: 0 cascade, 1 one map, 2 uniform, 3 spot, 4 = this unit draws nothing
-# (uShadow::vfunc_09 0x00620340 has no case for it): Trans is 0 there, or the stage's own shadow (STAGE_SHADOW). How dark: see
-# shadow_ambient_fields. LP1DEMO_SHADOW="" = none.
-SHADOW_DEMOS = {x for x in os.environ.get("LP1DEMO_SHADOW", "d11x00,d22x00,d22x01,d22x02,d70000").split(",") if x}
+# light, LP1's away from it. The file's mShadowType is not the unit's: the setter 0x0062AA30 turns 0 into cascade (0), 1 uniform (2),
+# 2 and 3 spot (3), 4 ONE MAP (1). So 4 is not "off"; only Trans turns a shadow off. How dark: see shadow_ambient_fields.
+# LP1DEMO_SHADOW="" = none.
+SHADOW_DEMOS = {x for x in os.environ.get("LP1DEMO_SHADOW", "d11x00,d22x00,d22x01,d22x02,d22x06,d70000").split(",") if x}
 SHADOW_LODS = (1, 2, 4)
 SHADOW_BACK = 4000.0             # mBackforwardViewDistance (cm, casters this far toward the light): LP1's own default (0x0061DAD0)
 # A set that casts (LP1: only d11x00's room, in three cuts) gets one more copy that only casts (caster_set). The cast bit on the
@@ -187,11 +187,6 @@ SHADOW_BACK = 4000.0             # mBackforwardViewDistance (cm, casters this fa
 SHADOW_CASTER = os.environ.get("LP1DEMO_SHADOW_CASTER", "1") == "1"
 CASTER_MODE = int(os.environ.get("LP1DEMO_CASTER_MODE", "0x08"), 0)
 SHADOW_LIGHTS = ("uInfiniteLight", "uPointLight", "uSpotLight")
-# While a scene's own uShadow is off, LP1 draws the one of the stage it plays in: d22x00 f1841's arm and gun keep 0.35-0.37 of the floor's
-# light = s223obj's alpha 0.65 (the scene's keys say 0.30 there), and where the scene's is on only that one shows (d22x01 f363). Only
-# these two scenes have a stage (campaign table 0x00B57D58). LP1DEMO_STAGE_SHADOW="" = none.
-STAGE_SHADOW = {d: ("s223", "toolPC\\mission00\\s223obj") for d in os.environ.get("LP1DEMO_STAGE_SHADOW", "d22x00,d22x01").split(",") if d}
-_stage_shadow = {}               # id(scene) -> (the stage's scheduler, its uShadow record)
 # LP2 has no receive shader for a jointless model whose world matrix is not exactly identity (uBaseModel::vfunc_18 0x0053EB70 picks
 # another vertex function, the look-up 0x00670A40 returns 0, the draw is dropped): the set takes no shadow, and what a claw or a
 # foot hides below the floor shows through it as a dark patch. LP1 moves sets by a few cm in some cuts (d22x00's s222 0 / -4 / -10 ...):
@@ -208,29 +203,17 @@ def shadow_keys(s, i, src, default):
 
 
 def shadow_field(s, i, src, default):
-    """a uShadow field with LP1's in-between flags on its keys; from the stage's own uShadow (STAGE_SHADOW) where the scene's is off"""
+    """a uShadow field with LP1's in-between flags on its keys"""""
     k, v = shadow_keys(s, i, src, default)
     j = next((x for x in s.children(i) if s.name(x) == src), None)
     fl = {x & 0xFFFFFF: x & 0xFF000000 for x in s.keys(j)} if j is not None else {}
-    k = [f | fl.get(f, 0) for f in k]
-    if id(s) not in _stage_shadow:
-        return k, v
-    t, j = _stage_shadow[id(s)]
-    base, (ok, ov) = shadow_keys(t, j, src, default)[1][0], shadow_on(s, i)
-    raw = dict(zip(k, v))
-    fs = sorted({f & 0xFFFFFF for f in k} | set(ok))
-    val = lambda f: raw[max((x for x in raw if x & 0xFFFFFF <= f), key=lambda x: x & 0xFFFFFF, default=k[0])]
-    on = [step_at(ov, ok, f, 0) for f in fs]
-    return [f | (fl.get(f, 0) if o else 0) for f, o in zip(fs, on)], [val(f) if o else base for f, o in zip(fs, on)]
+    return [f | fl.get(f, 0) for f in k], v
 
 
 def shadow_on(s, i):
-    """(frames, 0 / 1): LP1 draws this shadow (Trans and a type other than 4)"""
-    tk, tv = shadow_keys(s, i, "Trans", 1)
-    yk, yv = shadow_keys(s, i, "mShadowType", 1)
-    at = lambda K, V, f: [x for k, x in zip(K, V) if k <= f or k == K[0]][-1]
-    fs = sorted(set(tk) | set(yk) | {0})
-    return fs, [1 if at(tk, tv, f) and at(yk, yv, f) != 4 else 0 for f in fs]
+    """(frames, 0 / 1): LP1 draws this shadow (Trans; every mShadowType draws)"""
+    k, v = shadow_keys(s, i, "Trans", 1)
+    return k, [int(bool(x)) for x in v]
 
 
 def shadow_fields(s, i):
@@ -239,7 +222,7 @@ def shadow_fields(s, i):
         return (dst, (len(k) << 16) | typ, b"".join(struct.pack(fmt, *f(x)) for x in v), struct.pack("<%dI" % len(k), *k))
     keyed = lambda src, dst, typ, fmt, default, f=lambda v: (v,): put(dst, typ, fmt, *shadow_field(s, i, src, default), f)
     one = lambda n, typ, fmt, *v: (n, 0x10000 | typ, struct.pack(fmt, *v))
-    return [one("Move", 0x309, "<B", 1), put("Trans", 0x309, "<B", *(shadow_on(s, i) if id(s) not in _stage_shadow else ([0], [1]))), one("mDrawView", 0x606, "<i", 15),
+    return [one("Move", 0x309, "<B", 1), put("Trans", 0x309, "<B", *shadow_on(s, i)), one("mDrawView", 0x606, "<i", 15),
             one("mShadowGroup", 0x606, "<i", 0), one("mShadowMapType", 0x606, "<i", 0), one("mMapSize", 0x606, "<i", 2048),
             keyed("mShadowViewDistance", "mShadowViewDistance", 0xC08, "<f", 8192.0),
             keyed("mShadowDepthBias", "mShadowDepthBias", 0xC08, "<f", 10.0),
@@ -1522,10 +1505,6 @@ def build(name, models_done):
         else:
             report["dropped"].append("%s (%s)" % (s.name(i), c))
     shadow_rec = next((i for i in keep if s.cls(i) == "uShadow"), None)   # Cine9 2026-12-23
-    if shadow_rec is not None and name in STAGE_SHADOW:
-        st, sp = STAGE_SHADOW[name]
-        t = Sdl9(next(e.data for e in mtlib.Arc(os.path.join(SRC1, st + ".arc")).entries if e.name.lower() == sp.lower()))
-        _stage_shadow[id(s)] = (t, next(j for j in t.objects() if t.cls(j) == "uShadow"))
     # an attached model whose parent we drop is dropped too
     changed = True
     while changed:
