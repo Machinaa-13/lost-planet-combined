@@ -45,6 +45,7 @@
 #include "lp1_teng.h"   // HostRule (the ARSENAL host rule)
 #include "../lp2_locks.h"
 #include "../liveunit.h"
+#include "../lpc_lock.h"   // team/locks
 #include <vector>
 #include <string>
 #include <cstdio>
@@ -404,8 +405,12 @@ void* SpawnAt(int which, u8* around, const float* pos, const float* quat) {
 
 struct Charge { LiveUnit wp; LiveUnit fx[2]; bool se10 = false, se12 = false; };
 struct Trail { LiveUnit shell; LiveUnit fx; int water = -1; };   // water: -1 unknown, 0 above, 1 in
-std::vector<Charge> g_charges;   // game thread only (provider calls, fire, the mission frame)
+std::vector<Charge> g_charges;
 std::vector<Trail> g_trails;
+// Squad7 team/locks 2026-12-24: not game thread only. Provider requests (OnGun / OnShell), the shell update and the
+// player think (hkPick -> SweepCharges) run on LP2's move workers (hook thread count: 5-6 threads each), OnFrame on the
+// game thread: g_charges / g_trails only under g_chLock, effects and SEs ended / played after letting go of it.
+LpcLock g_chLock;
 
 void EndCharge(Charge& c) {
     for (LiveUnit& f : c.fx) if (u8* u = f.getQuick()) Lp1FxEnd(u);
@@ -414,7 +419,7 @@ void EndCharge(Charge& c) {
     if (c.se12) StopSe(g_bankWp, 12, owner);
     c.se10 = c.se12 = false;
 }
-Charge* ChargeOf(u8* w, bool make) {
+Charge* ChargeOf(u8* w, bool make) {   // caller holds g_chLock; the pointer is good only while it does
     for (Charge& c : g_charges) if (c.wp.is(w)) return &c;
     if (!make) return nullptr;
     g_charges.push_back(Charge());
@@ -424,19 +429,36 @@ Charge* ChargeOf(u8* w, bool make) {
 // LP1 ends the charge effects with the weapon's synchro bit 2 (set every charging frame, vfunc_339) and stops SEs 10 /
 // 12 in vfunc_353 (from the shot and from vfunc_340): here, once the weapon has left the charging phase (6)
 void SweepCharges() {
-    for (size_t i = 0; i < g_charges.size();) {
-        Charge& c = g_charges[i];
-        u8* w = c.wp.getQuick();
-        u8 phase = 0;
-        if (w && Rd(w + 0x1B, &phase) && phase == 6) { i++; continue; }
-        EndCharge(c);
-        g_charges.erase(g_charges.begin() + i);
+    std::vector<Charge> endC;
+    std::vector<LiveUnit> endT;
+    {
+        LpcHold h(g_chLock);
+        for (size_t i = 0; i < g_charges.size();) {
+            Charge& c = g_charges[i];
+            u8* w = c.wp.getQuick();
+            u8 phase = 0;
+            if (w && Rd(w + 0x1B, &phase) && phase == 6) { i++; continue; }
+            endC.push_back(c);
+            g_charges.erase(g_charges.begin() + i);
+        }
+        for (size_t i = 0; i < g_trails.size();) {
+            if (g_trails[i].shell.getQuick()) { i++; continue; }
+            endT.push_back(g_trails[i].fx);
+            g_trails.erase(g_trails.begin() + i);
+        }
     }
-    for (size_t i = 0; i < g_trails.size();) {
-        if (g_trails[i].shell.getQuick()) { i++; continue; }
-        if (u8* f = g_trails[i].fx.getQuick()) Lp1FxEnd(f);
-        g_trails.erase(g_trails.begin() + i);
-    }
+    for (Charge& c : endC) EndCharge(c);
+    for (LiveUnit& f : endT) if (u8* x = f.getQuick()) Lp1FxEnd(x);
+}
+// a copy of w's charge to end outside the lock; the kept one has nothing left to end (as EndCharge leaves it)
+bool TakeCharge(u8* w, Charge* out) {
+    LpcHold h(g_chLock);
+    Charge* c = ChargeOf(w, false);
+    if (!c) return false;
+    *out = *c;
+    c->fx[0].clear(); c->fx[1].clear();
+    c->se10 = c->se12 = false;
+    return true;
 }
 
 bool Ours(u8* unit, bool* shell) {
@@ -456,18 +478,23 @@ void OnGun(u8* w, int idx, int sub) {
     float p[3] = {};
     Pos(w, p);
     if (idx == 0x40 && sub == 0) {             // charge start (LP1 vfunc_338: 0x2000040, SE 10)
-        Charge* c = ChargeOf(w, true);
-        if (void* f = SpawnOn(FX_CHARGE, w, kMuzzleJoint)) c->fx[0].set(f);
+        void* f = SpawnOn(FX_CHARGE, w, kMuzzleJoint);
         PlaySe(g_bankWp, 10, w, p);
+        LpcHold h(g_chLock);
+        Charge* c = ChargeOf(w, true);
+        if (f) c->fx[0].set(f);
         c->se10 = true;
     } else if (idx == 0x40 && sub == 1) {      // charged (vfunc_339: 0x2000041, SEs 11 + 12)
-        Charge* c = ChargeOf(w, true);
-        if (void* f = SpawnOn(FX_CHARGED, w, kMuzzleJoint)) c->fx[1].set(f);
+        void* f = SpawnOn(FX_CHARGED, w, kMuzzleJoint);
         PlaySe(g_bankWp, 11, w, p);
         PlaySe(g_bankWp, 12, w, p);
+        LpcHold h(g_chLock);
+        Charge* c = ChargeOf(w, true);
+        if (f) c->fx[1].set(f);
         c->se12 = true;
     } else if (idx == 0x41) {                  // the shot (vfunc_347: 0x2000042 / 43, SE 0 / 1)
-        if (Charge* c = ChargeOf(w, false)) EndCharge(*c);
+        Charge c;
+        if (TakeCharge(w, &c)) EndCharge(c);
         SpawnOn(sub ? FX_SHOT2 : FX_SHOT1, w, kMuzzleJoint);
         PlaySe(g_bankWp, sub ? 1 : 0, w, p);
     }                                          // 0x42: LP2's extra muzzle effect, nothing in LP1
@@ -521,6 +548,7 @@ void OnShell(u8* sh, int idx, const float* info) {
         Rd(sh + 0x40, &q[0]); Rd(sh + 0x44, &q[1]); Rd(sh + 0x48, &q[2]); Rd(sh + 0x4C, &q[3]);
         if (void* f = SpawnAt(lv2 ? FX_TAMA2 : FX_TAMA1, sh, p, q)) {
             Trail tr; tr.shell.set(sh); tr.fx.set(f);
+            LpcHold h(g_chLock);
             g_trails.push_back(tr);
         }
     } else if ((idx == 0x48 || idx == 0x49) && info) {   // a hit (vfunc_42 / 43: sh0402 / sh0403, SH_0403 SE 0 / 1)
@@ -560,32 +588,37 @@ void* __fastcall hkProvB(void* mgr, void* edx, u8* unit, int idx, float* info, i
 // shell's place and turn
 using ShellUpd_t = int(__fastcall*)(u8* sh, void* edx);
 ShellUpd_t oShellUpd = nullptr;
+void FollowShell(u8* f, const u8* sh) {   // (own function: __try can't sit next to hkShellUpd's lock guards)
+    __try { memcpy(f + 0x30, sh + 0x30, 12); memcpy(f + 0x40, sh + 0x40, 16); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
 int __fastcall hkShellUpd(u8* sh, void* edx) {
     int r = oShellUpd(sh, edx);
-    if (!g_trails.empty())
-        for (Trail& t : g_trails)
-            if (t.shell.is(sh)) {
-                if (u8* f = t.fx.getQuick()) {
-                    __try { memcpy(f + 0x30, sh + 0x30, 12); memcpy(f + 0x40, sh + 0x40, 16); } __except (EXCEPTION_EXECUTE_HANDLER) {}
-                }
-                // LP1 vfunc_44: a shell crossing the water surface plays EF_WATER 0x14 at the surface + 20 and 0x1F at
-                // the surface - 20 (and a splash effect, kind 9 through 0x0090B0B0: not made)
-                float p[3] = {}, y = 0.f;
-                if (Pos(sh, p)) {
-                    float surf = -1e30f;
-                    int in = Lp1InWater(p, &surf) ? 1 : 0;
-                    if (t.water == 0 && in == 1 && surf > -1e29f) {
-                        float a[3] = {p[0], surf + 20.f, p[2]}, b[3] = {p[0], surf - 20.f, p[2]};
-                        Banks();
-                        PlaySe(g_bankWater, 0x14, sh, a);
-                        PlaySe(g_bankWater, 0x1F, sh, b);
-                        InterlockedIncrement(&g_water);
-                    }
-                    t.water = in;
-                    (void)y;
-                }
-                break;
-            }
+    LiveUnit fx;
+    int water = -1;
+    {
+        LpcHold h(g_chLock);
+        auto t = g_trails.begin();
+        while (t != g_trails.end() && !t->shell.is(sh)) ++t;
+        if (t == g_trails.end()) return r;
+        fx = t->fx; water = t->water;
+    }
+    if (u8* f = fx.getQuick()) FollowShell(f, sh);
+    // LP1 vfunc_44: a shell crossing the water surface plays EF_WATER 0x14 at the surface + 20 and 0x1F at the surface
+    // - 20 (and a splash effect, kind 9 through 0x0090B0B0: not made)
+    float p[3] = {};
+    if (Pos(sh, p)) {
+        float surf = -1e30f;
+        int in = Lp1InWater(p, &surf) ? 1 : 0;
+        if (water == 0 && in == 1 && surf > -1e29f) {
+            float a[3] = {p[0], surf + 20.f, p[2]}, b[3] = {p[0], surf - 20.f, p[2]};
+            Banks();
+            PlaySe(g_bankWater, 0x14, sh, a);
+            PlaySe(g_bankWater, 0x1F, sh, b);
+            InterlockedIncrement(&g_water);
+        }
+        LpcHold h(g_chLock);   // (Squad7 team/locks: the trail list may have changed while the SEs played)
+        for (Trail& t : g_trails) if (t.shell.is(sh)) { t.water = in; break; }
+    }
     return r;
 }
 
@@ -625,9 +658,13 @@ void OnFrame(const char*, double now, float) {
     }
 }
 void OnUnload(const char*) {
-    for (Charge& c : g_charges) EndCharge(c);
-    g_charges.clear();
-    g_trails.clear();   // their units go with the area
+    std::vector<Charge> endC;
+    {
+        LpcHold h(g_chLock);
+        endC.swap(g_charges);
+        g_trails.clear();   // their units go with the area
+    }
+    for (Charge& c : endC) EndCharge(c);
 }
 
 void OnLoad(const char* stage) {
