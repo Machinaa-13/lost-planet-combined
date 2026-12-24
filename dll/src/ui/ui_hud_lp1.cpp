@@ -562,6 +562,9 @@ bool Lp1HudReady() {
     return g_state > 0;
 }
 
+float g_reached[HgCount];                      // the size each group really got (HUD SCALE x its own size), 1 = 100 %
+float Lp1HudSizeReached(int g) { return g >= 0 && g < HgCount ? g_reached[g] : 0.f; }
+
 void Lp1HudDefaultPlaces(float W, float H, const float* gs, float margin, bool edge, Lp1HudPlace out[LgCount]) {
     // the corner each group hangs from, in LP1's units (its outermost point)
     static const struct { float x, y; int group; } at[LgCount] = {
@@ -584,6 +587,7 @@ void Lp1HudDefaultPlaces(float W, float H, const float* gs, float margin, bool e
     fit(ks[HgVitals], 210, leftLow, 240);
     fit(ks[HgRadar], 206, rightLow, 240);
     ks[HgWeapon] = fminf(leftLow, rightLow);   // both sides alike
+    for (int g = 0; g < HgCount; g++) g_reached[g] = ks[g];
     for (int g = 0; g < LgCount; g++) {
         Lp1HudPlace& p = out[g];
         p.group = at[g].group;
