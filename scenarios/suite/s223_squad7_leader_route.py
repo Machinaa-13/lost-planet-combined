@@ -9,7 +9,7 @@ the set (nothing shows) and MissionDiff's LP1 census counts it; ours counts thos
 [LP1Test] LeaderRouteMasks / SnowLeaderSteps / SnowCountEmpty switch the three changes."""
 NAME = "s223 Squad7: leader takes LP1's route walk at h3 (kneel 1.9 s, 14/0 5.06 s) and kicks up snow"
 NEEDS = None
-TAGS = ("squad7", "squad7d", "squad7e", "s223")
+TAGS = ("squad7", "squad7d", "squad7e", "s223", "routemarks")
 XFAIL = None
 
 import os
@@ -84,3 +84,22 @@ def run(s):
     took = time.time() - t0
     s.number("h3_to_14_0_s", took, " s")
     s.check("14/0 4.6-5.5 s after h3 (LP1 5.06-5.08; before 5.7)", f.get("ok") and 4.6 <= took <= 5.5, took=took)
+
+    # Squad7 2026-12-23 (routemarks): his hatch leg (0x00C71A30 -> 0x00C716E8 with 0x80000). LP1's cond 6 = a route node
+    # with that mark exists (s223 has it: 17441 1537 -53571), so LP1 runs at once; ours stood the ELSE's 0.67 s first.
+    # LP1 tour (Leader's trace): (2, 3) over 18.71 s -> (2, 2) 29.27 s = 10.56 s; ours before 11.19 s.
+    end23 = start22 = None
+    t = time.time()
+    while time.time() - t < 25 and start22 is None:   # game time of the log events (gt), from the h3 teleport on
+        e23 = logs(s, seq, "leader gesture (2, 3): busy off") or logs(s, seq, "leader gesture (2, 3) ended")
+        e22 = logs(s, seq, "leader gesture (2, 2): the body runs it")
+        if e23:
+            end23 = e23[0].get("gt")
+        if e23 and e22:
+            start22 = e22[-1].get("gt")
+        s.sleep(0.2)
+    t22 = start22 - end23 if end23 is not None and start22 is not None else None
+    hatch = logs(s, seq, "route walk 0x80000 taken")
+    s.check("hatch leg: cond 6 takes the route walk for 0x80000 (the node exists)", bool(hatch))
+    s.number("lock_to_hatch_kneel_s", t22 if t22 is not None else -1, " s")
+    s.check("(2, 3) over -> (2, 2) at the hatch 9.9-11.0 s (LP1 10.56; before 11.19)", t22 is not None and 9.9 <= t22 <= 11.0, took=t22)

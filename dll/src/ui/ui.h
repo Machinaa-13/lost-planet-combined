@@ -46,6 +46,7 @@ void UiHudLifeChanged(void* unit, float before, float after);
 // sight rays; UiHudPlates(what) for the door's hud.* fields (ui_hud.cpp UiHudPlates lists them).
 void UiHudGameThread();
 int UiHudPlates(int what);
+double UiPostArrow(int what);   // PostArrow 2026-12-23: door hud.postArrow* (0 alpha, 1 last taken LP1 number, 2 next, 3 distance m, 4 data loaded)
 void UiHudRayTest();
 
 // Report 2026-11-29: the bug report's one-line note box (ui_bugnote.cpp; the report itself: dev\bugreport.cpp).

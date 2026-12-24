@@ -31,10 +31,13 @@ LP2_PER_LP1 = 0.1   # MG damage per body hit: ours 10 / LP1 100
 
 # Weak points (Tough, 2026-11-24): class -> (LP1 weak multiplier, ours weak multiplier, ours weak shape numbers).
 # Measured with the machine gun: LP1 rig hitlog (damage core 0x00716950) / ours `mission tough hits` + the slot-174
-# watch (shape number = the virtual's 2nd argument). uAk09: LP1 500 / 100 = x5 (data +0x3C 5.0), ours 60 / 10 = x6 on
-# shape 0 (its back sac). lp1_tough.cpp scales a hit on those shapes by LP1 / ours before LP2's own multiplier.
+# watch (shape number = the virtual's 2nd argument). lp1_tough.cpp scales a hit on those shapes by LP1 / ours before
+# LP2's own multiplier. uAk09, shape 0 (its back sac): x6 in both games. Guns1 2026-12-23: LP1's record says x6
+# (CoreDamageRatio) and LP1b's machine gun did 600 on 13 of 13 back hits from 3.6-9 m; Tough's "x5" was one hit of 500
+# from ~11 m, where the distance falloff already takes 1 / 6. The entry stays (scale 1) for its third field: LP2's x6
+# is taken back out of a grenade blast.
 WEAK = {
-    "uAk09": (5.0, 6.0, (0,)),
+    "uAk09": (6.0, 6.0, (0,)),
 }
 # Blasts (Tough2, 2026-11-25): <shell class>@<LP2 damage> -> LP1 damage / 10, flat (LP2's weak multiplier taken out).
 # LP1 hand grenade (G): 1300 in each of 6 blast hits on a pinned Dongo (LP1h rig hitlog, data 0x514) = 6 to kill 7500.
@@ -112,13 +115,17 @@ def falloff_table():
 # Green Eye weak points (Tough4, 2026-11-26): LP1 uAk10::damageFilter 0x00774390 sends a hit on shape 0x30..0x37 to
 # part 0..7 and 0x38..0x3B to parts 11..8 (damage capped by the part's life; a broken part takes nothing), 0x3C / 0x3D
 # take the whole damage, every other shape none. Part lives read from LP1h (uAk10 +0x1124 -> +0x38, s223 group 10 and
-# 100): 2200 2000 1800 1600 2200 2000 1800 1600 1400 1400 1400 1400. LP1 MG on a weak point: 100 per hit (94-103 at
-# 15 m, x1 = a Dongo body hit), so a weak point breaks after 14-22 MG hits; the 12 parts hold 20800 < its 29800 life.
+# 100): 2200 2000 1800 1600 2200 2000 1800 1600 1400 1400 1400 1400. LP1 MG on a weak point: 130 near, 94-103 at
+# 14-18 m (Guns1 2026-12-23: x1.3 = its CoreDamageRatio on every weak shape 0x30..0x3D, then the distance falloff: 102 and
+# 103 can't come from a 100 shot), so a weak point breaks after 11-17 near MG hits; the 12 parts hold 20800 < its 29800 life.
 # Ours' hit shapes are LP1's (lp1_ak10.py converts ak10's HIT 1:1), lp1_tough.cpp applies this per hit (LP2 scale /10).
 PARTS = {
     "uAk20": ([2200, 2000, 1800, 1600, 2200, 2000, 1800, 1600, 1400, 1400, 1400, 1400],
               {0x30 + i: i for i in range(8)} | {0x38: 11, 0x39: 10, 0x3A: 9, 0x3B: 8, 0x3C: -1, 0x3D: -1}),
 }
+
+
+PART_WEAK = {"uAk20": 1.3}   # LP1 uAk10's CoreDamageRatio 130 % (0x007022C0), on every weak shape (0x00774370)
 
 
 # Green Eye look and weak-shape stages (Tough5, 2026-11-26), read from LostPlanetDX10.exe:
@@ -175,6 +182,8 @@ def main():
     lines += ["%s=%s" % (c, ",".join("%g" % (v * LP2_PER_LP1) for v in lv)) for c, (lv, sh) in sorted(PARTS.items())]
     lines += ["[PartShapes]"]
     lines += ["%s=%s" % (c, ",".join("%d:%d" % kv for kv in sorted(sh.items()))) for c, (lv, sh) in sorted(PARTS.items())]
+    lines += ["; LP1's weak-spot factor on those shapes, before the distance falloff (Guns1)", "[PartWeak]"]
+    lines += ["%s=%g" % kv for kv in sorted(PART_WEAK.items())]
     brk, msk = green_eye_tables()
     lines += ["", "; Green Eye part breaks (LP1 0x00CA6C00): <part>:<shape>:<wait LP1 frames>:<group off>:<group on>, and the setup's group draw bits (Tough5)", "[PartBreak]"]
     lines += ["%s=%s" % kv for kv in sorted(brk.items())]

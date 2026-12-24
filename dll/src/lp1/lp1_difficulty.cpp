@@ -21,6 +21,7 @@
 #include "../lpc.h"
 #include "mission.h"
 #include "lp1_difficulty.h"
+#include "../mods.h"   // Mods1 2026-12-23: ENEMY SENSES
 #include <cstdio>
 
 bool Lp1BossStageUp();   // lp1_boss.cpp: an LP1 stage is up
@@ -60,7 +61,10 @@ Range_t oRange;
 Angle_t oAngle;
 int __fastcall hkRange(void* self, void* edx, int v, int z) {
     int r = oRange(self, edx, v, z);
-    if (!On() || r == -1) return r;
+    if (r == -1) return r;
+    float mod = ModsSenseRange();   // Mods1 2026-12-23: ENEMY SENSES, both campaigns
+    if (mod != 1.f) r = (int)((float)r * mod);
+    if (!On()) return r;
     int lv = Level();
     if (lv < 0 || lv == 1) return r;
     InterlockedIncrement(&g_scaled);
@@ -68,6 +72,12 @@ int __fastcall hkRange(void* self, void* edx, int v, int z) {
 }
 unsigned short __fastcall hkAngle(void* self, void* edx, unsigned v, int z) {
     unsigned short r = oAngle(self, edx, v, z);
+    float mod = ModsSenseAngle();   // Mods1 2026-12-23
+    if (mod != 1.f && r != 0x1000) {   // exactly 0x1000 = sees all round (the callers compare for it): never scaled, never made
+        int a = (int)((float)r * mod);
+        if (a == 0x1000) a++;
+        r = (unsigned short)(r <= 0x7FFF && a > 0x7FFF ? 0x7FFF : a > 0xFFFF ? 0xFFFF : a);
+    }
     if (!On()) return r;
     int lv = Level();
     if (lv < 0 || lv == 1) return r;
@@ -221,9 +231,11 @@ void Lp1DifficultyInstall() {
     }
     if (g_senses > 0 || g_aim > 0) Lp1MissionAddHook(&kHook);
     if (g_damage > 0) HookCode((void*)0x00F73F90, (void*)hkDmgScale, (void**)&oDmgScale, "cInfoGame enemy damage scale 0x00F73F90 (LP1 difficulty, Vs9)");
-    if (g_senses > 0) {
+    {   // Mods1 2026-12-23: these two always (ENEMY SENSES works on both campaigns; LP1's level factor asks On())
         HookCode((void*)0x00F74360, (void*)hkRange, (void**)&oRange, "cInfoGame sense range scale 0x00F74360 (LP1 difficulty, Diff1)");
         HookCode((void*)0x00F73F80, (void*)hkAngle, (void**)&oAngle, "cInfoGame sense angle scale 0x00F73F80 (LP1 difficulty, Diff1)");
+    }
+    if (g_senses > 0) {
         HookCode((void*)0x00F5A420, (void*)hkView, (void**)&oView, "cCharParam::inViewRange 0x00F5A420 (LP1 Extreme, Diff1)");
         HookCode((void*)0x00F5A660, (void*)hkDetect, (void**)&oDetect, "cCharParam::inDetectionRange 0x00F5A660 (LP1 Extreme, Diff1)");
         HookCode((void*)0x00F5A780, (void*)hkHear, (void**)&oHear, "cCharParam hearing 0x00F5A780 (LP1 Extreme, Diff1)");

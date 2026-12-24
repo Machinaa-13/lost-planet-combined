@@ -187,7 +187,7 @@ void ValueChanged();                       // a value row changed (door menu.cha
 ImU32 ValueBox(ImDrawList* dl, ImVec2 a, ImVec2 b, float alpha, bool editing, float H);
 // door menu.hit*: where the lists drew their rows last frame (tests click / wheel at real row positions)
 enum HitList { HitCampaign = 1, HitModifiers = 2, HitSettings = 3, HitPause = 4, HitModCats = 5 };  // HitPause: the pause menu's left list
-// HitModCats (Roar6 2026-12-22): modifier categories 0..7, 99 BACK, 100 RESET ALL, 101 a category's RESET, 200 + c its tab
+// HitModCats (Roar6 2026-12-22): modifier categories 0..8, 99 BACK, 100 RESET ALL, 101 a category's RESET, 200 + c its tab
 void HitRow(int list, int row, float x0, float y0, float x1, float y1, float vx0, float vx1, float lx, float rx);
 
 // ---------------------------------------------------------------- video backdrop (ui_backdrop.cpp)
@@ -294,6 +294,10 @@ bool Lp1ContinueDoorGet(const char* what, double* v);                           
 bool Lp1ContinueDoorSet(const char* what, double v);
 namespace ui {
 ::ID3D11ShaderResourceView* UiPicture(const std::string& rel);  // Atrium 2026-11-02: lpc\ui\<rel>.png, cached (ui_pictures.cpp)
+// PostArrow 2026-12-23 (ui_postarrow.cpp): LP1's arrow to the next data post. Once per HUD frame with your position (cm);
+// true while visible: the target's world yaw (atan2(x, z)) and the alpha (0..0.88, fades by time).
+bool PostArrowUpdate(const float me[3], bool on, float* targetYaw, float* alpha);
+const char* PostArrowPicture();   // lpc\ui\ relative path of LP1's arrow sprite
 int ConfirmBox(ImDrawList* dl, float W, float H, float a, float t, const std::string& text, int type, int* sel,
                const InputFrame& in, unsigned nav);  // Atrium 2026-11-02: the shared quit / alert box (ui_ingame.cpp)
 // Forge9 2026-12-22: the name box (ui_namebox.cpp): typing, our on-screen keys (controller / mouse), suggested names.

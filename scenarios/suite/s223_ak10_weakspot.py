@@ -1,14 +1,16 @@
 r"""Tough4 2026-11-26 (s223-EN11 / Green Eye weak-point hits-to-kill as LP1). Real LP1 (LP1h rig, s223 group 10 / 100,
 work\scratch\tough4\lp1_ge*.json): uAk10::damageFilter (0x00774390) sends a hit on shape 0x30..0x37 to part 0..7 and
 0x38..0x3B to parts 11..8, capped by the part's life (+0x1124 -> +0x38: 2200 2000 1800 1600 2200 2000 1800 1600
-1400 1400 1400 1400); every other shape takes nothing; LP1's MG does 100 per weak-point hit (x1). So part 1 breaks
-after 20 MG hits, then takes nothing; the 12 parts hold 20800 of its 29800 life (MG alone can't kill it).
+1400 1400 1400 1400); every other shape takes nothing. Guns1 2026-12-23: LP1's MG does 130 per weak-point hit near by
+(x1.3 = its record's CoreDamageRatio, 0x007022C0, on every shape 0x30..0x3D per 0x00774370), then the distance falloff:
+the same LP1h recording has 14 hits of 94-103 at 14-18 m, and a 100-damage shot can't do 102 or 103. Before, this file read
+them as "100, x1". So part 1 breaks after 16-19 MG hits from ~10-13 m, then takes nothing; the 12 parts hold 20800 of its 29800 life (MG alone can't kill it).
 Ours (lp1_tough.cpp [Parts] / [PartShapes], lpc\lp1_toughness.ini; life 29800 / 10 = 2980 via [Life] uAk20): the
 same per hit at LP1 / 10. Check: fresh s223, group 100 woken (13/10 + s5) and pinned, you hovering 10 m out from its
 weak shape 49 (part 1, read from its hit list's world box), MG bursts at it: life max 2980; every part-1 hit takes
-10 until the part has taken 200, then 0; body hits take 0; the life lost = the part damage."""
+13 x the distance falloff until the part has lost 200, then 0; body hits take 0; the life lost = the part damage."""
 # Tough4 2026-11-26
-NAME = "Green Eye weak point = LP1: part 1 breaks after 20 MG hits (10 each), armour takes nothing"
+NAME = "Green Eye weak point = LP1: part 1 breaks at 200 (x1.3 a hit, less with distance), armour takes nothing"
 NEEDS = None
 TAGS = ("lp1", "mission", "s223", "ak10", "tough", "weakspot")
 XFAIL = None
@@ -149,11 +151,16 @@ def run(s):
     life1 = life1[0].get("life") if life1 else None
     lost = sum(max(0.0, x.get("drop") or 0) for x in part)
     s.check("weak shape 49 hit (part 1)", len(part) > 0, n=len(part))
-    s.check("each part-1 hit = LP1's 100 / 10 until it breaks", all(abs(x["out"] - 10.0) < 0.05 for x in dmg[:-1]),
+    s.check("each part-1 hit = LP1's 130 / 10 before the distance falloff", bool(dmg) and all(abs(x["out"] - 13.0) < 0.05 for x in dmg),
             outs=[x["out"] for x in dmg][:24])
-    s.check("part 1 breaks after 20 MG hits (LP1 2000 / 100), then takes 0",
-            len(dmg) == 20 and abs(sum(x["out"] for x in dmg) - 200.0) < 0.1 and all((x.get("out") or 0) == 0 for x in after),
-            damaging=len(dmg), total=round(sum(x["out"] for x in dmg), 2), after=len(after))
+    drops = [x.get("drop") or 0 for x in dmg]
+    # you hover 10 m out: a hit from up to 10 m takes 13, from 10-12.5 m LP1's 13 x (1 - 0.15 x 1.0..1.25) = 11.05..10.56
+    # (the log's shot_dist is to the unit's root, ~30 m here: no use for this)
+    s.check("life lost per hit = 13 up to 10 m, 11.05 falling to 10.4 just beyond (LP1's distance falloff)",
+            bool(dmg) and all(abs(v - 13.0) < 0.05 or 10.4 <= v <= 11.1 for v in drops[:-1]), drops=[round(v, 2) for v in drops][:24])
+    s.check("part 1 breaks once it has lost LP1's 2000 / 10, then takes 0",
+            16 <= len(dmg) <= 20 and abs(sum(drops) - 200.0) < 0.5 and all((x.get("out") or 0) == 0 for x in after),
+            damaging=len(dmg), total=round(sum(drops), 2), after=len(after))
     s.check("body (armour) hits take nothing", all((x.get("out") or 0) == 0 and (x.get("drop") or 0) <= 0.01 for x in armour), n=len(armour))
     s.check("life lost = the part damage only", life0 is not None and life1 is not None and abs((life0 - life1) - lost) < 1.0,
             life0=life0, life1=life1, part_lost=round(lost, 2))

@@ -100,3 +100,7 @@ void WarpGuideStep();           // aGuide: answer its OK / new-save questions as
 void WarpPressDecide();         // the pad's decide trigger for this frame (alert boxes)
 void WarpSceneSwitch(unsigned long dti);   // sPlanetArea vtable +0x24 (the menus' scene change)
 bool WarpSetLp1Stage(int stage, int* episode, int* chapter, std::string* why);  // LP1 redirect tables of a stage, no load
+// CoopSync 2026-12-23 (lp1\lp1_coop.cpp)
+bool WarpLevelForTable(const std::string& table, WarpLevel* out);   // the stages.txt level with exactly this table set
+bool WarpApplyLevelTables(const WarpLevel& l);                      // set its tables (no load), as a warp would
+bool WarpSameTables(const std::string& a, const std::string& b);    // the same table files

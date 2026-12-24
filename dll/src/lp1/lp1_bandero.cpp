@@ -24,6 +24,7 @@
 #include "lp1_bandero.h"
 #include "lp1_teng.h"   // HostRule (ARSENAL)
 #include "../lp2_locks.h"
+#include "../mods.h"   // Mods1 2026-12-23: ModsBottomless
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -272,6 +273,7 @@ u8* __fastcall hkShell(u8* sh, void* edx, void* a1, void* a2, void* a3, void* a4
 Spend_t oSpend = nullptr;
 volatile long g_spent = 0;
 void __stdcall SpendC(u8* w) {
+    if (ModsBottomless(w)) return;   // Mods1 2026-12-23: AMMO Bottomless, no round is spent (as LP2's own BULLET_INFINITY flag)
     short mag0 = 0, car0 = 0;
     bool b = g_on && IsBandero(w);
     if (b) { __try { mag0 = *(short*)(w + 0x20FC); car0 = *(short*)(w + 0x20FE); } __except (EXCEPTION_EXECUTE_HANDLER) { b = false; } }
@@ -407,7 +409,8 @@ void Lp1BanderoInstall() {
         HookCode((void*)0x00C92710, (void*)hkFlash, (void**)&oFlash, "uWp0C::vfunc_357 0x00C92710 (Bandero's pistol: no flash, suppressed)");
         HookCode((void*)0x00DEED20, (void*)hkShell, (void**)&oShell, "uShell00 make 0x00DEED20 (Bandero's pistol shot rows)");
         HookCode((void*)0x00834940, (void*)hkSe, (void**)&oSe, "unit SE request 0x00834940 (Bandero's suppressed shot)");
-        HookCode((void*)0x00C7CE40, (void*)hkSpend, (void**)&oSpend, "uWeapon::spendShot 0x00C7CE40 (Bandero's carried rounds)");
     }
+    // Mods1 2026-12-23: always (AMMO Bottomless); SpendC does Bandero's part only with g_on
+    HookCode((void*)0x00C7CE40, (void*)hkSpend, (void**)&oSpend, "uWeapon::spendShot 0x00C7CE40 (Bandero's carried rounds, AMMO Bottomless)");
     Log("lp1 bandero: [LP1Test] Bandero=%d (uWp0C variant 0x0B = %s)", g_on, kBanderoName);
 }
