@@ -5,7 +5,7 @@ RulesList as the lobby's MODIFIERS and a guest's read-only view.
   1. every rule is in exactly one category (menu.catErrors 0; the build also has a static_assert on the count);
   2. the category list: Down with the keyboard and the controller visits the 9 categories and RESET ALL;
   3. each category opened from the list (keyboard Enter for even ones, controller A for odd ones): Down visits each of
-     its rules and its RESET row; together the 9 categories reach all 49 rules; Back returns to the list;
+     its rules and its RESET row; together the 9 categories reach all 52 rules; Back returns to the list;
   4. Q / E and LB / RB switch category inside;
   5. RESET ALL (asks first), then one value changed in each category (Right / pad Right): LPC.ini [Rules] has the new value for exactly that key,
      the list's counts say "changed"; a fresh read of LPC.ini (menu.modReread: what a restart does) gives the same;
@@ -25,9 +25,9 @@ CATS = [   # = ui_menu.cpp kCats (the order the list shows)
     ("SQUAD", ["Characters", "Lp1Partners", "SquadDrops"]),
     ("WEAPONS", ["Arsenal", "Loadouts", "Loadout", "KeepWeapons", "ActiveReload", "ReloadCancel", "ReloadThroughJump",
                  "SwapWhileMoving", "WeakSpots", "Ammo", "FireRate", "BlastSize"]),
-    ("THERMAL ENERGY", ["ThermalEnergy", "TEngSupplier", "LifeSteal"]),
+    ("THERMAL ENERGY", ["ThermalEnergy", "TEngSupplier", "LifeSteal", "FreeHealing"]),
     ("ENEMIES", ["EnemyScaling", "CoopHealthPerPlayer", "CoopBotWeight", "EnemyHitReactions", "EnemySenses", "EnemySpeed",
-                 "EnemyDamage", "AkridSize", "EnemyAggression"]),
+                 "EnemyDamage", "AkridSize", "EnemyAggression", "EnemyAim", "EnemyDodge"]),
     ("MOVEMENT", ["Movement", "Knockdowns", "DoubleRoll", "Gravity"]),
     ("VITAL SUITS", ["VsMovement", "VsArmor", "VsEnergy", "HoverTime"]),
     ("SPRINT", ["Sprint", "SprintOmni", "SprintSwap", "SprintTeng", "LP2Dash"]),
@@ -42,7 +42,8 @@ DEFAULT = {   # option 0's LPC.ini value of each rule (ui_menu.cpp kRules)
     "ReloadCancel": "On", "ReloadThroughJump": "On", "DoubleRoll": "On", "GrappleRange": "1.75", "GrappleInAir": "On",
     "GrappleChain": "On", "GrappleAfterFlip": "On", "GrappleShoot": "Off", "ActiveReload": "1",
     "EnemySenses": "Normal", "EnemySpeed": "Normal", "EnemyDamage": "Normal", "AkridSize": "Normal", "WeakSpots": "Normal",
-    "Ammo": "Normal", "FireRate": "Normal", "BlastSize": "Normal", "VsArmor": "Normal", "Gravity": "Normal", "LifeSteal": "Off", "RespawnTime": "Normal", "EnemyAggression": "Normal", "VsEnergy": "Normal", "HoverTime": "Normal"}
+    "Ammo": "Normal", "FireRate": "Normal", "BlastSize": "Normal", "VsArmor": "Normal", "Gravity": "Normal", "LifeSteal": "Off", "RespawnTime": "Normal", "EnemyAggression": "Normal", "VsEnergy": "Normal", "HoverTime": "Normal",
+    "EnemyAim": "Normal", "EnemyDodge": "Normal", "FreeHealing": "Off"}
 CHANGE = [1, 2, 3, 1, 2, 3, 1, 1, 2]   # the row changed per category (never CHANGE RULES MID-GAME: it hides this page)
 
 
@@ -86,7 +87,7 @@ def run(s):
     nav(s, ACCEPT)   # into the page
 
     # 1. the table
-    s.check("every rule in exactly one category (catErrors 0), 9 categories, 49 rules",
+    s.check("every rule in exactly one category (catErrors 0), 9 categories, 52 rules",
             s.read("menu.catErrors") == 0 and s.read("menu.catCount") == len(CATS) and s.read("menu.ruleCount") == len(keys),
             errors=s.read("menu.catErrors"), cats=s.read("menu.catCount"), rules=s.read("menu.ruleCount"))
     s.check("the page opens on the category list", s.read("menu.modCat") == -1, cat=s.read("menu.modCat"))
@@ -119,7 +120,7 @@ def run(s):
         nav(s, BACK, pad)
         s.check("%s: Back returns to the category list" % name, s.read("menu.modCat") == -1 and s.read("ui.pause") == 1,
                 cat=s.read("menu.modCat"))
-    s.check("all 49 rules reachable", reached == set(range(len(keys))), missing=sorted(set(range(len(keys))) - reached))
+    s.check("all 52 rules reachable", reached == set(range(len(keys))), missing=sorted(set(range(len(keys))) - reached))
 
     # 4. Q / E and LB / RB inside a category
     s.write("menu.modCat", 0, undo=False)

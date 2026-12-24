@@ -252,6 +252,15 @@ const RuleDef kRules[] = {
      "cost energy. Both campaigns; can be changed during the game."},
     {L"HoverTime", "HOVER TIME", {"Normal", "Long", "Very long"}, 3, true,
      "Vital Suits that can hover stay in the air 2 or 4 times as long. Can be changed during the game."},
+    {L"EnemyAim", "ENEMY AIM", {"Normal", "Poor", "Stormtrooper"}, 3, true,
+     "How well enemy soldiers shoot. Poor: fewer of their shots hit you. Stormtrooper: most go past you. Akrid are not "
+     "affected. Both campaigns; can be changed during the game."},
+    {L"EnemyDodge", "ENEMY DODGING", {"Normal", "Off"}, 2, true,
+     "Off: enemy soldiers walk on when you aim at them instead of stepping out of your line of fire. Both campaigns; can be "
+     "changed during the game."},
+    {L"FreeHealing", "FREE HEALING", {"Off", "On"}, 2, true,
+     "Healing yourself uses up no thermal energy; you still need a little to start. Both campaigns; can be changed during the "
+     "game."},
 };
 constexpr int kRuleN = sizeof(kRules) / sizeof(kRules[0]);
 int g_rule[kRuleN];
@@ -664,9 +673,9 @@ constexpr RuleCat kCats[] = {
     {"SQUAD", {L"Characters", L"Lp1Partners", L"SquadDrops"}},
     {"WEAPONS", {L"Arsenal", L"Loadouts", L"Loadout", L"KeepWeapons", L"ActiveReload", L"ReloadCancel", L"ReloadThroughJump",
                  L"SwapWhileMoving", L"WeakSpots", L"Ammo", L"FireRate", L"BlastSize"}},   // Mods1 2026-12-23
-    {"THERMAL ENERGY", {L"ThermalEnergy", L"TEngSupplier", L"LifeSteal"}},
+    {"THERMAL ENERGY", {L"ThermalEnergy", L"TEngSupplier", L"LifeSteal", L"FreeHealing"}},
     {"ENEMIES", {L"EnemyScaling", L"CoopHealthPerPlayer", L"CoopBotWeight", L"EnemyHitReactions", L"EnemySenses", L"EnemySpeed",
-                 L"EnemyDamage", L"AkridSize", L"EnemyAggression"}},
+                 L"EnemyDamage", L"AkridSize", L"EnemyAggression", L"EnemyAim", L"EnemyDodge"}},
     {"MOVEMENT", {L"Movement", L"Knockdowns", L"DoubleRoll", L"Gravity"}},
     {"VITAL SUITS", {L"VsMovement", L"VsArmor", L"VsEnergy", L"HoverTime"}},   // Mods1 2026-12-23
     {"SPRINT", {L"Sprint", L"SprintOmni", L"SprintSwap", L"SprintTeng", L"LP2Dash"}},

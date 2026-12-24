@@ -395,6 +395,7 @@ bool __fastcall hkHealStep(u8* u, void* edx, char second) {
     Wr(u + kHealTimer, timer);
     Wr(u + kHealLifeBonus, 0.f);
     Wr(u + kHealEnergyBonus, 0.f);
+    if (ModsFreeHealing()) e = e0;   // Mods1 2026-12-23: FREE HEALING
     Wr(u + kEnergy, e);
     if (life != life0) SetLife(u, life);
     g_st.healLife += life - life0;

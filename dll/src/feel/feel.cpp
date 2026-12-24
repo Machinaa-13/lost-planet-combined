@@ -119,6 +119,7 @@ void LoadSettings() {
         s.dataPostHoldRate = Num(L"Feel", L"DataPostHoldRate", s.dataPostHoldRate);
         if (!(s.dataPostHoldRate >= 1.f && s.dataPostHoldRate <= 15.f)) s.dataPostHoldRate = 10.f;
         s.dataPostStandFirm = Flag(L"Feel", L"DataPostStandFirm", s.dataPostStandFirm);
+        s.holdToMash = Flag(L"Feel", L"HoldToMash", s.holdToMash);
     }
     if (s.sensFoot <= 0.f) s.sensFoot = 0.05f;
     if (s.sensAim <= 0.f) s.sensAim = s.sensFoot;
@@ -187,5 +188,6 @@ void FeelInstall() {
     feel::SprintInstall();  // Stride 2026-11-02
     feel::FirstPersonInstall();  // Visor 2026-11-05
     feel::DataPostInstall();  // Post2 2026-11-06
+    feel::HoldMashInstall();  // Mods1 2026-12-23
     feel::Lp1CameraInstall();  // Optic 2026-11-08
 }
