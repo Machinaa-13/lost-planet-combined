@@ -332,10 +332,12 @@ BLOOM_OFFSET_GAIN, BLOOM_OFFSET_T = [float(x) for x in os.environ.get("LP1DEMO_B
 # (nearly) clipped: demo: (threshold, gain). Off while LP1 keys a threshold of its own (d70000's snow). LP1DEMO_HOT_BLOOM="" = none.
 # Room1 2026-12-23: d22x00 is out. It stood in for the cockpit tubes' missing light; with LP1's own tube brightness (lp1_demo_fx
 # SET_BRIGHT 0.5) it made them a third too wide. f5851 tube LP1 (150, 137, 7), with it (194, 170, 13), without (154, 143, 9).
-# Room1 2026-12-24: d70000 is out too. It stood in for LP1's star and bloom (lp1_glare.cpp draws both now, lp1_demo_post): with it the lantern burnt out
-# (f1000 glass (255, 254, 227), LP1 (247, 237, 138), without (241, 240, 126)); f1919's red strip (241, 109, 68) / (171, 79, 59) / (160, 81, 62).
+# Room1 2026-12-24: off in d70000 where LP1's own star and bloom run (lp1_demo_post BLOOM_SPANS): on top of them it burnt the lantern out
+# (f1000 glass (255, 254, 227), LP1 (247, 237, 138), without (255, 252, 165)). Still on after f2033, where ours has no LP1 bloom: without it the
+# glass is pale yellow (f2308 (149, 152, 124)), LP1's orange (185, 150, 100), with it (212, 181, 140).
+HOT_BLOOM_OFF = {"d70000": ((0, 2033), (5056, 5116))}
 HOT_BLOOM = {k: tuple(float(x) for x in v.split("/")) for k, v in
-             (e.split(":") for e in os.environ.get("LP1DEMO_HOT_BLOOM", "d11x00:0.9/1.0,d22x06:0.9/1.0").split(",") if e)}
+             (e.split(":") for e in os.environ.get("LP1DEMO_HOT_BLOOM", "d70000:0.9/1.0,d11x00:0.9/1.0,d22x06:0.9/1.0").split(",") if e)}
 DEMO_FX = True                   # False = no effect records (the old behaviour)
 DEMO_LIGHT_DIR_SIGN = 1          # Cine2 2026-11-08: LP1 uInfiniteLight mDir as is (-1 = the old negation)
 # Cine11 2026-12-04 (Green Eye glossy silver in d22x01 / d22x02, LP1 matte olive): LP1 lights by mAttr (Lumen12, LP1
@@ -1985,7 +1987,8 @@ def build(name, models_done):
                 cv = list(s.values(j))
                 hot = HOT_BLOOM[name] if cur_part[0] == 1 and name in HOT_BLOOM else None   # Room1 2026-12-22: the second filter
                 th, thf = s.field(obj, "mBloomThreshold")
-                extra = sorted({f for t_, f_ in ((en, enf), (sc, scf)) + (((of, off),) if bloom_rule else ()) + (((th, thf),) if hot else ()) if t_ for f in f_} - set(fr)) if BLOOM_ENABLE_KEYS and keys else []
+                extra = sorted({f for t_, f_ in ((en, enf), (sc, scf)) + (((of, off),) if bloom_rule else ()) + (((th, thf),) if hot else ()) if t_ for f in f_} |
+                               ({f for ab in HOT_BLOOM_OFF.get(name, ()) for f in ab} if hot else set()) - set(fr)) if BLOOM_ENABLE_KEYS and keys else []
                 if extra:   # Cine9 2026-12-22 (m01-CS28): d22x01 keys the colour once (f0) and EnableBloom 1 / 0 / 1 at
                     # f0 / 397 / 515: without keys of its own our bloom stayed on and turned the ice spikes and the
                     # floor into one white block. Step keys at every EnableBloom / BloomScale change
@@ -1997,7 +2000,8 @@ def build(name, models_done):
                 vals = b"".join(struct.pack("<4f", *([c * at(sc, scf, f, 1.0) * gain(f) * (1 if at(en, enf, f, 1) else 0)
                                                       for c in v[:3]] + [0.0])) for v, f in zip(cv, fr))
                 if hot:
-                    vals = b"".join(struct.pack("<4f", *([hot[1] if at(en, enf, f, 1) and not at(th, thf, f, 0.0) else 0.0] * 3 + [0.0])) for f in fr)
+                    vals = b"".join(struct.pack("<4f", *([hot[1] if at(en, enf, f, 1) and not at(th, thf, f, 0.0)
+                                                              and not any(a <= f < b for a, b in HOT_BLOOM_OFF.get(name, ())) else 0.0] * 3 + [0.0])) for f in fr)
             elif cur_part[0] == 1 and name in HOT_BLOOM:
                 vals = struct.pack("<%df" % len(fr), *[HOT_BLOOM[name][0]] * len(fr))
             else:

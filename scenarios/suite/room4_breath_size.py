@@ -53,9 +53,17 @@ def run(s):
         s.number("d70000_f%d" % frame, fr)
         seen[frame] = _image(s.shot())
         s.call("time", "resume")
-    v = _mean(seen[3549], (540, 185, 600, 240))
-    s.check("f3549: Gale's helmet is dark, not under a white cloud", v < 90, helmet=v)
+    # share of light pixels (> 150): LP1 0.05, the cloud 1.00, now 0.06. Not the mean: ours is 91, LP1 75, because our helmet is
+    # lighter there without any cloud too (GAP); the mean stays as a number
+    px = seen[3549].crop((540, 185, 600, 240)).tobytes()
+    light = sum(1 for k in range(0, len(px), 3) if sum(px[k:k + 3]) > 450) / (len(px) / 3.0)
+    s.number("f3549_helmet_mean", _mean(seen[3549], (540, 185, 600, 240)))
+    s.check("f3549: Gale's helmet is dark, not under a white cloud", light < 0.3, light=round(light, 2))
     v = _mean(seen[4065], (440, 50, 530, 110))
     s.check("f4065: Gale's helmet is dark, not under a white cloud", v < 90, helmet=v)
+    # the old cloud burnt the snow left of him out to 254; LP1 238
+    v = _mean(seen[4065], (300, 60, 390, 130))
+    s.check("f4065: the snow beside him is not burnt out", v < 248, snow=v)
+    # LP1 -33 (a grey puff there); ours is white and nearer the mask: GAP, only a number
     puff, snow = _mean(seen[4065], (350, 135, 378, 175)), _mean(seen[4065], (270, 135, 310, 175))
     s.number("f4065_puff_minus_snow", round(puff - snow, 1))

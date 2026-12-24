@@ -78,6 +78,9 @@ GLARE = {"d22x00": ("star", "bloom"), "d70000": ("star", "bloom")}
 # d70000 (Room1 2026-12-24): the lantern room only (f0-2032, LP1's own star key): red bars and an orange rim round the glass as in LP1;
 # and the cup on the table (f5056-5115, one shot: distance to LP1 f5086 27.7 -> 19.6). Farther from LP1 in the other shots.
 BLOOM_SPANS = {"d22x00": ((1041, 5667), (6559, 1 << 30)), "d70000": ((0, 2033), (5056, 5116))}
+# LP1 keys the star on in f3528-3571 too (Gale at the open capsule, threshold 1.2). Our sky is brighter than LP1's there and passes the threshold:
+# thin white crosses beside his coat and a yellow capsule, both not in LP1's f3549 / f3564. Off until the sky is LP1's.
+STAR_OFF = {"d70000": ((3528, 3572),)}
 GLARE_FIELDS = [("EnableStar", 0), ("mStarThreshold", 0.0), ("mStarOffset", 1.0), ("mStarColor", (1.0, 1.0, 1.0, 1.0)),
                 ("StarScale", 1.0), ("StarInclination", 0.0), ("EnableBloom", 0), ("mBloomThreshold", 0.0),
                 ("mBloomOffset", 1.0), ("mBloomColor", (1.0, 1.0, 1.0, 1.0)), ("BloomScale", 1.0),
@@ -100,6 +103,8 @@ def glare_keys(name, s, i):
         g = {n: v.get(n, d) for n, d in GLARE_FIELDS}
         if not any(a <= f < b for a, b in BLOOM_SPANS.get(name, ((0, 1 << 30),))):
             g["EnableBloom"] = 0
+        if any(a <= f < b for a, b in STAR_OFF.get(name, ())):
+            g["EnableStar"] = 0
         vals = [float(bool(g["EnableStar"]) and "star" in use), g["mStarThreshold"], g["mStarOffset"], *g["mStarColor"][:3],
                 g["StarScale"], g["StarInclination"], float(bool(g["EnableBloom"]) and "bloom" in use), g["mBloomThreshold"],
                 g["mBloomOffset"], *g["mBloomColor"][:3], g["BloomScale"], g["mStarHSV"][1] if g["mEnableStarHSV"] else 0.0]
