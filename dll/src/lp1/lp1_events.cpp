@@ -21,6 +21,7 @@
 #include "lp1_voice.h"   // Chime 2026-11-02: event ops 0x1B quake / 0x1C sound -> Lp1AudioCue / Lp1MusicFade
 #include "lp1_stage2.h"   // Stage2 2026-11-07
 #include "lp1_s223_extra.h"   // Script3 2026-11-03: rumble / shake / camera reset ops, NPC conditions
+#include "lp1_routenodes.h"   // Squad7 2026-12-23: the leader's route marks (cond 6)
 #include "lp1_demo.h"         // Cine 2026-11-03: puppet demo op 2 plays the LP1 cut-scene, op 0x1F waits for it
 #include "lp1_leadermot.h"    // Leader 2026-11-26: the leader's LP1 gestures (act mode 2 with LP1's motions)
 #include <cmath>
@@ -485,6 +486,12 @@ bool NpcCond(Npc& n, unsigned c, unsigned b, unsigned v) {
         // run started 0.67 s late and 14/0 came 5.7 s after h3 (LP1 5.06-5.08 in 26 refs). For the masks LP1 walks
         // (`[LP1Test] LeaderRouteMasks`, hex, comma list; default 0x40000) the walk is taken; the run itself stays the
         // (2, n) acts' (LeaderAct), so the UNTIL ends at once (routeWalk).
+        // Squad7 2026-12-23 (job "routemarks"): LP1's cond 6 = condRouteNodeExists 0x006C4080 (a route node with the mask,
+        // no distance), and s223 has all four of his masks as nodes (0x10000 17135 121 -48422 at the grapple foot,
+        // 0x20000 16706 1276 -50115 his waiting spot, 0x40000 17198 1538 -50110 the lock, 0x80000 17441 1537 -53571 the
+        // hatch): LP1 never takes the ELSE (ACT 0, WAITT 0x14 = 0.67 s). Now answered from lpc\route\route_nodes.bin
+        // (lp1_routenodes.cpp); LeaderRouteMasks set = only those (the old way). The hatch run starts 0.67 s earlier
+        // (ours ran 1.0 s after LP1's, 19.37 s after the tour's start); the other three end in waits for flags.
         float f = b < 16 ? n.regs[b] : 0.f;
         if (n.leader && g_npcStage == "s223" && f >= 65536.f) {
             static std::vector<unsigned> masks;
@@ -492,12 +499,13 @@ bool NpcCond(Npc& n, unsigned c, unsigned b, unsigned v) {
             if (!read) {
                 read = true;
                 wchar_t w[128] = {};
-                GetPrivateProfileStringW(L"LP1Test", L"LeaderRouteMasks", L"0x40000", w, 128, (g_gameDir + L"\\LPC.ini").c_str());
+                GetPrivateProfileStringW(L"LP1Test", L"LeaderRouteMasks", L"", w, 128, (g_gameDir + L"\\LPC.ini").c_str());
                 for (wchar_t* p = w; *p;) { wchar_t* e = nullptr; unsigned long mv = wcstoul(p, &e, 16); if (e == p) break; if (mv) masks.push_back((unsigned)mv); p = e; while (*p == L',' || *p == L' ') p++; }
             }
             unsigned m = (unsigned)f;
             bool walk = false;
             for (unsigned x : masks) if (x == m) walk = true;
+            if (masks.empty()) walk = Lp1RouteOn() ? Lp1RouteNodeExists(m) : m == 0x40000;   // no data: the old default
             if (walk) { n.routeWalk = true; n.routeWalkAt = NpcNow(); char nm[64]; NpcName(n, nm, sizeof(nm)); Note("%s: route walk 0x%X taken (LP1 C716E8: no 20-frame stand)", nm, m); }
             return walk;
         }
