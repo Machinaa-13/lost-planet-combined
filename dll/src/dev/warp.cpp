@@ -17,6 +17,7 @@
 #include "quickstart.h"
 #include "../lpc.h"
 #include "../door/door.h"
+#include "../rebuild/rebuild.h"   // rb::NoteFrame
 #include "spawn.h"  // Armory 2026-11-02
 #include "devroom.h"  // Lab 2026-11-03
 #include "../lp1/mission.h"  // Forge 2026-11-02: LP1 mission runtime
@@ -996,6 +997,7 @@ void __fastcall hkAreaExit(BYTE* self, void* edx) {
 
 void __fastcall hkAreaMove(BYTE* self, void* edx) {
     Lp2LockSnap lockSnap;   // Hang 2026-11-25: a lock our frame work leaks is given back before LP2's update
+    rb::NoteFrame();   // Turbo3 2026-12-23: how old the camera is, in frames (rb::CameraIfFresh)
     DkGameThread();   // DebugKit 2026-11-29: the spike watch samples this thread in late frames
     { DK_SCOPE("ours: debugkit test spike (door)"); SpikeSafePoint(); }  // DebugKit 2026-11-29: door spikes test <ms>
     { DK_SCOPE("ours: SpawnFrame"); SpawnFrame(); }     // Armory 2026-11-02: queued spawn / give-weapon requests (dev\spawn.cpp)

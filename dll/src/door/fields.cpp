@@ -123,6 +123,12 @@ bool GetUiPaused(double* v) { return IngameDoorGet("paused", v); }
 bool GetUiKills(double* v) { return IngameDoorGet("kills", v); }
 bool GetUiDeaths(double* v) { return IngameDoorGet("deaths", v); }
 bool GetUiPartnerKills(double* v) { return IngameDoorGet("partnerKills", v); }
+bool GetAreaExitSafe(double* v) { return AreaExitDoorGet("safe", v); }   // Cine14 2026-12-23: areaexit.cpp
+bool GetAreaExits(double* v) { return AreaExitDoorGet("exits", v); }
+bool GetAreaExitStale(double* v) { return AreaExitDoorGet("stale", v); }
+bool GetAreaExitReused(double* v) { return AreaExitDoorGet("reused", v); }
+bool GetAreaExitPoison(double* v) { return AreaExitDoorGet("poison", v); }
+bool GetAreaExitPoisoned(double* v) { return AreaExitDoorGet("poisoned", v); }
 bool GetUiHint(double* v) { return IngameDoorGet("hint", v); }
 bool SetUiHint(double v) { return IngameDoorSet("hint", v); }
 bool GetUiFailed(double* v) { return IngameDoorGet("failed", v); }
@@ -262,12 +268,6 @@ bool GetLp1DiffScaled(double* v) { return Lp1DifficultyDoorGet("scaled", v); }
 bool GetFpsSafe(double* v) { return FpsSafeDoorGet("safe", v); }   // Turbo3 2026-12-23: fpssafe.cpp
 bool GetFpsFactor(double* v) { return FpsSafeDoorGet("factor", v); }
 bool GetFpsSites(double* v) { return FpsSafeDoorGet("sites", v); }
-bool GetAreaExitSafe(double* v) { return AreaExitDoorGet("safe", v); }   // Cine14 2026-12-23: areaexit.cpp
-bool GetAreaExits(double* v) { return AreaExitDoorGet("exits", v); }
-bool GetAreaExitStale(double* v) { return AreaExitDoorGet("stale", v); }
-bool GetAreaExitReused(double* v) { return AreaExitDoorGet("reused", v); }
-bool GetAreaExitPoison(double* v) { return AreaExitDoorGet("poison", v); }
-bool GetAreaExitPoisoned(double* v) { return AreaExitDoorGet("poisoned", v); }
 bool GetLp1DiffForced(double* v) { return Lp1DifficultyDoorGet("forced", v); }
 bool GetLp1DiffCalls(double* v) { return Lp1DifficultyDoorGet("calls", v); }
 bool GetLp1DiffEnemyCalls(double* v) { return Lp1DifficultyDoorGet("enemyCalls", v); }
@@ -417,12 +417,6 @@ const Field kFields[] = {
     {"main.delta", "main", 0x68, T::F32, 0, 0, false, "main", "sMain::mDeltaTime (x mGlobalSpeed)"},
     {"main.trueDelta", "main", 0x14810, T::F32, 0, 0, false, "main", "sPlanetMain::mTrueDeltaTime"},
     {"fps.safe", nullptr, 0, T::Fn, 0, 1, true, "main", "[General] FpsSafe: the exe's fixed values per call follow the frame time (Turbo3 2026-12-23; this run only)", GetFpsSafe, FpsSafeDoorSet},
-    {"area.exitSafe", nullptr, 0, T::Fn, 0, 1, true, "main", "[General] AreaExitSafe: a deleted area scheduler leaves its owner's list, no call into freed memory (this run only)", GetAreaExitSafe, AreaExitDoorSet},
-    {"area.exits", nullptr, 0, T::Fn, 0, 0, false, "main", "areas left so far (global schedulers deleted)", GetAreaExits, NoSet},
-    {"area.exitStale", nullptr, 0, T::Fn, 0, 0, false, "main", "deleted area schedulers still in their owner's list when it goes (0 with AreaExitSafe, 6 per area without)", GetAreaExitStale, NoSet},
-    {"area.exitReused", nullptr, 0, T::Fn, 0, 0, false, "main", "of those: memory used again and saying alive, LP2 crashes there without AreaExitSafe", GetAreaExitReused, NoSet},
-    {"area.exitPoison", nullptr, 0, T::Fn, 0, 1, true, "main", "TEST: a deleted area scheduler's memory holds the crash's words until its owner is gone; without AreaExitSafe the next area change crashes", GetAreaExitPoison, AreaExitPoisonSet},
-    {"area.exitPoisoned", nullptr, 0, T::Fn, 0, 0, false, "main", "deleted schedulers poisoned so far", GetAreaExitPoisoned, NoSet},
     {"fps.factor", nullptr, 0, T::Fn, 0, 0, false, "main", "this frame's time / a 60 fps frame's time (1 while fps.safe is 0)", GetFpsFactor, NoSet},
     {"fps.sites", nullptr, 0, T::Fn, 0, 0, false, "main", "values patched by fpssafe.cpp", GetFpsSites, NoSet},
     // Clock 2026-11-06: door time control (change with `time ...`; these are read-only)
@@ -843,6 +837,12 @@ const Field kFields[] = {
     {"ui.kills", nullptr, 0, T::Fn, 0, 0, false, "ui", "your kills this chapter (our counter)", GetUiKills, NoSet},
     {"ui.deaths", nullptr, 0, T::Fn, 0, 0, false, "ui", "your deaths this chapter (our counter)", GetUiDeaths, NoSet},
     {"ui.partnerKills", nullptr, 0, T::Fn, 0, 0, false, "ui", "AI partners' kills this chapter (our counter)", GetUiPartnerKills, NoSet},
+    {"area.exitSafe", nullptr, 0, T::Fn, 0, 1, true, "main", "[General] AreaExitSafe: a deleted area scheduler leaves its owner's list, no call into freed memory (this run only)", GetAreaExitSafe, AreaExitDoorSet},
+    {"area.exits", nullptr, 0, T::Fn, 0, 0, false, "main", "areas left so far (global schedulers deleted)", GetAreaExits, NoSet},
+    {"area.exitStale", nullptr, 0, T::Fn, 0, 0, false, "main", "deleted area schedulers still in their owner's list when it goes (0 with AreaExitSafe, 6 per area without)", GetAreaExitStale, NoSet},
+    {"area.exitReused", nullptr, 0, T::Fn, 0, 0, false, "main", "of those: memory used again and saying alive, LP2 crashes there without AreaExitSafe", GetAreaExitReused, NoSet},
+    {"area.exitPoison", nullptr, 0, T::Fn, 0, 1, true, "main", "TEST: a deleted area scheduler's memory holds the crash's words until its owner is gone; without AreaExitSafe the next area change crashes", GetAreaExitPoison, AreaExitPoisonSet},
+    {"area.exitPoisoned", nullptr, 0, T::Fn, 0, 0, false, "main", "deleted schedulers poisoned so far", GetAreaExitPoisoned, NoSet},
     // Tailor 2026-11-02: loadout & customization (writes need the screen open: custom.open 1 at the title)
     {"custom.open", nullptr, 0, T::Fn, 0, 1, true, "custom", "our loadout screen open (title: menu + room; over the action report: as CHANGE LOADOUT); 0 closes without saving", GetCu_open, SetCu_open},
     {"custom.tab", nullptr, 0, T::Fn, 0, 5, true, "custom", "tab: 0 parts 1 weapons 2 emotes 3 abilities 4 title 5 presets", GetCu_tab, SetCu_tab},
