@@ -5,20 +5,21 @@ Full list: `weapons.csv`. Decompiles of these functions from the main Ghidra pro
 
 | | |
 |---|---|
-| Functions | 3448 (high 3146, medium 144, low 158) |
-| With a real name | 3065 |
-| Code size | 997.0 KB |
+| Functions | 3455 (high 3151, medium 148, low 156) |
+| With a real name | 3099 |
+| Code size | 1010.2 KB |
 | Engine manual | `notes\engine\weapons.md` |
-| Our DLL touches | 55 functions (30 hooked) |
+| Our DLL touches | 58 functions (33 hooked) |
 
 ## Classes (181)
 
-`uWeapon` (148), `uWpCategory` (94), `uWp30` (89), `uWp34` (66), `uWp11` (50), `uWp13` (49), `uShellBase` (46), `uWp32` (42), `uWp10` (41), `uWp31` (41), `uShell01` (41), `uWp00` (40), `uWp12` (40), `uWp33` (37), `uWp14` (32), `uShell0B` (31), `uShell00` (30), `uShellA8` (29), `uWp1b` (27), `uWp62` (25), `uWp47` (24), `uWp41` (23), `uWp44` (23), `uShellAA` (23), `uShellDF` (23), `uWp0C` (22), `uWp65` (22), `uShellA5` (22), `uShellAC` (22), `uWp1a` (21), `uWp64` (21), `uWp01` (20), `uWp45` (20), `uShell06` (20), `uShell0A` (20), `uShellB2Sub` (20), `uShellC8` (20), `uWp42` (19), `uWp4A` (19), `uWp50` (19), `uWp67` (19), `uShell0E` (19), `uWp03` (18), `uWp46` (18), `uShell03` (18), `uShell10` (18), `uShell2_00` (18), `uShellA3` (18), `uShellF5` (18), `uEventWeapon` (17), `uWp04` (17), `uWp08` (17), `uWp0A` (17), `uWp4f` (17), `uWp60` (17), `uShell02` (17), `uShell09` (17), `uShell11` (17), `uShellAB` (17), `uShellB2` (17), `uWp49` (16), `uWp63` (16), `uWp69` (16), `uShell01P` (16), `uShellBD` (16), `uShellC7` (16), `uShellDC` (16), `uWp15` (15), `uWp16` (15), `uWp18` (15), `uWp68` (15), `uShell04` (15), `uShell40` (15), `uShellA4` (15), `uShellC6` (15), `uShellC9` (15), `uShellD2` (15), `uShellDE` (15), `uShellF3` (15), `uWp05` (14), `uWp17` (14), `uWp19` (14), `uWp43` (14), `uWp61` (14), `uWp66` (14), `uWp6A` (14), `uShellA0` (14), `uShellC0` (14), `uShellD0` (14), `uShellD1` (14), `uShellF0` (13), `uWp02` (13), `uWp0D` (13), `uWp0F` (13), `uShell08` (13), `uShell14` (13), `uShell1d` (13), `uShellA9` (13), `uShellC2` (13), `uShellD7` (13), `uWp4E` (12), `uWp6D` (12), `uShell0D` (12), `uShell19` (12), `uShellDB` (12), `uShellcb` (12), `uShellCA` (12), `uShellD8` (12), `uWp06` (11), `uWp40` (11), `uShell1a` (11), `uShell1b` (11), `uShellB0` (11), `uShellbf` (11), `uShellC1` (11), `uShellCD` (11), `uShellCF` (11), `uEventWeaponVer2` (10), `uWp0E` (10), `uWp4D` (10), `uShell1c` (10), `uShellAD` (10), `uShellD9` (10), `uShellC4` (10), `uShellC5` (10), `uShellF2` (10), `uShell28` (9), `uShellB4` (9), `uShellBB` (9), `uShell01G` (8), `uShell12` (8), `uShell18` (8), `uShellB3` (8), `uShellAF` (8), `uShellD5` (8), `uWp1c` (7), `uShell01D` (7), `uShellB5` (7), `uShellBA` (7), `uShellB1` (7), `uShellBC` (7), `uShellDA` (7), `uShellDD` (7), `rShellHitParamLayoutXml` (7), `rWeaponParamLayout` (7), `rWeaponParamLayoutXml` (7), `uWp1e` (6), `uWp20` (6), `uWp22` (6), `uWp1d` (6) ... and 31 more
+`uWeapon` (151), `uWpCategory` (94), `uWp30` (89), `uWp34` (66), `uWp11` (50), `uWp13` (49), `uShellBase` (46), `uWp32` (42), `uWp10` (41), `uWp31` (41), `uShell01` (41), `uWp00` (40), `uWp12` (40), `uWp33` (37), `uWp14` (32), `uShell0B` (31), `uShell00` (30), `uShellA8` (29), `uWp1b` (27), `uWp62` (25), `uWp47` (24), `uWp41` (23), `uWp44` (23), `uShellAA` (23), `uShellDF` (23), `uWp0C` (22), `uWp65` (22), `uShellA5` (22), `uShellAC` (22), `uWp1a` (21), `uWp64` (21), `uShellC8` (21), `uWp01` (20), `uWp45` (20), `uShell06` (20), `uShell0A` (20), `uShellB2Sub` (20), `uWp42` (19), `uWp4A` (19), `uWp50` (19), `uWp67` (19), `uShell0E` (19), `uEventWeapon` (18), `uWp03` (18), `uWp46` (18), `uShell03` (18), `uShell10` (18), `uShell2_00` (18), `uShellA3` (18), `uShellF5` (18), `uWp04` (17), `uWp08` (17), `uWp0A` (17), `uWp4f` (17), `uWp60` (17), `uShell02` (17), `uShell09` (17), `uShell11` (17), `uShellAB` (17), `uShellB2` (17), `uWp49` (16), `uWp63` (16), `uWp69` (16), `uShell01P` (16), `uShellBD` (16), `uShellC7` (16), `uShellDC` (16), `uWp15` (15), `uWp16` (15), `uWp18` (15), `uWp68` (15), `uShell04` (15), `uShell40` (15), `uShellA4` (15), `uShellC6` (15), `uShellC9` (15), `uShellD2` (15), `uShellDE` (15), `uShellF3` (15), `uWp05` (14), `uWp17` (14), `uWp19` (14), `uWp43` (14), `uWp61` (14), `uWp66` (14), `uWp6A` (14), `uShellA0` (14), `uShellC0` (14), `uShellD0` (14), `uShellD1` (14), `uShellF0` (13), `uWp02` (13), `uWp0D` (13), `uWp0F` (13), `uShell08` (13), `uShell14` (13), `uShell1d` (13), `uShellA9` (13), `uShellC2` (13), `uShellD7` (13), `uWp4E` (12), `uWp6D` (12), `uShell0D` (12), `uShell19` (12), `uShellDB` (12), `uShellcb` (12), `uShellCA` (12), `uShellD8` (12), `uWp06` (11), `uWp40` (11), `uShell1a` (11), `uShell1b` (11), `uShellB0` (11), `uShellbf` (11), `uShellC1` (11), `uShellCD` (11), `uShellCF` (11), `uEventWeaponVer2` (10), `uWp0E` (10), `uWp4D` (10), `uShell1c` (10), `uShellAD` (10), `uShellD9` (10), `uShellC4` (10), `uShellC5` (10), `uShellF2` (10), `uShell28` (9), `uShellB4` (9), `uShellBB` (9), `uShell01G` (8), `uShell12` (8), `uShell18` (8), `uShellB3` (8), `uShellAF` (8), `uShellD5` (8), `uWp1c` (7), `uShell01D` (7), `uShellB5` (7), `uShellBA` (7), `uShellB1` (7), `uShellBC` (7), `uShellDA` (7), `uShellDD` (7), `rShellHitParamLayoutXml` (7), `rWeaponParamLayout` (7), `rWeaponParamLayoutXml` (7), `uWp1e` (6), `uWp20` (6), `uWp22` (6), `uWp1d` (6) ... and 31 more
 
 ## Already hooked / called by our DLL
 
 | address | function | how | source |
 |---|---|---|---|
+| `0x00c81c00` | `uWeapon::shotDirection` | hooked | src/lp1/lp1_guns.cpp |
 | `0x00deed20` | `uShell00::makeShell` | hooked | src/lp1/lp1_bandero.cpp |
 | `0x00c77ed0` | `uWeapon::vfunc_404_setupFromParam` | hooked | src/lp1/lp1_nades.cpp |
 | `0x00c7a820` | `uWeapon::getAmmo` | calls | src/ui/ui_hud.cpp |
@@ -31,13 +32,15 @@ Full list: `weapons.csv`. Decompiles of these functions from the main Ghidra pro
 | `0x00b194d0` | `uWeapon::fillMagazine` | hooked | src/feel/reloadcancel.cpp |
 | `0x00e2b110` | `uShellA3::init` | hooked | src/lp1/lp1_break.cpp, src/mods.cpp |
 | `0x00c7a790` | `uWeapon::tickTimer` | hooked | src/lp1/lp1_squad.cpp, src/mods.cpp |
-| `0x00dee220` | `uShell00::vfunc_99_setHitRow` | calls | src/lp1/lp1_bandero.cpp |
+| `0x00dee220` | `uShell00::vfunc_99_setHitRow` | hooked | src/lp1/lp1_bandero.cpp, src/lp1/lp1_guns.cpp |
 | `0x00e01840` | `uShell04::vfunc_99_setup` | calls | src/lp1/lp1_wp03.cpp |
 | `0x00e28750` | `uShellA0::init` | calls | src/lp1/lp1_ak10fx.cpp |
 | `0x00c89ab0` | `uWp00::anchorShotStep` | calls | src/lp1/lp1_grapple.cpp, src/lp1/lp1_ledge.cpp |
+| `0x00e16210` | `uShell11::stepFall` | calls | src/fpssafe.cpp |
 | `0x00e2a8b0` | `uShellA3::stepSphere` | calls | src/mods.cpp |
 | `0x00e3ae60` | `uShellAD::addAimError` | hooked | src/door/fields.cpp, src/lp1/lp1_difficulty.cpp |
 | `0x00e3cfd0` | `uShellBB::addAimError` | hooked | src/door/fields.cpp, src/lp1/lp1_difficulty.cpp |
+| `0x00bdab20` | `uWeapon::vfunc_379_lockRange` | hooked | src/lp1/lp1_guns.cpp |
 | `0x00c78960` | `uWeapon::vfunc_418_energyCost` | calls | src/lp1/lp1_wp03.cpp |
 | `0x00c83a00` | `uWeapon::vfunc_05_setupFromUserData` | calls | src/dev/dig.cpp |
 | `0x00c86160` | `uWeapon::vfunc_403_selectParamRow` | calls | src/lp1/lp1_bandero.cpp |
@@ -79,6 +82,9 @@ From `rebuild\hooks.csv`:
 
 - `0x00b194d0` uWeapon fillMagazine: __fastcall(weapon) RET (dll/src/feel/reloadcancel.cpp, observe): records the magazine before the reload fill (reload canceling: no refill before ReloadCancelPoint)
 - `0x00cc5000` uWpCategory::vfunc_358 cartridge eject: __thiscall void() (dll/src/lp1/lp1_casings.cpp, replace): on LP1 stages uWp30/31/32 eject LP1's uOm8201 case via spawnCartridge 0x00D0C870 instead of LP2's case effect; else the original
+- `0x00bdab20` uWeapon::vfunc_379 (weapon reach): __thiscall float() (dll/src/lp1/lp1_guns.cpp, patch): LP1 stages, your side's guns only: reach MG 38 m, shotgun 16 m, VS gatling 100 m. [LP1Test] GunsLp1 (Guns1 2026-12-23)
+- `0x00c81c00` uWeapon::shotDirection: thiscall (6 args) RET 0x18 (dll/src/lp1/lp1_guns.cpp, patch): LP1's scatter through a copy of the weapon row for the call. [LP1Test] GunsLp1 (Guns1 2026-12-23)
+- `0x00dee220` uShell00::vfunc_99_setHitRow: thiscall (6 args) RET 0x18 (dll/src/lp1/lp1_guns.cpp, patch): shotgun pellets: LP1's cone, stagger 110 / knock-back 135, 5 frames, radius 30; gatling bullets start in the middle of the muzzle. [LP1Test] GunsLp1 (Guns1 2026-12-23)
 - `0x009d6d90` uCharacterBase damage done: thiscall (hit, attacker, float damage, float life before) RET 0x10 (dll/src/mods.cpp, patch): LIFE STEAL. [Rules] LifeSteal (Mods1 2026-12-23)
 - `0x00c7a790` uWeapon::tickTimer: per-frame shot timer (dll/src/mods.cpp, patch): FIRE RATE. [Rules] FireRate (Mods1 2026-12-23)
 - `0x00e2b110` uShellA3::init: thiscall (13 args) RET 0x34 (dll/src/mods.cpp, patch): BLAST SIZE. [Rules] BlastSize (Mods1 2026-12-23)
@@ -117,10 +123,10 @@ From `rebuild\hooks.csv`:
 | `0x00c82dc0` | `uWeapon::fixShotOriginNearWall` | 30 | 837 | high |
 | `0x00ca8d30` | `uWeapon::hideAllParts` | 28 | 70 | high |
 | `0x00c3b2d0` | `uHmCustom::setWeaponModel` | 26 | 576 | medium |
+| `0x0081cb40` | `sItemManager::syncShellExplode` | 23 | 220 | medium |
 | `0x00c7a8d0` | `uWeapon::isMagazineEmpty` | 21 | 152 | high |
 | `0x00c77d50` | `uWeapon::playFireSe` | 20 | 286 | high |
 | `0x00deee70` | `uShell01::uShell01` | 20 | 222 | high |
-| `0x00c77c90` | `uWeapon::playSeByOwner` | 19 | 86 | high |
 
 ## Biggest functions without a real name (start here)
 
@@ -152,5 +158,5 @@ From `rebuild\hooks.csv`:
 - (weapons.md) (Answered 2026-12-23) Weapon damage / ammo / rate numbers: the 84-byte weapon rows and 88-byte shot rows, [tuning-values](tuning-values.md).
 - (weapons.md) Whether grenade flight is simulated per client or host-driven in co-op.
 - (weapons.md) The uWp05 hang itself.
-- 158 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 156 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.

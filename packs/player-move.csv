@@ -107,7 +107,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x008fa140,uCtrlPlayer::vfunc_08,5,0,0,high,class uCtrlPlayer (class rule),
 0x008fa570,uCtrlPlayer::dtor,85,0,2,high,class uCtrlPlayer (class rule),
 0x008fa5d0,uCtrlPlayer::vfunc_12_kill,134,0,0,high,class uCtrlPlayer (class rule),
-0x008faa30,uCtrlPlayer::vfunc_21,1390,0,14,high,class uCtrlPlayer (class rule),
+0x008faa30,uCtrlPlayer::vfunc_21_die,1390,0,14,high,class uCtrlPlayer (class rule),
 0x008fb070,uCtrlPlayer::vfunc_14_createThink,179,0,3,high,class uCtrlPlayer (class rule),
 0x008fba50,uCtrlPlayer::vfunc_19,24,0,1,high,class uCtrlPlayer (class rule),
 0x008fba70,uCtrlPlayer::vfunc_56_updateKeyCommands,128,0,1,high,class uCtrlPlayer (class rule),

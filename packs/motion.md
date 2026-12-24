@@ -5,15 +5,15 @@ Full list: `motion.csv`. Decompiles of these functions from the main Ghidra proj
 
 | | |
 |---|---|
-| Functions | 477 (high 369, medium 78, low 30) |
-| With a real name | 451 |
-| Code size | 303.7 KB |
+| Functions | 478 (high 370, medium 78, low 30) |
+| With a real name | 456 |
+| Code size | 308.7 KB |
 | Engine manual | `notes\engine\units-and-characters.md`, `notes\motion.md` |
 | Our DLL touches | 5 functions (1 hooked) |
 
 ## Classes (46)
 
-`uChain` (32), `uAdhesion` (19), `uCnsIK` (18), `uConstraint` (16), `uSwingModel` (15), `uScr` (13), `cChain` (13), `uFacial` (12), `rDeformWeightMap` (11), `uJointAnimator` (11), `uModel::Joint` (10), `uSwingSkinModel` (9), `rFacialAnimation` (9), `cChain::Joint` (8), `cFSMCharacterBase::MotionParameter` (8), `rCnsIK` (7), `uPlanetCnsIK` (7), `rSwingModel` (6), `uScrC09Base` (6), `uSwingSkinModel::MultipleConstraint` (5), `uSynchroModel` (5), `rFacialPattern` (5), `uCnsIK::JointInfo` (5), `rChain` (5), `uChainEx` (5), `cChain2` (5), `uModel::Motion` (4), `uSwingSkinModel::InterpolatedConstraint` (4), `rMotionList` (4), `uSynchroAdhesion` (4), `rChainCol` (4), `rMotion` (4), `uSwingSkinModel::Constraint` (3), `uCnsIK::uCnsJoint` (3), `uActorModel::Constraint` (3), `uChain::JointWork` (3), `uConstraint::cConstraint` (3), `rConstraint` (3), `uChainFlagControl` (3), `uPlanetAdhesion` (3), `sprMot` (3), `cFSMCharacterBase::BlendMotionParameter` (3), `cFSMCharacterBase::WepMotionParameter` (3), `rCnsIK::JointInfo` (2), `cChain2::Joint` (2), `uModel::Constraint`
+`uChain` (32), `uAdhesion` (19), `uCnsIK` (18), `uConstraint` (16), `uSwingModel` (15), `uScr` (13), `cChain` (13), `uFacial` (12), `rDeformWeightMap` (11), `uJointAnimator` (11), `uModel::Joint` (10), `uSwingSkinModel` (10), `rFacialAnimation` (9), `cChain::Joint` (8), `cFSMCharacterBase::MotionParameter` (8), `rCnsIK` (7), `uPlanetCnsIK` (7), `rSwingModel` (6), `uScrC09Base` (6), `uSwingSkinModel::MultipleConstraint` (5), `uSynchroModel` (5), `rFacialPattern` (5), `uCnsIK::JointInfo` (5), `rChain` (5), `uChainEx` (5), `cChain2` (5), `uModel::Motion` (4), `uSwingSkinModel::InterpolatedConstraint` (4), `rMotionList` (4), `uSynchroAdhesion` (4), `rChainCol` (4), `rMotion` (4), `uSwingSkinModel::Constraint` (3), `uCnsIK::uCnsJoint` (3), `uActorModel::Constraint` (3), `uChain::JointWork` (3), `uConstraint::cConstraint` (3), `rConstraint` (3), `uChainFlagControl` (3), `uPlanetAdhesion` (3), `sprMot` (3), `cFSMCharacterBase::BlendMotionParameter` (3), `cFSMCharacterBase::WepMotionParameter` (3), `rCnsIK::JointInfo` (2), `cChain2::Joint` (2), `uModel::Constraint`
 
 ## Already hooked / called by our DLL
 
@@ -47,6 +47,7 @@ From `rebuild\hooks.csv`:
 | `0x00f549f0` | `cChain::dtorBody` | 13 | 72 | high |
 | `0x004e9640` | `uModel::Joint::setQuatSafe` | 12 | 357 | high |
 | `0x009b3e60` | `uCharacterBase::clearWeaponSlotJoints` | 12 | 59 | medium |
+| `0x009c8930` | `uModel::recalcJointWorldMats` | 12 | 5113 | medium |
 | `0x00f56ca0` | `cChain::update` | 11 | 6072 | high |
 | `0x00c39c60` | `uHmCustom::resetBlendWeights` | 11 | 140 | medium |
 | `0x00522330` | `uModel::getMotionListForNo` | 10 | 57 | medium |
@@ -62,19 +63,14 @@ From `rebuild\hooks.csv`:
 | `0x00f94190` | `cUnitSeBanks::setMotionSeResource` | 5 | 42 | medium |
 | `0x0053b0e0` | `uBaseModel::dtorBody` | 5 | 221 | low |
 | `0x0069e510` | `uCnsIK::updateJointNum` | 4 | 86 | high |
-| `0x006e9e50` | `uChain::setupNodes` | 4 | 2575 | high |
 
 ## Biggest functions without a real name (start here)
 
 | address | name | size | callers | evidence |
 |---|---|---|---|---|
 | `0x0078fba0` | `FUN_0078fba0` | 1366 | 1 | all 1 callers are Motion/Animation |
-| `0x005a1360` | `FUN_005a1360` | 917 | 2 | all 2 callers are Motion/Animation |
-| `0x00f68d20` | `FUN_00f68d20` | 374 | 2 | all 2 callers are Motion/Animation |
 | `0x006e19e0` | `FUN_006e19e0` | 170 | 1 | all 1 callers are Motion/Animation |
-| `0x00f69680` | `FUN_00f69680` | 100 | 2 | all 2 callers are Motion/Animation |
 | `0x006e1a90` | `FUN_006e1a90` | 90 | 1 | all 1 callers are Motion/Animation |
-| `0x00f68ea0` | `FUN_00f68ea0` | 31 | 2 | all 2 callers are Motion/Animation |
 | `0x0069d320` | `uCnsIK::vfunc_11` | 22 | 0 | class uCnsIK (class rule) |
 | `0x00717230` | `FUN_00717230` | 22 | 1 | all 1 callers are Motion/Animation |
 | `0x00776090` | `rConstraint::vfunc_14` | 19 | 0 | class rConstraint (class rule) |
@@ -88,6 +84,10 @@ From `rebuild\hooks.csv`:
 | `0x006df0a0` | `rDeformWeightMap::vfunc_06` | 6 | 0 | class rDeformWeightMap (class rule) |
 | `0x00712aa0` | `rCnsIK::vfunc_06` | 6 | 0 | class rCnsIK (class rule) |
 | `0x00715440` | `rMotionList::vfunc_06` | 6 | 0 | class rMotionList (class rule) |
+| `0x0071dab0` | `rChain::vfunc_06` | 6 | 0 | class rChain (class rule) |
+| `0x0071dad0` | `rChainCol::vfunc_06` | 6 | 0 | class rChainCol (class rule) |
+| `0x007504a0` | `rMotion::vfunc_06` | 6 | 0 | class rMotion (class rule) |
+| `0x00dd28b0` | `uScr::vfunc_09` | 5 | 0 | class uScr (parent uSwingModel) |
 
 ## Open questions
 

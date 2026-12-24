@@ -6,7 +6,7 @@ Full list: `player-move.csv`. Decompiles of these functions from the main Ghidra
 | | |
 |---|---|
 | Functions | 434 (high 407, medium 19, low 8) |
-| With a real name | 371 |
+| With a real name | 372 |
 | Code size | 96.1 KB |
 | Engine manual | `notes\engine\units-and-characters.md`, `notes\sprint.md` |
 | Our DLL touches | 25 functions (15 hooked) |
@@ -97,7 +97,6 @@ From `rebuild\hooks.csv`:
 | address | name | size | callers | evidence |
 |---|---|---|---|---|
 | `0x00939180` | `cThinkPlayer::vfunc_102` | 1436 | 0 | class cThinkPlayer (class rule) |
-| `0x008faa30` | `uCtrlPlayer::vfunc_21` | 1390 | 0 | class uCtrlPlayer (class rule) |
 | `0x009401c0` | `cThinkPlHm::vfunc_88` | 593 | 0 | class cThinkPlHm (class rule) |
 | `0x008f9b50` | `FUN_008f9b50` | 379 | 1 | all 1 callers are Player movement |
 | `0x009384c0` | `cThinkPlayer::vfunc_122` | 190 | 0 | class cThinkPlayer (class rule) |
@@ -116,6 +115,7 @@ From `rebuild\hooks.csv`:
 | `0x009376d0` | `cThinkPlayer::vfunc_134` | 40 | 0 | class cThinkPlayer (class rule) |
 | `0x00937730` | `cThinkPlayer::vfunc_136` | 40 | 0 | class cThinkPlayer (class rule) |
 | `0x00937790` | `cThinkPlayer::vfunc_138` | 40 | 0 | class cThinkPlayer (class rule) |
+| `0x00937850` | `cThinkPlayer::vfunc_142` | 40 | 0 | class cThinkPlayer (class rule) |
 
 ## Open questions
 

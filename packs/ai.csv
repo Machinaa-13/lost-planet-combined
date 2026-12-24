@@ -11,7 +11,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x0098dbd0,cThinkEnemy::vfunc_30,447,56,18,high,class cThinkEnemy (subsystem_classes.csv),
 0x00905560,cThink::getTarget,131,54,0,high,class cThink (subsystem_classes.csv),hooked src/dev/cheats.cpp;src/lp1/lp1_ak09run.cpp
 0x009055f0,cThink::setTargetSlot,74,48,1,high,class cThink (subsystem_classes.csv),
-0x0098cf60,cThinkEnemy::vfunc_31,129,48,3,high,class cThinkEnemy (subsystem_classes.csv),
+0x0098cf60,cThinkEnemy::vfunc_31_command,129,48,3,high,class cThinkEnemy (subsystem_classes.csv),
 0x0099e5e0,cThinkEnemy::setThinkTable,41,40,0,high,class cThinkEnemy (subsystem_classes.csv),
 0x00fee070,rThinkTable::findTable,79,35,1,high,class rThinkTable (subsystem_classes.csv),
 0x00934f10,cThinkEnemy::getScriptVar,63,34,0,high,class cThinkEnemy (subsystem_classes.csv),
@@ -25,13 +25,16 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00935070,cThinkScript::fetch,371,14,2,high,class cThinkScript (subsystem_classes.csv),
 0x0098d6a0,cThinkEnemy::vfunc_128,134,14,2,high,class cThinkEnemy (subsystem_classes.csv),
 0x009355d0,cThinkScript::execOp,1046,13,19,high,class cThinkScript (subsystem_classes.csv),
+0x00835c60,sPlanetAI::removeCoverPoints,101,11,2,high,class sPlanetAI (class rule),
 0x009746c0,cThinkEnemy::vfunc_19,98,11,0,high,class cThinkEnemy (subsystem_classes.csv),
 0x0098afe0,cThinkEnemy::vfunc_07_tick,1127,11,17,high,class cThinkEnemy (subsystem_classes.csv),
 0x00fbb030,cIntelligenceBox::findBox,1240,11,2,high,class cIntelligenceBox (subsystem_classes.csv),
 0x00901100,cThink::dtorBody,241,10,2,high,class cThink (subsystem_classes.csv),
 0x009340a0,cThinkScript::resetState,143,10,0,high,class cThinkScript (subsystem_classes.csv),
+0x00749040,cAIAStar::stepSearch,1104,9,4,high,class cAIAStar (subsystem_classes.csv),
 0x009341c0,cThinkScript::setProgram,41,9,2,high,class cThinkScript (subsystem_classes.csv),
 0x0074a4a0,cAISvUserProcess::addContainer,167,8,3,high,class cAISvUserProcess (subsystem_classes.csv),
+0x00835b20,sPlanetAI::addCoverPoints,302,8,2,high,class sPlanetAI (class rule),
 0x00836400,sPlanetAI::removePathObstacle,51,8,2,high,class sPlanetAI (class rule),
 0x00838d70,sPlanetAI::findMessage,928,8,6,high,class sPlanetAI (class rule),
 0x009027f0,cThink::startRideOff,445,8,6,high,class cThink (subsystem_classes.csv),
@@ -40,12 +43,14 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x0098c690,cThinkEnemy::dropTarget,601,8,5,high,class cThinkEnemy (subsystem_classes.csv),calls src/lp1/lp1_lost.cpp
 0x0058c140,cAIPositionFilterObject::cAIPositionFilterObject,73,7,4,high,class cAIPositionFilterObject (subsystem_classes.csv),
 0x0058c1f0,cAIPositionEvaluationObject::cAIPositionEvaluationObject,80,7,4,high,class cAIPositionEvaluationObject (subsystem_classes.csv),
+0x00748da0,cAIAStar::startSearch,665,7,3,high,class cAIAStar (subsystem_classes.csv),
 0x00836440,sPlanetAI::postMessage,128,7,4,high,class sPlanetAI (class rule),
 0x0090f930,cThink::vfunc_33_applyTargetToUnit,855,7,6,high,class cThink (subsystem_classes.csv),calls src/lp1/lp1_ak09run.cpp
 0x0058c710,cAIPositionEvaluationObject::createProperty,242,6,2,high,class cAIPositionEvaluationObject (subsystem_classes.csv),
 0x00776e50,rAIConditionTreeNode::createProperty,105,6,1,high,class rAIConditionTreeNode (subsystem_classes.csv),
 0x008363c0,sPlanetAI::addPathObstacle,51,6,2,high,class sPlanetAI (class rule),
 0x00903960,cThink::lifePercentAtLeast,113,6,1,high,class cThink (subsystem_classes.csv),
+0x00905200,cThink::getGrudgeOf,94,6,2,high,class cThink (subsystem_classes.csv),
 0x00908a30,cThink::addDamageGrudge,811,6,4,high,class cThink (subsystem_classes.csv),
 0x0090d6f0,cThink::targetWithin3D,175,6,1,high,class cThink (subsystem_classes.csv),calls src/lp1/lp1_ak0b.cpp
 0x00918840,cAIPlanEvaluateObject::createProperty,84,6,1,high,class cAIPlanEvaluateObject (subsystem_classes.csv),
@@ -142,6 +147,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00920880,cThink::hangJump,44,3,1,high,class cThink (subsystem_classes.csv),
 0x00920ca0,cThink::enterHumanMode,479,3,3,high,class cThink (subsystem_classes.csv),
 0x00920e80,cThink::leaveHumanMode,615,3,3,high,class cThink (subsystem_classes.csv),
+0x00978860,cThinkEnemy::dodgeShellSideways,1616,3,7,high,class cThinkEnemy (subsystem_classes.csv),
 0x00981df0,cThinkEnemy::groundAheadHasAttr200,447,3,4,high,class cThinkEnemy (subsystem_classes.csv),
 0x00981fb0,cThinkEnemy::groundAheadIsAttr14,448,3,4,high,class cThinkEnemy (subsystem_classes.csv),
 0x00989510,cThinkEnemy::chooseHitReaction,538,3,2,high,class cThinkEnemy (subsystem_classes.csv),
@@ -245,6 +251,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00905eb0,cThink::createProperty,10826,2,1,high,class cThink (subsystem_classes.csv),
 0x00909b30,cThink::getAllyGrudgeTarget,262,2,2,high,class cThink (subsystem_classes.csv),
 0x0090d100,cThink::tryRideVs,420,2,6,high,class cThink (subsystem_classes.csv),
+0x0090d2b0,cThink::startDockReadyMode,139,2,2,high,class cThink (subsystem_classes.csv),
 0x0090d970,cThink::condFacingTarget,122,2,1,high,class cThink (subsystem_classes.csv),
 0x0090d9f0,cThink::condPitchToMove,419,2,1,high,class cThink (subsystem_classes.csv),
 0x0090f6d0,cThink::setMoveVecBack,464,2,3,high,class cThink (subsystem_classes.csv),
@@ -258,7 +265,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00918080,cThinkPlanAI::get_mActHistory,36,2,0,high,class cThinkPlanAI (subsystem_classes.csv),
 0x009203d0,cThink::crouch,244,2,2,high,class cThink (subsystem_classes.csv),hooked src/feel/sprint.cpp
 0x00921f20,cThink::actionStep,2434,2,33,high,class cThink (subsystem_classes.csv),hooked src/feel/swapmove.cpp
-0x00927b20,cThink::movementControl,2295,2,13,high,class cThink (subsystem_classes.csv),
+0x00927b20,cThink::movementControl,2295,2,13,high,class cThink (subsystem_classes.csv),calls src/lp1/lp1_akai.cpp
 0x00929ef0,cThink::humanStep,1035,2,19,high,class cThink (subsystem_classes.csv),
 0x00934300,cThinkScript::pushBlock,118,2,0,high,class cThinkScript (subsystem_classes.csv),
 0x00934820,cThinkScript::requestAct,62,2,0,high,class cThinkScript (subsystem_classes.csv),
@@ -572,9 +579,10 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00912590,cThink::recordDeath,3130,1,29,high,class cThink (subsystem_classes.csv),hooked src/lp1/lp1_odds.cpp;src/ui/ui_obit.cpp;src/ui/ui_obit.h
 0x009133a0,cThink::startUndockTask,45,1,1,high,class cThink (subsystem_classes.csv),
 0x009133d0,cThink::exitVsOrSelfDestruct,127,1,7,high,class cThink (subsystem_classes.csv),
+0x00913450,cThink::condPathAwayFromPlayer,60,1,1,high,class cThink (subsystem_classes.csv),
 0x00913b90,cThink::exitVsIfForced,121,1,2,high,class cThink (subsystem_classes.csv),
-0x00913c10,cThink::vfunc_30_condition,9341,1,83,high,class cThink (subsystem_classes.csv),hooked src/lp1/lp1_akai.cpp
-0x00916290,cThink::vfunc_31_command,1715,1,46,high,class cThink (subsystem_classes.csv),calls src/dev/cheats.cpp
+0x00913c10,cThink::vfunc_30_condition,9341,1,83,high,class cThink (subsystem_classes.csv),hooked src/lp1/lp1_akai.cpp;src/lp1/lp1_routenodes.cpp
+0x00916290,cThink::vfunc_31_command,1715,1,46,high,class cThink (subsystem_classes.csv),hooked src/dev/cheats.cpp;src/lp1/lp1_akai.cpp;src/lp1/lp1_routenodes.cpp
 0x00917090,cThinkPlanAI::buildItemPlan,695,1,0,high,class cThinkPlanAI (subsystem_classes.csv),
 0x00917350,cThinkPlanAI::isPlanningBlocked,93,1,2,high,class cThinkPlanAI (subsystem_classes.csv),
 0x00917490,cThinkPlanAI::cItemProcessor::checkFilters,199,1,0,high,class cThinkPlanAI::cItemProcessor (subsystem_classes.csv),
@@ -631,7 +639,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x009208e0,cThink::requestJoinHeavyShot,112,1,1,high,class cThink (subsystem_classes.csv),
 0x00928780,cThink::grappleStart,480,1,10,high,class cThink (subsystem_classes.csv),
 0x00928960,cThink::grappleHang,1139,1,12,high,class cThink (subsystem_classes.csv),
-0x00928de0,cThink::onFootStep,1927,1,18,high,class cThink (subsystem_classes.csv),hooked src/feel/reloadcancel.cpp;src/lp1/lp1_ledge.cpp
+0x00928de0,cThink::onFootStep,1927,1,18,high,class cThink (subsystem_classes.csv),hooked src/feel/reloadcancel.cpp;src/lp1/lp1_akai.cpp;src/lp1/lp1_ledge.cpp
 0x009341a0,cThinkScript::startAt,28,1,1,high,class cThinkScript (subsystem_classes.csv),
 0x009341f0,cThinkScript::restart,43,1,2,high,class cThinkScript (subsystem_classes.csv),
 0x00934220,cThinkScript::markBreak,63,1,0,high,class cThinkScript (subsystem_classes.csv),
@@ -667,7 +675,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00935fa0,cThinkScript::stepCaseSkip,86,1,3,high,class cThinkScript (subsystem_classes.csv),
 0x00936000,cThinkScript::stepState,83,1,12,high,class cThinkScript (subsystem_classes.csv),
 0x00989fd0,cThinkEnemy::createAIParts,517,1,9,high,class cThinkEnemy (subsystem_classes.csv),
-0x0098a3f0,cThinkEnemy::condTakeAttackTicket,142,1,2,high,class cThinkEnemy (subsystem_classes.csv),hooked src/lp1/lp1_attackwin.cpp
+0x0098a3f0,cThinkEnemy::condTakeAttackTicket,142,1,2,high,class cThinkEnemy (subsystem_classes.csv),hooked src/lp1/lp1_akai.cpp;src/lp1/lp1_attackwin.cpp
 0x0098a530,cThinkEnemy::missionBit,38,1,0,high,class cThinkEnemy (subsystem_classes.csv),
 0x0098a560,cThinkEnemy::condScriptVars3And4Zero,55,1,1,high,class cThinkEnemy (subsystem_classes.csv),
 0x0098a5a0,cThinkEnemy::condTargetIsHuman,46,1,0,high,class cThinkEnemy (subsystem_classes.csv),
@@ -1358,7 +1366,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00934b30,cThinkScript::createProperty,984,0,1,high,class cThinkScript (subsystem_classes.csv),
 0x00935480,cThinkScript::MyDTI::newInstance,27,0,2,high,class cThinkScript::MyDTI (outer class),
 0x00936280,cThinkVitalSuit::getDTI,6,0,0,high,class cThinkVitalSuit (subsystem_classes.csv),
-0x0094cd60,cThink::shared_94cd60,25,0,0,high,class cThink (subsystem_classes.csv),
+0x0094cd60,cThink::shared_94cd60_pickDeathActNone,25,0,0,high,class cThink (subsystem_classes.csv),
 0x009538a0,cThinkEnemy::vfunc_39_clearDeadRefs,199,0,1,high,class cThinkEnemy (subsystem_classes.csv),
 0x00953970,cThinkEnemy::vfunc_126,22,0,0,high,class cThinkEnemy (subsystem_classes.csv),
 0x00953990,cThinkEnemy::vfunc_41,13,0,0,high,class cThinkEnemy (subsystem_classes.csv),
@@ -1383,9 +1391,9 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x0095cc50,cThinkEnemy::createProperty,5,0,1,high,class cThinkEnemy (subsystem_classes.csv),
 0x0095d590,cThinkEnemy::vfunc_35,15,0,0,high,class cThinkEnemy (subsystem_classes.csv),
 0x0095edd0,cThinkEnemy::vfunc_35,15,0,0,high,class cThinkEnemy (subsystem_classes.csv),
-0x0095f440,cThinkEnemy::shared_95f440,30,0,0,high,class cThinkEnemy (subsystem_classes.csv),
+0x0095f440,cThinkEnemy::shared_95f440_callScriptSlot58,30,0,0,high,class cThinkEnemy (subsystem_classes.csv),
 0x0095f5e0,cThink::vfunc_18,6,0,0,high,class cThink (subsystem_classes.csv),
-0x0095f9a0,cThinkEnemy::shared_95f9a0,46,0,2,high,class cThinkEnemy (subsystem_classes.csv),
+0x0095f9a0,cThinkEnemy::shared_95f9a0_runLostTable,46,0,2,high,class cThinkEnemy (subsystem_classes.csv),
 0x00961300,cThinkEnemy::vfunc_141,5,0,1,high,class cThinkEnemy (subsystem_classes.csv),
 0x009613a0,cThinkEnemy::vfunc_30,5,0,1,high,class cThinkEnemy (subsystem_classes.csv),
 0x009613b0,cThinkEnemy::vfunc_31,5,0,1,high,class cThinkEnemy (subsystem_classes.csv),
@@ -1394,15 +1402,15 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00962910,cThinkEnemy::vfunc_06,5,0,0,high,class cThinkEnemy (subsystem_classes.csv),
 0x00962ff0,cThinkEnemy::vfunc_140,15,0,1,high,class cThinkEnemy (subsystem_classes.csv),
 0x00965070,cThinkEnemy::createProperty,37,0,1,high,class cThinkEnemy (subsystem_classes.csv),
-0x00965770,cThinkEnemy::shared_965770,24,0,0,high,class cThinkEnemy (subsystem_classes.csv),
+0x00965770,cThinkEnemy::shared_965770_startFightMode,24,0,0,high,class cThinkEnemy (subsystem_classes.csv),
 0x00968490,cThinkEnemy::vfunc_30,22,0,1,high,class cThinkEnemy (subsystem_classes.csv),
 0x0096acb0,cThinkEnemy::vfunc_35,8,0,0,high,class cThinkEnemy (subsystem_classes.csv),
-0x00975590,cThink::shared_975590,141,0,3,high,class cThink (subsystem_classes.csv),
+0x00975590,cThink::shared_975590_pickDeathActFall,141,0,3,high,class cThink (subsystem_classes.csv),
 0x00978010,cThinkEnemy::vfunc_35,15,0,0,high,class cThinkEnemy (subsystem_classes.csv),
 0x0097c550,cThinkEnemy::vfunc_131_stateEngagedNotObject,26,0,1,high,class cThinkEnemy (subsystem_classes.csv),
 0x0097e330,cThinkEnemy::vfunc_149,11,0,0,high,class cThinkEnemy (subsystem_classes.csv),
 0x0097fa80,cThinkEnemy::vfunc_30,22,0,1,high,class cThinkEnemy (subsystem_classes.csv),
-0x009800c0,cThink::shared_9800c0,68,0,0,high,class cThink (subsystem_classes.csv),
+0x009800c0,cThink::shared_9800c0_pickDeathActByPart,68,0,0,high,class cThink (subsystem_classes.csv),
 0x00981420,cThinkEnemy::vfunc_35,15,0,0,high,class cThinkEnemy (subsystem_classes.csv),
 0x00981750,cThinkEnemy::vfunc_31,22,0,1,high,class cThinkEnemy (subsystem_classes.csv),
 0x00983310,cThinkEnemy::vfunc_153,8,0,0,high,class cThinkEnemy (subsystem_classes.csv),
@@ -1989,9 +1997,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x0115d760,rThinkPlanAI::vfunc_20,4,0,0,high,class rThinkPlanAI (subsystem_classes.csv),
 0x00586120,FUN_00586120,124,9,0,medium,all 9 callers are AI,
 0x005915b0,rAINavigationMesh::getTriangle,199,9,0,medium,all 9 callers are AI,
-0x00749040,FUN_00749040,1104,9,4,medium,all 9 callers are AI,
 0x0074a040,FUN_0074a040,105,8,1,medium,all 8 callers are AI,
-0x00748da0,FUN_00748da0,665,7,3,medium,all 7 callers are AI,
 0x005852a0,FUN_005852a0,21,5,1,medium,all 5 callers are AI,
 0x0058d310,bitLength,26,5,0,medium,all 5 callers are AI,
 0x009009f0,FUN_009009f0,21,5,0,medium,all 5 callers are AI,
@@ -2015,7 +2021,6 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x0091bb40,aiPlanTargetPos,3918,7,20,low,job 02: all 7 callers are AI,
 0x00942360,FUN_00942360,31,7,0,low,job 02: all 7 callers are AI,
 0x00799860,mt_testOBBPoint,507,6,0,low,4 known callers are AI,
-0x00941df0,FUN_00941df0,42,6,0,low,job 02: all 6 callers are AI,
 0x00736de0,FUN_00736de0,118,5,0,low,4 of 5 callers are AI,
 0x009b7ae0,uCharacterBase::requestActionAtPos,68,5,0,low,job 02: all 5 callers are AI,
 0x00f74360,cInfoGame::scaleSenseRange,7,5,0,low,2 known callers are AI,hooked src/lp1/lp1_difficulty.cpp
@@ -2091,7 +2096,6 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00905d30,sGameManager::addDrowned,59,1,0,low,all 1 callers are AI,
 0x00905d70,sGameManager::addSpaceDrowned,59,1,0,low,all 1 callers are AI,
 0x00905db0,netSendRemoteKillCount,195,1,3,low,all 1 callers are AI,
-0x00913450,FUN_00913450,60,1,1,low,job 02: all 1 callers are AI,
 0x009134a0,FUN_009134a0,540,1,13,low,all 1 callers are AI,
 0x00916cb0,FUN_00916cb0,16,1,0,low,job 02: all 1 callers are AI,
 0x0091f450,uCharacterBase::actionTimerTick,48,1,0,low,job 02: all 1 callers are AI,
