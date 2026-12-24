@@ -1817,8 +1817,8 @@ address,type,text,origin
 0x00b22f70,plate,"(slot, no, joint, unit): looping version, returns the handle  (read from the code, not checked in the game)",names
 0x00b22fb0,plate,"(i, slot, no, joint, unit): looping sound, handle kept in the byte +0x245F + i  (read from the code, not checked in the game)",names
 0x00b23000,plate,"as 0x00B22FB0, but through the menu sound path when its player's camera is in view 2  (read from the code, not checked in the game)",names
-0x00b23100,plate,"this in ecx: hover / dash speed by model from the table 0x01872D5C  (read from the code, not checked in the game)",names
-0x00b233d0,plate,"this in ecx: while the hover flag is on and the mode allows it, enables cHit node +0x25C0 with attack data 0x0186F000 and renews its hit number every 10 frames  (read from the code, not checked in the game)",names
+0x00b23100,plate,"hover time in ticks by model from the table 0x01872D5C, for the hover while moving (move type 0xB; getHoverTime 0x00B23280 is the one of act0Step1B, move type 0xD); walkStep1 and act0HoverStep9 store it as the time left (+0x23E0) and as the full time (+0x23E4)  (read from the code, not checked in the game)",names
+0x00b233d0,plate,"the body shape mBodyHitNodeNo +0x25C0 is an attack while a manned suit moves (action category +0x13C8 not 0, not in the modes 3, 4, 5, 0xB, 0x22): active byte, attack data 0x0186F000, new attack number every 10 ticks  (read from the code, not checked in the game)",names
 0x00b23720,plate,"(u32 no < 24): sound from the table 0x017C50B0, class bank slot 1, at most once in 30 seconds or frames (+0x2468)  (read from the code, not checked in the game)",names
 0x00b23c40,plate,"unit in ecx, (dir, out forward weight, out side weight): 1 / 2 forward or back plus 4 / 8 side; 0x10 for no direction  (read from the code, not checked in the game)",names
 0x00b23f10,plate,"(): another manned suit within 2000 that accepts it (vtable +0x6F4)  (read from the code, not checked in the game)",names
@@ -10359,7 +10359,7 @@ address,type,text,origin
 0x00b56940,plate,"[slot 71 = hitReceive; body; code only]  (read from the code, not checked in the game)",names
 0x00b56ae0,plate,"[body calls 743 per broken part; code only]  (read from the code, not checked in the game)",names
 0x00b57190,plate,"an enemy VS with a pilot turns to the body of the LOCAL player, on every PC to its own  (read from the code, not checked in the game)",names
-0x00b57740,plate,"hit nodes 0x23..0x25  (read from the code, not checked in the game)",names
+0x00b57740,plate,"hit nodes 0x23 to 0x25 of the body: copies mIsRunOverHitOn +0x2696 (not in robot form) into their active byte, attack data, new attack number when mIsRunOverHitRenew +0x2697 is set; the driving acts set both, not the melee  (read from the code, not checked in the game)",names
 0x00b578e0,plate,"(angle); in vehicle mode blended by the angle  (read from the code, not checked in the game)",names
 0x00b57d50,plate,"[slot 501 = updateEngineSe; body; code only]  (read from the code, not checked in the game)",names
 0x00b582c0,plate,"(camera): view 0 with a 3 frame blend, zoom off, own flag +0x2828 off  (read from the code, not checked in the game)",names
@@ -20229,7 +20229,7 @@ address,type,text,origin
 0x00bf25f0,plate,"ends the shot motion when it is over  (read from the code, not checked in the game)",names
 0x00bf3930,plate,"clears its resource list  (read from the code, not checked in the game)",names
 0x00c008c0,plate,"not while it turns or its count at +0x2068 is above 0  (read from the code, not checked in the game)",names
-0x00c008f0,plate,"true when the second suit (+0x3FEC) is missing or its value +0x2068 is down to 0  (read from the code, not checked in the game)",names
+0x00c008f0,plate,"true when the loading machine uOm8342 (mpLoaderOm +0x3FEC) is missing or its motion counter +0x2068 is down to 0  (read from the code, not checked in the game)",names
 0x00c022a0,plate,"swings mSearchLightAng by mSearchLightAddAng, turns round at mSearchLightLimitAng  (read from the code, not checked in the game)",names
 0x00c04f90,plate,"is it more than 10 degrees off from its partner's direction?  (read from the code, not checked in the game)",names
 0x00c09c20,plate,"(unit): 0 or 1 in the two pointers at +0x39C, -1 when it is neither  (read from the code, not checked in the game)",names

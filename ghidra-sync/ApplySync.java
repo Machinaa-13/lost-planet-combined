@@ -5,7 +5,8 @@
 //              Ghidra found itself is left alone (counted as skipped_foreign).
 //   labels     merged_<game>.csv kind=label: added if that name is not at the address yet; made primary only over a
 //              default/analysis primary.
-//   comments   optional comments_<game>.csv (address,type,text,origin): set only where that comment type is empty.
+//   comments   optional comments_<game>.csv (address,type,text,origin): set only where that comment type is empty or
+//              holds an older note of ours ("(read from the code, not checked in the game)" at its end).
 //   fields     optional fields_<game>.csv (struct,offset,name,origin): names an existing component of an existing struct
 //              when it has no name or a default one (field_0x..). Rows from structure/field_names_<game>.csv also carry
 //              type,count,comment: such a field is created in the class struct when its bytes are still undefined, and
@@ -99,7 +100,10 @@ public class ApplySync extends GhidraScript {
                     case "eol" -> CommentType.EOL; default -> CommentType.REPEATABLE; };
                 String txt = c.get(2).replace("\\n", "\n").replace("\\t", "\t").replace("\\\\", "\\");
                 String old = li.getComment(t, a);
-                if (old != null && !old.isEmpty()) { cSkip++; continue; }
+                // one of our own notes that has changed since is replaced; every other comment stays
+                String mark = "(read from the code, not checked in the game)";
+                boolean ours = old != null && old.endsWith(mark) && txt.endsWith(mark);
+                if (old != null && !old.isEmpty() && (!ours || old.equals(txt))) { cSkip++; continue; }
                 li.setComment(a, t, txt);
                 cSet++;
             }
