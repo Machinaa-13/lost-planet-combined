@@ -359,6 +359,8 @@ bool AskKept(KeptReq* k, u8* o) {   // no C++ objects here (__try)
 }
 void KeptFrame(double now) {   // main thread, mission frame
     if (g_stage.empty() || now - g_loadT < 1.0) return;
+    AcquireSRWLockShared(&g_keptLock); bool none = g_kept.empty(); ReleaseSRWLockShared(&g_keptLock);
+    if (none || Lp1TableStage() != g_stage) return;   // the next stage is loading: its units' requests wait for it
     std::vector<KeptReq> ask;
     AcquireSRWLockExclusive(&g_keptLock);
     for (size_t i = 0; i < g_kept.size();) {
@@ -534,7 +536,9 @@ bool RuleFits(const Rule& r, const std::string& lp2, const char* cls, unsigned i
     if (r.cls != "*" && _stricmp(r.cls.c_str(), cls) != 0) return false;
     return lp2 == "?" ? g_earlyOn > 0 && byIdx && r.cls != "*" : r.lp2 == lp2 || r.lp2 == "*";
 }
-bool KeepEarly(u8* owner, u8* prov, unsigned idx, int sub, float* info) {
+// Doors1 2026-12-23: every matching rule is kept, as hkReq makes every matching one (the data post's request has two: ring and
+// core light; only the first came on a first load). A " hold" rule's request is also handed to Break6's KeptFrame.
+bool KeepEarly(void* mgr, u8* owner, u8* prov, unsigned idx, int sub, float* info, int flag) {
     if (g_on <= 0 || g_earlyOn <= 0 || !g_rulesRead) return false;
     std::string next;
     if (g_stage.empty() && (next = Lp1TableStage()).empty()) return false;   // LP2's own chapters
@@ -544,13 +548,15 @@ bool KeepEarly(u8* owner, u8* prov, unsigned idx, int sub, float* info) {
     std::string lp2 = efl[0] ? LastPart(efl) : std::string("?");
     const char* cls = ClassOf(owner);
     Early e;
+    std::vector<std::pair<int, std::string>> fit;   // rule, its LP2 effect name
+    bool hold = false;
     AcquireSRWLockShared(&g_ruleLock);
-    for (size_t i = 0; i < g_rules.size() && e.rule < 0; i++) {
+    for (size_t i = 0; i < g_rules.size(); i++) {
         const Rule& r = g_rules[i];
-        if (r.mode == M_ON && r.hit < 0 && r.lp2 != "*" && RuleFits(r, lp2, cls, idx)) { e.rule = (int)i; lp2 = r.lp2; }
+        if (r.mode == M_ON && r.hit < 0 && r.lp2 != "*" && RuleFits(r, lp2, cls, idx)) { fit.push_back({(int)i, r.lp2}); hold = hold || r.hold; }
     }
     ReleaseSRWLockShared(&g_ruleLock);
-    if (e.rule < 0) return false;
+    if (fit.empty()) return false;
     if (next.empty()) next = Lp1TableStage();
     if (next.empty() || next == g_stage) return false;   // the stage is on: the normal way
     u8* parent = nullptr;
@@ -559,15 +565,15 @@ bool KeepEarly(u8* owner, u8* prov, unsigned idx, int sub, float* info) {
         if (!IsUnit(parent)) parent = nullptr;
         uint32_t jw = 0xFFFFFFFF; Rd(info + 0xB, &jw); if (jw < 256) e.joint = (int)jw;
     }
-    e.idx = idx; e.lp2 = lp2; e.stage = next;
+    e.idx = idx; e.stage = next;
     e.owner.set(owner);
     if (parent) { e.parent.set(parent); e.hasParent = true; }
     AcquireSRWLockExclusive(&g_pendLock);
     if (!g_early.empty() && g_early[0].stage != next) g_early.clear();
-    bool kept = g_early.size() < 512;
-    if (kept) g_early.push_back(e);
+    bool kept = g_early.size() + fit.size() <= 512;
+    if (kept) for (auto& f : fit) { e.rule = f.first; e.lp2 = f.second; g_early.push_back(e); InterlockedIncrement(&g_earlyKept); }
     ReleaseSRWLockExclusive(&g_pendLock);
-    if (kept) InterlockedIncrement(&g_earlyKept);
+    if (kept && hold && IsUnit(owner)) KeepRequest(mgr, owner, prov, idx, sub, info, flag);
     return kept;
 }
 void DoEarly() {   // the stage's first mission frame
@@ -714,7 +720,7 @@ void __fastcall hkShellHitScene(u8* self, void* edx, float* pos, float* nrm, uns
 }
 
 void __fastcall hkReq(void* mgr, void* edx, u8* owner, u8* prov, unsigned idx, int sub, float* info, int flag) {
-    if (prov && (idx & 0xFFFF) != 0xFFFF && KeepEarly(owner, prov, idx, sub, info)) return;
+    if (prov && (idx & 0xFFFF) != 0xFFFF && KeepEarly(mgr, owner, prov, idx, sub, info, flag)) return;
     if (KeptBeforeLoad(mgr, owner, prov, idx, sub, info, flag)) return;   // Break6: a kept rule's request before OnLoad
     if (g_stage.empty() || !prov || (idx & 0xFFFF) == 0xFFFF) { oReq(mgr, edx, owner, prov, idx, sub, info, flag); return; }
     InterlockedIncrement(&g_reqs);
