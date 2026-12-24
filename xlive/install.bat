@@ -35,8 +35,11 @@ if exist "%GAME%\xlive_dummy.dll" (
   set RENAMED=1
   echo renamed xlive.dll to xlive_dummy.dll
 )
-copy /y build\xlive.dll "%GAME%\xlive.dll" >nul 2>&1
+rem new file + move (Turbo3 2026-12-24): the old name may be a hard link into another copy or game\LP2; copy /y onto it
+rem would write into that one too
+copy /y build\xlive.dll "%GAME%\xlive.dll.new" >nul && move /y "%GAME%\xlive.dll.new" "%GAME%\xlive.dll" >nul 2>&1
 if errorlevel 1 (
+  if exist "%GAME%\xlive.dll.new" del /f /q "%GAME%\xlive.dll.new" 2>nul
   rem still mapped by a process (e.g. a WER crash snapshot): a loaded DLL can be renamed, then replaced
   if exist "%GAME%\xlive.dll.old" del /f /q "%GAME%\xlive.dll.old" 2>nul
   ren "%GAME%\xlive.dll" xlive.dll.old || (echo xlive.dll is locked and cannot be renamed & exit /b 1)
@@ -50,7 +53,7 @@ if exist build\steam_api.dll (
   if not exist "%GAME%\steam_api.dll" set OURS=1
   if exist "%GAME%\LPCNet.installed" findstr /x "steam_api.dll" "%GAME%\LPCNet.installed" >nul && set OURS=1
   if "!OURS!"=="1" (
-    copy /y build\steam_api.dll "%GAME%\steam_api.dll" >nul && set STEAMDLL=1
+    copy /y build\steam_api.dll "%GAME%\steam_api.dll.new" >nul && move /y "%GAME%\steam_api.dll.new" "%GAME%\steam_api.dll" >nul && set STEAMDLL=1
   ) else (
     echo note: %GAME% has a steam_api.dll that is not ours; left alone
   )

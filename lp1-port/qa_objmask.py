@@ -13,6 +13,7 @@ The model asks for its textures cache-only (0x80); the DLL turns redirected requ
 """
 import argparse, collections, glob, json, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_tex
 sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "osf")); import osf
 B = chr(92)
@@ -127,9 +128,8 @@ def main():
                 if not a.dry:
                     p = os.path.join(a.out, "objmask", e.name + ".tex")      # (was ROOT\game\LP2: ignored --out)
                     os.makedirs(os.path.dirname(p), exist_ok=True)
-                    with open(p + ".tmp", "wb") as fh:
+                    with lpcio.open(p, "wb") as fh:
                         fh.write(data)
-                    os.replace(p + ".tmp", p)
                 line = "rTexture\t%s\t%s" % (e.name, rel)
                 if not (os.path.exists(src) and os.path.getsize(src) > 8):
                     # always-resident class (global list, aPowerOn): its model loads at boot (scene aLogo), outside
@@ -145,11 +145,11 @@ def main():
             "# work" + B + "lp1-port" + B + "qa_objmask.py). Same for every LP1 stage; scope = RedirectScene (aArea_1_08) like the other tables.",
             "# Add to LPC.ini [LP1Test] Redirect=...;lpc" + B + "redirect_lp1_objmasks.txt"]
     if not a.dry:
-        with open(os.path.join(a.out, "redirect_lp1_objmasks.txt"), "wb") as fh:
+        with lpcio.open(os.path.join(a.out, "redirect_lp1_objmasks.txt"), "wb") as fh:
             fh.write(("\r\n".join(head + lines) + "\r\n").encode())
         import qa_objfmt                                    # Shell 2026-11-04: keep qa_objfmt.py's block (car textures)
         qa_objfmt.append_block(a.out, qa_objfmt.objfmt_lines(a.out))
-        json.dump(report, open(os.path.join(a.out, "objmask", "objmask_report.json"), "w"), indent=1)
+        lpcio.dump(report, os.path.join(a.out, "objmask", "objmask_report.json"), indent=1)
     conv = [r for r in report if r.get("converted")]
     ph = [r for r in report if r["placeholder"]]
     print("classes placed:", len(classes), "| LP2 mask textures checked:", len(report), "| placeholders:", len(ph),

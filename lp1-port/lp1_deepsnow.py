@@ -41,6 +41,7 @@ before / after; a model whose hash is the recorded "after" is skipped (already l
 import argparse, hashlib, json, math, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_geo, lp1_mod
 
 SRC1 = os.path.join(mtlib.ROOT, "source-files", "LP1")
@@ -999,10 +1000,8 @@ def convert_stage(stage, out_root, dry=False, max_drop=60.0, mode="smooth", radi
             rep["moved"] += n
             rep["hashes"][fn] = {"in": h_in, "out": _md5(out)}
             if not dry:
-                tmp = p + ".tmp"
-                with open(tmp, "wb") as f:
+                with lpcio.open(p, "wb") as f:
                     f.write(out)
-                os.replace(tmp, p)
     # Lumen4 2026-11-24 (s104-WC04): fill the lightmap texels the drop uncovered
     rep["filled_texels"] = {}
     for lm, tris in sorted(pend.items()):
@@ -1021,20 +1020,17 @@ def convert_stage(stage, out_root, dry=False, max_drop=60.0, mode="smooth", radi
         rep["filled_texels"][lm] = dict(uncovered=len(hit), filled=nfill, texels_at_snow_line=len(cov))
         print("filled", lm, len(hit), "uncovered texels")
         if not dry:
-            with open(lp + ".tmp", "wb") as f:
+            with lpcio.open(lp, "wb") as f:
                 f.write(new)
-            os.replace(lp + ".tmp", lp)
             tw = lp[:-4] + "_7.tex"                      # Look7: the same fill on the BC7 twin (written last: lm7_fresh)
             if os.path.exists(tw):
                 t7, _ = fill_lightmap(open(tw, "rb").read(), hit)
-                with open(tw + ".tmp", "wb") as f:
+                with lpcio.open(tw, "wb") as f:
                     f.write(t7)
-                os.replace(tw + ".tmp", tw)
     if not dry:
         os.makedirs(os.path.dirname(rp), exist_ok=True)
-        with open(rp + ".tmp", "w") as f:
+        with lpcio.open(rp, "w") as f:
             json.dump(rep, f, indent=1)
-        os.replace(rp + ".tmp", rp)
     return rep
 
 

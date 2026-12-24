@@ -34,6 +34,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio  # noqa: E402
 import mtlib  # noqa: E402
 
 B = chr(92)
@@ -200,9 +201,8 @@ def water(out, dry, log):
 def write(out, rel, data):
     path = os.path.join(out, *rel.split(B))
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".tmp", "wb") as f:   # a new file (never written through a hard link into game\LP2)
+    with lpcio.open(path, "wb") as f:   # a new file (never written through a hard link into game\LP2)
         f.write(data)
-    os.replace(path + ".tmp", path)
 
 
 def main():

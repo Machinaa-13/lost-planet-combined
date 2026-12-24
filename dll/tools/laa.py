@@ -5,6 +5,7 @@ Only the PE header's Characteristics word changes, plus the optional-header chec
 
 Usage: python laa.py <exe> [on|off|show]
 """
+import os
 import struct
 import sys
 
@@ -42,7 +43,10 @@ def main():
         return
     struct.pack_into("<H", data, ch_off, want)
     struct.pack_into("<I", data, csum_off, pe_checksum(data, csum_off))
-    open(path, "wb").write(data)
+    # a new file, swapped in: game\\LP2's LP2DX11.exe is one file with every test copy's (hard links; Turbo3 2026-12-24)
+    with open(path + ".new", "wb") as f:
+        f.write(data)
+    os.replace(path + ".new", path)
     print("%s: LAA %s (characteristics 0x%04x -> 0x%04x)" % (path, mode, ch, want))
 
 

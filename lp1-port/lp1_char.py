@@ -56,6 +56,7 @@ How the game builds a human (notes\\customization.md): four part models hd/bd/bk
 import collections, json, math, os, shutil, struct, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_geo, lp1_tex, stage_mod, lp1_shade
 
 SRC1 = os.path.join(mtlib.ROOT, "source-files", "LP1")
@@ -1095,10 +1096,8 @@ def write_new(path, data, stamp):
                 return False
         backup_existing(path, stamp)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "wb") as f:
+    with lpcio.open(path, "wb") as f:
         f.write(data)
-    os.replace(tmp, path)
     return True
 
 

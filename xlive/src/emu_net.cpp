@@ -32,14 +32,19 @@ IPlatform* P() {
                  : g_cfg.backend == Backend::Steam ? CreateSteamPlatform() : nullptr;
     if (!p) {
         Logf("emu: backend %s not available in this build", g_cfg.backend == Backend::Steam ? "Steam" : "?");
+        NetStatus("fail", "no_steam_build", "this xlive.dll was built without the Steamworks SDK");
         return nullptr;
     }
     if (!p->Init()) {
         Logf("emu: %s platform failed to start; network features report 'no network'", p->Name());
+        char st[16] = {};
+        GetEnvironmentVariableA("LPC_NET_STATUS", st, sizeof(st));   // the platform's Init names its own reason
+        if (strncmp(st, "fail|", 5)) NetStatus("fail", "start", p->Name());
         delete p;
         return nullptr;
     }
     g_plat = p;
+    NetStatus("ok", p->Name(), p->SelfName().c_str());
     XNADDR x;
     SelfXnAddr(&x);
     Logf("emu: %s platform up. self id %016llx name '%s' xnaddr %s xuid %016llx", p->Name(), p->SelfId(),

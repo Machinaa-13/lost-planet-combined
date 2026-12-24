@@ -23,6 +23,7 @@ the file as the fallback for an older DLL.
 import json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_demo
 
 B = "\\"
@@ -165,10 +166,8 @@ def main(argv):
             continue
         p = os.path.join(d, "fog.txt")
         body = ("# LP1 fog keys of %s (lp1_demo_fog.py; src\\lp1\\lp1_demofog.cpp)\n" % n) + "\n".join(lines) + "\n"
-        tmp = p + ".tmp"
-        with open(tmp, "w", newline="\n") as f:
+        with lpcio.open(p, "w", newline="\n") as f:
             f.write(body)
-        os.replace(tmp, p)   # a new file identity: never write through a hard link into another copy
         print("%s: %d fog keys -> %s" % (n, len(lines), p))
         # the demo's grade: Cine8 2026-11-26: LP1's own level correct per frame (lp1_demo_grade.py; the same text
         # lp1_demo.py build writes)
@@ -176,9 +175,8 @@ def main(argv):
         txt = lp1_demo_grade.look_text(n)
         if txt:
             p = os.path.join(d, "lp1_look.txt")
-            with open(p + ".tmp", "w", newline="\n") as f:
+            with lpcio.open(p, "w", newline="\n") as f:
                 f.write(txt)
-            os.replace(p + ".tmp", p)
             print("%s: grade -> %s" % (n, p))
     return 0
 

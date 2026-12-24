@@ -36,6 +36,7 @@ type 0x39 in LP1 and 0x80 in LP2; class ids are LP1 (MT19937) vs LP2 (CRC32) has
 import collections, hashlib, json, math, os, struct, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_lmt, lp1_shade
 
 B = "\\"
@@ -1304,10 +1305,8 @@ def set_moves(s, i):
 
 def write(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "wb") as f:
+    with lpcio.open(path, "wb") as f:
         f.write(data)
-    os.replace(tmp, path)          # new file + rename: game copies hard-link generated files
 
 
 def build(name, models_done):

@@ -24,6 +24,7 @@ Output: an ini, numbers only (no Capcom bytes)."""
 import argparse, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio  # noqa: E402
 import mtlib  # noqa: E402
 
 EXE = mtlib.LP1_EXE
@@ -155,10 +156,8 @@ def main():
     if not a.dry:
         os.makedirs(a.out, exist_ok=True)
         p = os.path.join(a.out, "lp1_loadout.ini")
-        tmp = p + ".tmp"
-        with open(tmp, "w", newline="\r\n") as f:   # a new file + replace: a test copy's hard-linked old one stays untouched
+        with lpcio.open(p, "w", newline="\r\n") as f:   # a new file + replace: a test copy's hard-linked old one stays untouched
             f.write(text)
-        os.replace(tmp, p)
         print("wrote", p)
 
 

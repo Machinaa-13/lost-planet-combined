@@ -19,6 +19,7 @@ LP2 v0x87 header (LP2DX11.exe rTexture load 0x00544870 accepts 0x85/0x86/0x87):
 LP2 mip chains stop at 32 px (1024 -> 6 levels); we keep the same rule.
 """
 import math, os, struct, sys
+import lpcio
 
 # LP2 format codes, inferred from LP2 samples by size-per-pixel, block contents and name suffix
 # (19/23/25/31/32 cover every scenery texture in aArea_1_01). Ask the main session to confirm against the
@@ -237,5 +238,5 @@ if __name__ == "__main__":
     # python lp1_tex.py in.tex out.tex   (raw LP1 rTexture file -> LP2 file)
     src, dst = sys.argv[1], sys.argv[2]
     out, info = convert(open(src, "rb").read(), os.path.basename(src))
-    open(dst, "wb").write(out)
+    lpcio.write(dst, out)
     print(info, parse_lp2(out))
