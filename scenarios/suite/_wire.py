@@ -5,7 +5,6 @@ import time
 SOLDIERS = ("uHm40", "uHm42", "uHm43")
 WIRE = tuple((0, a) for a in range(0x42, 0x4A))      # fire, hang, reel, end
 HANG = ((0, 0x42), (0, 0x43), (0, 0x44), (0, 0x47))  # on the wire
-START = ((2, 0xB4), (2, 0xB5), (2, 0xB6))            # landing and the end of the start script: not a fight yet
 
 
 def u32(s, a):
@@ -26,8 +25,8 @@ def soldiers(s):
 
 
 def fights(h):
-    """shoots (status 0x400, out of act 0 too) or makes a fighting move (act mode 2, not the landing)"""
-    return h["shoots"] or (h["act"][0] == 2 and h["act"] not in START)
+    """shoots (status 0x400). Act mode 2 is no sign of it: (2, 0x10) / (2, 0x11) are idle gestures"""
+    return h["shoots"]
 
 
 def descend(s, stage, stand, group, count, shoot=False):
