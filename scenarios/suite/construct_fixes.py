@@ -110,12 +110,13 @@ def run(s):
     s.ok("construct", "new")
     s.ok("construct", "place", "spawn", 0, 0, -600, 0)
     s.ok("construct", "place", "killzone", 0, 0, -600, 0)
+    k0 = st(s).get("zone_kills", 0)   # Turbo3 2026-12-23: it counts since the game started: construct_zones before this left 3
     r = s.ok("construct", "play", "nobake")
     s.sleep(4.5)
     a = st(s)
     s.check("a kill zone over the spawn: sent back at most twice in 4.5 s (not every frame), and told why",
-            a.get("zone_kills", 99) <= 2 and ("kill zone" in str(r) or "kill zone" in a.get("toast", "").lower()),
-            kills=a.get("zone_kills"), toast=a.get("toast"), play=r.get("where", r))
+            a.get("zone_kills", 99) - k0 <= 2 and ("kill zone" in str(r) or "kill zone" in a.get("toast", "").lower()),
+            kills=a.get("zone_kills", 0) - k0, toast=a.get("toast"), play=r.get("where", r))
     s.ok("construct", "edit")
 
     # --- leave Construct from the map settings (27)

@@ -52,7 +52,7 @@ LOOK_LUM = {"s102": 1.44, "s105": 1.68, "s106": 1.75, "s121": 3.0, "s123": 2.5, 
 #   rig, which LP1 doesn't have) stays at 0.3: player mean luma 0.82-1.06 x LP1's at those views
 #   (work\scratch\lumen4\sweep3).
 LOOK_EXTRA = {
-    "s223": dict(charlight=(0.3, 1.0)),
+    "s223": dict(charlight=(0.0, 1.0)),   # Look9 2026-12-23: rig 0 as s104; Wayne closer to LP1 in 5 of 5 views
     # Lumen4 2026-11-24: Mission 1 the same way: LP1's player is a dark silhouette in s104's blizzard and s111's caves,
     #   ours at rig 1 was lit pale (s111 start 2.4 x LP1's mean luma, 0.9 x at 0.3; crops scratch\lumen4\crops104 / 111)
     # Lumen13 2026-12-02: s104's garage lamps bloom as LP1's (LP1 s104 bloom threshold 0.8, soft knee: big white halos
@@ -63,8 +63,10 @@ LOOK_EXTRA = {
     #   uPlanetEffectField per lamp; hiding it in real LP1 leaves a plain grey grille), now converted at the lamps
     #   (lp1_effects GENERATOR_POINTS). LP1's own tone-map bloom adds almost nothing in the garage (r14 / r15 / r17 bloom
     #   on - off: mean +0.06 levels, p99 +3), so no LP2 bloom on s104 (and no lamp lightmap gain, stage_mod).
-    "s104": dict(charlight=(0.3, 1.0)),
-    "s111": dict(bloom=(0.8, 1.2, 1.2, 1.2), charlight=(0.3, 1.0)),
+    # Look9 2026-12-23: rig 0 = LP1's rule (LP1 has no such rig). The 0.3 stood in for LP1's own lights at a quarter of
+    #   their value; at full value (env_mod LIGHT_SCALE 1.0) Wayne was near white in the garage, where LP1 has him near black.
+    "s104": dict(charlight=(0.0, 1.0)),
+    "s111": dict(bloom=(0.8, 1.2, 1.2, 1.2), charlight=(0.0, 1.0)),   # Look9 2026-12-23: rig 0; closer by eye in 3 of 3 views, by box mean in 1
 }
 
 
@@ -105,18 +107,43 @@ ADAPT_STRENGTH = {"s104": 1.0, "s223": 0.25, "s111": 1.0}
 ADAPT_STRENGTH_DEFAULT = 0.5   # Mission 2 (not reviewed with the adaptation on): half LP1's swing, as s104
 
 
-# Look8 2026-12-22: TEST, off ([LP1Look] LP1Exposure=1 loads lp1_look_exp.txt): LP1's exposure formula outside instead of the
-# fitted pre curve. LP1's tone map (XfFilter 0x65c48, flags 0x1D) is x (1 + x W) / (1 + x), x = picture x mMiddleGray /
-# La, La = the average of the per-pixel luminance clamped to mMinLimit..mMaxLimit over the whole picture (0x45e2c,
-# 0x473f4), W = 1 / max^2 = 1 at mMaxLimit 1.0: linear, clipped by the level correct. exposure = unit x gray / clamp(mc /
-# M, floor, 1) with LP2's centre weight at 0. Clear weather, 10 s104 spots: right within 6 % (sunlit snow 183 / 226 / 251
-# in LP1, ours 177 / 229 / 254, fitted look 255 / 255 / 255). Snowfall, 32 outside route views: 11-23 levels too dark,
-# mean distance 25-31 against the fitted look's 16. Not understood yet (brighter haze puffs x1.21 did not help): off.
-LP1_EXPOSURE = {"s104": dict(unit=2.32, mc=1.0, floor=0.44)}
-LP1_EXPOSURE_XS = [0.0, 0.04, 0.1, 0.2, 0.35, 0.55, 0.8334, 1.0]   # 0.8334 = LP1's clip (inWhite 150 / outWhite 180)
+# Look8 2026-12-22 / Look9 2026-12-23: LP1's own exposure and curve, on by default ([LP1Look] LP1Exposure=0 = the fitted
+# curves of lp1_look.txt); lp1_look_exp.txt. All of it measured in real LP1 (s104, effects removed, uToneMapFilter poked:
+# manual and pinned exposures 1 / 0.85 / 0.7 / 0.55, no picture noise; work\scratch\look9\tm_lp1.py, gs3.py):
+#   - exposure = 0.6 / La, La = the LOGARITHMIC average of the picture with every pixel limited to 0.35..1 first (shader
+#     0x46a50 / 0x473f4). A natural picture is pixel for pixel the one pinned at La. The tone map itself is linear (W = 1).
+#   - behind it LP1 does not clip at 180 / 150 x 1.2 as its level correct reads: it rolls off to white (LP1_CURVE; the same
+#     curve explains all pins of three views, rms 0.6 / 0.6 / 1.1 levels in R / G / B). Where the roll-off is computed was
+#     not found in the code. A hard clip gave twice LP1's pure white.
+#   - meter: La = average(0.670 x light), +- 2.2 % over 13 views (light = LP1_CURVE's axis at La 1, / 0.6). Ours read 2 %
+#     less than LP1 at the same 12 cameras, so 0.687 here (then -3..+4 % per view).
+# unit = Lumen2's exposure ratio of the two games (2.48, scenery at 1.2) x 1.2; LP1_CURVE_GAIN = LP1's light / ours at the
+# same exposure (median of 12 views, look9\la10.py). mc (only without a compute shader) = La x our M, median of 15 views.
+LP1_EXPOSURE = {"s104": dict(unit=2.976, mc=1.078, meter=0.687)}
+LP1_CURVE_GAIN = (0.999, 1.118, 1.161)
+LP1_CURVE_U = [0.0, 0.06, 0.12, 0.18, 0.26, 0.34, 0.42, 0.5, 0.58, 0.66, 0.74, 0.82, 0.9, 0.98, 1.06, 1.14, 1.22, 1.3]
+LP1_CURVE = (      # light -> LP1's displayed level, R / G / B
+    [0.0, 0.9, 4.6, 13.0, 26.7, 44.4, 65.9, 89.9, 116.1, 143.2, 170.6, 195.4, 217.7, 236.4, 249.7, 255.0, 255.0, 255.0],
+    [0.0, 3.5, 10.2, 19.6, 35.2, 53.7, 74.2, 96.0, 118.5, 140.9, 163.2, 184.5, 203.5, 220.0, 234.1, 245.0, 252.3, 255.0],
+    [0.0, 4.8, 13.1, 23.9, 40.6, 59.9, 80.0, 101.4, 122.9, 143.7, 164.2, 183.6, 201.5, 216.2, 230.4, 240.7, 248.7, 255.0])
+LP1_CURVE_MAX = 1.25      # LP2's curve ends at 1: LP1 is white only here, so the exposure is divided by it
+# LP2's curve is straight between 8 points: these positions miss LP1_CURVE least (1.8 levels at most)
+LP1_EXPOSURE_XS = [0.0, 0.0857, 0.2199, 0.3709, 0.6051, 0.7526, 0.8632, 1.0]
+LP1_EXPOSURE_XS_W = [0.0, 0.04, 0.1, 0.2, 0.35, 0.55, 0.8334, 1.0]   # the points w_out_lp1exp was measured at
 # LP1's uShadow mShadowColor (rgb, a): ground in cast shadow = lit x (1 - a) + rgb x a. LP2 used min(light map, ambient)
 # instead: near-black shadows (s104 22 / 48 / 60, LP1 67 / 109 / 146). s111 has its shadows off (stage flag).
 LP1_SHADOW_STAGES = ("s104",)
+
+
+# Look9 2026-12-23: scenery with LP1's own light-map scale (stage_mod.LP1_OWN_LM_STAGES) is 1.2 darker than the one the
+# fits were made on: the same picture needs 1.2 x the exposure, and M (the inverse of the picture's average) reads 1.2 x.
+# Only for looks fitted on the old light (own list, so a stage can join LP1_OWN_LM_STAGES without this: s111, Hive10).
+LP1_OWN_LIGHT_LOOK = {"s104"}
+
+
+def own_light(stage):
+    sm = env_mod.stage_mod
+    return sm.TEMPLATE_LM_SCALE if stage in sm.LP1_OWN_LM_STAGES and stage in LP1_OWN_LIGHT_LOOK else 1.0
 
 
 def adapt_line(stage, lum):
@@ -137,10 +164,16 @@ def adapt_line(stage, lum):
     if not mref:   # no M measured in ours: no adaptation (a guessed Mref would shift the whole stage)
         return None
     k_line = k * ADAPT_STRENGTH.get(stage, ADAPT_STRENGTH_DEFAULT)   # the clamp points stay LP1's (where La meets its limits)
-    return "adapt %g %g %g %g %g" % (round(k_line, 3), round(mref, 3), round(lo, 3), round(hi, 3), ADAPT_TAU)
+    o = own_light(stage)
+    return "adapt %g %g %g %g %g" % (round(k_line, 3), round(mref * o, 3), round(lo * o, 3), round(hi * o, 3), ADAPT_TAU)
 
 
 def stage_lum(stage, fit):
+    lum = _fit_lum(stage, fit)
+    return lum and round(lum * own_light(stage), 4)
+
+
+def _fit_lum(stage, fit):
     if stage in LOOK_LUM:   # Lumen3 2026-11-08: the look's own exposure wins over the Filter data's (s104)
         return LOOK_LUM[stage]
     if stage in env_mod.EXPOSURE_FIX:
@@ -197,16 +230,33 @@ def with_lp1_grade(fit):
     return f
 
 
+def balanced(curve, xs):
+    """heights at xs for the straight pieces that miss curve least (least squares; the two ends exact)"""
+    import numpy as np
+    x = np.linspace(xs[0], xs[-1], 2000)
+    base = np.stack([np.interp(x, xs, row) for row in np.eye(len(xs))], 1)
+    y = np.array([curve(q) for q in xs])
+    fixed = [0, len(xs) - 1]
+    free = [i for i in range(len(xs)) if i not in fixed]
+    want = np.array([curve(q) for q in x]) - base[:, fixed] @ y[fixed]
+    y[free] = np.linalg.lstsq(base[:, free], want, rcond=None)[0]
+    return [float(min(1.0, max(0.0, q))) for q in y]
+
+
+def lp1_curve(c, x):
+    """LP1's displayed level (0..1) for our exposed light x (1 = LP1_CURVE_MAX)"""
+    return interp(x * LP1_CURVE_MAX * LP1_CURVE_GAIN[c], LP1_CURVE_U, LP1_CURVE[c]) / 255
+
+
 def with_lp1_exposure(fit):
-    """the outside curve = LP1's level correct alone; the inside curves as they are, at the new x points"""
-    lc, old, xs = fit["lp1grade"]["lc"], fit.get("xs", XS), LP1_EXPOSURE_XS
+    """LP1's measured curve, inside as outside: LP1 has one curve and one exposure rule for the whole stage"""
+    old, xs = fit.get("xs", XS), LP1_EXPOSURE_XS
     f = dict(fit, xs=xs)
-    f["out"] = [[min(1.0, lc_eval(lc, c, x)) for x in xs] for c in range(3)]
-    f["inside"] = [[interp(x, old, ys) for x in xs] for ys in fit["inside"]]
+    f["out"] = f["inside"] = [balanced(lambda x: lp1_curve(c, x), xs) for c in range(3)]
     if fit.get("w_in"):
         f["w_in"] = rebin(fit["w_in"], old, xs)
     if fit.get("w_out_lp1exp"):
-        f["w_out"] = fit["w_out_lp1exp"]
+        f["w_out"] = rebin(fit["w_out_lp1exp"], [w / LP1_CURVE_MAX for w in LP1_EXPOSURE_XS_W], xs)
     elif fit.get("w_out"):
         f["w_out"] = rebin(fit["w_out"], old, xs)
     return f
@@ -235,7 +285,12 @@ def text(stage, fit, identity=False, test_exp=False):
         lines.append(al)
     if exp:   # Look8 2026-12-22
         x = LP1_EXPOSURE[stage]
-        lines.append("lp1exp %g %.4g %.4g %.4g %g" % (x["unit"], tm["mMiddleGray"], max(x["floor"], tm["mMinLimit"]), tm["mMaxLimit"], x["mc"]))
+        lines.append("lp1exp %g %.4g %.4g %.4g %g" % (x["unit"] / LP1_CURVE_MAX, tm["mMiddleGray"], tm["mMinLimit"], tm["mMaxLimit"], x["mc"]))
+        # Look9 2026-12-23: LP1's average (lp1_meter.cpp) instead of LP2's; the last number divides the picture in lp1exp's
+        # units: LP1's meter factor, undone for LP1_CURVE_MAX, our light's gain weighted as the luminance. lp1exp's mc only
+        # counts without a compute shader.
+        gain = sum(w * k for w, k in zip((0.2125, 0.7154, 0.0721), LP1_CURVE_GAIN))
+        lines.append("lp1meter %.4g %.4g %.4g" % (tm["mMinLimit"], tm["mMaxLimit"], 1 / (x["meter"] * gain * LP1_CURVE_MAX)))
     if stage in LP1_SHADOW_STAGES and not identity:
         sc = (env_mod.lp1_env(stage).get("shadow") or {}).get("color")
         if sc:

@@ -64,7 +64,7 @@ def share(s, shade, sun):
 def run(s, views=None, closer=("tanks", "tank_legs")):
     s.party(False); s.cleanups.append(lambda: s.party(True))
     s.warp("lp1 104")
-    s.call("notarget", "on"); s.cleanups.append(lambda: s.call("notarget", "off"))
+    s.call("cheat", "notarget", "on"); s.cleanups.append(lambda: s.call("cheat", "notarget", "off"))
     s.ini("LP1Look.FilterGamma", 1); s.ini("LP1Look.FilterSaturation", 1); s.ini("LP1Look.LP1Shadow", 1)
     s.write("cfg.fov", 50); s.write("shot.hideHud", 1)
     for n, (pos, yaw, shade, sun, lp1, lp1share) in (views or VIEWS).items():

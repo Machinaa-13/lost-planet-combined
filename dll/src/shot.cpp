@@ -25,8 +25,9 @@ static void Encode(ShotJob* job) {
     IWICBitmapEncoder* enc = nullptr;
     IWICBitmapFrameEncode* fr = nullptr;
     bool ok = false;
+    const std::wstring part = job->path + L".part";   // renamed when complete: nobody ever reads half a PNG (Turbo3 2026-12-23)
     if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&f))) &&
-        SUCCEEDED(f->CreateStream(&st)) && SUCCEEDED(st->InitializeFromFilename(job->path.c_str(), GENERIC_WRITE)) &&
+        SUCCEEDED(f->CreateStream(&st)) && SUCCEEDED(st->InitializeFromFilename(part.c_str(), GENERIC_WRITE)) &&
         SUCCEEDED(f->CreateEncoder(GUID_ContainerFormatPng, nullptr, &enc)) &&
         SUCCEEDED(enc->Initialize(st, WICBitmapEncoderNoCache)) && SUCCEEDED(enc->CreateNewFrame(&fr, nullptr)) &&
         SUCCEEDED(fr->Initialize(nullptr)) && SUCCEEDED(fr->SetSize(job->w, job->h))) {
@@ -40,6 +41,8 @@ static void Encode(ShotJob* job) {
     if (st) st->Release();
     if (f) f->Release();
     if (SUCCEEDED(co)) CoUninitialize();
+    if (ok) ok = MoveFileExW(part.c_str(), job->path.c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
+    if (!ok) DeleteFileW(part.c_str());
     if (!ok) Log("shot: writing the PNG failed: %ls", job->path.c_str());
     delete job;
 }
@@ -137,6 +140,15 @@ static void Capture(IDXGISwapChain* sc) {
                                t.wMinute, t.wSecond, stage.c_str(), scene ? scene : "none");
                     if (!g_burstTag.empty())  // Flake 2026-11-04: burst frames get their own numbered names
                         swprintf_s(name, L"%ls_%02d.png", g_burstTag.c_str(), g_burstIdx);
+                    // Turbo3 2026-12-23: a second shot in the same second gets _2, _3 ... (it used to overwrite the first)
+                    static std::wstring lastBase;
+                    static int sameName;
+                    sameName = lastBase == name ? sameName + 1 : 1;
+                    lastBase = name;
+                    if (sameName > 1) {
+                        name[wcslen(name) - 4] = 0;   // ".png"
+                        swprintf_s(name, L"%ls_%d.png", std::wstring(name).c_str(), sameName);
+                    }
                     job->path = g_gameDir + L"\\shots\\" + name;
                     g_lastName = name;
                     float p[3];

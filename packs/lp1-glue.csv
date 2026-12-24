@@ -61,7 +61,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00c7acc0,uWeapon::needsAmmo,297,5,1,high,class uWeapon (subsystem_classes.csv),hooked src/lp1/lp1_pickups.cpp
 0x00c7ce40,uWeapon::spendShot,148,5,1,high,class uWeapon (subsystem_classes.csv),hooked src/lp1/lp1_bandero.cpp;src/lp1/lp1_nades.cpp;src/lp1/lp1_pickups.cpp
 0x00df11a0,uShell01::vfunc_52_setup,3528,5,15,high,class uShell01 (subsystem_classes.csv),hooked src/lp1/lp1_tough.cpp
-0x00f81550,cObjSetControl::createFromRecord,1047,5,5,high,class cObjSetControl (class rule),calls src/lp1/lp1_squad.cpp
+0x00f81550,cObjSetControl::createFromRecord,1047,5,5,high,class cObjSetControl (class rule),calls src/lp1/lp1_chars.cpp;src/lp1/lp1_squad.cpp
 0x00f83db0,cObjSetControl::spawnVs,691,5,16,high,class cObjSetControl (class rule),calls src/dev/spawn.cpp;src/lp1/lp1_match.cpp
 0x00540eb0,cMaterialStandard::set_UVOffset0,223,4,0,high,class cMaterialStandard (subsystem_classes.csv),calls src/lp1/lp1_interior.cpp
 0x00577060,sSound::requestSeAt,44,4,1,high,class sSound (class rule),hooked src/dev/construct_fx.cpp;src/dev/construct_fx.h;src/dev/tracer.cpp;src/lp1/lp1_cuelog.cpp;src/lp1/lp1_doorsfx.cpp;src/lp1/lp1_objsfx.cpp;src/lp1/lp1_unitsfx.cpp;src/lp1/lp1_wp03.cpp
@@ -78,6 +78,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00b17900,uHmGenerator::loadResource,186,4,4,high,class uHmGenerator (subsystem_classes.csv),calls src/lp1/lp1_akteng.cpp
 0x00b196e0,uVitalSuit::vfunc_336_walkStep2,780,4,3,high,class uVitalSuit (class rule),calls src/lp1/lp1_vsmove.cpp
 0x00b290a0,uVitalSuit::vfunc_335_walkStep1,2282,4,6,high,class uVitalSuit (class rule),calls src/lp1/lp1_vsmove.cpp
+0x00c3fee0,uHuman::createCustomParts,511,4,7,high,class uHuman (subsystem_classes.csv),calls src/lp1/lp1_chars.cpp
 0x00c7aa20,uWeapon::addBullets,505,4,0,high,class uWeapon (subsystem_classes.csv),hooked src/lp1/lp1_bandero.cpp;src/lp1/lp1_pickups.cpp
 0x00f825c0,cObjSetControl::spawnHm,368,4,9,high,class cObjSetControl (class rule),calls src/dev/spawn.cpp;src/lp1/lp1_match.cpp;src/lp1/lp1_squad.cpp
 0x00fb8ea0,cTraceManager::startPath,463,4,2,high,class cTraceManager (class rule),calls src/lp1/lp1_akai.cpp
@@ -103,6 +104,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x0057ad10,sSound::streamStopCommand,471,2,0,high,class sSound (class rule),calls src/lp1/lp1_voice.cpp
 0x0057b680,sSound::streamLevelCommand,1419,2,1,high,class sSound (class rule),calls src/lp1/lp1_voice.cpp
 0x005f7840,uEffect::drawType0,5467,2,11,high,class uEffect (class rule),hooked src/lp1/lp1_fx.cpp
+0x00670a40,sShader2::findShader,209,2,6,high,class sShader2 (subsystem_classes.csv),calls src/lp1/lp1_demoshadow.cpp
 0x00763230,rNavigationMesh::loadMesh,2551,2,11,high,class rNavigationMesh (subsystem_classes.csv),calls src/lp1/lp1_grapple.cpp
 0x007d89e0,sAreaSet::flagGroupUnitsDeleted,557,2,11,high,class sAreaSet (subsystem_classes.csv),calls src/lp1/lp1_ak10.cpp;src/lp1/mission.cpp
 0x007d8ea0,sAreaSet::deleteGroup,166,2,4,high,class sAreaSet (subsystem_classes.csv),calls src/lp1/lp1_ak10.cpp;src/lp1/mission.cpp
@@ -188,6 +190,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00a860d0,uAk31::actRelease,90,1,1,high,class uAk31 (subsystem_classes.csv),calls src/lp1/lp1_akrid.cpp
 0x00b24360,uHuman::rideInCameraMotion,774,1,1,high,class uHuman (subsystem_classes.csv),hooked src/lp1/lp1_vsboard.cpp
 0x00b2a290,uVitalSuit::vfunc_598_playWalkMotions,1433,1,0,high,class uVitalSuit (class rule),calls src/lp1/lp1_vsmove.cpp
+0x00c401c0,uHuman::createPartsForModel,5921,1,2,high,class uHuman (subsystem_classes.csv),hooked src/lp1/lp1_chars.cpp
 0x00c47ec0,uHuman::reloadOnFoot,1046,1,3,high,class uHuman (subsystem_classes.csv),calls src/lp1/lp1_bandero.cpp
 0x00c482f0,uHuman::reloadMounted,522,1,1,high,class uHuman (subsystem_classes.csv),calls src/feel/reloadcancel.cpp;src/lp1/lp1_bandero.cpp
 0x00c48720,uHuman::reloadVariantC,526,1,1,high,class uHuman (subsystem_classes.csv),calls src/feel/reloadcancel.cpp;src/lp1/lp1_bandero.cpp
@@ -233,6 +236,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x008068f0,sHavok::contactPointAdded,1147,0,3,high,class sHavok (class rule),calls src/lp1/lp1_unitsfx.cpp
 0x00806d70,sPlanetHavok::onContact,1103,0,3,high,class sPlanetHavok (class rule),calls src/lp1/lp1_unitsfx.cpp
 0x0082d360,sPlanet2Sound::seVoiceWallCallback,205,0,4,high,class sPlanet2Sound (class rule),calls src/lp1/lp1_cuelog.cpp
+0x00863310,sPlanetResource::vfunc_11_getResource,55,0,2,high,class sPlanetResource (subsystem_classes.csv),calls src/lp1/lp1_chars.cpp
 0x0087cf70,aArea_TUTOREAL_07::getDTI,6,0,0,high,class aArea_TUTOREAL_07 (subsystem_classes.csv),calls src/lp1/lp1_doorlamps.cpp;src/lp1/lp1_doorsfx.cpp
 0x008839a0,aArea_TUTOREAL_47::MyDTI::newInstance,48,0,2,high,class aArea_TUTOREAL_47::MyDTI (outer class),calls src/lp1/lp1_doors.cpp;src/lp1/lp1_final.cpp
 0x00889360,aArea_1_08::vfunc_07_update,1445,0,18,high,class aArea_1_08 (subsystem_classes.csv),hooked src/dev/construct_profile.cpp;src/lp1_area_script.cpp
@@ -331,7 +335,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00c9fce0,uWp15::vfunc_382_getMaxAmmo,114,0,1,high,class uWp15 (subsystem_classes.csv),hooked src/lp1/lp1_nades.cpp
 0x00c9fd70,uWp15::vfunc_383_getAmmoPerShot,114,0,1,high,class uWp15 (subsystem_classes.csv),hooked src/lp1/lp1_nades.cpp
 0x00ca89d0,uWeapon::vfunc_53,5,0,1,high,class uWeapon (subsystem_classes.csv),hooked src/lp1/lp1_vsmodels.cpp
-0x00cb2ab0,uWp49::vfunc_88,899,0,6,high,class uWp49 (subsystem_classes.csv),calls src/lp1/lp1_greeneye.cpp
+0x00cb2ab0,uWp49::vfunc_88_followHolder,899,0,6,high,class uWp49 (subsystem_classes.csv),calls src/lp1/lp1_greeneye.cpp
 0x00cb2e40,uWp49::dtor,97,0,4,high,class uWp49 (subsystem_classes.csv),calls src/lp1/lp1_casings.cpp
 0x00cbf520,uWp66::getDTI,6,0,0,high,class uWp66 (subsystem_classes.csv),calls src/lp1/lp1_attackwin.cpp
 0x00cc5000,uWpCategory::vfunc_358_cartridge,87,0,0,high,class uWpCategory (subsystem_classes.csv),hooked src/lp1/lp1_casings.cpp
@@ -394,6 +398,8 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x009db4c0,uFighter::vfunc_65_collectBtnActs,5406,0,14,medium,vtables of 3 classes (uFighter),calls src/lp1/lp1_pickups.cpp;src/lp1/lp1_squaddrop.cpp
 0x009c4790,uCharacterBase::canSee,378,11,2,low,10 of 11 callers are AI,calls src/lp1/lp1_squad.cpp;src/party.cpp
 0x00d0c870,spawnCartridge,205,6,2,low,4 known callers are Weapons,calls src/lp1/lp1_casings.cpp
+0x00557920,cShadow::drawShadowCast,398,5,6,low,job 02: all 5 callers are Rendering,hooked src/lp1/lp1_demoshadow.cpp
+0x005584c0,shadowReceivePass,102,5,3,low,job 02: all 5 callers are Rendering,hooked src/lp1/lp1_demoshadow.cpp
 0x008d8150,uControl::createByKind,63,5,2,low,4 of 5 callers are Stage objects (uOm),calls src/lp1/lp1_squad.cpp
 0x009c29f0,uCharacterBase::dropItemBoxes,288,5,3,low,3 known callers are Enemy,hooked src/lp1/lp1_akteng.cpp
 0x00f74360,cInfoGame::scaleSenseRange,7,5,0,low,2 known callers are AI,hooked src/lp1/lp1_difficulty.cpp
@@ -442,7 +448,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00ff9cd0,netIsSyncPhaseDone,66,13,2,shared,called from 3 systems,calls src/lp1/lp1_coop.cpp
 0x007e1210,sGameManager::requestEnemySet,117,11,2,shared,called from 3 systems,calls src/lp1/mission.cpp
 0x00ce3c70,spawnTEngPickup,361,10,2,shared,called from 4 systems,hooked src/lp1/lp1_akteng.cpp;src/lp1/lp1_greeneye.cpp
-0x0081f600,sGameManager::getPresetPartCode,110,9,1,shared,called from 4 systems,hooked src/lp1/lp1_chars.cpp
+0x0081f600,sGameManager::getPresetPartCode,110,9,1,shared,called from 5 systems,hooked src/lp1/lp1_chars.cpp
 0x009b5a00,uCharacterBase::turnTowardsImpl,130,7,1,shared,called from 2 systems,calls src/lp1/lp1_vsmove.cpp
 0x009b5ec0,uCharacterBase::setRideReservedVs,17,6,0,shared,called from 2 systems,calls src/lp1/lp1_doors.cpp
 0x007e4d30,playSchedulerUnit,153,5,6,shared,called from 2 systems,calls src/lp1/lp1_demo.cpp
@@ -466,7 +472,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x007cb0e0,cGlobalProperty::getDTI,6,0,0,,,calls src/lp1/lp1_unitsfx.cpp
 0x00871d90,sSlipDamageManager::MyDTI::newInstance,76,0,2,,,calls src/lp1/lp1_tengland.cpp
 0x008794d0,areaEventSchedulerSet,94,0,1,,,calls src/lp1/lp1_demo.cpp
-0x008c2000,uPlanetModel::MyDTI::newInstance,34,0,2,,,calls src/dev/construct_kit.cpp;src/lp1/lp1_crumble_live.cpp
+0x008c2000,uPlanetModel::MyDTI::newInstance,34,0,2,,,calls src/dev/construct_kit.cpp;src/lp1/lp1_crumble_live.cpp;src/lp1/lp1_doors.cpp
 0x008cd2a0,uCharacterBase::vfunc_116,8,0,0,,,calls src/lp1/lp1_vsmove.cpp
 0x0099d0f0,uTeamAI::update,805,0,1,,,calls src/lp1/lp1_squad.cpp
 0x009b7c40,uCharacterBase::vfunc_332_footstepSe,1350,0,8,,,hooked src/lp1/lp1_fxtwin.cpp;src/lp1/lp1_snowfeel.cpp;src/lp1/lp1_unitsfx.cpp

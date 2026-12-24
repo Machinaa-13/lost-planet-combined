@@ -18,6 +18,7 @@ namespace ui { void HudReloadSettings(); }  // HudScale2 2026-12-24: [UI] Hud* k
 #include "../dev/bgcopy.h"   // Gate 2026-11-06: background copies (input.*)
 #include "../lp1/lp1_difficulty.h"  // Diff1 2026-12-09: lp1.diff* fields
 #include "../lp1/lp1_attackwin.h"  // AttackWin 2026-12-23: lp1.attack* fields
+#include "../lp1/lp1_enemylife.h"  // EnemyLife 2026-12-23: lp1.enemyLife* fields
 #include "../lp1/lp1_demo.h"        // Diff3 2026-12-22: lp1.demoSkip* (cut-scene skip keys, test input)
 #include "../lp1/lp1_hints.h"  // Hint 2026-11-24: lp1.hint*
 #include "../ui/ui.h"          // Hint 2026-11-24: ui.capturing
@@ -42,6 +43,7 @@ bool GetLm7_on(double* v) { return Lp1Lm7DoorGet("on", v); }
 bool SetLm7_on(double v) { return Lp1Lm7DoorSet(v); }
 bool GetLm7_hits(double* v) { return Lp1Lm7DoorGet("hits", v); }
 bool GetLm7_lines(double* v) { return Lp1Lm7DoorGet("lines", v); }
+bool GetLm7_failed(double* v) { return Lp1Lm7DoorGet("failed", v); }
 bool Lp1SeaDoorGet(const char* name, double* v);     // Look7 2026-12-22 (lp1_sea.cpp: sea.*)
 bool Lp1SeaDoorSet(double v);
 bool GetSea_on(double* v) { return Lp1SeaDoorGet("on", v); }
@@ -123,6 +125,12 @@ bool GetUiPaused(double* v) { return IngameDoorGet("paused", v); }
 bool GetUiKills(double* v) { return IngameDoorGet("kills", v); }
 bool GetUiDeaths(double* v) { return IngameDoorGet("deaths", v); }
 bool GetUiPartnerKills(double* v) { return IngameDoorGet("partnerKills", v); }
+bool GetAreaExitSafe(double* v) { return AreaExitDoorGet("safe", v); }   // Cine14 2026-12-23: areaexit.cpp
+bool GetAreaExits(double* v) { return AreaExitDoorGet("exits", v); }
+bool GetAreaExitStale(double* v) { return AreaExitDoorGet("stale", v); }
+bool GetAreaExitReused(double* v) { return AreaExitDoorGet("reused", v); }
+bool GetAreaExitPoison(double* v) { return AreaExitDoorGet("poison", v); }
+bool GetAreaExitPoisoned(double* v) { return AreaExitDoorGet("poisoned", v); }
 bool GetUiHint(double* v) { return IngameDoorGet("hint", v); }
 bool SetUiHint(double v) { return IngameDoorSet("hint", v); }
 bool GetUiFailed(double* v) { return IngameDoorGet("failed", v); }
@@ -157,8 +165,9 @@ bool GetHudRayTest(double* v) { *v = UiHudPlates(6); return true; }
 bool GetHudLp1Boss(double* v) { *v = UiHudPlates(7); return true; }   // HudFeel 2026-12-02
 bool GetHudLp2BossSkipped(double* v) { *v = UiHudPlates(8); return true; }
 bool GetHudLp1Msg2(double* v) { *v = UiHudPlates(9); return true; }   // HudFeel 2026-12-02
-bool GetHudBossBars(double* v) { *v = UiHudPlates(10); return true; }   // HudScale2 2026-12-24
-bool GetHudStaleGauges(double* v) { *v = UiHudPlates(11); return true; }
+bool GetHudHandPlasma(double* v) { *v = UiHudPlates(10); return true; }   // EnemyGuns 2026-12-24
+bool GetHudBossBars(double* v) { *v = UiHudPlates(11); return true; }   // HudScale2 2026-12-24
+bool GetHudStaleGauges(double* v) { *v = UiHudPlates(12); return true; }
 bool GetHudPostArrow(double* v) { *v = UiPostArrow(0); return true; }   // PostArrow 2026-12-23
 bool GetHudPostArrowLast(double* v) { *v = UiPostArrow(1); return true; }
 bool GetHudPostArrowNext(double* v) { *v = UiPostArrow(2); return true; }
@@ -255,12 +264,17 @@ bool GetLp1AttackGranted(double* v) { *v = (double)Lp1AttackWinCount(1, -1); ret
 bool GetLp1AttackDenied(double* v) { *v = (double)Lp1AttackWinCount(2, -1); return true; }
 bool GetLp1AttackClosed(double* v) { *v = (double)Lp1AttackWinCount(3, -1); return true; }
 bool GetLp1AttackGranted1(double* v) { *v = (double)Lp1AttackWinCount(1, 1); return true; }
+bool GetLp1EnemyLifeOn(double* v) { *v = Lp1EnemyLifeOn(); return true; }
+bool SetLp1EnemyLifeOn(double v) { Lp1EnemyLifeSetOn(v != 0); return true; }
+bool GetLp1EnemyLifeUnits(double* v) { *v = (double)Lp1EnemyLifeUnits(); return true; }
 bool GetLp1DiffLevel(double* v) { return Lp1DifficultyDoorGet("level", v); }
 bool GetLp1DiffFactor(double* v) { return Lp1DifficultyDoorGet("factor", v); }
 bool GetLp1DiffScaled(double* v) { return Lp1DifficultyDoorGet("scaled", v); }
 bool GetFpsSafe(double* v) { return FpsSafeDoorGet("safe", v); }   // Turbo3 2026-12-23: fpssafe.cpp
 bool GetFpsFactor(double* v) { return FpsSafeDoorGet("factor", v); }
 bool GetFpsSites(double* v) { return FpsSafeDoorGet("sites", v); }
+bool GetFpsBoss(double* v) { return FpsSafeDoorGet("bossThink", v); }
+bool GetFpsLp1(double* v) { return FpsSafeDoorGet("lp1Scripts", v); }
 bool GetLp1DiffForced(double* v) { return Lp1DifficultyDoorGet("forced", v); }
 bool GetLp1DiffCalls(double* v) { return Lp1DifficultyDoorGet("calls", v); }
 bool GetLp1DiffEnemyCalls(double* v) { return Lp1DifficultyDoorGet("enemyCalls", v); }
@@ -370,6 +384,8 @@ TENGF(hitLoss) TENGF(hitDrains)   // Diff2 2026-12-10
 MODSF(senses) MODSF(speed) MODSF(damage) MODSF(size) MODSF(weak) MODSF(ammo) MODSF(rate) MODSF(blast)
 MODSF(armor) MODSF(gravity) MODSF(steal) MODSF(hitsEnemy) MODSF(hitsArmor) MODSF(hitsWeak) MODSF(lastFactor) MODSF(lastShape)
 MODSF(stolen) MODSF(speedUnits) MODSF(speedOwn) MODSF(rateTicks) MODSF(blasts) MODSF(blastWas) MODSF(blastNow) MODSF(gravityCalls) MODSF(sized)
+MODSF(respawn) MODSF(respawns) MODSF(respawnWas) MODSF(respawnNow) MODSF(aggro) MODSF(asks) MODSF(asksYes)
+MODSF(vsEnergy) MODSF(vsSpends) MODSF(vsSaved) MODSF(hover) MODSF(hoverWas) MODSF(hoverNow)
 #undef MODSF
 #define MCF(n) bool GetMc_##n(double* v) { return MouseClipDoorGet(#n, v); }
 MCF(confine) MCF(simulateActive) MCF(simulateLoss) MCF(clipTest) MCF(clipMode) MCF(clipHeld) MCF(clipOurs) MCF(clipBy)
@@ -409,9 +425,11 @@ const Field kFields[] = {
     {"main.maxFps", "main", 0x3C, T::F32, 0, 0, false, "main", "sMain::mMaxFps: frame limiter (the game rewrites it every frame: a write doesn't stick)"},
     {"main.delta", "main", 0x68, T::F32, 0, 0, false, "main", "sMain::mDeltaTime (x mGlobalSpeed)"},
     {"main.trueDelta", "main", 0x14810, T::F32, 0, 0, false, "main", "sPlanetMain::mTrueDeltaTime"},
+    {"fps.lp1Scripts", nullptr, 0, T::Fn, 0, 1, true, "main", "[LP1Test] Lp1ScriptRate: on LP1 stages the scripts' WAITF and the boss counter run at LP1's 120 per second at any fps (Turbo3 2026-12-24; this run only)", GetFpsLp1, Lp1ScriptRateDoorSet},
     {"fps.safe", nullptr, 0, T::Fn, 0, 1, true, "main", "[General] FpsSafe: the exe's fixed values per call follow the frame time (Turbo3 2026-12-23; this run only)", GetFpsSafe, FpsSafeDoorSet},
     {"fps.factor", nullptr, 0, T::Fn, 0, 0, false, "main", "this frame's time / a 60 fps frame's time (1 while fps.safe is 0)", GetFpsFactor, NoSet},
     {"fps.sites", nullptr, 0, T::Fn, 0, 0, false, "main", "values patched by fpssafe.cpp", GetFpsSites, NoSet},
+    {"fps.bossThink", nullptr, 0, T::Fn, 0, 0, false, "main", "address of the last cThinkEmAk15 / Ak40 that ticked (0 = none yet; only valid while that boss lives)", GetFpsBoss, NoSet},
     // Clock 2026-11-06: door time control (change with `time ...`; these are read-only)
     {"time.paused", nullptr, 0, T::Fn, 0, 0, false, "time", "door time pause is on (1)", GetTm_paused, NoSet},
     {"time.scale", nullptr, 0, T::Fn, 0, 0, false, "time", "door time scale (1 = normal)", GetTm_scale, NoSet},
@@ -534,7 +552,7 @@ const Field kFields[] = {
     {"lp1cam.posDist", "feel", FEEL(lp1CamParam[1]), T::F32, 0, 0, false, "camera", "PosDist the LP1 style set last (cm)"},
     {"lp1cam.centerOfsY", "feel", FEEL(lp1CamParam[4]), T::F32, 0, 0, false, "camera", "CenterOfsY the LP1 style set last (cm)"},
     {"lp1cam.dbg", "feel", FEEL(lp1CamDbg), T::U8, 0, 255, true, "camera", "LP1 camera style test switches: 1 no FOV write, 2 no parameters, 4 no pitch limits, 8 no sight move, 16 game's blends run"},
-    {"dev.keys2", "feel", FEEL(devKeys2), T::U8, 0, 255, true, "player", "test input: more keys for LP2's key map: 1 = Z (zoom in / aim), 2 = Space (jump), 4 = V (dash)"},
+    {"dev.keys2", "feel", FEEL(devKeys2), T::U8, 0, 255, true, "player", "test input: more keys for LP2's key map: 1 = Z (zoom in / aim), 2 = Space (jump), 4 = V (dash), 8 / 16 = left / right mouse button"},
     {"fp.eyeRel", "feel", FEEL(fpEyeRel), T::Vec3, 0, 0, false, "camera", "steady eye - your position, body frame (right, up, forward), cm"},
     {"fp.headRel", "feel", FEEL(fpHeadRel), T::Vec3, 0, 0, false, "camera", "head joint - your position, body frame (right, up, forward), cm"},
     {"fp.near", "feel", FEEL(fpNearNow), T::F32, 0, 0, false, "camera", "near plane in use in first person, cm"},
@@ -583,6 +601,19 @@ const Field kFields[] = {
     {"mods.blastNow", nullptr, 0, T::Fn, 0, 0, false, "player", "the last explosion: radius in force", GetMods_blastNow, NoSet},
     {"mods.gravityCalls", nullptr, 0, T::Fn, 0, 0, false, "player", "jump steps GRAVITY changed", GetMods_gravityCalls, NoSet},
     {"mods.sized", nullptr, 0, T::Fn, 0, 0, false, "player", "living Akrid AKRID SIZE has changed", GetMods_sized, NoSet},
+    {"mods.respawn", nullptr, 0, T::Fn, 0, 0, false, "player", "RESPAWN TIME in force: 0 Normal 1 Fast 2 Slow", GetMods_respawn, NoSet},
+    {"mods.respawns", nullptr, 0, T::Fn, 0, 0, false, "player", "deaths that wait for LP2's respawn", GetMods_respawns, NoSet},
+    {"mods.respawnWas", nullptr, 0, T::Fn, 0, 0, false, "player", "the last one: LP2's shortest wait, seconds", GetMods_respawnWas, NoSet},
+    {"mods.respawnNow", nullptr, 0, T::Fn, 0, 0, false, "player", "the last one: the wait in force, seconds", GetMods_respawnNow, NoSet},
+    {"mods.aggro", nullptr, 0, T::Fn, 0, 0, false, "player", "ENEMY AGGRESSION in force: 0 Normal 1 Calm 2 Very calm", GetMods_aggro, NoSet},
+    {"mods.asks", nullptr, 0, T::Fn, 0, 0, false, "player", "attack starts enemies asked for", GetMods_asks, NoSet},
+    {"mods.asksYes", nullptr, 0, T::Fn, 0, 0, false, "player", "of these, granted", GetMods_asksYes, NoSet},
+    {"mods.vsEnergy", nullptr, 0, T::Fn, 0, 0, false, "player", "VS ENERGY in force: 0 Normal 1 Half 2 Free", GetMods_vsEnergy, NoSet},
+    {"mods.vsSpends", nullptr, 0, T::Fn, 0, 0, false, "player", "times a suit of yours spent energy under VS ENERGY", GetMods_vsSpends, NoSet},
+    {"mods.vsSaved", nullptr, 0, T::Fn, 0, 0, false, "player", "energy it saved", GetMods_vsSaved, NoSet},
+    {"mods.hover", nullptr, 0, T::Fn, 0, 0, false, "player", "HOVER TIME in force: 0 Normal 1 Long 2 Very long", GetMods_hover, NoSet},
+    {"mods.hoverWas", nullptr, 0, T::Fn, 0, 0, false, "player", "your suit's last hover: LP2's time, ticks of 1/29.97 s", GetMods_hoverWas, NoSet},
+    {"mods.hoverNow", nullptr, 0, T::Fn, 0, 0, false, "player", "the time in force", GetMods_hoverNow, NoSet},
     {"teng.mode", nullptr, 0, T::Fn, 0, 0, false, "player", "THERMAL ENERGY rule in force: 0 Normal (LP2), 1 LP1 drain, 2 Infinite ([Rules] ThermalEnergy; a co-op guest: the host's)", GetTeng_mode, NoSet},  // Thermal 2026-11-24
     {"teng.fromHost", nullptr, 0, T::Fn, 0, 0, false, "player", "1 = the rule came from the session host (co-op guest)", GetTeng_fromHost, NoSet},  // Thermal 2026-11-24
     {"teng.level", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 difficulty level for the drain (0 Easy .. 3 Extreme, from LP2's difficulty)", GetTeng_level, NoSet},  // Thermal 2026-11-24
@@ -674,6 +705,7 @@ const Field kFields[] = {
     {"hud.lp1Boss", nullptr, 0, T::Fn, 0, 0, false, "ui", "HudFeel 2026-12-02: LP1's boss gauge (bottom centre) drawn now (new HUD, LP1 stage)", GetHudLp1Boss, NoSet},
     {"hud.lp2BossSkipped", nullptr, 0, T::Fn, 0, 0, false, "ui", "HudFeel 2026-12-02: LP2's own boss / area gauge is up but left out (LP1 stage)", GetHudLp2BossSkipped, NoSet},
     {"hud.lp1Message2Skipped", nullptr, 0, T::Fn, 0, 0, false, "ui", "HudFeel 2026-12-02: LP2 uMessage2 draws (the \"+500\" at a data post) left out on LP1 stages so far", GetHudLp1Msg2, NoSet},
+    {"hud.handPlasma", nullptr, 0, T::Fn, 0, 0, false, "ui", "EnemyGuns 2026-12-24: 1 = the HUD names the gun in your hand PLASMA GUN", GetHudHandPlasma, NoSet},
     {"hud.postArrow", nullptr, 0, T::Fn, 0, 0, false, "ui", "PostArrow 2026-12-23: LP1's arrow to the next data post: alpha drawn now (0..0.88)", GetHudPostArrow, NoSet},
     {"hud.postArrowLast", nullptr, 0, T::Fn, 0, 0, false, "ui", "PostArrow: LP1 number of the highest taken post within 100 m (-1 none)", GetHudPostArrowLast, NoSet},
     {"hud.postArrowNext", nullptr, 0, T::Fn, 0, 0, false, "ui", "PostArrow: LP1 number the arrow points at (-1 none)", GetHudPostArrowNext, NoSet},
@@ -707,6 +739,8 @@ const Field kFields[] = {
     {"lp1.attackGranted1", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 stages: tickets granted, kind 1 (attribute 0x17F77)", GetLp1AttackGranted1, NoSet},
     {"lp1.attackDenied", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 stages: tickets refused, both kinds", GetLp1AttackDenied, NoSet},
     {"lp1.attackClosed", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 stages: refused because the window was in its pause (LP1 rule only)", GetLp1AttackClosed, NoSet},
+    {"lp1.enemyLifeLevel", nullptr, 0, T::Fn, 0, 1, true, "lp1", "LP1 stages: 1 = enemy life x LP1's factor per level (0.7 / 1 / 1.15 / 1.35 of LP2's Normal), 0 = LP2's factors; units made from now on (EnemyLife)", GetLp1EnemyLifeOn, SetLp1EnemyLifeOn},
+    {"lp1.enemyLifeUnits", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 stages: enemy units whose life got LP1's level factor, since the start", GetLp1EnemyLifeUnits, NoSet},
     {"lp1.diffLevel", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 level from LP2's difficulty (0 Easy .. 3 Extreme)", GetLp1DiffLevel, NoSet},
     {"lp1.diffSenseFactor", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 enemy sight / hearing reach factor at this level (0.8 / 1 / 2 / 2)", GetLp1DiffFactor, NoSet},
     {"lp1.diffSenseScaled", nullptr, 0, T::Fn, 0, 0, false, "lp1", "enemy sense ranges / angles scaled by LP1's level so far", GetLp1DiffScaled, NoSet},
@@ -780,7 +814,7 @@ const Field kFields[] = {
     {"lp1.wp03LastCost", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "T-ENG the last energy gun shot cost", GetLp1Wp03LastCost, NoSet},
     {"lp1.wp03Pinned", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = uWp03's archive is kept resident (a carried energy gun survives stage changes)", GetLp1Wp03Pinned, NoSet},
     {"lp1.wp03Water", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "energy gun shell hits in water (EF_WATER 0x1C) since the start", GetLp1Wp03Water, NoSet},
-    {"lp1.wp03Lp1Gun", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = the next LP1 stage load places LP1's energy gun as uWp03; 0 = as LP2's plasma gun uWp34 (EnergyGun=0 or ARSENAL LP2 only)", GetLp1Wp03Lp1Gun, NoSet},
+    {"lp1.wp03Lp1Gun", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = the next LP1 stage load places LP1's energy gun as uWp03; 0 = as LP2's plasma gun uWp32 variant 2 (EnergyGun=0 or ARSENAL LP2 only)", GetLp1Wp03Lp1Gun, NoSet},
     {"lp1.wp03Fx", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "LP1 energy gun effects made (charge, shot, shell trail, hit) since the start", GetLp1Wp03Fx, NoSet},
     {"lp1.wp03Se", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "LP1 energy gun SEs played (WP_0300 / SH_0403) since the start", GetLp1Wp03Se, NoSet},
     {"lp1.bandero", nullptr, 0, T::Fn, 0, 1, false, "lp1", "[LP1Test] Bandero: 1 = Bandero's pistol (uWp0C variant 0x0B) is on (lp1_bandero.cpp)", GetBanderoOn, NoSet},
@@ -817,6 +851,12 @@ const Field kFields[] = {
     {"ui.kills", nullptr, 0, T::Fn, 0, 0, false, "ui", "your kills this chapter (our counter)", GetUiKills, NoSet},
     {"ui.deaths", nullptr, 0, T::Fn, 0, 0, false, "ui", "your deaths this chapter (our counter)", GetUiDeaths, NoSet},
     {"ui.partnerKills", nullptr, 0, T::Fn, 0, 0, false, "ui", "AI partners' kills this chapter (our counter)", GetUiPartnerKills, NoSet},
+    {"area.exitSafe", nullptr, 0, T::Fn, 0, 1, true, "main", "[General] AreaExitSafe: a deleted area scheduler leaves its owner's list, no call into freed memory (this run only)", GetAreaExitSafe, AreaExitDoorSet},
+    {"area.exits", nullptr, 0, T::Fn, 0, 0, false, "main", "areas left so far (global schedulers deleted)", GetAreaExits, NoSet},
+    {"area.exitStale", nullptr, 0, T::Fn, 0, 0, false, "main", "deleted area schedulers still in their owner's list when it goes (0 with AreaExitSafe, 6 per area without)", GetAreaExitStale, NoSet},
+    {"area.exitReused", nullptr, 0, T::Fn, 0, 0, false, "main", "of those: memory used again and saying alive, LP2 crashes there without AreaExitSafe", GetAreaExitReused, NoSet},
+    {"area.exitPoison", nullptr, 0, T::Fn, 0, 1, true, "main", "TEST: a deleted area scheduler's memory holds the crash's words until its owner is gone; without AreaExitSafe the next area change crashes", GetAreaExitPoison, AreaExitPoisonSet},
+    {"area.exitPoisoned", nullptr, 0, T::Fn, 0, 0, false, "main", "deleted schedulers poisoned so far", GetAreaExitPoisoned, NoSet},
     // Tailor 2026-11-02: loadout & customization (writes need the screen open: custom.open 1 at the title)
     {"custom.open", nullptr, 0, T::Fn, 0, 1, true, "custom", "our loadout screen open (title: menu + room; over the action report: as CHANGE LOADOUT); 0 closes without saving", GetCu_open, SetCu_open},
     {"custom.tab", nullptr, 0, T::Fn, 0, 5, true, "custom", "tab: 0 parts 1 weapons 2 emotes 3 abilities 4 title 5 presets", GetCu_tab, SetCu_tab},
@@ -903,6 +943,7 @@ const Field kFields[] = {
     {"lm7.on", nullptr, 0, T::Fn, 0, 1, true, "lp1", "Look7 2026-12-22: 1 = LP1 stages load their lightmaps as BC7 (lp1_lm7.cpp, [LP1Look] SmoothLightmaps); write 0 / 1, counts from the next stage load on", GetLm7_on, SetLm7_on},
     {"lm7.hits", nullptr, 0, T::Fn, 0, 0, false, "lp1", "Look7 2026-12-22: lightmap requests sent to their BC7 twin", GetLm7_hits, NoSet},
     {"lm7.lines", nullptr, 0, T::Fn, 0, 0, false, "lp1", "Look7 2026-12-22: lightmaps with a BC7 twin (lpc\\lm7\\*.txt)", GetLm7_lines, NoSet},
+    {"lm7.failed", nullptr, 0, T::Fn, 0, 0, false, "lp1", "Look9 2026-12-23: light maps whose table line or BC7 file was missing since the start (each also in LPC.log)", GetLm7_failed, NoSet},
     {"sea.on", nullptr, 0, T::Fn, 0, 1, true, "lp1", "Look7 2026-12-22: 1 = LP1's water shader draws this stage's sea (lp1_sea.cpp, [LP1Look] SeaShader); write 0 / 1 (live; also reads env\\sea.txt again)", GetSea_on, SetSea_on},
     {"sea.draws", nullptr, 0, T::Fn, 0, 0, false, "lp1", "Look7 2026-12-22: sea draws done with LP1's water shader", GetSea_draws, NoSet},
     {"locks.healed", nullptr, 0, T::Fn, 0, 0, false, "locks", "Hang 2026-11-25: LP2 sound / resource locks a faulting guarded call left held and we gave back (each one would have frozen the game)", GetLk_healed, NoSet},

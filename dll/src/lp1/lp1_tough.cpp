@@ -24,6 +24,7 @@
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include "lp1_guns.h"       // Guns1 2026-12-23: Lp1GunsOn (the VS gatling's LP1 rate)
 #include "lp1_greeneye.h"   // GreenEye 2026-11-28: break / stage effects, SE, glow, shapes
+#include "lp1_enemylife.h"   // EnemyLife 2026-12-23: LP1's level factor for lives set outside unit setup
 #include <vector>
 #include <algorithm>
 #include <cmath>
@@ -54,7 +55,7 @@ template <class T> bool Wr(void* p, T v) {
 bool LifeGet(u8* u, float* v) { Lp2LockSnap lp2snap48; __try { *v = ((GetLife_t)0x009B6F80)(u); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap48, "lp1_tough.cpp:48")) { return false; } }
 bool LifeSet(u8* u, float v) { Lp2LockSnap lp2snap49; __try { ((SetLife_t)0x009B6FA0)(u, v); return true; } __except (Lp2LockFault(GetExceptionCode(), lp2snap49, "lp1_tough.cpp:49")) { return false; } }
 
-struct Tracked { float baseMax = 0.f, ttk = 1.f, applied = 1.f; DWORD type = 0; };
+struct Tracked { float baseMax = 0.f, ttk = 1.f, applied = 1.f, lf = 1.f; DWORD type = 0; };   // lf: EnemyLife level factor taken here
 std::unordered_map<u8*, Tracked> g_units;
 std::map<std::string, float> g_ttk;   // class name -> factor (lpc\lp1_toughness.ini [Life])
 bool g_on = true;
@@ -820,6 +821,13 @@ bool Enemy(u8* u) {
            Rd(u + 0xCD0, &cs) && cs == 3;
 }
 
+// Tank 2026-12-23: a Vital Suit that isn't the enemy's (empty, yours, a partner's) with a [Life] row: LP1's life for its
+// class (uVs05: LP1 5000 = 500, LP2 600). Once per suit, its share of life kept, never the co-op factor (that's enemies').
+// [LP1Test] VsLifeLp1=1 (0 = LP2's).
+int g_vsLife = 1;
+struct VsLife { DWORD type; float base; };       // base = LP2's own class life (never scaled twice when a suit changes hands)
+std::unordered_map<u8*, VsLife> g_vsDone;
+
 void Apply(u8* u, Tracked& t, float scale, bool keepFraction) {
     float life = 0.f, max = 0.f;
     if (!LifeGet(u, &life) || !Rd(u + 0x18D4, &max) || max <= 0.f) return;
@@ -836,6 +844,7 @@ void Apply(u8* u, Tracked& t, float scale, bool keepFraction) {
 void OnLoad(const char* stage) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     g_units.clear();
+    g_vsDone.clear();
     g_partLeft.clear();   // Tough4
     g_partLife.clear();
     g_ge.clear();   // Tough5
@@ -847,6 +856,7 @@ void OnLoad(const char* stage) {
 void OnUnload(const char*) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     g_units.clear();
+    g_vsDone.clear();
     g_partLeft.clear();   // Tough4
     g_partLife.clear();
     g_ge.clear();   // Tough5
@@ -917,25 +927,62 @@ void OnFrame(const char* stage, double now, float) {
             if (Enemy(u) || (Rd(u + 0x1F, &cat) && (cat == 1 || (g_vsHit && cat == 2) || (g_objMelee && cat == 6)))) Wrap151(u);   // Tough2: attacker capture (Map104: objects too)
             if (g_mgScale > 0.f && g_mgScale != 1.f) { DWORD ty = 0; if (Rd(u + 0x1C, &ty) && ty == 0x04300000) MgRate(u); }   // Tough3
             if (g_gatScale > 0.f && Lp1GunsOn()) { DWORD ty = 0; u8 cs = 0; if (Rd(u + 0x1C, &ty) && ty == 0x04410000 && Rd(u + 0xCD0, &cs) && cs != 3) MgRate(u, true); }   // Guns1
+            if (g_vsLife && Rd(u + 0x1F, &cat) && cat == 2 && !Enemy(u)) {   // Tank
+                DWORD ty = 0, f = 0;
+                auto d = g_vsDone.find(u);
+                if (Rd(u + 0x1C, &ty) && Rd(u + 4, &f) && ((f & 7) == 1 || (f & 7) == 2) && (d == g_vsDone.end() || d->second.type != ty)) {
+                    auto c = g_ttk.find(ClassName(u));
+                    Tracked t;
+                    float lf = 0.f;
+                    if (c == g_ttk.end()) g_vsDone[u] = {ty, 0.f};
+                    else if (Rd(u + 0x18D4, &t.baseMax) && t.baseMax > 0.f && LifeGet(u, &lf) && lf > 0.f) {
+                        auto e = g_units.find(u);   // it was the enemy's: already scaled, take its own class life
+                        if (e != g_units.end() && e->second.type == ty && e->second.baseMax > 0.f) t.baseMax = e->second.baseMax;
+                        if (e != g_units.end()) g_units.erase(e);
+                        t.ttk = c->second;
+                        Apply(u, t, 1.f, true);
+                        g_vsDone[u] = {ty, t.baseMax};
+                        Lp1MissionLog("tough: %s life %.0f -> %.0f (LP1's)", ClassName(u).c_str(), t.baseMax, t.baseMax * t.ttk);
+                    }
+                }
+            }
             if (Enemy(u)) {
+                if (auto d = g_vsDone.find(u); d != g_vsDone.end()) {
+                    // Tank: the enemy took a suit we scaled: tracked from here as it is (a new enemy would get full life
+                    // back: 250 of 500 -> 500); the co-op factor follows below, its share of life kept
+                    DWORD ty = 0;
+                    auto c = g_ttk.find(ClassName(u));
+                    if (d->second.base > 0.f && c != g_ttk.end() && Rd(u + 0x1C, &ty) && ty == d->second.type) {
+                        Tracked b;
+                        b.type = ty; b.baseMax = d->second.base; b.ttk = c->second;
+                        g_units[u] = b;
+                    }
+                    g_vsDone.erase(d);
+                }
                 auto it = g_units.find(u);
                 DWORD type = 0;
                 Rd(u + 0x1C, &type);
+                if (float mx = 0.f; it != g_units.end() && it->second.type != type && (it->second.type >> 8) == (type >> 8) && Rd(u + 0x18D4, &mx) &&
+                    std::fabs(mx - (std::max)(1.f, it->second.baseMax * it->second.ttk * it->second.applied)) <= 0.5f)
+                    it->second.type = type;   // Guns 2026-12-24: the same one, still at our max: LP2 only changed its variant byte (a waiting
+                                              // pirate 0x10 -> 0 at its group's wake); as a new unit it got every factor twice (50 -> 20.8, co-op x3.06)
                 if (it != g_units.end() && it->second.type != type) { g_units.erase(it); it = g_units.end(); g_partLeft.erase(u); g_partLife.erase(u); g_ge.erase(u); }   // slot reused
                 if (it == g_units.end()) {
                     Tracked t;
                     t.type = type;
                     if (Rd(u + 0x18D4, &t.baseMax) && t.baseMax > 0.f) {
+                        t.lf = Lp1EnemyLifeTake(u, t.baseMax);   // EnemyLife 2026-12-23: LP1's level factor once (1 if setup scaled it)
+                        t.baseMax *= t.lf;
                         auto c = g_ttk.find(ClassName(u));
                         t.ttk = c != g_ttk.end() ? c->second : 1.f;
-                        if (t.ttk != 1.f || g_coop != 1.f) { Apply(u, t, g_coop, false); g_adjusted++; }
+                        if (t.ttk != 1.f || g_coop != 1.f || t.lf != 1.f) { Apply(u, t, g_coop, false); g_adjusted++; }
                         g_units[u] = t;
                     }
-                } else if (float mx = 0.f; (it->second.ttk != 1.f || it->second.applied != 1.f) && Rd(u + 0x18D4, &mx) &&
+                } else if (float mx = 0.f; (it->second.ttk != 1.f || it->second.applied != 1.f || it->second.lf != 1.f) && Rd(u + 0x18D4, &mx) &&
                            mx > 0.f && std::fabs(mx - (std::max)(1.f, it->second.baseMax * it->second.ttk * it->second.applied)) > 0.5f) {
                     // Tough 2026-11-24: the class set its life again (uAk0B at its group's wake: 24 / 24 after our 18):
                     // that is the new class value; scale it again (life fraction kept)
-                    it->second.baseMax = mx;
+                    it->second.baseMax = mx * Lp1EnemyLifeTake(u, mx);   // EnemyLife 2026-12-23: LP1's level factor once (class set it itself)
                     float lf = 0.f;
                     if (LifeGet(u, &lf) && lf > 0.f) { Apply(u, it->second, g_coop, true); g_reapplied++; }
                 } else if (std::fabs(it->second.applied - g_coop) > 1e-4f) {
@@ -1031,12 +1078,15 @@ void Lp1ToughInstall() {
         GetPrivateProfileStringW(L"LP1Test", L"GrenadeLift", L"0.145", b, 32, ini.c_str()); g_throwLift = (float)_wtof(b);
         GetPrivateProfileStringW(L"LP1Test", L"GrenadeFuse", L"60", b, 32, ini.c_str()); g_throwFuse = (float)_wtof(b);
         GetPrivateProfileStringW(L"LP1Test", L"MgRateScale", L"0.818", b, 32, ini.c_str()); g_mgScale = (float)_wtof(b);
+        g_vsLife = GetPrivateProfileIntW(L"LP1Test", L"VsLifeLp1", 1, ini.c_str());   // Tank
         GetPrivateProfileStringW(L"LP1Test", L"GatlingRateScale", L"0.8533", b, 32, ini.c_str()); g_gatScale = (float)_wtof(b);   // Guns1
         g_mgCarry = GetPrivateProfileIntW(L"LP1Test", L"MgRateCarry", 1, ini.c_str());   // Regress1 2026-12-08
     }
     if (g_throwOn) HookCode((void*)0x00DF11A0, (void*)hkShell52, (void**)&oShell52, "uShell01::vfunc_52 0x00DF11A0 (LP1 grenade throw, Tough3)");
     Log("lp1 tough: [LP1Test] Toughness=%d (LP1 stages only: lpc\\lp1_toughness.ini + co-op health per unit)", g_on);
 }
+
+long Lp1CasingsMade();   // lp1_casings.cpp (Turbo3 2026-12-23)
 
 namespace door {
 Json ToughCommand(const std::vector<std::string>& args, const std::string&) {
@@ -1123,6 +1173,7 @@ Json ToughCommand(const std::vector<std::string>& args, const std::string&) {
         j["ok"] = true; j["on"] = g_throwOn; j["hooked"] = oShell52 != nullptr; j["lift"] = g_throwLift; j["fuse"] = g_throwFuse;
         j["throws"] = (double)g_throws; j["seen"] = (double)g_throwsSeen; j["last_in"] = a; j["last_out"] = b; j["last_cam"] = f;
         j["mg_scale"] = g_mgScale; j["mg_shots"] = (double)g_mgShots;   // Tough3: MG rate
+        j["cases_made"] = (double)::Lp1CasingsMade();   // Turbo3 2026-12-23 (lp1_casings.cpp)
         j["mg_carry"] = g_mgCarry; j["mg_carried"] = (double)g_mgCarried;   // Regress1 2026-12-08
         { const long n = g_mgGapN < 32 ? g_mgGapN : 32; double sum = 0; for (long i = 0; i < n; i++) sum += g_mgGap[i];
           j["mg_gaps"] = (double)g_mgGapN; j["mg_gap_units"] = n ? sum / n : 0.0; }

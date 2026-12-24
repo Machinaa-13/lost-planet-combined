@@ -5,11 +5,11 @@ Full list: `lp1-glue.csv`. Decompiles of these functions from the main Ghidra pr
 
 | | |
 |---|---|
-| Functions | 479 (high 362, medium 31, low 23, shared 35) |
-| With a real name | 462 |
-| Code size | 378.3 KB |
+| Functions | 485 (high 366, medium 31, low 25, shared 35) |
+| With a real name | 469 |
+| Code size | 385.3 KB |
 | Engine manual | `notes\engine\lp1.md` |
-| Our DLL touches | 479 functions (186 hooked) |
+| Our DLL touches | 485 functions (189 hooked) |
 
 Secondary pack: game functions that our LP1 port code (`dll\src\lp1\`, `lp1_*.cpp`, the resource redirect) hooks or calls. Each one also stays in its own system's pack.
 
@@ -79,7 +79,7 @@ Secondary pack: game functions that our LP1 port code (`dll\src\lp1\`, `lp1_*.cp
 | `0x00c7acc0` | `uWeapon::needsAmmo` | hooked | src/lp1/lp1_pickups.cpp |
 | `0x00c7ce40` | `uWeapon::spendShot` | hooked | src/lp1/lp1_bandero.cpp, src/lp1/lp1_nades.cpp, src/lp1/lp1_pickups.cpp |
 | `0x00df11a0` | `uShell01::vfunc_52_setup` | hooked | src/lp1/lp1_tough.cpp |
-| `0x00f81550` | `cObjSetControl::createFromRecord` | calls | src/lp1/lp1_squad.cpp |
+| `0x00f81550` | `cObjSetControl::createFromRecord` | calls | src/lp1/lp1_chars.cpp, src/lp1/lp1_squad.cpp |
 | `0x00f83db0` | `cObjSetControl::spawnVs` | calls | src/dev/spawn.cpp, src/lp1/lp1_match.cpp |
 | `0x00540eb0` | `cMaterialStandard::set_UVOffset0` | calls | src/lp1/lp1_interior.cpp |
 | `0x00577060` | `sSound::requestSeAt` | hooked | src/dev/construct_fx.cpp, src/dev/construct_fx.h, src/dev/tracer.cpp, src/lp1/lp1_cuelog.cpp, src/lp1/lp1_doorsfx.cpp, src/lp1/lp1_objsfx.cpp, src/lp1/lp1_unitsfx.cpp, src/lp1/lp1_wp03.cpp |
@@ -96,7 +96,7 @@ Secondary pack: game functions that our LP1 port code (`dll\src\lp1\`, `lp1_*.cp
 | `0x00b17900` | `uHmGenerator::loadResource` | calls | src/lp1/lp1_akteng.cpp |
 | `0x00b196e0` | `uVitalSuit::vfunc_336_walkStep2` | calls | src/lp1/lp1_vsmove.cpp |
 | `0x00b290a0` | `uVitalSuit::vfunc_335_walkStep1` | calls | src/lp1/lp1_vsmove.cpp |
-| `0x00c7aa20` | `uWeapon::addBullets` | hooked | src/lp1/lp1_bandero.cpp, src/lp1/lp1_pickups.cpp |
+| `0x00c3fee0` | `uHuman::createCustomParts` | calls | src/lp1/lp1_chars.cpp |
 
 From `rebuild\hooks.csv`:
 
@@ -172,6 +172,7 @@ From `rebuild\hooks.csv`:
 - `0x00c9fc60` uWp15::vfunc_381 start count: thiscall short() RET 0 (dll/src/lp1/lp1_nades.cpp, patch): answers from the row copy in use (Nades 2026-12-23)
 - `0x00c9fce0` uWp15::vfunc_382 most: thiscall short(int) RET 4 (dll/src/lp1/lp1_nades.cpp, patch): answers from the row copy in use (Nades 2026-12-23)
 - `0x00c9fd70` uWp15::vfunc_383 cost per throw: thiscall short(int) RET 4 (dll/src/lp1/lp1_nades.cpp, patch): answers from the row copy in use: the HUD's number (Nades 2026-12-23)
+- `0x00c401c0` uHuman::createPartsForModel: thiscall uint(int weapon, int team) RET 8 (dll/src/lp1/lp1_chars.cpp, patch): on LP1 stages uHm43 / uHm42 / uHm40 wear LP1's hm40 / hm45 / hm62 parts (codes 100020 / 100021 / 110021); else the original (Pirate1 2026-12-23)
 
 ## Most-called named functions
 
@@ -212,7 +213,6 @@ From `rebuild\hooks.csv`:
 
 | address | name | size | callers | evidence |
 |---|---|---|---|---|
-| `0x00cb2ab0` | `uWp49::vfunc_88` | 899 | 0 | class uWp49 (subsystem_classes.csv) |
 | `0x00a836c0` | `uAk20::vfunc_26` | 21 | 0 | class uAk20 (subsystem_classes.csv) |
 | `0x008d7fd0` | `FUN_008d7fd0` | 21 | 1 |  |
 | `0x00a747b0` | `uAk40::vfunc_94` | 16 | 0 | class uAk40 (subsystem_classes.csv) |
@@ -240,5 +240,5 @@ From `rebuild\hooks.csv`:
 - (lp1.md) ~~The "Q Dig" snow mound class~~ solved (Drift, 2026-11-02): it is LP2's **uOm8100** burial mound. LP2 spawns one on the spot of any **Wp record with userData[2]/[3] set** (LP2's own: uWp30/31/32 [2,3] = 1..2 / 8..20; uWp33/41/44 [3] 4..5 with [5] 13..25) or **Vs record with userData[3] set** (LP2's uVsA5 [3] = 6); "Q Dig" digs the item out. uOm8100 is never in an ObjSet (code-spawned). **Correction (Cache, 2026-11-02): LP1 has the same digging** (LP1 `uWeapon` set-up 0x00842D80 / VS set-up 0x007BC880: `mItemDigCnt` +0xEBA = userData[3] +0xBB0, mound 6/0x81), so LP1's 15 buried pickups (11 weapons, 4 VS) are dig piles again: `lp1_osf.py --dig-piles on` (default) keeps them; see [weapons.md](weapons.md) "Buried pickups / dig piles" and `lp1-enemies.md` "Dig piles (Cache, 2026-11-02)".
 - (lp1.md) ~~LP1 friendly NPCs (`uCtrlNpc`, s223's uHm41 squad, think 0x19014100 not in LP2) crash LP2 at spawn with the controller off (`uTeamAI::vfunc_15+0x1C6`, null read); `lp1_osf.py` skips them. A partner-AI think for them would bring them back.~~ Solved (Squad1, 2026-11-02): LP2 asks for 0x19014100 itself (uCtrlNpc + uHm41) and its uTeamAI crashes on the null brain; our think-factory hook gives them LP2's soldier brain on the players' team, behind `[LP1Test] Squad=1` with `lp1_squad.py`'s separate files ([lp1-missions.md](../lp1-missions.md) "Wayne's squad").
 - (lp1.md) Akrid nest uOm8613 (LP1-only placement): userData[1] = 1 makes it spawn kind-1 uAk0B (`030B0001`), whose corpse renders flat white in LP2; `lp1_osf.py` clears it (Drift, 2026-11-02).
-- 23 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 25 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.

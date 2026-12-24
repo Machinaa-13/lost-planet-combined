@@ -34,6 +34,7 @@
 bool Lp1BossStageUp();   // lp1_boss.cpp: an LP1 stage is up (aArea_1_08 + an LP1 table set)
 bool Lp1ObjWakeOn();                       // lp1_objwake.cpp (Objects 2026-11-26): objects of a group made at its wake
 bool Lp1ObjWakeDefer(int kind, void* rec);
+bool Lp1Wp03IsLp1Gun();                    // lp1_wp03.cpp: false = LP1's energy gun is placed as LP2's plasma gun
 
 namespace {
 
@@ -95,9 +96,48 @@ bool Refused(int kind, u8* rec) {
     return !(mask & (1u << LevelFor(kind, level)));
 }
 
+// EnemyGuns 2026-12-24: LP1's plasma gun (uWp06 "Plasma-Gun") is LP2's uWp32 variant 2: energy class, no rounds, same table
+// layout, and its shell row is even called WP06_BULLET. Ours placed uWp34 variant 0 until then, which is LP2's Shield (it
+// unfolds and never shoots). lp1_osf.py places uWp32 variant 2 now; here the records that still name LP1's class get it,
+// written into the area's own copy as LP2's spawner does with old model numbers: pickups (+0x18: enable, category, model,
+// sub, variant) uWp06, and uWp03 while the energy gun is off; held guns (Hm arms +0x120 / 125 / 12A) uWp06.
+int g_plasma = 1;   // [LP1Test] PlasmaGun
+constexpr uintptr_t kVtWp32 = 0x01544458, kPlasmaRow = 0x01880668;
+using WpType_t = unsigned(__fastcall*)(u8* w, void* edx, unsigned who);
+WpType_t oWpType = nullptr;
+
+// uWpCategory::vfunc_423_getWeaponType 0x00CC4D40 (ret 4): which variant a uWp30..34 is. In a player's hands LP2 asks the
+// player's own loadout, not the gun, so a picked-up plasma gun turned into the rifle at the next set-up; a gun on the ground is shown as the version the
+// local player carries (vfunc_428 0x00CC7E00 asks with his number, writes the variant byte), a rifle again. On an LP1 stage a
+// uWp32 made as variant 2 stays one: the row LP2 gave it (+0x2180) is the mark (the constructor sets the rifle's row).
+unsigned __fastcall hkWpType(u8* w, void* edx, unsigned who) {
+    unsigned t = oWpType(w, edx, who);
+    if (g_plasma <= 0 || !Lp1BossStageUp()) return t;
+    uintptr_t vt = 0, row = 0;
+    u8 own = 0;
+    if (!Rd(w, &vt) || vt != kVtWp32 || !Rd(w + 0x1C, &own) || !Rd(w + 0x2180, &row)) return t;
+    return own == 2 || row == kPlasmaRow ? 2 : t;
+}
+
+void PlasmaGun(int kind, u8* rec) {
+    if (g_plasma <= 0 || !rec || !Lp1BossStageUp()) return;
+    __try {
+        if (kind == 4) {
+            u8* u = rec + 0x18;
+            if (u[1] == 4 && (u[2] == 0x06 || (u[2] == 0x03 && !Lp1Wp03IsLp1Gun()))) { u[2] = 0x32; u[3] = 0; u[4] = 2; }
+        } else if (kind == 0) {
+            for (int o = 0x120; o <= 0x12A; o += 5) {
+                u8* u = rec + o;
+                if (u[0] == 1 && u[1] == 4 && u[2] == 0x06) { u[2] = 0x32; u[3] = 0; u[4] = 2; }
+            }
+        }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
 template <int K> int __cdecl hkSpawn(u8* rec, void* a, void* b, int c, int d) {
     if (CProfileSpawnRefuse(K, rec)) return 0;   // Forge9m 2026-12-22: Construct EMPTY: the level's own enemies / pickups / VS
     if (Refused(K, rec)) { InterlockedIncrement(&g_refused[K]); return 0; }
+    PlasmaGun(K, rec);
     if (Lp1ObjWakeDefer(K, rec)) return 0;   // made later, at its group's wake (lp1_objwake.cpp)
     InterlockedIncrement(&g_allowed[K]);
     return oSpawn[K](rec, a, b, c, d);
@@ -117,6 +157,13 @@ const Lp1StageHook kHook = {"match: LP1 difficulty sets (userData[15])", nullptr
 
 }  // namespace
 
+// ui_hud.cpp: this gun is LP1's plasma gun on an LP1 stage (its name; LP2's notice calls it by your loadout's version)
+bool Lp1PlasmaIs(const void* w) {
+    uintptr_t vt = 0;
+    u8 own = 0;
+    return w && g_plasma > 0 && Lp1BossStageUp() && Rd((u8*)w, &vt) && vt == kVtWp32 && Rd((u8*)w + 0x1C, &own) && own == 2;
+}
+
 // lp1_objwake.cpp: LP2's own spawner for a record (kind 3 Om / 4 Wp), past our gates; 0 = not made / no hook
 int Lp1MatchSpawnOriginal(int kind, void* rec, void** unit) {
     if (kind < 0 || kind > 4 || !oSpawn[kind]) return 0;
@@ -132,6 +179,7 @@ void Lp1MatchInstall() {
     g_tiersPerPlayer = GetPrivateProfileIntW(L"LP1Test", L"CoopTiersPerPlayer", 1, ini.c_str());
     g_tiersMax = GetPrivateProfileIntW(L"LP1Test", L"CoopTiersMax", 2, ini.c_str());
     g_playersOverride = GetPrivateProfileIntW(L"LP1Test", L"CoopPlayers", 0, ini.c_str());
+    g_plasma = GetPrivateProfileIntW(L"LP1Test", L"PlasmaGun", 1, ini.c_str());
     {   // lp1_objwake.cpp uses the same hooks; Forge9m 2026-12-22: and Construct's EMPTY profile, so always hooked (pass-through when all are off)
         static const uintptr_t kAddr[5] = {0x00F825C0, 0x00F83DB0, 0x00F82730, 0x00F82970, 0x00F82BD0};
         void* hk[5] = {(void*)hkSpawn<0>, (void*)hkSpawn<1>, (void*)hkSpawn<2>, (void*)hkSpawn<3>, (void*)hkSpawn<4>};
@@ -142,6 +190,7 @@ void Lp1MatchInstall() {
         }
         if (g_gate > 0) Lp1MissionAddHook(&kHook);
     }
+    HookCode((void*)0x00CC4D40, (void*)hkWpType, (void**)&oWpType, "uWpCategory::getWeaponType 0x00CC4D40 (LP1's plasma gun stays one in your hands)");
     Log("lp1 match: [LP1Test] DifficultySets=%d CoopTiersPerPlayer=%d CoopTiersMax=%d CoopPlayers=%d",
         g_gate, g_tiersPerPlayer, g_tiersMax, g_playersOverride);
 }
