@@ -585,7 +585,14 @@ struct Frame { ImDrawList* dl; float W, H, s, x0, x1, y0, y1, m, t; } F;
 float Px(float v) { return floorf(v * F.s + 0.5f); }
 
 float HTextW(const char* txt) { return TextWidth(Font::Small, txt, Px(1.f)); }
+// HudScale2 2026-12-24: the text runs drawn since the current piece began (vertex ranges), so a piece moved to the
+// other half can flip its layout and keep its letters readable (MovePiece)
+struct TextRun { int v0, v1; };
+TextRun g_runs[256];
+int g_runN;
 void HText(Font f, ImVec2 p, ImU32 c, const char* txt, float tracking = 0.f, float align = 0.f) {
+    int rv0 = F.dl ? F.dl->VtxBuffer.Size : 0;
+    struct RunEnd { int v0; ~RunEnd() { if (F.dl && g_runN < 256) g_runs[g_runN++] = {v0, F.dl->VtxBuffer.Size}; } } runEnd{rv0};
     float w = TextWidth(f, txt, tracking);
     p.x -= w * align;
     {  // a dark 1 px outline on every side + a drop shadow: readable over bright snow and in dark caves alike
@@ -2403,6 +2410,9 @@ float PieceLimit(int p) { return p >= 0 && p < PcCount ? CurFit().limit[p] : 1.f
 // HudScale2 2026-12-24: positions. A piece moves by its [UI] HudPos offset (1/1000 of the screen height, so the same
 // spot at any resolution and in the preview), and never leaves the screen: the move is cut where its box would reach
 // the edge (a piece already past an edge at its own spot is not pushed further)
+// A piece that hangs from one side (life / gauge / squad left, weapon right) and is moved past the middle flips: its
+// parts mirror about the piece's centre (right-aligned text becomes left-aligned, the count goes to the outer side),
+// each text run then mirrored back about its own centre so the letters read normally
 void MovePiece(int p) {
     if (p < 0 || p >= PcCount || (S.pos[p][0] == 0.f && S.pos[p][1] == 0.f)) return;
     ImVec2 lo(1e9f, 1e9f), hi(-1e9f, -1e9f);
@@ -2416,6 +2426,20 @@ void MovePiece(int p) {
     float dx = floorf(S.pos[p][0] * F.H / 1000.f + 0.5f), dy = floorf(S.pos[p][1] * F.H / 1000.f + 0.5f);
     dx = fmaxf(fminf(0.f, m - lo.x), fminf(fmaxf(0.f, F.W - m - hi.x), dx));
     dy = fmaxf(fminf(0.f, m - lo.y), fminf(fmaxf(0.f, F.H - m - hi.y), dy));
+    int an = kPiece[p].anchor;
+    bool leftSide = an == AnTL || an == AnBL, rightSide = an == AnTR || an == AnBR;
+    float c = (lo.x + hi.x) * 0.5f, mid = (F.x0 + F.x1) * 0.5f;
+    bool flip = (leftSide && c + dx > mid) || (rightSide && c + dx < mid);
+    if (flip) {
+        for (int i = g_pieceV0; i < F.dl->VtxBuffer.Size; i++) F.dl->VtxBuffer[i].pos.x = 2.f * c - F.dl->VtxBuffer[i].pos.x;
+        for (int r = 0; r < g_runN; r++) {
+            int a = g_runs[r].v0 > g_pieceV0 ? g_runs[r].v0 : g_pieceV0, b = g_runs[r].v1;
+            if (b <= a) continue;
+            float rl = 1e9f, rh = -1e9f;
+            for (int i = a; i < b; i++) { rl = fminf(rl, F.dl->VtxBuffer[i].pos.x); rh = fmaxf(rh, F.dl->VtxBuffer[i].pos.x); }
+            for (int i = a; i < b; i++) F.dl->VtxBuffer[i].pos.x = rl + rh - F.dl->VtxBuffer[i].pos.x;
+        }
+    }
     for (int i = g_pieceV0; i < F.dl->VtxBuffer.Size; i++) { F.dl->VtxBuffer[i].pos.x += dx; F.dl->VtxBuffer[i].pos.y += dy; }
 }
 ImVec2 g_pieceLo[2][PcCount], g_pieceHi[2][PcCount];   // last frame's boxes (layout screen: picking, frames)
@@ -2526,6 +2550,7 @@ void Group(int g, bool track = true, int piece = -1) {
     g_track.v0 = F.dl ? F.dl->VtxBuffer.Size : 0;
     g_piece = piece;
     g_pieceV0 = g_track.v0;
+    g_runN = 0;   // text runs of this piece (MovePiece)
 }
 
 // HudScale2 2026-12-24: the player HUD below the subtitles, one group after the other (HudFrame and HudPreview)
