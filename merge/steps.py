@@ -250,6 +250,46 @@ def sandbox_limited(res):
 
 
 # ---------------------------------------------------------------- queue-time check
+PROBE_S = 15.0
+
+
+def install_call_problem(checkout, cmd, limit=PROBE_S, protect=None):
+    """Room1 2026-12-23 (S411: its tool wanted --out or --check, passed the train, which adds --out, and failed at the
+    install). Starts the step as install.py does (no --out, except where install.needs_out adds it) in stepbox's sandbox with
+    every write refused outside a temp folder of its own, so nothing reaches game\\LP2. A step that gets as far as writing, or is
+    still busy after limit seconds, took the call. -> None, or (level, text): ERROR = it refused its options (exit 2, or
+    it asks for --out), NOTE = it stopped for another reason."""
+    import tempfile
+    import install
+    script, args = script_of(cmd)
+    protect = protect or os.path.join(ml.GAME, "LP2")
+    if install.needs_out(script, checkout):
+        args = list(args) + ["--out", os.path.join(protect, "nativePC", "lpc")]
+    with tempfile.TemporaryDirectory(prefix="stepprobe-", ignore_cleanup_errors=True) as tmp:
+        report = os.path.join(tmp, "report.json")
+        run = [sys.executable, BOX, "--report", report, "--protect", protect, "--",
+               os.path.join(checkout, script.replace("/", os.sep))] + list(args)
+        # no .pyc files: their refused writes would look like the step's own
+        env = dict(os.environ, PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1", TEMP=tmp, TMP=tmp)
+        try:
+            r = subprocess.run(run, cwd=checkout, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               env=env, timeout=limit, creationflags=0x08000000, stdin=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired:
+            return None
+        try:
+            with open(report, encoding="utf-8") as f:
+                refused = json.load(f).get("refused")
+        except (OSError, ValueError):
+            refused = None
+    if r.returncode == 0 or refused:
+        return None
+    last = " | ".join([x.strip() for x in ((r.stdout or "") + (r.stderr or "")).splitlines() if x.strip()][-2:])[:400]
+    if r.returncode == 2 or "--out" in last:
+        return ("ERROR", "the lead's install runs it without --out and it refuses that (exit %s: %s). Its default must be "
+                         "game\\LP2\\nativePC\\lpc (notes\\merge-and-install.md)" % (r.returncode, last))
+    return ("NOTE", "run as the lead's install does (no --out) it stopped with exit %s: %s" % (r.returncode, last))
+
+
 def queue_check(branch_tip, cmd, kind):
     """Problems a --data / --manual command shows already at --queue (no run): [(level, text)]. level ERROR = not
     queued, NOTE = printed."""
