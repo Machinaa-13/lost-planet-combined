@@ -247,7 +247,7 @@ void* __fastcall hkGetResourceBody(void* self, void* edx, BYTE* dti, const char*
                 if (log) Log("lp1: %s %s not redirected (scene %s out of scope)", cls, path, scene.c_str());
             }
             // Look9 2026-12-23: a model asks for its light map from the cache only; without a table line nothing loads it
-            // and its scenery is black (models and tables from different versions). Load it anyway, and say so.
+            // and its whole model is missing (models and tables from different versions). Load it anyway, and say so.
             void* r = oGetResource(self, edx, dti, path, flags);
             return r || !Lp1LightmapUnlisted(cls, path) ? r : oGetResource(self, edx, dti, path, LoadFlags(flags));
         }

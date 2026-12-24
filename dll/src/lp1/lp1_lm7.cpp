@@ -54,7 +54,7 @@ bool HasFile(const char* path) {
 }
 
 void Warn(const char* what, const char* path) {
-    if (InterlockedIncrement(&g_failed) <= 40) Log((std::string("WARNING: ") + what).c_str(), path);
+    if (InterlockedIncrement(&g_failed) <= 5) Log((std::string("WARNING: ") + what).c_str(), path);
 }
 }  // namespace
 
@@ -106,13 +106,13 @@ const char* Lp1Lm7Twin(const char* cls, const char* path) {
 }
 
 // lp1_redirect.cpp: a light map under lpc\ that no table lists and that isn't loaded yet. True = its file is there, load it.
-// Always said in LPC.log: without it the scenery is black (Look9 2026-12-23).
+// Always said in LPC.log: without it the model isn't drawn at all (Look9 2026-12-23).
 bool Lp1LightmapUnlisted(const char* cls, const char* path) {
     if (strcmp(cls, "rTexture") || _strnicmp(path, "lpc\\", 4) || Low(path).find("_lm") == std::string::npos) return false;
     bool there = HasFile(path);
     Warn(there ? "light map not in the redirect table, loaded anyway: %s. The lpc tables and models are from different "
                  "versions (a test copy: gamecopy\\relink.py, then restart)"
-               : "light map not loaded, its scenery will be black: %s", path);
+               : "light map not loaded, its scenery will be missing: %s", path);
     return there;
 }
 
