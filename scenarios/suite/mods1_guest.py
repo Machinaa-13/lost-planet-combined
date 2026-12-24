@@ -15,7 +15,8 @@ import _mods1 as M  # noqa: E402
 
 HOST = {"EnemySenses": ("Sharp", 2), "EnemySpeed": ("Slow", 1), "EnemyDamage": ("Half", 1), "AkridSize": ("Big", 2), "WeakSpots": ("Triple", 2),
         "Ammo": ("Bottomless", 1), "FireRate": ("Fast", 1), "BlastSize": ("Huge", 2), "VsArmor": ("Sturdy", 1), "Gravity": ("Low", 1),
-        "LifeSteal": ("On", 1)}
+        "LifeSteal": ("On", 1), "RespawnTime": ("Fast", 1),
+        "EnemyAggression": ("Calm", 1), "VsEnergy": ("Free", 2), "HoverTime": ("Very long", 2)}
 
 
 def now(s):
@@ -39,7 +40,7 @@ def run(s):
     guns = M.ammo(s, M.hand(s))
     s.ini("LP1Test.GuestRules", "|".join("%s=%s" % (k, v[0]) for k, v in HOST.items()))
     t = until(s, on)
-    s.check("the host's 11 choices arrive (own: all Normal) within 2 s", t <= 2.0, seconds=t, now=now(s))
+    s.check("the host's 15 choices arrive (own: all Normal) within 2 s", t <= 2.0, seconds=t, now=now(s))
     s.check("read as a guest", s.read("teng.fromHost") == 1)
     t0 = s.read("mods.rateTicks")
     s.write("dev.fire", 1, undo=False)

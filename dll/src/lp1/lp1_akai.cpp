@@ -16,10 +16,18 @@
 //  3. Condition 0x60000060 = LP1's 0x6000005E (stage number == arg, LP1 0x006CAC10 case 0x5E): LP2 has no case for
 //     it (0). Answered from the loaded LP1 stage. (Foes' 0x60000060 "home leash" answer is gone: LP1's leash 0x60
 //     is LP2's 0x62 FUN_00903DE0 now that the converter renumbers it.)
+//  4. Squad7 2026-12-23 (job "routemarks"): LP1's marked route nodes for every think (soldiers, pirates; LP1 stages
+//     only, lp1_routenodes.cpp): condition 0x60000001 (LP1 cThink::condRouteNodeExists 0x006C4080) and commands
+//     0x60000019 / 0x6000001A (path goal := the nearest node with the mark, LP1 0x006C59A0 / 0x006C5A00), 0x60000010
+//     (LP1 cThink::requestPathToPlayer 0x006CA1B0: here the path goal := the player, LP1's route search not ported).
+//     LP2's cThink::vfunc_30 / vfunc_31 have no case for them; cThinkEmHm40 -> cThinkEnemy -> cThink passes them down.
+//     [LP1Test] Lp1RouteMarks=1. AttackWin (Diff3) hooks cThinkEnemy's 0x0098A3F0 / 0x00F74E40, not these.
 // [LP1Test] Lp1AkridAi=1 (0 = LP2's scripts everywhere); per class Lp1Ak09Ai / Lp1Ak00Ai / Lp1Ak0BAi (default 1).
-// Data: python lp1-port\lp1_akrid_ai.py.
+// Data: python lp1-port\lp1_akrid_ai.py, python lp1-port\lp1_routenodes.py.
 #include "../lpc.h"
 #include "mission.h"
+#include "lp1_routenodes.h"
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -32,6 +40,7 @@ namespace {
 
 using u8 = uint8_t;
 constexpr uintptr_t kRunScript = 0x00936090, kCondition = 0x00913C10, kThinkTick = 0x00989B30;
+constexpr uintptr_t kCommand = 0x00916290;   // cThink::vfunc_31 (thiscall this, ctx, unit, cmd, arg; RET 0x10)
 
 struct Vt { uintptr_t vt; int cls; };
 constexpr Vt kThinkVts[] = {{0x013DFC70, 0x09}, {0x013DFF00, 0x09}, {0x013DC5F8, 0x00}, {0x013E09C0, 0x0B}};
@@ -42,6 +51,9 @@ using Tick_t = void(__fastcall*)(u8* think, void* edx, void* a, u8* unit);
 Run_t oRun;
 Cond_t oCond;
 Tick_t oTick;
+using Cmd_t = uint32_t(__fastcall*)(u8* think, void* edx, void* ctx, u8* unit, uint32_t cmd, uint32_t arg);
+Cmd_t oCmd;
+int g_route = 1;
 
 int g_on = 1;
 bool g_cls[256];
@@ -140,6 +152,12 @@ uint32_t __fastcall hkRun(u8* ctx, void* edx, void* a, u8* unit, uintptr_t table
 }
 
 uint32_t __fastcall hkCond(u8* think, void* edx, u8* unit, uint32_t cond, uint32_t arg) {
+    if (cond == 0x60000001 && unit && Lp1RouteOn()) {   // Squad7 2026-12-23: LP1 condRouteNodeExists (LP2: no case)
+        bool yes = Lp1RouteNodeExists(arg);
+        Lp1RouteCount(0);
+        if (yes) Lp1RouteCount(1);
+        return yes ? 1u : 0u;
+    }
     if (cond == 0x60000060 && g_on > 0 && g_stageNo >= 0 && Lp1BossStageUp()) {   // LP1 0x5E: stage number == arg (LP2: no case)
         InterlockedIncrement(&g_stageAnswers);
         return (uint32_t)g_stageNo == (arg & 0xFFF) ? 1u : 0u;
@@ -147,7 +165,50 @@ uint32_t __fastcall hkCond(u8* think, void* edx, u8* unit, uint32_t cond, uint32
     return oCond(think, edx, unit, cond, arg);
 }
 
+struct Run { u8* unit; double at; };   // units given a route goal (Lp1RouteVeto below)
+constexpr int kRun = 32;
+Run g_run[kRun];
+volatile LONG g_runVetoes;
+void RunTrack(u8* unit) {
+    int free = -1, old = 0;
+    for (int i = 0; i < kRun; i++) {
+        if (g_run[i].unit == unit) { g_run[i].at = LpcTestNow(); return; }
+        if (!g_run[i].unit && free < 0) free = i;
+        if (g_run[i].at < g_run[old].at) old = i;
+    }
+    g_run[free >= 0 ? free : old] = Run{unit, LpcTestNow()};
+}
+bool UnitPos(const u8* u, float p[3]) { return u && Rd(u + 0x30, &p[0]) && Rd(u + 0x34, &p[1]) && Rd(u + 0x38, &p[2]); }
+void SetPathGoal(u8* unit, const float p[3]) {   // LP2 uCharacterBase::setPathGoal 0x00900930: +0x1810..+0x181C
+    __try { float* g = (float*)(unit + 0x1810); g[0] = p[0]; g[1] = p[1]; g[2] = p[2]; g[3] = 0.f; }
+    __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+uint32_t __fastcall hkCmd(u8* think, void* edx, void* ctx, u8* unit, uint32_t cmd, uint32_t arg) {
+    if (unit && (cmd == 0x60000019 || cmd == 0x6000001A || cmd == 0x60000010) && Lp1RouteOn()) {   // Squad7 2026-12-23
+        float p[3], g[3];
+        if (UnitPos(unit, p)) {
+            if (cmd == 0x60000010) {   // LP1 requestPathToPlayer: a path to you (LP1's own route search: not ported)
+                const u8* me = (const u8*)Lp1MissionPlayer();
+                if (UnitPos(me, g)) { SetPathGoal(unit, g); Lp1RouteCount(4); }
+            } else if (Lp1RouteNodeNearest(cmd == 0x6000001A ? 0x1000000u : arg, p, g)) {
+                SetPathGoal(unit, g);
+                Lp1RouteCount(2);
+                RunTrack(unit);
+                static volatile LONG logged = 0;
+                if (InterlockedIncrement(&logged) <= 64)
+                    Lp1MissionLog("route marks: unit %p at (%.0f %.0f %.0f) -> node 0x%X (%.0f %.0f %.0f), %.0f cm", unit, p[0], p[1], p[2],
+                                  cmd == 0x6000001A ? 0x1000000u : arg, g[0], g[1], g[2],
+                                  sqrtf((g[0] - p[0]) * (g[0] - p[0]) + (g[1] - p[1]) * (g[1] - p[1]) + (g[2] - p[2]) * (g[2] - p[2])));
+            }
+            else Lp1RouteCount(3);   // LP1 leaves the goal as it was
+        }
+        return 0;
+    }
+    return oCmd(think, edx, ctx, unit, cmd, arg);
+}
+
 void OnLoad(const char* stage) {
+    Lp1RouteStage(stage);
     if (!g_loadTried) { g_loadTried = true; LoadScripts(); }
     long no = -1;
     if (stage && (stage[0] == 's' || stage[0] == 'S')) no = strtol(stage + 1, nullptr, 16);
@@ -157,7 +218,11 @@ void OnLoad(const char* stage) {
                   stage, g_buf ? "on" : "off", (long)g_swaps[9], (long)g_swaps[0], (long)g_swaps[0xB], (long)g_turns[9],
                   (long)g_turns[0], (long)g_turns[0xB], (long)g_stageAnswers);
 }
-void OnUnload(const char*) { InterlockedExchange(&g_stageNo, -1); }
+void OnUnload(const char*) {
+    InterlockedExchange(&g_stageNo, -1);
+    Lp1RouteStage(nullptr);
+    for (Run& x : g_run) x.unit = nullptr;
+}
 const Lp1StageHook kHook = {"akai: LP1's Akrid AI scripts (Foes2)", nullptr, OnLoad, nullptr, nullptr, OnUnload};
 
 }  // namespace
@@ -174,11 +239,40 @@ void Lp1AkridAiInstall() {
     g_cls[0x09] = GetPrivateProfileIntW(L"LP1Test", L"Lp1Ak09Ai", 1, ini.c_str()) > 0;
     g_cls[0x00] = GetPrivateProfileIntW(L"LP1Test", L"Lp1Ak00Ai", 1, ini.c_str()) > 0;
     g_cls[0x0B] = GetPrivateProfileIntW(L"LP1Test", L"Lp1Ak0BAi", 1, ini.c_str()) > 0;
+    g_route = GetPrivateProfileIntW(L"LP1Test", L"Lp1RouteMarks", 1, ini.c_str());
     if (g_on > 0) {
         HookCode((void*)kRunScript, (void*)hkRun, (void**)&oRun, "think script runner 0x00936090 (LP1's Akrid scripts, Foes2)");
         HookCode((void*)kThinkTick, (void*)hkTick, (void**)&oTick, "cThinkEnemy::vfunc_133 0x00989B30 (ported Akrid keep LP1's script path, Foes2)");
-        HookCode((void*)kCondition, (void*)hkCond, (void**)&oCond, "cThink::vfunc_30_condition 0x00913C10 (LP1 condition 0x5E, Foes2)");
     }
+    if (g_on > 0 || g_route > 0)
+        HookCode((void*)kCondition, (void*)hkCond, (void**)&oCond, "cThink::vfunc_30_condition 0x00913C10 (LP1 conditions 0x5E (Foes2), 0x60000001 (route marks))");
+    if (g_route > 0)
+        HookCode((void*)kCommand, (void*)hkCmd, (void**)&oCmd, "cThink::vfunc_31 0x00916290 (LP1 commands 0x60000010 / 19 / 1A: marked route nodes, Squad7)");
     Lp1MissionAddHook(&kHook);
     Log("lp1 akai: [LP1Test] Lp1AkridAi=%d (uAk09 %d, uAk00 %d, uAk0B %d)", g_on, g_cls[9], g_cls[0], g_cls[0xB]);
+}
+
+// Squad7 2026-12-23: LP1's soldier scripts follow CMD 0x60000019 with ACT 0x7800 / 0x7200 (path run / walk to the goal,
+// LP2 mode-0 steps 0x70..0x7B, uFighter::vfunc_364 0x009D8300) and wait for bit 21 (path end). In LP2 the brain's foot
+// step (cThink::onFootStep 0x00928DE0 -> movementControl 0x00927B20) asks (0, 0) the next frame unless status 0x100 is
+// set, which vfunc_364 leaves off for 0x72..0x75 / 0x78..0x7B: the run ended after one frame and the soldier stood
+// (LP2 never starts these steps from a script). While a unit we gave a route goal is in such a step, a (0, 0) request is
+// dropped (feel\swapmove.cpp's vfunc_58 / 59 hook asks lp1_akreact.cpp's HostSetActVeto); the step ends itself at the
+// goal (bit 21), on a failed path search, or by any other request (hit, death, script).
+long Lp1RouteVetoes() { return (long)g_runVetoes; }
+bool Lp1RouteVeto(BYTE* unit, int mode, int step) {
+    if (!unit || (mode & 0xFF) != 0 || (step & 0xFF) != 0 || g_route <= 0) return false;
+    for (int i = 0; i < kRun; i++) {
+        if (g_run[i].unit != unit) continue;
+        u8 m = 0xFF, st = 0, sub = 3;
+        Rd(unit + 0x19, &m); Rd(unit + 0x1A, &st); Rd(unit + 0x1B, &sub);
+        if (m != 0 || st < 0x70 || st > 0x7B || LpcTestNow() - g_run[i].at > 60.0) { g_run[i].unit = nullptr; return false; }
+        // substep 3 = arrived (bit 21) or LP2's path search (0x00FB8EA0) failed: let it end. s121: group 51's #82 at
+        // (-21163 -11402 76522) fails every time (on the nav mesh, same component as the node; asking again every frame
+        // or every 0.5 s, or a straight move (substep 2) did not move it: Squad7 2026-12-23, R8..R11). Open.
+        if (sub >= 3) return false;
+        InterlockedIncrement(&g_runVetoes);
+        return true;
+    }
+    return false;
 }
