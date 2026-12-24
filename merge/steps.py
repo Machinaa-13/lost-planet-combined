@@ -285,8 +285,9 @@ def install_call_problem(checkout, cmd, limit=PROBE_S, protect=None):
         return None
     last = " | ".join([x.strip() for x in ((r.stdout or "") + (r.stderr or "")).splitlines() if x.strip()][-2:])[:400]
     if r.returncode == 2 or "--out" in last:
-        return ("ERROR", "the lead's install runs it without --out and it refuses that (exit %s: %s). Its default must be "
-                         "game\\LP2\\nativePC\\lpc (notes\\merge-and-install.md)" % (r.returncode, last))
+        return ("ERROR", "the lead's install runs it without --out and it refuses that (exit %s: %s). Declare --out "
+                         "with required=True (the install then names game\\LP2) or give it that default "
+                         "(notes\\merge-and-install.md)" % (r.returncode, last))
     return ("NOTE", "run as the lead's install does (no --out) it stopped with exit %s: %s" % (r.returncode, last))
 
 

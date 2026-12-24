@@ -33,6 +33,7 @@ What it does, in order (stops cleanly between steps when work\\STOP exists; a ru
  7. one short summary. Exit code: 0 all ok, 1 a step failed, 2 refused, 3 STOP file.
 """
 import argparse
+import ast
 import datetime
 import json
 import os
@@ -40,6 +41,7 @@ import re
 import subprocess
 import sys
 import time
+import warnings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -201,17 +203,25 @@ def order_steps(steps):
 
 
 def needs_out(script, checkout):
-    """True when the converter's --out has no default (required=True / 'required unless'): lp1_basemaps, lp1_vsboard."""
-    p = os.path.join(checkout, script.replace("/", os.sep))
+    """The one rule for a converter's target (Room1 2026-12-23): it either has game\\LP2 as its default, or declares --out as
+    required, and then the install names game\\LP2\\nativePC\\lpc on the command line (the train names its own folder for both
+    kinds). True = required: argparse required=True, or a help text with "required unless" (a tool with a --dry / --list).
+    Read from the converter's source; --queue tries the call (steps.install_call_problem)."""
     try:
-        src = open(p, encoding="utf-8", errors="replace").read()
-    except OSError:
+        with open(os.path.join(checkout, script.replace("/", os.sep)), encoding="utf-8", errors="replace") as f:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")   # a converter's own "\L" in a docstring
+                tree = ast.parse(f.read())
+    except (OSError, SyntaxError, ValueError):
         return False
-    m = re.search(r"add_argument\(\s*[\"']--out[\"']", src)
-    if not m:
-        return False
-    call = src[m.start():m.start() + 400].split("\n    ap.", 1)[0]
-    return bool(re.search(r"required\s*=\s*True|required unless", call))
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "add_argument" and any(
+                isinstance(x, ast.Constant) and x.value == "--out" for x in n.args):
+            kw = {k.arg: k.value for k in n.keywords}
+            req = kw.get("required")
+            text = " ".join(str(x.value) for x in ast.walk(kw["help"]) if isinstance(x, ast.Constant)) if "help" in kw else ""
+            return bool(isinstance(req, ast.Constant) and req.value) or "required unless" in text
+    return False
 
 
 # ---------------------------------------------------------------- what landed since the last install
