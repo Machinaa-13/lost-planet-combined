@@ -81,6 +81,8 @@ std::string g_liveIn;          // guest: the host's live state last taken
 double g_liveAppliedAt;
 int g_liveApplies, g_liveChanges;
 std::string g_liveWhat;
+double g_aloneSince;           // step 4: a guest in an area whose LP2 session has nobody else (LP2 dropped it; xlive's lobby stays)
+bool g_cutOff;                 // ... for 5 s: told once, follows nothing until it is a guest again
 // area-start sync
 float g_waitLimit = 120.f;     // lead 2026-12-23: a slow disk or a first load needs time; life signs drop a silent guest sooner
 // life signs (lobby member data "state" through xlive: LPC_GUEST_STATE_OUT -> the host's LPC_NET_MEMBERS)
@@ -427,7 +429,7 @@ bool Lp1CoopBlocksWarp(const WarpLevel& level, std::string* why) {
     if (t_fromHost) return false;
     std::lock_guard<std::recursive_mutex> l(g_lock);
     Poll();
-    if (g_role != Lp1CoopRole::Guest) return false;
+    if (g_role != Lp1CoopRole::Guest || g_cutOff) return false;   // cut off from the host: its own game again
     if (g_inText.empty() || Parse(g_inText)["lpcsync"].empty()) return false;   // a host without our sync: as before
     g_refused++;
     if (why) *why = "you are a guest in the host's game: the host decides where the team goes";
@@ -555,12 +557,21 @@ void Lp1CoopFrame() {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     Poll();
     int fast = 0;
+    if (g_role == Lp1CoopRole::Guest && g_localIn && Lp1CoopInCampaign() && g_members <= 1) {   // step 4 (the drop test's resumed guest; not while loading)
+        double now = NowS();
+        if (!g_aloneSince) g_aloneSince = now;
+        if (!g_cutOff && now - g_aloneSince > 5.0) {
+            g_cutOff = true;
+            g_droppedNote = true;
+            Log("coop sync: guest: LP2's session has nobody else for 5 s: cut off from the host (follows nothing now)");
+        }
+    } else { g_aloneSince = 0; if (g_role != Lp1CoopRole::Guest || g_members > 1) g_cutOff = false; }
     if (g_role == Lp1CoopRole::Host) fast = 1;
-    else if (g_role == Lp1CoopRole::Guest && g_hostVersion == kSyncVersion && !g_hostTable.empty() && g_seenOrder &&
+    else if (g_role == Lp1CoopRole::Guest && !g_cutOff && g_hostVersion == kSyncVersion && !g_hostTable.empty() && g_seenOrder &&
              g_appliedSeq == g_hostSeq && WarpSameTables(Lp1CurrentTable(), g_hostTable)) fast = 2;
     g_fast.store(fast);
     if (g_role == Lp1CoopRole::Host) { HostIdle(); HostClear(cleared, mission, stage); HostLive(live); }
-    else if (g_role == Lp1CoopRole::Guest) { GuestFrame(); GuestState(); liveIn = GuestLiveText(); }
+    else if (g_role == Lp1CoopRole::Guest && !g_cutOff) { GuestFrame(); GuestState(); liveIn = GuestLiveText(); }
     if (g_droppedNote) {
         g_droppedNote = false;
         g_lastText = "left the host's game";
@@ -600,7 +611,7 @@ std::string Lp1CoopStatusJson() {
     s += "\"last_wait_missing\":" + q(g_lastWaitMissing) + ",\"host_table\":" + q(g_hostTable) + ",\"text\":" + q(g_lastText) +
          ",\"current_table\":" + q(Lp1CurrentTable()) + ",\"silent_cuts\":" + std::to_string(g_silentCuts) + ",\"local_in\":" + (g_localIn ? "true" : "false") +
          ",\"fast\":" + std::to_string(g_fast.load()) + ",\"live_bytes\":" + std::to_string(g_role == Lp1CoopRole::Host ? g_livePublished.size() : g_liveIn.size()) +
-         ",\"live_applies\":" + std::to_string(g_liveApplies) + ",\"live_changes\":" + std::to_string(g_liveChanges) + ",\"live_last\":" + q(g_liveWhat) + ",\"post_follows\":" + std::to_string(g_postFollows);
+         ",\"live_applies\":" + std::to_string(g_liveApplies) + ",\"live_changes\":" + std::to_string(g_liveChanges) + ",\"live_last\":" + q(g_liveWhat) + ",\"post_follows\":" + std::to_string(g_postFollows) + ",\"cut_off\":" + (g_cutOff ? "true" : "false");
     s += ",\"net_members\":[";
     for (size_t i = 0; i < g_net.size(); i++) {
         const NetMember& m = g_net[i];
