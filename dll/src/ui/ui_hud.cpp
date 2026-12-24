@@ -716,7 +716,7 @@ void DrawWeapons(const State& s, float dt) {
     const Slot& h = gunP && gunP->has ? *gunP : lastGun;
     if (equipInHand && s.right[1].has && !IsEquipment(s.right[1]) && s.right[1].unit != lastGun.unit) stowP = &s.right[1];
     if (h.count != M.handCount || h.icon != M.handIcon || h.unit != M.hand) {
-        if (h.unit != M.hand) { M.swapT = 0.f; M.handChange = Now(); }
+        if (h.unit != M.hand && !g_sample) { M.swapT = 0.f; M.handChange = Now(); }   // (the preview: no swap slide)
         M.wpn.Poke();
     }
     bool magOk = !equipInHand && s.magShown;  // LP2's magazine follows the item in hand
@@ -733,7 +733,7 @@ void DrawWeapons(const State& s, float dt) {
     // a weapon notice = the real hand gun changed around it and no equipment switch / draw happened around it
     bool equipNotice = closeTo(M.handChange) && !closeTo(M.equipChange) && !equipInHand && gunP == &s.right[0];
     if (equipNotice && Now() - nt < 300) { M.wpn.Poke(); M.swapT = 0.f; }
-    if (g_noticeName[0] && equipNotice && h.unit && !IsEquipment(h)) {
+    if (!g_sample && g_noticeName[0] && equipNotice && h.unit && !IsEquipment(h)) {
         LearnName(h.unit);
         g_noticeName[0] = 0;
         g_noticeClaimed = nt;
@@ -1047,8 +1047,8 @@ void DrawPartners(const State& s, float dt, float top) {
         float frac = p[i].life / p[i].lifeMax;
         bool news = p[i].help || frac < 0.6f || (p[i].dist > 30.f && p[i].dist < 2000.f);
         float target = S.always || news ? 1.f : 0.f;
-        alpha[i] = Approach(alpha[i], target, news ? 10.f : 2.f, dt);
-        float a = alpha[i];
+        if (!g_sample) alpha[i] = Approach(alpha[i], target, news ? 10.f : 2.f, dt);
+        float a = g_sample ? 1.f : alpha[i];   // HudScale2: the preview shows its partner at once, the HUD's fades stay
         if (a < 0.01f) continue;
         char d[32];
         if (p[i].dist < 2000.f) sprintf_s(d, "%.0f m", p[i].dist);
@@ -2515,7 +2515,10 @@ State SampleState() {
     s.valid = true;
     s.life = 800.f; s.lifeMax = 1000.f;
     s.energy = 6500.f; s.energyMax = 9999.f;
+    static BYTE fake[3][0x40];   // stand-in weapon units: only their model byte (+0x1E) is read (IsEquipment)
+    fake[0][0x1E] = 0x30; fake[1][0x1E] = 0x31; fake[2][0x1E] = 0x15;   // machine gun, shotgun, hand grenade
     Slot& gun = s.right[0];
+    gun.unit = fake[0]; s.right[1].unit = fake[1]; s.left[0].unit = fake[2];
     gun.has = true; gun.count = 247; gun.icon = 1; strcpy_s(gun.name, "MACHINE GUN");
     Slot& stow = s.right[1];
     stow.has = true; stow.count = 8; stow.icon = 2; strcpy_s(stow.name, "SHOTGUN");
@@ -2556,6 +2559,7 @@ void HudPreview(ImDrawList* dl, ImVec2 a, ImVec2 b, float W, float H, float dt, 
     SetHudText(true);
     int v0 = dl->VtxBuffer.Size;
     dl->PushClipRect(ImVec2(0, 0), ImVec2(W, H), false);   // full screen while drawing: ImGui drops text outside the clip
+    dl->AddDrawCmd();   // a command of our own: PushClipRect can merge back into the menu's last one (its rows got our clip)
     int c0 = dl->CmdBuffer.Size - 1;
     Group(HgRadio, true, PcSubs);
     DrawSubtitles(0.f);

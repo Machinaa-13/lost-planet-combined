@@ -35,10 +35,12 @@ def _load(p):
 
 
 def _diff(a, b):
-    """pixels of the settings panel (right 2/3: the pause list's lit row is animated) that differ by more than 24"""
+    """pixels under the list, right half (help text and preview; the lit rows above are animated) that differ by more
+    than 24"""
     from PIL import ImageChops
     w, h = a.size
-    a, b = a.crop((w // 3, 0, w, h)), b.crop((w // 3, 0, w, h))
+    box = (w // 2, int(h * 0.58), w, h)
+    a, b = a.crop(box), b.crop(box)
     d = ImageChops.difference(a, b).convert("L").point(lambda v: 255 if v > 24 else 0)
     return sum(1 for v in d.getdata() if v)
 
@@ -107,7 +109,7 @@ def run(s):
     sback = take("scale_100_again")
     m1, m0 = _diff(base, sc), _diff(base, sback)
     s.number("scale_110_px", m1, " px")
-    s.check("the preview follows HUD SCALE", m1 > 1000, px=m1)
+    s.check("the preview follows HUD SCALE", m1 > 400, px=m1)
     s.check("back to 1.00x: the very same picture", m0 < 50, px=m0)
     sel(R_RADIO)
     take("sel_radio")
