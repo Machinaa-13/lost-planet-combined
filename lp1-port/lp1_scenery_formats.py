@@ -9,15 +9,18 @@ s121 s131 s132. All three slots have to be right, fixing one alone still shows n
   normal   25 -> 31   X from red to alpha, Y stays in green, red = blue = 255 (LP1's own DXT5 normal maps' layout)
   mask     23 -> 25   lp1_tex.mask_to_bc1 (colours unchanged)
 
+    python lp1_scenery_formats.py [s411 ... | all]                   fix game\LP2's own files (the install)
+    python lp1_scenery_formats.py [s411 ... | all] --out <folder>    write the changed textures there (lpc layout)
     python lp1_scenery_formats.py [s411 ... | all] --check           list what's wrong in game\LP2, write nothing
-    python lp1_scenery_formats.py [s411 ... | all] --out <folder>    write the changed textures (lpc layout)
 stage_mod.py calls fix() after writing a stage's models, so a new conversion is right by itself. The files come from
 <folder> when they're there, else from the lpc folder beside it (the merge train's nativePC\lpc-train-data), else from
-game\LP2. Only changed files are written (new file + rename: never through a hard link)."""
+game\LP2. Only changed files are written (new file + rename: never through a hard link), so a second
+run writes nothing."""
 import argparse, glob, os, struct
 
 import lp1_mod, lp1_tex, mtlib
 
+GAME_LPC = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc")
 BM, NM, MM = 0, 1, 2
 WANT = {BM: (19, 20, 23, 39), NM: (31,), MM: (25, 26)}
 FIRST_SLOT = 3                                          # material word of slot 0
@@ -129,19 +132,16 @@ def fix(models, read, write=None):
     return list(done.values())
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("stages", nargs="*", default=["all"])
-    ap.add_argument("--out", help="output lpc folder (never game\\LP2's)")
-    ap.add_argument("--check", action="store_true")
-    a = ap.parse_args()
-    if bool(a.out) == a.check:
-        ap.error("give --out <folder> or --check")
-    lp2 = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc")
-    dirs = [lp2]
-    if a.out:
-        out = os.path.abspath(a.out)
-        dirs = [out, os.path.join(os.path.dirname(out), "lpc"), lp2]
+    ap.add_argument("--out", help="lpc folder (default game\\LP2\\nativePC\\lpc)")
+    ap.add_argument("--check", action="store_true", help="only list what's wrong in game\\LP2, write nothing")
+    a = ap.parse_args(argv)
+    if a.check and a.out:
+        ap.error("--check looks at game\\LP2 and writes nothing: leave --out away")
+    out = os.path.abspath(a.out or GAME_LPC)
+    dirs = [out, os.path.join(os.path.dirname(out), "lpc"), GAME_LPC]
 
     def find(rel):
         return next((p for p in (os.path.join(d, rel) for d in dirs) if os.path.exists(p)), None)
@@ -161,7 +161,7 @@ def main():
         ap.error("no converted scenery for %s" % " ".join(a.stages))
     left = total = 0
     for n in names:
-        r = fix([open(find(n), "rb").read()], read, write if a.out else None)
+        r = fix([open(find(n), "rb").read()], read, None if a.check else write)
         total += len(r)
         bad = [x for x in r if x[2] == x[3]]
         left += len(bad)
