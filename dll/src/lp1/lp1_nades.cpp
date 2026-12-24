@@ -10,7 +10,7 @@
 // goes through uWeapon slot 404 setupFromParam 0x00C77ED0 (thiscall (rows, flag), RET 8): start set, Retry, pickups, a
 // squad member's drop, partners. LP2's tables are never written. The enemy's row (the third) stays LP2's.
 // Leaving the LP1 stages: your grenades go back to LP2's row, each throw as LP2's cost (Lp1NadesToLp2).
-// [LP1Test] GrenadeThrows=1 (0 = LP2's units, the bug). Door lp1.nadesThrows (your throws left, -1 = none).
+// [LP1Test] GrenadeThrows=1 (0 = LP2's units, the bug). Door lp1.loadoutThrows (your throws left, -1 = none).
 #include "../lpc.h"
 #include "mission.h"
 #include "lp1_loadout.h"
@@ -126,6 +126,31 @@ void Lp1NadesToLp2(void* weapon) {
     Wr(w + kRow, lp2);
     Wr<short>(w + kCarried, (short)units);
     Wr<short>(w + kMag, (short)units);
+}
+
+// LP2 writes your counts into its player record before our unload hook runs, so an LP2 area gives you a new uWp15 with
+// the throws as units (measured: 8 units = one throw). The first frame it shows up there, it gets the units.
+static int g_left = 0;
+static ULONGLONG g_leftAt;
+void Lp1NadesLeft(int throws) { g_left = throws; g_leftAt = GetTickCount64(); }
+void Lp1NadesFrame(void* bodyp) {
+    if (g_left <= 0 || !bodyp) return;
+    if (GetTickCount64() - g_leftAt > 120000) { g_left = 0; return; }
+    if (Lp1BossStageUp()) return;
+    for (int i = 0; i < 8; i++) {
+        u8* w = nullptr;
+        uintptr_t base = 0, row = 0;
+        short n = 0, cost = 0, most = 0;
+        if (!Rd((u8*)bodyp + 0x1688 + 4 * i, &w) || !w || !Rd(w + kBase, &base) || Table(base) < 0) continue;
+        if (!Rd(w + kRow, &row) || !Rd(w + kCarried, &n) || n != g_left) continue;
+        if (!Rd((void*)(row + kCost), &cost) || !Rd((void*)(row + kMost), &most) || cost < 2) continue;
+        const int units = n * cost > most ? most : n * cost;
+        Wr<short>(w + kCarried, (short)units);
+        Wr<short>(w + kMag, (short)units);
+        Log("lp1 nades: %d throws from the LP1 stage are %d units here", n, units);
+        g_left = 0;
+        return;
+    }
 }
 
 int Lp1NadesThrows(void* weapon) {   // -1 = no grenade

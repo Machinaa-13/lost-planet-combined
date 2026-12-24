@@ -134,7 +134,7 @@ def run(s):
     take_one(s)
     two_throws(s, "s223 with a pack", 10)
 
-    # 5. an LP2 chapter keeps LP2's units
+    # 5. (you come with 8 throws from s223) an LP2 chapter keeps LP2's units
     s.warp("lp2 1 1")
     quiet()
     w = slot(s)
@@ -144,5 +144,6 @@ def run(s):
         w = slot(s)
     a, u = left(s), rounds(s, w)[1]
     s.check("LP2 1-1: LP2's row (100 a throw, 1000 at most)", (row(s, w, 0x4E), row(s, w, 0x34)) == (100, 1000), units=u, throws=a)
+    s.check("LP2 1-1: the 8 throws you left s223 with", a == 8, units=u, throws=a)
     f = throw(s)
     s.check("LP2 1-1: a throw takes 100 units", f and rounds(s, w)[1] == u - 100, before=u, after=rounds(s, w)[1])

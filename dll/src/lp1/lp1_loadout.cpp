@@ -370,6 +370,9 @@ void OnUnload(const char* stage) {   // LP1: the stage end stores you; a cleared
     // Nades 2026-12-23: LP2 stores your live weapons for the next area: grenades in its own units again (an LP1 stage's
     // load gives the throws back from g_live / the start set)
     if (u8* body = Body()) for (int i = 0; i < 8; i++) if (u8* w = SlotW(body, i)) Lp1NadesToLp2(w);
+    int left = 0;
+    if (RuleGame() && g_live.valid) for (auto& s : g_live.s) if ((s.id >> 16) == 0x0415 && s.carried > 0) left = s.carried;
+    Lp1NadesLeft(left);
     if (!RuleGame() || !g_live.valid) return;
     std::string next = Lp1MissionNextStage();
     bool cleared = (Lp1MissionWord(8 + 7) & 1u) != 0;
