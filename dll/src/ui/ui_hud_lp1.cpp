@@ -595,7 +595,7 @@ void Lp1HudDefaultPlaces(float W, float H, const float* gs, float margin, bool e
     }
 }
 
-void Lp1HudReset() { g_mem[0] = Memory(); }
+void Lp1HudReset() { if (g_state < 0) g_state = 0; g_mem[0] = Memory(); }
 
 void Lp1HudDraw(ImDrawList* dl, float W, float H, float dt, const Lp1HudValues& v, const Lp1HudPlace place[LgCount], Lp1HudBox box[LgCount]) {
     if (box) for (int i = 0; i < LgCount; i++) box[i] = Lp1HudBox();

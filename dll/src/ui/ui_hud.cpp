@@ -2710,7 +2710,7 @@ float HudGroupScale(int g) { return S.scale * (g >= 0 && g < HgCount ? S.size[g]
 bool Lp1HudWanted() {
     static ULONGLONG next;
     static bool want;
-    if (Now() >= next) { next = Now() + 1000; want = IniInt(L"Dev", L"HudLp1", 0) != 0; }
+    if (Now() >= next) { next = Now() + 1000; bool w = IniInt(L"Dev", L"HudLp1", 0) != 0; if (w && !want) Lp1HudReset(); want = w; }   // switched on: missing files are looked for again
     static bool was;
     bool on = want && Lp1HudReady();
     if (was && !on) Lp1HudReset();
@@ -2887,7 +2887,8 @@ void Lp1Body(const State& s, float dt) {
     Lp1Boss bosses[6];
     int nb = 0;
     auto boss = [&](float cur, float max, const std::string& name, bool wide = false) {
-        if (nb < 6 && max > 0.f) { strncpy_s(bosses[nb].name, S.lp1BossName ? name.c_str() : "", _TRUNCATE); bosses[nb].wide = wide; bosses[nb++].life = cur / max; }
+        if (nb < 6 && max > 0.f && cur > 0.f) {   // 0 = over; LP2's gauge flag also stays on when a boss stage is left by a warp
+             strncpy_s(bosses[nb].name, S.lp1BossName ? name.c_str() : "", _TRUNCATE); bosses[nb].wide = wide; bosses[nb++].life = cur / max; }
     };
     float cur = 0.f, max = 0.f;
     if ((camp || life) && !g_sample) {

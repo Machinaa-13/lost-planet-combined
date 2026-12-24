@@ -84,10 +84,13 @@ def run(s):
         return _load(f)
 
     s.cleanups.append(lambda: s.call("time", "resume"))
-    s.warp("lp2 1 3")                     # a fresh kit: a gun you hold already only gives ammo
+    s.warp("lp2 1 3")
     s.call("cheat", "notarget", "on")
     s.cleanups.append(lambda: s.call("cheat", "notarget", "off"))
     s.ini("Dev.HudLp1", 1)
+    full = s.read("player.mLifeMax")       # a warp keeps life, T-ENG and guns
+    s.write("player.mLife", full, unsafe=True)
+    s.write("player.mEnergy", 1500, unsafe=True)
     # 1-3 opens with LP2's briefing, which hides every HUD: wait until the life bar is really there
     t0 = time.time()
     while time.time() - t0 < 150:
@@ -112,7 +115,6 @@ def run(s):
     s.sleep(1.8)
 
     # 2. life
-    full = s.read("player.mLifeMax")
     s.write("player.mLife", full * 0.5, unsafe=True)
     s.sleep(4.5)                          # the red trail runs out (30 units a second)
     im = take("life_50")
@@ -142,12 +144,13 @@ def run(s):
 
     # 4. pickup and change
     hand = s.read("@player+0x1688:u32")
-    g = s.ok("give", "uWp33", "ground")
+    gun = "uWp31" if hand and (s.read("@0x%X+0x1C:u32" % hand) >> 16) & 0xFF == 0x33 else "uWp33"   # one you don't hold
+    g = s.ok("give", gun, "ground")
     x, y, z = [float(v) for v in g["new"].split(" at ")[1].split()[:3]]
     s.teleport(x, y, z, settle=1.5)
     offer = s.read("@player+0x17B4:u32")
     a = take("pickup")
-    s.check("the rocket launcher is offered", bool(offer), offer=offer)
+    s.check("the gun on the ground is offered", bool(offer), offer=offer)
     strip = (1122, 507, 1158, 521)        # the panel's name strip, right of the name
     blue = _share(a, strip, lambda r, g, b: b > r + 8)
     s.number("offer_blue", round(blue, 3))
@@ -155,9 +158,10 @@ def run(s):
     s.write("rc.press", 9, undo=False)
     s.sleep(2.5)
     gone = _share(take("picked"), strip, lambda r, g, b: b > r + 8)
-    s.check("picked up: the blue panel is gone", gone < 0.4, share=gone)
-    s.check("picked up: new gun in the hand, the old one stowed", s.read("@player+0x1688:u32") == offer
-            and s.read("@player+0x16A4:u32") == hand)
+    now = s.read("@player+0x17B4:u32")    # two guns carried: LP2 drops the old one, which is then offered (blue again)
+    s.check("picked up: a blue panel only if another gun is offered", (gone > 0.8) if now else (gone < 0.4), share=gone, offer=now)
+    s.check("picked up: new gun in the hand, the old one stowed or on the ground", s.read("@player+0x1688:u32") == offer
+            and hand in (s.read("@player+0x16A4:u32"), now))
 
     # 5. size
     s.ini("UI.HudScale", "1.5")
