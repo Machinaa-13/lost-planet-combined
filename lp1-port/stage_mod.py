@@ -1675,6 +1675,7 @@ def main():
     man["missing_textures"] = missing
 
     # 1b. LP1's OceanWater (job 06, s104's "pit"): a flat sea plane from the pack's env scheduler, as one more model
+    sea_map = None
     if a.ocean:
         import env_mod
         oc = env_mod.lp1_ocean(a.stage)
@@ -1709,10 +1710,8 @@ def main():
                         write(os.path.join(root, sea_dir + nm), data)
                         man["files"].append(sea_dir + nm)
                     if oc["pack"].lower().startswith("m20_"):   # Look9 2026-12-24: the town mirrored in Mission 2's water
-                        write(os.path.join(root, sea_dir + "sea_map.bin"), lp1_ocean_tex.sea_map(
-                            [lp1_mod.Lp2Model(open(os.path.join(root, m["lp2"] + ".mod"), "rb").read()) for m in man["models"]], oc["y"],
-                            read=lambda t: next((open(f, "rb").read() for f in [os.path.join(root, t + ".tex")] if os.path.exists(f)), None)))
-                        man["files"].append(sea_dir + "sea_map.bin")
+                        sea_map = (sea_dir + "sea_map.bin", oc["y"])    # baked last, from the finished models
+                        man["files"].append(sea_map[0])
                 else:
                     write(os.path.join(root, ocean_bm + ".tex"), lp1_ocean_tex.ocean_base_tex(
                         wv, [c * 0.4 * k for c in oc["reflection"]], oc["reflection"], k, 1.0))
@@ -1864,6 +1863,10 @@ def main():
         import lp1_lodcull
         r = lp1_lodcull.cull_stage(a.stage, a.out)
         print("lodcull", {k: v for k, v in r.items() if k != "models"})
+    if sea_map:   # after lodcull: the far set stands elsewhere
+        read = lambda t: next((open(f, "rb").read() for f in [os.path.join(root, t + ".tex")] if os.path.exists(f)), None)
+        write(os.path.join(root, sea_map[0]), lp1_ocean_tex.sea_map(
+            [lp1_mod.Lp2Model(open(os.path.join(root, m["lp2"] + ".mod"), "rb").read()) for m in man["models"]], sea_map[1], read=read))
     import lp1_scnshine   # Hive10 2026-12-22 (s111-VI26): LP1's _SM shine and light level per material
     if a.stage.lower() in lp1_scnshine.SHINE_STAGES:
         r = lp1_scnshine.run(a.stage.lower(), a.out, a.out, log=lambda *x: None)
