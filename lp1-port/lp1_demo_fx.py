@@ -406,6 +406,16 @@ def convert_demo(demo, game, log=print, lpc_out=None):
     cv.write(X.PREFIX + "demo" + B + demo + B + "fx.txt", ("".join("res %s %s\n" % r for r in res)).encode("latin1"))
     # Cine4 2026-11-25: read by lp1_demo.cpp (DemoGpuUnits) -> lp1_fx.cpp Lp1FxDemoUnits (Flake's Small / LP1 flake size)
     cv.write(X.PREFIX + "demo" + B + demo + B + "gpu.txt", "".join(gpu).encode("latin1"))
+    # Room1 2026-12-24: the timeline's wind (sPlanetEffect.mForceVec, cm per tick; LP1 puts it on every effect unit): "frame x y z"
+    sdl = D.Sdl9(D.Source(demo).get("event" + B + demo + B + demo, b"SDL\0"))
+    wind, own = "", ""
+    for i in range(sdl.n):
+        if sdl.ttype(i) in (2, 3):
+            own = sdl.cls(i)
+        elif own == "sPlanetEffect" and sdl.ttype(i) not in (1, 5) and sdl.name(i) == "mForceVec":
+            wind = "".join("%d %g %g %g\n" % ((k & 0xFFFFFF,) + tuple(v[:3])) for k, v in zip(sdl.keys(i), sdl.values(i)))
+    if wind:
+        cv.write(X.PREFIX + "demo" + B + demo + B + "wind.txt", wind.encode("latin1"))
     cv.write(X.PREFIX + "demo" + B + demo + B + "groups.json", json.dumps(groups, indent=1).encode("utf-8"))
     cv.write(X.PREFIX + "demo" + B + demo + B + "group_sets.json", json.dumps(gsets, indent=1).encode("utf-8"))
     cv.write(X.PREFIX + "demo" + B + demo + B + "fx_report.json", json.dumps(rep, indent=1).encode("utf-8"))

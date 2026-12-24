@@ -13,6 +13,7 @@
 #include "../door/door_internal.h"
 #include "../lpc.h"
 #include "mission.h"
+#include "lp1_demo.h"       // Room1 2026-12-24: Lp1DemoNow
 #include "../dev/freecam.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include <algorithm>
@@ -115,13 +116,13 @@ volatile float g_cullSample[2][4];          // last tested sprite (x, y, z, weig
 // per sprite at submit time for our LP1 units only ([LP1Test] FxLp1DepthOffset=1; 0 = LP2's rule; door fx test lp1bias).
 constexpr int kBiasUnits = 48;
 constexpr int kDemoUnits = 24;             // Cine4 2026-11-25: cut-scene effect units with LP1 GPU flakes (rows kBiasUnits + k)
-// Room1 2026-12-24 (d11x00 f655-785, Wayne's blue-green light): every effect unit of a cut-scene follows LP1's depth-offset rule too
-// ([LP1Test] DemoDepthOffset=1; 0 = LP2's full shift as before; door fx test demodepth). ik_hm0002's three 5 m glow sprites have
-// -120 .. -150 cm and the camera is 1.5 m away: LP2's shift put them behind the lens, so they were never drawn.
-constexpr int kDemoDepthUnits = 128;       // lp1_demo hands over 128 at most (DemoGpuUnits)
-constexpr int kTabUnits = kBiasUnits + kDemoUnits + kDemoDepthUnits;
-constexpr int kRowDemo = -3;               // a cut-scene unit without GPU flakes: depth rule only
+constexpr int kTabUnits = kBiasUnits + kDemoUnits;
+// Room1 2026-12-24 (d11x00 f655-785, Wayne's blue-green light): cut-scene sets marked "lp1" in gpu.txt (ik_hm0002) follow LP1's
+// depth-offset rule too: three 5 m glow sprites have -120 .. -150 cm, the camera is 1.5 m away, LP2's full shift put them behind the
+// lens. Only these sets: on all cut-scene sprites the rule brings d22x06's haze (-500 cm) as a grey veil over f98 / f500 / f659 that
+// LP1's pictures don't have (GAP, effects.md). [LP1Test] DemoDepthOffset=1; door fx test demodepth 0|1.
 int g_demoDepth = -1;                      // [LP1Test] DemoDepthOffset
+bool g_demoLp1[kDemoUnits];                // this row's set is marked "lp1"
 struct BiasUnit { uintptr_t base, end; int row; bool core; };   // row = set index (Blizzard 2026-11-24: g_gpuFlags); core = camera weather (Lumen6)
 BiasUnit g_biasTab[2][kTabUnits]; volatile LONG g_biasTabN[2], g_biasCur;   // our LP1 effect units (instances array)
 int g_biasOn = -1;                          // [LP1Test] FxLp1DepthOffset
@@ -201,7 +202,6 @@ volatile LONG g_coneFaded, g_coneHidden;
 uint8_t g_demoGpu[kDemoUnits][4096];
 struct DemoGpuUnit { uintptr_t unit, efl; };
 DemoGpuUnit g_demoUnits[kDemoUnits]; int g_demoN;
-uintptr_t g_demoAll[kDemoDepthUnits]; int g_demoAllN;            // Room1 2026-12-24: all effect units of the cut-scene (game thread)
 std::string g_demoGpuName;                                       // the demo whose gpu.txt is loaded
 std::vector<std::pair<std::string, std::vector<uint16_t>>> g_demoGpuList;   // effect list name (lower case) -> elements
 
@@ -892,16 +892,6 @@ void BiasFrame() {   // Flicker2 2026-11-24: our LP1 units for the depth-offset 
             if (b && c) t[n++] = {(uintptr_t)b, (uintptr_t)b + c * 0x230, kBiasUnits + k, false};
         } __except (EXCEPTION_EXECUTE_HANDLER) {}
     }
-    for (int k = 0; k < g_demoAllN && g_biasOn > 0 && g_demoDepth > 0 && n < kTabUnits; k++) {   // Room1 2026-12-24
-        bool have = false;
-        for (int i = 0; i < g_demoN && g_gpuOn >= 0; i++) have = have || g_demoUnits[i].unit == g_demoAll[k];
-        if (have) continue;
-        __try {
-            u8* u = (u8*)g_demoAll[k];
-            u8* b = *(u8**)(u + 0x1CC); unsigned c = *(uint16_t*)(u + 0x1C0);
-            if (b && c) t[n++] = {(uintptr_t)b, (uintptr_t)b + c * 0x230, kRowDemo, false};
-        } __except (EXCEPTION_EXECUTE_HANDLER) {}
-    }
     LONG cur = g_biasCur;
     if (n == g_biasTabN[cur] && !memcmp(g_biasTab[cur], t, n * sizeof(BiasUnit))) return;
     LONG nx = cur ^ 1;
@@ -1590,7 +1580,7 @@ static void Lp1DepthOffset(uint32_t* recs, int n) {
             }
             if (nearN) InterlockedExchangeAdd(&g_hazeFadedNear, nearN);
         }
-        if (g_biasOn <= 0 || (bu->row >= kBiasUnits && g_demoDepth <= 0)) return;   // Cine4 2026-11-25; Room1 2026-12-24: demo rows too
+        if (g_biasOn <= 0 || (bu->row >= kBiasUnits && !(g_demoDepth > 0 && g_demoLp1[bu->row - kBiasUnits]))) return;   // Cine4 2026-11-25; Room1 2026-12-24: demo rows too
         const float* ax = vx + 16 + 8;    // fViewI row 2: the camera's z axis (points back toward the viewer)
         const float* cp = vx + 16 + 12;   // fViewI row 3: the camera position
         float p22 = vx[32 + 10], p32 = vx[32 + 14];   // fProj: near = P32 / P22
@@ -1612,6 +1602,21 @@ static void Lp1DepthOffset(uint32_t* recs, int n) {
         InterlockedIncrement(&g_biasFixed);
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
+// Room1 2026-12-24 (d22x06's snow): a cut-scene's wind. LP1 copies sPlanetEffect's keyed mForceVec onto every effect unit
+// (uEffectEdit::vfunc_22_updateForceVec 0x004D7AC0); ours had none (mWindForceVec 0; LP1 7 .. 9 cm a tick). lp1_demo_fx.py writes the
+// keys to lpc\fx\demo\<demo>\wind.txt; written on the units after every picture and before a pre-run ([LP1Test] DemoWind=1; door fx
+// test demowind 0|1). No file = nothing written, as before. (LP2's own updateWindForce 0x00DDABA0 never runs for these units.)
+struct WindKey { float frame, v[3]; };
+WindKey g_demoWindKeys[32]; int g_demoWindN;
+float g_demoFrame = -1.f;                  // the timeline's frame after the last picture (Lp1FxDemoUnits)
+int g_demoWind = -1; volatile LONG g_demoWindSet;
+void DemoWindOn(uintptr_t u) {
+    if (g_demoWind < 0 || g_demoWindN <= 0 || g_demoFrame < 0.f) return;
+    int k = 0;
+    while (k + 1 < g_demoWindN && g_demoWindKeys[k + 1].frame <= g_demoFrame + 1.f) k++;   // + 1: the picture being made
+    static const float none[3] = {};
+    __try { memcpy((void*)(u + kOffWind), g_demoWind ? g_demoWindKeys[k].v : none, 12); InterlockedIncrement(&g_demoWindSet); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
 // Room1 2026-12-24 (d11x00's mist): in LP1, whenever the timeline changes mLoopFrame, the effect runs that many ticks extra at its
 // next update (setter 0x004D4CF0: only on a new value, +0xC8 -> +0xCA; uEffect::advanceTime 0x004D8E40 uses +0xCA once). d11x00 keys it
 // at the cuts (f391 50, f655 60), so the mist has filled the cave when the picture comes. LP2 has the same field (+0x10E) but reads it
@@ -1629,6 +1634,7 @@ void __fastcall SetLoopDetour(uintptr_t u, void*, uint32_t v) {
     if (was == v) return;
     char path[128] = {};
     if (!DemoUnitList(u, path, sizeof(path)) || _strnicmp(path, "lpc\\fx\\demo\\", 12)) return;
+    DemoWindOn(u);
     __try { *(uint32_t*)(u + 0xE0) |= 1; InterlockedIncrement(&g_demoLoopSet); } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 int __fastcall SubmitDetour(void* ctx, void* edx, uint32_t* recs, int n) {
@@ -1703,6 +1709,16 @@ void Lp1FxDemoUnits(const char* demo, void* const* units, int n) {
         g_demoGpuName = name;
         g_demoGpuList.clear();
         g_demoN = 0;
+        g_demoWindN = 0;   // Room1 2026-12-24
+        if (!name.empty()) {
+            std::wstring file = g_gameDir + L"\\nativePC\\lpc\\fx\\demo\\" + std::wstring(name.begin(), name.end()) + L"\\wind.txt";
+            if (FILE* f = _wfopen(file.c_str(), L"rb")) {
+                int k = 0;
+                for (WindKey w; k < 32 && fscanf_s(f, "%f %f %f %f", &w.frame, &w.v[0], &w.v[1], &w.v[2]) == 4;) g_demoWindKeys[k++] = w;
+                g_demoWindN = k;
+                fclose(f);
+            }
+        }
         if (!name.empty()) {
             std::wstring file = g_gameDir + L"\\nativePC\\lpc\\fx\\demo\\" + std::wstring(name.begin(), name.end()) + L"\\gpu.txt";
             if (FILE* f = _wfopen(file.c_str(), L"rb")) {
@@ -1727,10 +1743,10 @@ void Lp1FxDemoUnits(const char* demo, void* const* units, int n) {
             Log("lp1 fx: demo %s: %zu effect lists with LP1 GPU flakes (gpu.txt)", name.c_str(), g_demoGpuList.size());
         }
     }
-    g_demoAllN = 0;
-    for (int i = 0; i < n && g_demoAllN < kDemoDepthUnits; i++) {   // Room1 2026-12-24
+    { char now[64]; float fr = -1.f; g_demoFrame = Lp1DemoNow(now, sizeof(now), &fr) ? fr : -1.f; }   // Room1 2026-12-24
+    for (int i = 0; i < n; i++) {   // Room1 2026-12-24
         char path[128] = {};
-        if (DemoUnitList((uintptr_t)units[i], path, sizeof(path)) && !_strnicmp(path, "lpc\\fx\\", 7)) g_demoAll[g_demoAllN++] = (uintptr_t)units[i];
+        if (DemoUnitList((uintptr_t)units[i], path, sizeof(path)) && !_strnicmp(path, "lpc\\fx\\demo\\", 12)) DemoWindOn((uintptr_t)units[i]);
     }
     if (g_demoGpuList.empty()) { g_demoN = 0; return; }
     int m = 0;
@@ -1747,6 +1763,7 @@ void Lp1FxDemoUnits(const char* demo, void* const* units, int n) {
             if (g_demoUnits[m].unit != u || g_demoUnits[m].efl != efl || m >= g_demoN) {   // a new list on this row
                 memset(g_demoGpu[m], 0, sizeof g_demoGpu[m]);
                 for (uint16_t v : e.second) g_demoGpu[m][v & 0xFFF] = v & 0x8000 ? 2 : 1;
+                g_demoLp1[m] = (e.second[0] & 0x8000) != 0;
                 g_demoUnits[m] = {u, efl};
             }
             m++;
@@ -1787,6 +1804,7 @@ void Lp1FxInstall() {
     int tvb = GetPrivateProfileIntW(L"LP1Test", L"FxTempVBMB", 8, ini.c_str());
     if (tvb > 2 && tvb <= 32) PatchImm(0x0085602E, 0x00200000, (uint32_t)tvb << 20, "temporary vertex buffer per frame");
     g_biasOn = GetPrivateProfileIntW(L"LP1Test", L"FxLp1DepthOffset", 1, ini.c_str());   // Flicker2 2026-11-24
+    g_demoWind = GetPrivateProfileIntW(L"LP1Test", L"DemoWind", 1, ini.c_str());           // Room1 2026-12-24
     g_demoLoop = GetPrivateProfileIntW(L"LP1Test", L"DemoLoopFrames", 1, ini.c_str());     // Room1 2026-12-24
     g_demoDepth = GetPrivateProfileIntW(L"LP1Test", L"DemoDepthOffset", 1, ini.c_str());   // Room1 2026-12-24
     {   // Flake 2026-11-25: weather particles = a personal setting (see g_gpuFlags); [LP1Test] FxGpuFlakeSize is retired
@@ -2038,8 +2056,9 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         j["gpu_flake_size"] = (double)g_gpuOn; j["gpu_flake_k"] = (double)g_gpuLastK; j["gpu_flake_submits"] = (double)InterlockedExchange(&g_gpuScaled, 0);   // Blizzard 2026-11-24
         j["weather_particles"] = std::string(g_gpuOn == 1 ? "LP1" : g_gpuOn == 2 ? "Small" : "Off"); j["weather_opacity"] = (double)g_flakeOpacity; j["gpu_flake_lp1_scale"] = (double)g_flakeLp1;j["gpu_flake_near_faded"] = (double)InterlockedExchange(&g_gpuFadedNear, 0);   // Flake 2026-11-25
         j["haze_near"] = (double)g_hazeNear1; j["haze_near_faded"] = (double)InterlockedExchange(&g_hazeFadedNear, 0);   // Lumen6 2026-11-26
+        j["demo_wind"] = (double)g_demoWind; j["demo_wind_keys"] = (double)g_demoWindN; j["demo_wind_set"] = (double)g_demoWindSet;   // Room1 2026-12-24
         j["demo_loop"] = (double)g_demoLoop; j["demo_loop_set"] = (double)g_demoLoopSet;   // Room1
-        j["demo_depth"] = (double)g_demoDepth; j["demo_depth_units"] = (double)g_demoAllN;   // Room1 2026-12-24
+        j["demo_depth"] = (double)g_demoDepth;   // Room1 2026-12-24
         j["demo_gpu_units"] = (double)g_demoN; j["demo_gpu_lists"] = (double)g_demoGpuList.size();   // Cine4 2026-11-25
         j["freecam_weather"] = (double)g_freecamWeather;
         j["flare_screen"] = (double)g_flareOn; j["flare_ref_height"] = (double)g_flareRefH; j["flares"] = (double)g_flareN;   // Lumen11 2026-12-02
@@ -2141,6 +2160,7 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         else if (what == "inst") g_noInstWrite = v == 0;
         else if (what == "freecamweather") g_freecamWeather = v != 0 ? 1 : 0;   // Blizzard 2026-11-24 (see Camera)
         else if (what == "lp1bias") g_biasOn = v != 0 ? 1 : 0;
+        else if (what == "demowind") g_demoWind = v != 0 ? 1 : 0;     // Room1 2026-12-24: the timeline's wind on its effects
         else if (what == "demoloop") g_demoLoop = v != 0 ? 1 : 0;     // Room1 2026-12-24: LP1's mLoopFrame at every key
         else if (what == "demodepth") g_demoDepth = v != 0 ? 1 : 0;   // Room1 2026-12-24: LP1's depth rule in cut-scenes
         else if (what == "gpusize") g_gpuOn = v < 0 ? 0 : v > 2 ? 2 : v;   // Blizzard 2026-11-24 / Flake 2026-11-25: 0 off, 1 LP1, 2 Small   // Flicker2 2026-11-24: LP1 depth offset rule on / off (A/B)
