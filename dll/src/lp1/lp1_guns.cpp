@@ -56,6 +56,7 @@ constexpr Gun kGuns[] = {
     {kMg, 3800.f, 0, 40},
     {kSg, 1600.f, 0, 40},     // LP1 uWp05 0x00CAFDD8
     {kGat, 10000.f, 0, 80},   // LP1 uWp41 0x00CB0748
+    {kRifle, 20000.f, 0, 10}, // LP1 uWp02 0x00CAF850 (LP2 400 m)
 };
 bool g_on = true, g_hooked;
 bool g_enemy = true;   // [LP1Test] EnemyGunsLp1
@@ -172,7 +173,7 @@ int PelletSetup(u8* sh, float* from, float* to, void* owner, void* a4, int type,
 // How: the weapon's row pointer +0x2184 goes to our copy of LP2's enemy row with LP1's numbers in (LP2's row itself is never
 // written; put back on switching off and on leaving; only the missiles' enemy rows are, for the time on the stage), and the shell's set-up runs with LP1's shot numbers as the shotgun's does.
 // [LP1Test] EnemyGunsLp1=1 (0 = LP2's). Door `mission guns enemy on|off|list`.
-struct EnemyGun { DWORD type; uintptr_t row; WORD interval, mag, reload; float range; WORD area, areaMove, muzzle; };   // 0xFFFF = LP2's stays
+struct EnemyGun { DWORD type; uintptr_t row; WORD interval, mag, reload; float range; WORD area, areaMove, muzzle; bool yours; };   // 0xFFFF = LP2's stays
 constexpr WORD kKeep = 0xFFFF;
 constexpr EnemyGun kEnemyGuns[] = {
     {kMg,     0x0187B778, kKeep, kKeep, kKeep, 3800.f,  0, 80, 0},     // LP1 0x00CAF710; its rate comes from lp1_tough.cpp MgRate
@@ -180,6 +181,9 @@ constexpr EnemyGun kEnemyGuns[] = {
     {kRifle,  0x0187DFB0, 18,    60,    kKeep, 20000.f, 0, 10, 0},     // 0x00CAF8E8: 6 rounds
     {kRocket, 0x01883C70, 90,    kKeep, kKeep, 15000.f, 0, 80, 0},     // 0x00CAFC98
     {kGat,    0x01884C68, 6,     kKeep, 25,    10000.f, 0, 80, 0},     // 0x00CB07E0
+    // your own rifle (Guns 2026-12-24): a shot every 18 ticks (LP2 25), 6 rounds in the magazine (3). Switch: GunsLp1
+    {kRifle,  0x0187DF08, 18,    60,    40,    20000.f, 0, 10, 0, true},   // 0x00CAF850 offline
+    {kRifle,  0x0187DF5C, 18,    60,    40,    20000.f, 0, 10, 0, true},   // LP2's online row, the same numbers (co-op = the campaign)
 };
 struct EnemyShot { int type; float dmg; WORD shrink, blown; float k, frames, radius, speed; };
 constexpr EnemyShot kEnemyShots[] = {
@@ -188,7 +192,10 @@ constexpr EnemyShot kEnemyShots[] = {
     {11,   8.f,  120, 50,  0.15f, 8.f, 10.f, 800.f},
     {0x1A, 7.f,  50,  100, 0.05f, 8.f, 10.f, 800.f},
     {0x1D, 18.f, 500, 200, 0.2f,  8.f, 20.f, 800.f},    // VS shotgun uWp44 (LP2 13)
+    {3,    48.f, 1000, 200, 0.f,  1.f, 0.5f, 0.f},      // your rifle: LP2 75, x10 to a head; LP1's head hits: hkHumanHit below
+    {4,    75.f, 500,  200, 0.f,  1.f, 1.f,  0.f},      // the online row (LP2 60, x3)
 };
+constexpr bool YourShot(int type) { return type == 3 || type == 4; }
 constexpr int kNGuns = sizeof(kEnemyGuns) / sizeof(kEnemyGuns[0]), kNShots = sizeof(kEnemyShots) / sizeof(kEnemyShots[0]);
 u8* g_enemyMem;   // our rows; never freed: a weapon or a shell in flight may still point here
 long g_enemyGuns, g_enemyShots;
@@ -219,6 +226,7 @@ void EnemyRows() {   // LP2's rows as they are now, LP1's numbers over them
             *(WORD*)(r + 0x06) = e.blown;
             *(float*)(r + 0x2C) = e.k;
             *(float*)(r + 0x30) = 1.f;   // HeadRate
+            if (YourShot(e.type)) *(float*)(r + 0x34) = 1.f;   // PartsRate (LP2's rifle 2): LP1 has only the victim's own weak-spot factor
             *(float*)(r + 0x40) = e.frames;
             *(float*)(r + 0x44) = e.radius;
             *(float*)(r + 0x48) = e.speed;
@@ -265,7 +273,8 @@ void EnemyFrame(bool on) {   // every weapon in the world: an enemy's one points
             if (Rd(u + 0x1C, &ty) && (ty >> 24) == 4) {
                 for (int i = 0; i < kNGuns; i++) {
                     if (kEnemyGuns[i].type != ty || !Rd(u + kRow, &row)) continue;
-                    const bool mine = on && Rd(u + kSide, &cs) && cs == 3;
+                    const bool side = Rd(u + kSide, &cs);
+                    const bool mine = kEnemyGuns[i].yours ? g_stage && g_on && side && cs != 3 : on && side && cs == 3;
                     if (mine && row == (u8*)kEnemyGuns[i].row) { Wr<u8*>(u + kRow, EnemyRow(i)); g_enemyGuns++; }
                     if (!mine && row == EnemyRow(i)) Wr<u8*>(u + kRow, (u8*)kEnemyGuns[i].row);
                 }
@@ -295,7 +304,7 @@ int EnemySetup(u8* sh, float* from, float* to, void* owner, void* a4, int type, 
     return r;
 }
 int EnemyShotOf(int ty) {
-    if (g_enemy && g_stage && g_enemyMem) for (int i = 0; i < kNShots; i++) if (kEnemyShots[i].type == ty) return i;
+    if ((YourShot(ty) ? g_on : g_enemy) && g_stage && g_enemyMem) for (int i = 0; i < kNShots; i++) if (kEnemyShots[i].type == ty) return i;
     return -1;
 }
 int __fastcall hkSetup(u8* sh, void* edx, float* from, float* to, void* owner, void* a4, int type, int a6) {
@@ -323,6 +332,24 @@ int __fastcall hkSetup(u8* sh, void* edx, float* from, float* to, void* owner, v
         if (g_shots.size() > 5000) g_shots.erase(g_shots.begin(), g_shots.begin() + 1000);
         g_shots.push_back(s);
     }
+    return r;
+}
+
+// LP1's head shots (Guns 2026-12-24). uHuman::vfunc_146_damageFilter 0x0083BBF0: a hit with attribute 0x20 (rifle, plasma gun)
+// on an enemy soldier's head shape goes to his head part (life 200, both guns do 300 and more); a broken head sets his life
+// to 0, whatever it was. Real LP1 (LP1b, s106): 480 of 675 in the body, dead from any hit at 150-159 cm, also with 50000
+// life. LP2's port 0x00C6B6F0 only knocks the helmet off and leaves the rest to the shot row's head factor (rifle x10).
+long g_headKills;
+using HumanHit_t = unsigned(__fastcall*)(u8* hm, void* edx, int shape, float* dmg, u8* attr, u8* att);   // RET 0x10
+HumanHit_t oHumanHit;
+using HumanLife_t = float(__thiscall*)(u8*);
+const HumanLife_t HumanLife = (HumanLife_t)0x009B6F80;   // uCharacterBase::mLife
+unsigned __fastcall hkHumanHit(u8* hm, void* edx, int shape, float* dmg, u8* attr, u8* att) {
+    DWORD fl = 0; u8 cs = 0, head = 0; float life = 0.f, d = 0.f;
+    const bool kill = g_on && g_stage && attr && dmg && Rd(attr + 4, &fl) && (fl & 0x20) && Rd(hm + kSide, &cs) && cs == 3 &&
+                      Rd(hm + 0x24DB, &head) && (u8)shape == head && Rd(dmg, &d) && d >= 20.f;
+    const unsigned r = oHumanHit(hm, edx, shape, dmg, attr, att);
+    if (kill && (r & 0xFF) && Rd(dmg, &d) && d > 0.f) { life = HumanLife(hm); if (life > d) Wr<float>(dmg, life); g_headKills++; }
     return r;
 }
 
@@ -388,7 +415,7 @@ void __fastcall hkStartRecoil(u8* cam, void* edx, float time, float* kick) {
 
 void OnLoad(const char* stage) { g_stage = stage && *stage; if (g_stage) EnemyRows(); }
 void OnFrame(const char*, double now, float) { g_now = now; EnemyFrame(g_enemy); }
-void OnUnload(const char*) { EnemyFrame(false); g_stage = false; g_vsFire = 0; }
+void OnUnload(const char*) { g_stage = false; EnemyFrame(false); g_vsFire = 0; }
 const Lp1StageHook kHook = {"guns (Guns1)", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
 }  // namespace
 
@@ -409,6 +436,7 @@ void Lp1GunsInstall() {
     HookCode((void*)0x00C81C00, (void*)hkDir, (void**)&oDir, "uWeapon::shotDirection 0x00C81C00 (LP1 gun scatter, Guns1)");
     HookCode((void*)0x00DEE220, (void*)hkSetup, (void**)&oSetup, "uShell00::vfunc_99 0x00DEE220 (LP1 shotgun pellets, Guns1)");
     HookCode((void*)0x00942000, (void*)hkVsThink, (void**)&oVsThink, "cThinkPlVs::vfunc_07 0x00942000 (test input: VS fire, Guns1)");
+    HookCode((void*)0x00C6B6F0, (void*)hkHumanHit, (void**)&oHumanHit, "uHuman::vfunc_153_damageFilter 0x00C6B6F0 (LP1 head shots, Guns)");
     g_hooked = oRange && oDir && oSetup;
     Log("lp1 guns: [LP1Test] GunsLp1=%d (machine gun, shotgun, VS gatling as LP1's on LP1 stages)", g_on);
 }
@@ -427,6 +455,7 @@ Json GunsCommand(const std::vector<std::string>& args) {
     j["ok"] = true; j["on"] = g_on; j["hooked"] = g_hooked; j["stage"] = (bool)g_stage; j["log"] = g_log;
     j["dirs"] = (double)g_dirs; j["pellets"] = (double)g_pellets; j["next"] = (double)g_seq;
     j["kick"] = g_kick > 0 ? "lp1" : g_kick < 0 ? "none" : "lp2"; j["kicks"] = (double)g_kicks;
+    j["head_kills"] = (double)g_headKills;
     j["enemy"] = g_enemy; j["enemy_guns"] = (double)g_enemyGuns; j["enemy_shots"] = (double)g_enemyShots;
     if (v == "shots") {
         const unsigned since = args.size() > 3 && args[2] == "since" ? (unsigned)strtoul(args[3].c_str(), nullptr, 0) : 0;

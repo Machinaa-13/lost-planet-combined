@@ -25,6 +25,7 @@ LIVES = {
     "uAk0E": (1500, 300),     # nest
     "uAk0B": (180, 24),       # Sepia
     "uVs05": (5000, 600),     # s104's Vital Suit (LP1 record 0x00CACDC8; Tank): suits that aren't the enemy's get it without the co-op factor
+    "uHm43": (500, 120),      # pirate (Guns 2026-12-24): MG 5 hits, rifle 2; real LP1 675 on Extreme (x1.35, lp1_enemylife.cpp)
     "uAk20": (29800, 480),    # Green Eye (s223's uAk10 runs on a uAk20 host; Tough4): LP1 life 29800 (LP1h unit read)
 }
 LP2_PER_LP1 = 0.1   # MG damage per body hit: ours 10 / LP1 100

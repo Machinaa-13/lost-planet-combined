@@ -164,6 +164,7 @@ bool GetHudRayTest(double* v) { *v = UiHudPlates(6); return true; }
 bool GetHudLp1Boss(double* v) { *v = UiHudPlates(7); return true; }   // HudFeel 2026-12-02
 bool GetHudLp2BossSkipped(double* v) { *v = UiHudPlates(8); return true; }
 bool GetHudLp1Msg2(double* v) { *v = UiHudPlates(9); return true; }   // HudFeel 2026-12-02
+bool GetHudHandPlasma(double* v) { *v = UiHudPlates(10); return true; }   // EnemyGuns 2026-12-24
 bool GetHudPostArrow(double* v) { *v = UiPostArrow(0); return true; }   // PostArrow 2026-12-23
 bool GetHudPostArrowLast(double* v) { *v = UiPostArrow(1); return true; }
 bool GetHudPostArrowNext(double* v) { *v = UiPostArrow(2); return true; }
@@ -697,6 +698,7 @@ const Field kFields[] = {
     {"hud.lp1Boss", nullptr, 0, T::Fn, 0, 0, false, "ui", "HudFeel 2026-12-02: LP1's boss gauge (bottom centre) drawn now (new HUD, LP1 stage)", GetHudLp1Boss, NoSet},
     {"hud.lp2BossSkipped", nullptr, 0, T::Fn, 0, 0, false, "ui", "HudFeel 2026-12-02: LP2's own boss / area gauge is up but left out (LP1 stage)", GetHudLp2BossSkipped, NoSet},
     {"hud.lp1Message2Skipped", nullptr, 0, T::Fn, 0, 0, false, "ui", "HudFeel 2026-12-02: LP2 uMessage2 draws (the \"+500\" at a data post) left out on LP1 stages so far", GetHudLp1Msg2, NoSet},
+    {"hud.handPlasma", nullptr, 0, T::Fn, 0, 0, false, "ui", "EnemyGuns 2026-12-24: 1 = the HUD names the gun in your hand PLASMA GUN", GetHudHandPlasma, NoSet},
     {"hud.postArrow", nullptr, 0, T::Fn, 0, 0, false, "ui", "PostArrow 2026-12-23: LP1's arrow to the next data post: alpha drawn now (0..0.88)", GetHudPostArrow, NoSet},
     {"hud.postArrowLast", nullptr, 0, T::Fn, 0, 0, false, "ui", "PostArrow: LP1 number of the highest taken post within 100 m (-1 none)", GetHudPostArrowLast, NoSet},
     {"hud.postArrowNext", nullptr, 0, T::Fn, 0, 0, false, "ui", "PostArrow: LP1 number the arrow points at (-1 none)", GetHudPostArrowNext, NoSet},

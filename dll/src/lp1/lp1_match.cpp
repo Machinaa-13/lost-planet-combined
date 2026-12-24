@@ -157,6 +157,13 @@ const Lp1StageHook kHook = {"match: LP1 difficulty sets (userData[15])", nullptr
 
 }  // namespace
 
+// ui_hud.cpp: this gun is LP1's plasma gun on an LP1 stage (its name; LP2's notice calls it by your loadout's version)
+bool Lp1PlasmaIs(const void* w) {
+    uintptr_t vt = 0;
+    u8 own = 0;
+    return w && g_plasma > 0 && Lp1BossStageUp() && Rd((u8*)w, &vt) && vt == kVtWp32 && Rd((u8*)w + 0x1C, &own) && own == 2;
+}
+
 // lp1_objwake.cpp: LP2's own spawner for a record (kind 3 Om / 4 Wp), past our gates; 0 = not made / no hook
 int Lp1MatchSpawnOriginal(int kind, void* rec, void** unit) {
     if (kind < 0 || kind > 4 || !oSpawn[kind]) return 0;

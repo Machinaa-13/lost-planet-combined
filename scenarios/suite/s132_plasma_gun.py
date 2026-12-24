@@ -66,6 +66,7 @@ def run(s):
             s.read("@0x%X:u32" % (a + 0x2180)) == ROW, hand=hex(hand), type=hex(s.read("@0x%X:u32" % (a + 0x1C)) or 0))
     if hand != a:
         return
+    s.check("the HUD calls it PLASMA GUN (LP2's own notice says Rifle)", s.read("hud.handPlasma") == 1, value=s.read("hud.handPlasma"))
     e0 = s.read("@player+0x18E4:f32")
     s.write("dev.fire", 1, undo=False)
     s.cleanups.append(lambda: s.write("dev.fire", 0, undo=False))
