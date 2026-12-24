@@ -98,7 +98,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x008d04a0,uEventMotionCamera::dtorBody,228,1,5,high,class uEventMotionCamera (class rule),
 0x008d2470,uEventMotionCamera::blendIntoPlayerCamera,689,1,2,high,class uEventMotionCamera (class rule),
 0x008d72f0,uPlanetCamera::createProperty,5,1,0,high,class uPlanetCamera (class rule),
-0x008d7300,uPlanetCamera::vfunc_06,5,1,0,high,class uPlanetCamera (class rule),calls src/door/clock.cpp
+0x008d7300,uPlanetCamera::vfunc_06_update,5,1,0,high,class uPlanetCamera (class rule),calls src/door/clock.cpp
 0x008dcf10,uCtrlCamera::MotionCameraControl::GetParentMatrix,150,1,0,high,class uCtrlCamera::MotionCameraControl (class rule),hooked src/game/ctrl_camera.cpp
 0x008dcfb0,uCtrlCamera::setMotionParentMatrix,150,1,0,high,class uCtrlCamera (class rule),
 0x008dd460,uCtrlCamera::ViewControl::copyView,49,1,0,high,class uCtrlCamera::ViewControl (class rule),
@@ -176,7 +176,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x008f7a20,uCtrlCamera::stepMode09BlendToView,794,1,5,high,class uCtrlCamera (class rule),
 0x008f7db0,uCtrlCamera::endCameraMotion,118,1,3,high,class uCtrlCamera (class rule),
 0x008f8250,uCtrlCamera::cameraMotionUpdate,91,1,4,high,class uCtrlCamera (class rule),
-0x00c77a30,uCtrlCamera::startRecoil,91,1,0,high,class uCtrlCamera (class rule),
+0x00c77a30,uCtrlCamera::startRecoil,91,1,0,high,class uCtrlCamera (class rule),hooked src/lp1/lp1_guns.cpp
 0x00d49260,sCamera::getPositionFromView,249,1,0,high,class sCamera (class rule),
 0x00dd46c0,uPlanetEffectCamera::uPlanetEffectCamera,104,1,2,high,class uPlanetEffectCamera (class rule),
 0x00dd4a80,uPlanetEffectCamera::getCameraPitch,461,1,3,high,class uPlanetEffectCamera (class rule),
@@ -193,11 +193,11 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x0054cfc0,sCamera::vfunc_06_update,8292,0,4,high,class sCamera (class rule),
 0x0054f2e0,sCamera::createProperty,604,0,1,high,class sCamera (class rule),
 0x00699100,rCameraList::getDTI,6,0,0,high,class rCameraList (class rule),
-0x00699110,rCameraList::vfunc_06,6,0,0,high,class rCameraList (class rule),
+0x00699110,rCameraList::vfunc_06_getFileExt,6,0,0,high,class rCameraList (class rule),
 0x00699120,rCameraListXml::CameraInfo::getDTI,6,0,0,high,class rCameraListXml::CameraInfo (class rule),
 0x00699130,rCameraListXml::getDTI,6,0,0,high,class rCameraListXml (class rule),
 0x00699140,rCameraListXml::vfunc_11,5,0,1,high,class rCameraListXml (class rule),
-0x00699150,rCameraListXml::vfunc_06,6,0,0,high,class rCameraListXml (class rule),
+0x00699150,rCameraListXml::vfunc_06_getFileExt,6,0,0,high,class rCameraListXml (class rule),
 0x00699160,rCameraList::MyDTI::newInstance,77,0,1,high,class rCameraList::MyDTI (class rule),
 0x006991b0,rCameraList::dtor,66,0,1,high,class rCameraList (class rule),
 0x00699200,rCameraList::vfunc_09_load,172,0,1,high,class rCameraList (class rule),
@@ -333,7 +333,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x0082d210,sInfoManager::clearConfigChanged,96,4,0,low,job 02: all 4 callers are Camera,
 0x0082d1b0,sInfoManager::isConfigChanged,87,3,0,low,job 02: all 3 callers are Camera,
 0x008de380,Unit::IsHumanGroup3Special,45,2,0,low,job 02: all 2 callers are Camera,hooked src/game/ctrl_camera.cpp
-0x0059a190,FUN_0059a190,362,1,2,low,job 02: all 1 callers are Camera,
+0x0059a190,sScene::bindToneMap,362,1,2,low,job 02: all 1 callers are Camera,
 0x006abf10,FUN_006abf10,23,1,0,low,job 02: all 1 callers are Camera,
 0x007e18b0,sGameManager::getWaterHeightAt,80,1,2,low,job 02: all 1 callers are Camera,
 0x008d72e0,FUN_008d72e0,11,1,1,low,job 02: all 1 callers are Camera,

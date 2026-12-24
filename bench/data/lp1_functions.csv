@@ -6439,7 +6439,7 @@ address,size,bucket
 0x006e6840,150,game
 0x006e68e0,143,game
 0x006e6970,1,game
-0x006e6973,115,game
+0x006e6973,115,fragment
 0x006e6a90,92,game
 0x006e6b90,118,game
 0x006e6cb0,28,game
@@ -7654,7 +7654,7 @@ address,size,bucket
 0x00736640,180,game
 0x00736700,55,game
 0x00736740,43,game
-0x0073676e,3,game
+0x0073676e,3,fragment
 0x00736930,6,game
 0x00736940,21,game
 0x00736960,783,game
@@ -7811,7 +7811,7 @@ address,size,bucket
 0x00746680,59,game
 0x007466c0,1246,game
 0x00746ba0,206,game
-0x00746c70,102,game
+0x00746c70,102,fragment
 0x00746ce0,355,game
 0x00746e50,475,game
 0x00747030,199,game
@@ -11728,7 +11728,7 @@ address,size,bucket
 0x00868a90,38,game
 0x00868ac0,18,game
 0x00868ae0,26,game
-0x00868af8,92,game
+0x00868af8,92,fragment
 0x00868b60,132,game
 0x00868c00,131,game
 0x00868ca0,61,game
@@ -15118,7 +15118,7 @@ address,size,bucket
 0x00968420,678,game
 0x009686d0,299,game
 0x00968800,461,game
-0x009689cd,743,game
+0x009689cd,743,fragment
 0x00968cc0,192,game
 0x00968d80,536,game
 0x00968fa0,56,game
@@ -15996,7 +15996,7 @@ address,size,bucket
 0x009b13c0,486,game
 0x009b15b0,80,game
 0x009b1600,9,game
-0x009b1609,140,game
+0x009b1609,140,fragment
 0x009b16a0,6,game
 0x009b16b0,84,game
 0x009b1710,72,game
@@ -16689,7 +16689,7 @@ address,size,bucket
 0x009d7360,71,game
 0x009d73b0,331,game
 0x009d7500,51,game
-0x009d7533,120,game
+0x009d7533,120,fragment
 0x009d75b0,1255,game
 0x009d7aa0,365,game
 0x009d7c10,61,game
@@ -17535,7 +17535,7 @@ address,size,bucket
 0x009fdeb0,133,game
 0x009fdf40,324,game
 0x009fe090,9,game
-0x009fe099,192,game
+0x009fe099,192,fragment
 0x009fe160,474,game
 0x009fe340,6,game
 0x009fe350,45,game

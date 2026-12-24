@@ -2,7 +2,9 @@ address,type,text,origin
 0x0095cc70,plate,"was called update: uSprLayout::vfunc_09_draw calls slot 15 after the sprites; radio window: voice start / end, speaker name plate: part 006_char_name (+0x98) = mess-design sprite speaker+6 (speaker +0x2D of the message state 0x00CD2FAC)  (read from the code, not checked in the game)",names
 0x006c4080,plate,"condition 0x60000001: was called condEnemyInRange; asks only sPathFind for a way point with that mask near by, no enemy search (NamesI: agrees with the condition tables and the stage data)  (read from the code, not checked in the game)",names
 0x006818e0,plate,"one step of the main loop: clocks, pause and focus flags, Steam state (fatalMessageQuit), then the game steps, start of the render; was called networkWatch  (read from the code, not checked in the game)",names
+0x00504cf0,plate,"tube without texture: segments round the axis (+0x180) times height strips (+0x188), two radii and two heights  (read from the code, not checked in the game)",names
 0x006c5530,plate,"script command 0x60000024: the suit gets off its rider, act (5,2)  (read from the code, not checked in the game)",names
+0x004f48d0,plate,"draws model particles with the matrix mixed between the last two ticks  (read from the code, not checked in the game)",names
 0x0047d330,plate,"queues request 3 with 0 = pause  (read from the code, not checked in the game)",names
 0x0047d370,plate,"queues request 3 with 1 = go on  (read from the code, not checked in the game)",names
 0x00728c10,plate,"loads model ak00/ak80 with the motion and collision of ak00; only caller uAk80::vfunc_32_load  (read from the code, not checked in the game)",names
@@ -5830,7 +5832,7 @@ address,type,text,origin
 0x005fa710,plate,"limb solver for joint types 13 and 14  (read from the code, not checked in the game)",names
 0x005fff90,plate,"limb solver for joint types 17 and 18  (read from the code, not checked in the game)",names
 0x00604f90,plate,"sets one of the model's motion lists  (read from the code, not checked in the game)",names
-0x006050e0,plate,"limb solver for joint types 23 to 28 and 35 to 40  (read from the code, not checked in the game)",names
+0x006050e0,plate,"limb solver for joint types 23 to 28 and 35 to 40; types 29 to 34 go to 0x0060AD40  (read from the code, not checked in the game)",names
 0x00612df0,plate,"update of an actor model: shape, motion, offset, then its attached units  (read from the code, not checked in the game)",names
 0x00618000,plate,"plays the camera motion  (read from the code, not checked in the game)",names
 0x00619820,plate,"draws the current movie picture into its texture  (read from the code, not checked in the game)",names
@@ -7800,7 +7802,6 @@ address,type,text,origin
 0x004b9d10,plate,"File extension of this resource type: ""nls"".  (read from the code, not checked in the game)",names
 0x004cd4f0,plate,"Slot 9 of cUnit: 54 of 57 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
 0x004d2f90,plate,"Empty body: does nothing. One body for 3 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
-0x005165b0,plate,"Slot 14 of uCoord: 44 of 46 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
 0x00544db0,plate,"Always returns 0. One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
 0x00544dc0,plate,"Returns its field 0x19c (int / pointer). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
 0x0059c8b0,plate,"Slot 6 of cUnit: 60 of 66 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
@@ -7823,7 +7824,6 @@ address,type,text,origin
 0x006c5f20,plate,"Always returns 0.0. One body for 86 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
 0x006c5f30,plate,"Only jumps to slot 14 of the same object. One body for 131 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
 0x006c5f60,plate,"Writes constants: 0x86 = 3; 0x87 = 0. One body for 131 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
-0x006d9430,plate,"Slot 6 of cThink: 28 of 28 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
 0x006d9bb0,plate,"Slot 15 of cThink: 21 of 26 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
 0x006dca10,plate,"Slot 14 of cThink: 42 of 47 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
 0x006dcd90,plate,"Slot 90 of cThinkPlVs: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
@@ -7964,6 +7964,7 @@ address,type,text,origin
 0x00823340,plate,"Empties the class's own static resource set and then releases one more set (cResMan::dtorBody).  (read from the code, not checked in the game)",names
 0x00823580,plate,"Slot 14 of uCoord: 44 of 46 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
 0x008240c0,plate,"Always returns 4 (0x4). One body for 3 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x00825780,plate,"act 0x85: motion 0 while it turns to a point 1 m beside the move target (+0xC80), 0x20 per tick; over when it is near that point  (read from the code, not checked in the game)",names
 0x008268c0,plate,"Slot 52 of uCharacter: 210 of 216 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
 0x0082bcb0,plate,"Slot 53 of uCharacter: 129 of 138 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
 0x0082cc10,plate,"Always returns 11 (0xb). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
@@ -8029,7 +8030,6 @@ address,type,text,origin
 0x008f7180,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
 0x008f78d0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
 0x008f87d0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
-0x008f9e30,plate,"Slot 6 of cUnit: 60 of 66 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
 0x008fabc0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
 0x008faf20,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names
 0x008fafb0,plate,"Empties the class's own static resource set.  (read from the code, not checked in the game)",names

@@ -27,7 +27,8 @@ STATES = ["unknown", "class", "named", "rebuilt", "checked"]
 ROUTINE = re.compile(r"^(getDTI|newInstance|dtor|dtorBody|ctor|ctorInit|createProperty|loadResources|releaseResources)$")
 LIB_LABEL = {"havok": "Havok (physics)", "scaleform": "Scaleform (Flash menus)", "msvc": "Microsoft runtime",
              "dx_other": "DirectX and others", "vorbis": "Vorbis (sound files)", "xapobase": "XAudio2 effect base (Microsoft)",
-             "zlib": "zlib (compression)", "static_init": "Start-up initialisers", "library": "Libraries (not split up)"}
+             "zlib": "zlib (compression)", "camellia": "Camellia (cipher)", "fragment": "Not functions (pieces Ghidra cut off)",
+             "static_init": "Start-up initialisers", "library": "Libraries (not split up)"}
 
 Func = namedtuple("Func", "address size name state system twin")
 

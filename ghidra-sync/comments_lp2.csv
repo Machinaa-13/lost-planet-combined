@@ -12,8 +12,10 @@ address,type,text,origin
 0x00808720,plate,"(vec, body): was called setBodyLinearVelocity; motion slot 0x4C, velocity += impulse x 1/mass; proven by the Havok motion table in the exe copy (setters write +0xD0 linear, +0xE0 angular) and the reflected fields mHavokSpeed / mHavokPos / mSetSpeed / mSetAngular  (read from the code, not checked in the game)",names
 0x00b67050,plate,"pilot motion 0x40D / 0x40E by the side, 0x413 when mRideWaitType is 2  (read from the code, not checked in the game)",names
 0x00f940c0,plate,"destructor body: releases its 6 sound bank resources +4 to +0x18  (read from the code, not checked in the game)",names
+0x00c59ca0,plate,"side angle and height angle to mShootTargetPos turned into a direction index and four layer weights, for aiming while standing or walking  (read from the code, not checked in the game)",names
 0x00e012f0,plate,"was called hitSurface: uShellBase::dispatchHit 0x00E4B790 calls slot 93 with the hit unit and 94 with the ground material; provider effect 0x48 / 0x49 by row  (read from the code, not checked in the game)",names
 0x00e01540,plate,"was called hitUnit: uShellBase::dispatchHit 0x00E4B790 calls slot 94 for the scenery with its ground material (flag 0x1000 = the shield object in the way); provider effect 0x48 / 0x49 by row, row 3 on a shield  (read from the code, not checked in the game)",names
+0x004eae60,plate,"own matrix, waist adjust, then for every joint with an IK type the leg or arm solver of that type, then the blend-in of the motion layers and the waist offset  (read from the code, not checked in the game)",names
 0x0041ce60,plate,"Net write stream {+4 buffer, +8 size, +0xC pos}: appends one u32 in network byte order; false when full. Class name guessed (no own name in the exe)  (read from the code, not checked in the game)",names
 0x0041cea0,plate,"Same stream, appends one u16 in network byte order  (read from the code, not checked in the game)",names
 0x0041cf30,plate,"Same stream, appends one byte  (read from the code, not checked in the game)",names
@@ -2788,10 +2790,10 @@ address,type,text,origin
 0x006ec050,plate,"frame step of a hanging chain: reads the joints, moves the nodes, writes them back; nothing when mForcedInvalid  (read from the code, not checked in the game)",names
 0x006f6510,plate,"copies the world matrices, scale and offsets of the target model's joints into its work tables  (read from the code, not checked in the game)",names
 0x00709dd0,plate,"(ctx): first frame, fills the three position buffers (+0x7F78 on) with the targets  (read from the code, not checked in the game)",names
-0x0070a250,plate,"(ctx): compute pass, next position from the current and previous one; step count +0x7DF4  (read from the code, not checked in the game)",names
-0x0070a4f0,plate,"(ctx): compute pass against the collider lists +0x7F18..+0x7F70  (read from the code, not checked in the game)",names
-0x0070aa40,plate,"(ctx): compute pass for the length constraints: 16 rounds over 8 constraint groups  (read from the code, not checked in the game)",names
-0x0070ac00,plate,"(ctx): compute pass, skinned target position of every node  (read from the code, not checked in the game)",names
+0x0070a250,plate,"(ctx): render-target pass, next position from the current and previous one; step count +0x7DF4  (read from the code, not checked in the game)",names
+0x0070a4f0,plate,"(ctx): render-target pass against the collider lists +0x7F18..+0x7F70  (read from the code, not checked in the game)",names
+0x0070aa40,plate,"(ctx, group): render-target pass for the length constraints of one group  (read from the code, not checked in the game)",names
+0x0070ac00,plate,"(ctx): render-target pass, skinned target position of every node  (read from the code, not checked in the game)",names
 0x0070b0b0,plate,"(ctx): runs the GPU passes of the step (targets, integrate, constraints, collide) and binds the result for drawing  (read from the code, not checked in the game)",names
 0x0070beb0,plate,"(ctx): draws the simulated mesh parts with the result buffers  (read from the code, not checked in the game)",names
 0x0070d780,plate,"Body of the destructor of cAIBoid: sets its vtable back, frees what the class owns  (read from the code, not checked in the game)",names
@@ -4177,7 +4179,7 @@ address,type,text,origin
 0x00e06c50,plate,"set-up with position, direction and type  (read from the code, not checked in the game)",names
 0x00e0a110,plate,"start step: builds the Havok body, gives it speed when it already flies  (read from the code, not checked in the game)",names
 0x00e0ac50,plate,"[binds model, motions, hit itself; code only]  (read from the code, not checked in the game)",names
-0x00e0d750,plate,"this in ecx, (hit info, own node, unit): what the shell does when its node hit a unit: skips its owner, checks the attack flags and a free line, lowers its own strength (+0x1640) by the hit's damage and bursts at 0  (read from the code, not checked in the game)",names
+0x00e0d750,plate,"what the shell does when one of its nodes is hit: skips its owner, checks the attack flags and a free line, lowers its own strength (+0x1640)  (read from the code, not checked in the game)",names
 0x00e117c0,plate,"step 1: wide hit ball for 10 ticks, then gone  (read from the code, not checked in the game)",names
 0x00e118f0,plate,"start, direction, hit nodes  (read from the code, not checked in the game)",names
 0x00e12240,plate,"step: attack shape on, scene hit effect, then gone  (read from the code, not checked in the game)",names
@@ -4643,7 +4645,7 @@ address,type,text,origin
 0x00480020,plate,"occlusion with the small radius into mpLocalSpaceMap, then blur; full, half or quarter size by the quality number (+0x27C)  (read from the code, not checked in the game)",names
 0x004803d0,plate,"occlusion with the large radius into mpGlobalSpaceMap, then blur  (read from the code, not checked in the game)",names
 0x004812a0,plate,"(filter, map, temporary target): smooths a map in two passes with mBlurTapNum taps  (read from the code, not checked in the game)",names
-0x00483410,plate,"last full screen pass of the outline filter with the priority of the filter  (read from the code, not checked in the game)",names
+0x00483410,plate,"the whole drawing of outline type 2: one full screen pass (pass 0xE)  (read from the code, not checked in the game)",names
 0x00494c90,plate,"(resource, number, data, row size, slice size): copies data into a D3D11 resource under the context lock; waits when another thread draws  (read from the code, not checked in the game)",names
 0x00497000,plate,"reads name and memory of the graphics card and fills the table of what it can do (+0x41BD98)  (read from the code, not checked in the game)",names
 0x004975d0,plate,"builds a gamma curve and gives it to the monitor; only in full screen  (read from the code, not checked in the game)",names
@@ -9892,8 +9894,8 @@ address,type,text,origin
 0x00a26ce0,plate,"Death act (4, 0x81): motion 0x79 with roll sound and dust, at its end startIceCarcass  (read from the code, not checked in the game)",names
 0x00a27b80,plate,"Walking motions on two layers by the move vector (+0x1450) of the VS on its back: side and forward share  (read from the code, not checked in the game)",names
 0x00a27f20,plate,"Damage act (3, 0x21): stands level, motion 0x7B or 0x7C by the side of the hit  (read from the code, not checked in the game)",names
-0x00a28080,plate,"Dispatcher of act mode 5; scenery and slope adjust asleep  (read from the code, not checked in the game)",names
-0x00a284f0,plate,"Dispatcher of act mode 6; can't be hurt  (read from the code, not checked in the game)",names
+0x00a28080,plate,"dispatcher of act mode 0x22 (getting on and off): 1 rider in, 2 rider put off, 4 ride-in end, 5 ride off  (read from the code, not checked in the game)",names
+0x00a284f0,plate,"dispatcher of act mode 5 (ridden): 0 wait, 1 start, 2 rider thrown out; can't be hurt  (read from the code, not checked in the game)",names
 0x00a29140,plate,"(foot joint): effect 0x45 for a step, -1 while it rolls, turns, does act (1, 6) or is dead  (read from the code, not checked in the game)",names
 0x00a2c130,plate,"Dispatcher of act mode 0; own acts 0x90 to 0x9C  (read from the code, not checked in the game)",names
 0x00a2d4a0,plate,"sets the shape numbers of a hit node  (read from the code, not checked in the game)",names
@@ -9973,8 +9975,8 @@ address,type,text,origin
 0x00a4f4f0,plate,"Damage act (3, 0x80): motion 0x82 once  (read from the code, not checked in the game)",names
 0x00a4f580,plate,"Damage act (3, 0x21): motion 0x78 once  (read from the code, not checked in the game)",names
 0x00a4f710,plate,"Death act (4, 0): motion 0x81  (read from the code, not checked in the game)",names
-0x00a4f770,plate,"Dispatcher of act mode 5; scenery and slope adjust asleep  (read from the code, not checked in the game)",names
-0x00a4fac0,plate,"Dispatcher of act mode 6; can't be hurt  (read from the code, not checked in the game)",names
+0x00a4f770,plate,"dispatcher of act mode 0x22 (getting on and off)  (read from the code, not checked in the game)",names
+0x00a4fac0,plate,"dispatcher of act mode 5 (ridden); can't be hurt  (read from the code, not checked in the game)",names
 0x00a4fef0,plate,"(shape, damage): shape 0x1E first takes part 3, then part 4, then part 2; all others but 0x1F only 40 % of the damage  (read from the code, not checked in the game)",names
 0x00a50060,plate,"Shows the folded or the stretched mesh of the arms by the running motion  (read from the code, not checked in the game)",names
 0x00a51360,plate,"damage act (3, 9): startStun, motion 0x78, effect 0x56 until the stun is over  (read from the code, not checked in the game)",names
@@ -12074,7 +12076,6 @@ address,type,text,origin
 0x00f74470,plate,"Raises saved energy to at least 1000 and ammo to at least the weapon's start value, both split-screen players  (read from the code, not checked in the game)",names
 0x00f7ae20,plate,"part number back to 1, +0x1854, +0x1974 (4 players) and +0x1E00  (read from the code, not checked in the game)",names
 0x00f7be70,plate,"Constructor  (read from the code, not checked in the game)",names
-0x00f80900,plate,"menu actions of the auto-repeat words per pad from the key table  (read from the code, not checked in the game)",names
 0x00f844c0,plate,"[finds the option by number and looks up which entry is set now (code only, not checked in the game)]  (read from the code, not checked in the game)",names
 0x00f84a20,plate,"[writes the chosen entry into the option when it changed (code only, not checked in the game)]  (read from the code, not checked in the game)",names
 0x00f85490,plate,"[writes the chosen resolution into the option when it changed (code only, not checked in the game)]  (read from the code, not checked in the game)",names
@@ -14202,7 +14203,7 @@ address,type,text,origin
 0x009d8300,plate,"walks along a path of the path finder  (read from the code, not checked in the game)",names
 0x009d8820,plate,"act: turns on the spot to the target place  (read from the code, not checked in the game)",names
 0x009d8950,plate,"Plays a motion; with the last argument 1 only when it is not already running  (read from the code, not checked in the game)",names
-0x009d8c00,plate,"true when the requested action may start now  (read from the code, not checked in the game)",names
+0x009d8c00,plate,"for which requested acts a unit led by another machine glides to the received position instead of jumping there  (read from the code, not checked in the game)",names
 0x009d8f60,plate,"(from, out): point of the unit's hit shape to aim at  (read from the code, not checked in the game)",names
 0x009d95a0,plate,"counts down the times of attack up, defence up and T-ENG boost  (read from the code, not checked in the game)",names
 0x009d9640,plate,"starts sound and effect when a boost begins  (read from the code, not checked in the game)",names
@@ -14354,8 +14355,8 @@ address,type,text,origin
 0x00a619a0,plate,"(joint 4, 8, 0xC or 0x10, on, attack row): switches the attack node of that leg (0x28, 0x28, 0x27, 0x29 / 0x26) for the explosion  (read from the code, not checked in the game)",names
 0x00a61e00,plate,"(foot joint): 0x41, 0x44 for one foot in motion 0x36, none while +0x19E4 is set  (read from the code, not checked in the game)",names
 0x00a61e40,plate,"(foot joint, .., effect number): plays the step sound at that joint for effect 0x41; empty in the base  (read from the code, not checked in the game)",names
-0x00a62480,plate,"Dispatcher of act mode 5  (read from the code, not checked in the game)",names
-0x00a62930,plate,"Dispatcher of act mode 6; it can't be hurt in it  (read from the code, not checked in the game)",names
+0x00a62480,plate,"dispatcher of act mode 0x22 (getting on and off)  (read from the code, not checked in the game)",names
+0x00a62930,plate,"dispatcher of act mode 5 (ridden); can't be hurt  (read from the code, not checked in the game)",names
 0x00a62fc0,plate,"(motion): damage acts (3, 0x90 ..): plays the motion handed in once  (read from the code, not checked in the game)",names
 0x00a63050,plate,"Death act (4, 0): in the air motion 0x17 until it touches ground, then motion 0x71  (read from the code, not checked in the game)",names
 0x00a631e0,plate,"turns on the spot to the point it should walk to, with the left or right turning motion, for at most 30 frames  (read from the code, not checked in the game)",names
@@ -14867,8 +14868,8 @@ address,type,text,origin
 0x00be5bb0,plate,"the requested act is one of its own (mode 0: 0 to 3, 9 to 0xB, 0x12; modes 1 to 5 and 0x22 all)  (read from the code, not checked in the game)",names
 0x00be5e50,plate,"Starts the motion that slot 503 names when it isn't playing  (read from the code, not checked in the game)",names
 0x00be6280,plate,"Dispatcher of act mode 2  (read from the code, not checked in the game)",names
-0x00be62f0,plate,"Dispatcher of act mode 5, same act numbers as the Akrid it sits on (uAk70)  (read from the code, not checked in the game)",names
-0x00be6560,plate,"Dispatcher of act mode 6; it can't be hurt in it  (read from the code, not checked in the game)",names
+0x00be62f0,plate,"dispatcher of act mode 0x22 (getting on and off), same act numbers as uAk70  (read from the code, not checked in the game)",names
+0x00be6560,plate,"dispatcher of act mode 5 (ridden); can't be hurt but in act 3  (read from the code, not checked in the game)",names
 0x00be7250,plate,"(mode, act): base, and the same request to the Akrid it sits on  (read from the code, not checked in the game)",names
 0x00be7280,plate,"(mode, act): base, and the same request to the Akrid it sits on  (read from the code, not checked in the game)",names
 0x00be7760,plate,"The answer of the unit it hangs on (+0x24)  (read from the code, not checked in the game)",names
@@ -19966,13 +19967,13 @@ address,type,text,origin
 0x00aaa860,plate,"(.., shape number): true for hit shapes 7, 8 and 0x14  (read from the code, not checked in the game)",names
 0x00aaabf0,plate,"(place, time, strength, near, far): camera shake and pad vibration around the place, kind 4  (read from the code, not checked in the game)",names
 0x00aaaca0,plate,"true for act requests (0, 0), (0, 0x71), (0, 0x73), (0, 0x77): only these go out over the net  (read from the code, not checked in the game)",names
-0x00aaad50,plate,"true for every act request of mode 0 and for mode 2 from act 3 on  (read from the code, not checked in the game)",names
+0x00aaad50,plate,"received position glides for every act request of mode 0 and of mode 2 from act 3 on  (read from the code, not checked in the game)",names
 0x00aaea90,plate,"act mode 1 (attacks): sets mMomentFlag bit 0x1000000000000000 and runs act 0, 1 / 2 or 3 to 5  (read from the code, not checked in the game)",names
 0x00aaf440,plate,"(joint): true for the foot joints 4, 8, 0xC and 0x10  (read from the code, not checked in the game)",names
 0x00aaf4d0,plate,"act mode 0: act 0 = slot 334, act 1 = slot 335 (stand and walk)  (read from the code, not checked in the game)",names
 0x00aafb10,plate,"(.., value, .., attack): the value as it is, 0 when attack +0x50 has bit 0x20000000; the same function is in slot 175 (gauge A)  (read from the code, not checked in the game)",names
 0x00aafb30,plate,"true for act requests (0, 0), (0, 1) and all of modes 1, 2 and 3: these go out over the net  (read from the code, not checked in the game)",names
-0x00aafb60,plate,"true only for mode 2 with act 4, 6 or 7  (read from the code, not checked in the game)",names
+0x00aafb60,plate,"received position glides only for mode 2 with act 4, 6 or 7  (read from the code, not checked in the game)",names
 0x00aafcc0,plate,"(layer, speed, forward motion, backward motion, ..): chooses the motion by the sign of the speed and sets the play speed to its size  (read from the code, not checked in the game)",names
 0x00aba5b0,plate,"the game's own word for this attack is AtckTongue (property page of the class); the hold of the tongue attack (step 4) must end: part broken, time over, or motion at its end  (read from the code, not checked in the game)",names
 0x00abad30,plate,"(.., shape number): true for hit shapes 0x33 to 0x38, 0x40 and 0x41  (read from the code, not checked in the game)",names
@@ -20007,7 +20008,7 @@ address,type,text,origin
 0x00af2470,plate,"act mode 2: restores parts (6, 7), dives away (8), else the uAkC4 version  (read from the code, not checked in the game)",names
 0x00af34a0,plate,"act mode 1, attacks: rushes, beam shots and its own motions, else the uAkC4 version  (read from the code, not checked in the game)",names
 0x00afa5d0,plate,"true for act requests (0, 0), (0, 2), (0, 0x90) and all of modes 1, 2 and 3: these go out over the net  (read from the code, not checked in the game)",names
-0x00afa610,plate,"true for act requests (0, 0), (0, 2), (0, 0x90) and (2, 0)  (read from the code, not checked in the game)",names
+0x00afa610,plate,"received position glides for act requests (0, 0), (0, 2), (0, 0x90) and (2, 0)  (read from the code, not checked in the game)",names
 0x00afaa70,plate,"shake offset +0x2510: runs down with time and changes sign every frame  (read from the code, not checked in the game)",names
 0x00afaf40,plate,"(number): one of ten own values, 0 past the end  (read from the code, not checked in the game)",names
 0x00afffc0,plate,"act mode 0: act 0 = slot 334, act 2 = slot 336, act 0x90 its own  (read from the code, not checked in the game)",names
@@ -20261,7 +20262,7 @@ address,type,text,origin
 0x00c22200,plate,"acts 0 to 2: turns the aim layers only  (read from the code, not checked in the game)",names
 0x00c274a0,plate,"(value): 60 percent of it with mMomentFlag bit 0x200, else unchanged  (read from the code, not checked in the game)",names
 0x00c280a0,plate,"the first enemy human within 1500 of the post being switched on says voice 0x2E  (read from the code, not checked in the game)",names
-0x00c281d0,plate,"true only for mode 2 with the listed acts from 0x80 on  (read from the code, not checked in the game)",names
+0x00c281d0,plate,"received position glides in mode 2 for the listed acts from 0x80 on, else as uHuman  (read from the code, not checked in the game)",names
 0x00c3a0c0,plate,"all four parts loaded (state 3) or not used  (read from the code, not checked in the game)",names
 0x00c3a220,plate,"works out which motion bits came on in this frame  (read from the code, not checked in the game)",names
 0x00c3a350,plate,"hands the four motion sound tables of its costume to the motion sound player  (read from the code, not checked in the game)",names
@@ -20289,7 +20290,7 @@ address,type,text,origin
 0x00c55390,plate,"runs the wait after healing (+0x21D4) down, false when over  (read from the code, not checked in the game)",names
 0x00c553c0,plate,"heal state back to 0 and act (0, 0x200)  (read from the code, not checked in the game)",names
 0x00c553e0,plate,"heal state on the move: back to 0, clears status bit 0x200 (high word)  (read from the code, not checked in the game)",names
-0x00c55a60,plate,"as slot 229, but no during acts (0,3) and (0,4)  (read from the code, not checked in the game)",names
+0x00c55a60,plate,"as slot 229, but for the received turn: no during acts (0, 3) and (0, 4)  (read from the code, not checked in the game)",names
 0x00c55b50,plate,"how long a stun lasts on foot: 90 ticks, 30 from a bot, or what the big Akrid that hit asks for  (read from the code, not checked in the game)",names
 0x00c56510,plate,"the second grenade flag is set and the grenade weapon is empty  (read from the code, not checked in the game)",names
 0x00c56680,plate,"no turning towards the target while status 0x8000 or its own flag 0x10000 is set  (read from the code, not checked in the game)",names
@@ -22731,7 +22732,7 @@ address,type,text,origin
 0x00ab7440,plate,"jumps to the point in its move direction  (read from the code, not checked in the game)",names
 0x00ab7f90,plate,"one step of walking along its route; true when the route is done  (read from the code, not checked in the game)",names
 0x00ac1630,plate,"steps an attack of layer motions 0x55 / 0x56 that starts when a player beyond x = 20000 stands in the box behind the boss  (read from the code, not checked in the game)",names
-0x00ac27d0,plate,"attack with the eight body shapes 0 to 7: 3 seconds warning, 3 seconds active  (read from the code, not checked in the game)",names
+0x00ac27d0,plate,"the shake-off attack that runs beside the other acts: 3 seconds warning, 3 seconds with hit shapes 0 to 7 live, 2.5 seconds pause  (read from the code, not checked in the game)",names
 0x00ac9720,plate,"how far the body part a unit stands on has moved it this frame  (read from the code, not checked in the game)",names
 0x00ad13c0,plate,"attack with a strong quake at its end  (read from the code, not checked in the game)",names
 0x00ad2b90,plate,"(tongue 0 / 1): steps one strike of a tongue: raise, launch, homing, loosen, pull back  (read from the code, not checked in the game)",names
@@ -22805,13 +22806,13 @@ address,type,text,origin
 0x00bf73b0,plate,"clears resource set 0x0186C258  (read from the code, not checked in the game)",names
 0x00bfe9c0,plate,"effect of the train gun shot  (read from the code, not checked in the game)",names
 0x00c02350,plate,"effect 0x41 while an enemy sits on it  (read from the code, not checked in the game)",names
-0x00c22220,plate,"walks to a point 100 beyond its target place  (read from the code, not checked in the game)",names
+0x00c22220,plate,"act (2, 0x85): motion 0x100 while it turns to a point 100 beside the target place, over when it is within 150 of it; the moving itself comes from the motion  (read from the code, not checked in the game)",names
 0x00c22460,plate,"(motion 0 to 3): turns with a turning motion and gives the turn of the motion to the unit at its end  (read from the code, not checked in the game)",names
 0x00c24f70,plate,"moves by its speed; also switches foot adjustment off far from the camera and picks simple or fine hit shapes  (read from the code, not checked in the game)",names
 0x00c4e150,plate,"yaw from one unit to another  (read from the code, not checked in the game)",names
 0x00c536a0,plate,"act 4 step: thrown off as a ragdoll  (read from the code, not checked in the game)",names
 0x00c554c0,plate,"sound banks by worn armour and surface  (read from the code, not checked in the game)",names
-0x00c55930,plate,"may the requested act start now  (read from the code, not checked in the game)",names
+0x00c55930,plate,"for which requested acts of a human the received position glides instead of jumping; no during damage acts 0x16, 0x1F, 0x20  (read from the code, not checked in the game)",names
 0x00c56b10,plate,"sound while mashing at an object  (read from the code, not checked in the game)",names
 0x00c56be0,plate,"which class sound slot a heavy shot uses  (read from the code, not checked in the game)",names
 0x00c57690,plate,"lets the damage gauge +0x24E8 fall after its delay +0x24EC; flag +0x24F0 below a threshold  (read from the code, not checked in the game)",names
@@ -23362,7 +23363,7 @@ address,type,text,origin
 0x00a05a80,plate,"Slot 155 of uCharacterBase: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
 0x00a05a90,plate,"Always returns 34 (0x22). One body for 11 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
 0x00a0ccc0,plate,"Slot 212 of uCharacterBase: 11 of 13 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
-0x00a0d5c0,plate,"Slot 229 of uCharacterBase: 6 of 6 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00a0d5c0,plate,"for which act requests the received position glides on a net puppet instead of jumping  (read from the code, not checked in the game)",names
 0x00a11b40,plate,"Always returns 13 (0xd). One body for 8 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
 0x00a12ca0,plate,"Always returns 1. One body for 3 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
 0x00a13b50,plate,"Slot 93 of uCharacterBase: 39 of 41 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
@@ -23377,7 +23378,7 @@ address,type,text,origin
 0x00a2be20,plate,"Always returns 154 (0x9a). One body for 5 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
 0x00a2d6b0,plate,"Always returns 2. One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
 0x00a2da90,plate,"Slot 244 of uCharacterBase: 7 of 7 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
-0x00a2ee30,plate,"Slot 229 of uCharacterBase: 6 of 6 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00a2ee30,plate,"received position glides for all of mode 0, mode 1 numbers 0-5, 8-0x11, 0x14, 0x15, mode 2 numbers 1, 9, 0x10-0x12  (read from the code, not checked in the game)",names
 0x00a366b0,plate,"Slot 248 of uCharacterBase: 3 of 3 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
 0x00a37e00,plate,"Slot 53 of uCharacter: 307 of 310 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
 0x00a43b60,plate,"Always returns 200. One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
@@ -23413,13 +23414,13 @@ address,type,text,origin
 0x00add260,plate,"Empties the class's own static resource set and then releases one more set (uAkrid::releaseCommonResources).  (read from the code, not checked in the game)",names
 0x00add5e0,plate,"Slot 212 of uCharacterBase: 11 of 13 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
 0x00ae0470,plate,"Always returns 5 (0x5). One body for 20 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
-0x00ae1c30,plate,"Slot 229 of uCharacterBase: 6 of 6 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00ae1c30,plate,"received position jumps for mode 0 numbers 2 to 0xE, mode 3 numbers 0x81 to 0x83, mode 1 numbers 0x19 to 0x1D and glides for all others  (read from the code, not checked in the game)",names
 0x00af49f0,plate,"Always returns 8 (0x8). One body for 13 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
 0x00af5250,plate,"Slot 6 of cUnit: 229 of 235 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
 0x00afaf30,plate,"Always returns 20 (0x14). One body for 22 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
 0x00b06840,plate,"Empties the class's own static resource set and then releases one more set (uAkrid::releaseCommonResources).  (read from the code, not checked in the game)",names
 0x00b068d0,plate,"Slot 153 of uCharacterBase: 83 of 83 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
-0x00b0c0f0,plate,"Slot 229 of uCharacterBase: 6 of 6 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00b0c0f0,plate,"for which act requests the received position glides on a net puppet instead of jumping  (read from the code, not checked in the game)",names
 0x00b0d9f0,plate,"Always returns 4 (0x4). One body for 22 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
 0x00b13b50,plate,"Slot 94 of uCharacterBase: 24 of 29 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
 0x00b14c10,plate,"Slot 432 of uAkrid: 3 of 3 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
@@ -23433,6 +23434,7 @@ address,type,text,origin
 0x00b1bd80,plate,"Writes a constant: 0x247e = 1. One body for 3 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
 0x00b1ed80,plate,"Only jumps to slot 184 of the same object. One body for 3 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
 0x00b242f0,plate,"Always returns 45. One body for 6 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x00b24a80,plate,"by model number: the listed models always jump, 0xB9, BA, CD, F4 always glide, the rest as uFighter, and yes for modes 0x40 / 0x41 with numbers  (read from the code, not checked in the game)",names
 0x00b264c0,plate,"Always returns 1024 (0x400). One body for 11 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
 0x00b264d0,plate,"Always returns 200. One body for 3 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
 0x00b26540,plate,"Returns its field mFlgUseScrollCollisionGeometry (byte). One body for 3 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
@@ -23660,8 +23662,7 @@ address,type,text,origin
 0x00be4a90,plate,"Always returns 2434 (0x982). One body for 4 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
 0x00be59b0,plate,"Slot 663 of uVitalSuit: 3 of 3 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
 0x00be5a10,plate,"Slot 605 of uVitalSuit: 2 of 2 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
-0x00be72b0,plate,"Slot 229 of uCharacterBase: 6 of 6 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
-0x00be7430,plate,"Slot 412 of uFighter: 6 of 7 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
+0x00be72b0,plate,"for which act requests the received position glides on a net puppet instead of jumping  (read from the code, not checked in the game)",names
 0x00be7e00,plate,"Slot 663 of uVitalSuit: 3 of 3 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
 0x00be8eb0,plate,"Slot 663 of uVitalSuit: 3 of 3 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
 0x00be9df0,plate,"Always returns 65535 (0xffff). One body for 670 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
