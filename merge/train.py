@@ -2877,7 +2877,60 @@ def run_speculative(a):
             pass
 
 
+# XliveSetup 2026-12-24: the player's own saves (Documents\\CAPCOM\\LOST PLANET 2: save + config.ini; LP1's in
+# AppData\\Local\\capcom\\lostplanet) are hashed before every train and compared after it. A change = a copy wrote
+# them: the train ends with exit 9 and SAVEGUARD-ALARM.txt, and no train starts again until the lead removes that file.
+SAVE_ALARM = os.path.join(TRAIN_DIR, "SAVEGUARD-ALARM.txt")
+
+
+def _saveguard():
+    sys.path.insert(0, os.path.join(ml.WORK, "gamecopy"))
+    import saveguard
+    return saveguard
+
+
 def run_train(a):
+    if os.path.exists(SAVE_ALARM):
+        print("REFUSED: %s exists: a copy changed the player's own save or settings in an earlier run. Read it, fix "
+              "the cause, then delete the file." % SAVE_ALARM)
+        return 9
+    try:
+        sg = _saveguard()
+        snap = sg.snapshot()
+    except Exception as e:  # noqa: BLE001
+        sg, snap = None, None
+        print("WARN saveguard: no snapshot of the player's saves (%s)" % e)
+    chris = _chris_runs()
+    rc = _run_train(a)
+    chris = chris or _chris_runs()
+    if sg and snap is not None:
+        d = sg.diff(snap, sg.snapshot())
+        if d and chris:   # Chris's own game\\LP2 ran: its saves are his to write
+            print("saveguard: the player's saves changed, but Chris's game\\LP2 ran during the train: no alarm")
+        elif d:
+            lines = ["SAVEGUARD ALARM %s: the player's own save / settings changed during this train:" %
+                     datetime.datetime.now().strftime("%Y-%m-%d %H:%M")]
+            lines += ["  %s: %s -> %s" % (k, (b or "absent")[:12], (n or "deleted")[:12]) for k, b, n in d]
+            lines.append("Copies must use their own folder (gamecopy\\saveguard.py). Delete this file to allow trains again.")
+            os.makedirs(TRAIN_DIR, exist_ok=True)
+            with open(SAVE_ALARM, "w", encoding="utf-8") as f:
+                f.write("\n".join(lines) + "\n")
+            print("\n" + "!" * 100 + "\n" + "\n".join(lines) + "\n" + "!" * 100)
+            return 9
+        print("saveguard: the player's saves and settings are unchanged (%d file(s))" % len(snap))
+    return rc
+
+
+def _chris_runs():
+    try:
+        sys.path.insert(0, os.path.join(ml.WORK, "gamecopy"))
+        import pool
+        return bool(pool.running().get("LP2"))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _run_train(a):
     t = Train(a)
     try:
         return _run(t)
