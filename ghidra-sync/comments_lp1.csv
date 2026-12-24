@@ -7586,8 +7586,8 @@ address,type,text,origin
 0x0083ae10,plate,"hit act: staggers and is pushed away  (read from the code, not checked in the game)",names
 0x0083b240,plate,"hit act: held by an AC shell  (read from the code, not checked in the game)",names
 0x0083b3f0,plate,"hit act: stunned  (read from the code, not checked in the game)",names
-0x0083b850,plate,"hit act: thrown back, first kind  (read from the code, not checked in the game)",names
-0x0083b9f0,plate,"hit act: thrown back, second kind  (read from the code, not checked in the game)",names
+0x0083b850,plate,"hit on the raised weapon: slides back flat  (read from the code, not checked in the game)",names
+0x0083b9f0,plate,"hard hit on the raised weapon: slides back flat  (read from the code, not checked in the game)",names
 0x0083bbc0,plate,"damage to a human is 1.5 times as high in some motions  (read from the code, not checked in the game)",names
 0x0083c940,plate,"death act: fades out over 90 ticks  (read from the code, not checked in the game)",names
 0x00841800,plate,"runs the flinch of the upper body beside the act  (read from the code, not checked in the game)",names
