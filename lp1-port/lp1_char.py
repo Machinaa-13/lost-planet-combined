@@ -135,12 +135,14 @@ PART_SWAPS = {"2600": "wayne", "2601": "hm46", "2602": "hm44"}
 # Opt-in (lpc\char\redirect_lp1_npcs.txt, not in the default table): not testable until s223's squad (uHm41) is placed
 # again (Forge, lp1_osf.npc_without_think); LP2's uHm41 draws hmff = LP2's own copy of Wayne.
 WHOLE_SWAPS = {r"model\hm\hmf8\hmff": "hm46"}
-# Grip 2026-11-03: LP1 enemy humans for later missions (none in Missions 0 / 1). LP2 draws these classes with its own
-# whole models (arcLp2Xml\autoArc\uHm4x.arc: 0-21, 100, 101); LP1's exe gives each class its model. Written to the
-# opt-in table lpc\char\redirect_lp1_enemies.txt (not loaded by default; add it to [LP1Test] ExtraRedirect to try).
-ENEMY_SWAPS = {r"model\hm\hma0\hma0": "hm40",    # uHm43 pirate (LP1 exe: uHm43 -> model\hm\hm40)
-               r"model\hm\hmba\hmba": "hm45",    # uHm42 NEVEC soldier (LP1: hm45)
-               r"model\hm\hme1\hme1": "hm62"}    # uHm40 snow pirate (LP1: hm62)
+# Pirate1 2026-12-23 (Chris: Mission 2's pirates are invisible, only their guns show): LP1's enemy humans as custom
+# parts. LP2 builds these classes from four parts (uHm43 hm20 <slot>20xx, uHm42 / uHm40 hm21), never from the whole
+# models hma0 / hmba / hme1 in their autoArc (Grip's opt-in whole-model swap could not work: nothing asks for them),
+# and the part archives aren't loaded in 1-08, the area LP1 stages borrow. lp1_chars.cpp (hkPartsForModel, its
+# EnemyCode = this list) gives them part codes LP2 doesn't have; redirect_lp1_enemies.txt maps those to LP1's bodies.
+ENEMY_PARTS = {"2010": "hm40",    # uHm43 pirate (LP1 exe: uHm43 -> model\hm\hm40)
+               "2110": "hm45",    # uHm42 NEVEC soldier (LP1: hm45)
+               "2111": "hm62"}    # uHm40 snow pirate (LP1: hm62)
 
 
 # ------------------------------------------------------------------ small math (row vectors, row-major 4x4)
@@ -1240,13 +1242,25 @@ def build(names, out_root, dry=False):
     npc += tex_lines(set(WHOLE_SWAPS.values()))
     table = ("\r\n".join(lines) + "\r\n").encode("latin1")
     table2 = ("\r\n".join(npc) + "\r\n").encode("latin1")
-    # Grip 2026-11-03: opt-in enemy table (later missions)
-    en = ["# LP1 enemy humans as LP2 whole models (Grip 2026-11-03, lp1_char.py ENEMY_SWAPS). Generated. OPT-IN for",
-          "# the later missions: [LP1Test] ExtraRedirect=...;lpc\\char\\redirect_lp1_enemies.txt (LP1 stages only)."]
-    for lp2, ch in ENEMY_SWAPS.items():
-        if os.path.exists(os.path.join(out_root, ch, ch + "_full.mod")):
-            en.append("rModel\t%s\t%s%s%s%s_full" % (lp2, lpc_rel, ch, B, ch))
-    en += tex_lines(set(ENEMY_SWAPS.values()))
+    # Pirate1 2026-12-23: enemy bodies as parts (was Grip's opt-in whole-model table). The part's colour texture must
+    # exist or the part is refused; its look comes from the model's own materials (lp1_chars.cpp hkMatSetup).
+    en = ["# LP1 enemy humans on LP2's enemy classes (Pirate1 2026-12-23, lp1_char.py ENEMY_PARTS). Generated. Loaded with",
+          "# every LP1 stage (lp1_chars.cpp Lp1CharsTables); the part numbers exist only for this."]
+    for code, ch in ENEMY_PARTS.items():
+        d = os.path.join(out_root, ch)
+        bms = sorted(f[:-4] for f in (os.listdir(d) if os.path.isdir(d) else []) if f.endswith(".tex") and "_BM" in f)
+        if not bms or not all(os.path.exists(os.path.join(d, "%s_%s.mod" % (ch, s))) for s in PARTS):
+            print("enemy body %s: not converted, left out" % ch)
+            continue
+        for slot in PARTS:
+            lp2 = "model" + B + "hm" + B + "hm" + code[:2] + B + slot + code + B + slot + code
+            en.append("rModel\t%s\t%s%s%s%s_%s" % (lp2, lpc_rel, ch, B, ch, slot))
+            en.append("rTexture\t%s_BM-00_A\t%s%s%s%s" % (lp2, lpc_rel, ch, B, bms[0]))
+            en.append("rChain\t%s\t%sempty" % (lp2, lpc_rel))
+            en.append("rChainCol\t%s\t%sempty" % (lp2, lpc_rel))
+            fx = "effect" + B + "prov" + B + "hm" + B + "hm" + code[:2] + B + slot + code + B + slot + code
+            en.append("rEffectProvider\t%s\t%sempty" % (fx, lpc_rel))
+    en += tex_lines(set(ENEMY_PARTS.values()))
     table3 = ("\r\n".join(en) + "\r\n").encode("latin1")
     if not dry:
         for fn, d in (("empty.chn", chn), ("empty.ccl", ccl), ("empty.epv", epv), ("redirect_lp1_chars.txt", table),
