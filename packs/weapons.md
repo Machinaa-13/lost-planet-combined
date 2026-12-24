@@ -5,15 +5,15 @@ Full list: `weapons.csv`. Decompiles of these functions from the main Ghidra pro
 
 | | |
 |---|---|
-| Functions | 3455 (high 3151, medium 148, low 156) |
-| With a real name | 3099 |
-| Code size | 1010.2 KB |
+| Functions | 3457 (high 3179, medium 149, low 129) |
+| With a real name | 3135 |
+| Code size | 1010.7 KB |
 | Engine manual | `notes\engine\weapons.md` |
 | Our DLL touches | 58 functions (33 hooked) |
 
 ## Classes (181)
 
-`uWeapon` (151), `uWpCategory` (94), `uWp30` (89), `uWp34` (66), `uWp11` (50), `uWp13` (49), `uShellBase` (46), `uWp32` (42), `uWp10` (41), `uWp31` (41), `uShell01` (41), `uWp00` (40), `uWp12` (40), `uWp33` (37), `uWp14` (32), `uShell0B` (31), `uShell00` (30), `uShellA8` (29), `uWp1b` (27), `uWp62` (25), `uWp47` (24), `uWp41` (23), `uWp44` (23), `uShellAA` (23), `uShellDF` (23), `uWp0C` (22), `uWp65` (22), `uShellA5` (22), `uShellAC` (22), `uWp1a` (21), `uWp64` (21), `uShellC8` (21), `uWp01` (20), `uWp45` (20), `uShell06` (20), `uShell0A` (20), `uShellB2Sub` (20), `uWp42` (19), `uWp4A` (19), `uWp50` (19), `uWp67` (19), `uShell0E` (19), `uEventWeapon` (18), `uWp03` (18), `uWp46` (18), `uShell03` (18), `uShell10` (18), `uShell2_00` (18), `uShellA3` (18), `uShellF5` (18), `uWp04` (17), `uWp08` (17), `uWp0A` (17), `uWp4f` (17), `uWp60` (17), `uShell02` (17), `uShell09` (17), `uShell11` (17), `uShellAB` (17), `uShellB2` (17), `uWp49` (16), `uWp63` (16), `uWp69` (16), `uShell01P` (16), `uShellBD` (16), `uShellC7` (16), `uShellDC` (16), `uWp15` (15), `uWp16` (15), `uWp18` (15), `uWp68` (15), `uShell04` (15), `uShell40` (15), `uShellA4` (15), `uShellC6` (15), `uShellC9` (15), `uShellD2` (15), `uShellDE` (15), `uShellF3` (15), `uWp05` (14), `uWp17` (14), `uWp19` (14), `uWp43` (14), `uWp61` (14), `uWp66` (14), `uWp6A` (14), `uShellA0` (14), `uShellC0` (14), `uShellD0` (14), `uShellD1` (14), `uShellF0` (13), `uWp02` (13), `uWp0D` (13), `uWp0F` (13), `uShell08` (13), `uShell14` (13), `uShell1d` (13), `uShellA9` (13), `uShellC2` (13), `uShellD7` (13), `uWp4E` (12), `uWp6D` (12), `uShell0D` (12), `uShell19` (12), `uShellDB` (12), `uShellcb` (12), `uShellCA` (12), `uShellD8` (12), `uWp06` (11), `uWp40` (11), `uShell1a` (11), `uShell1b` (11), `uShellB0` (11), `uShellbf` (11), `uShellC1` (11), `uShellCD` (11), `uShellCF` (11), `uEventWeaponVer2` (10), `uWp0E` (10), `uWp4D` (10), `uShell1c` (10), `uShellAD` (10), `uShellD9` (10), `uShellC4` (10), `uShellC5` (10), `uShellF2` (10), `uShell28` (9), `uShellB4` (9), `uShellBB` (9), `uShell01G` (8), `uShell12` (8), `uShell18` (8), `uShellB3` (8), `uShellAF` (8), `uShellD5` (8), `uWp1c` (7), `uShell01D` (7), `uShellB5` (7), `uShellBA` (7), `uShellB1` (7), `uShellBC` (7), `uShellDA` (7), `uShellDD` (7), `rShellHitParamLayoutXml` (7), `rWeaponParamLayout` (7), `rWeaponParamLayoutXml` (7), `uWp1e` (6), `uWp20` (6), `uWp22` (6), `uWp1d` (6) ... and 31 more
+`uWeapon` (153), `uWpCategory` (94), `uWp30` (89), `uWp34` (66), `uWp11` (50), `uWp13` (49), `uShellBase` (47), `uWp00` (43), `uWp32` (43), `uShell01` (43), `uWp10` (42), `uWp31` (41), `uWp12` (40), `uWp33` (37), `uWp14` (32), `uShell0B` (31), `uShell00` (30), `uShellA8` (30), `uWp1b` (27), `uWp62` (25), `uShellDF` (25), `uWp47` (24), `uWp41` (23), `uWp44` (23), `uShellAA` (23), `uShellB2Sub` (23), `uWp0C` (22), `uWp64` (22), `uWp65` (22), `uShellA5` (22), `uShellAC` (22), `uWp1a` (21), `uShellC8` (21), `uWp01` (20), `uWp45` (20), `uShell06` (20), `uShell0A` (20), `uWp42` (19), `uWp4A` (19), `uWp50` (19), `uWp67` (19), `uShell0E` (19), `uShellB2` (19), `uEventWeapon` (18), `uWp03` (18), `uWp46` (18), `uWp4f` (18), `uShell02` (18), `uShell03` (18), `uShell10` (18), `uShell2_00` (18), `uShellA3` (18), `uShellF5` (18), `uWp04` (17), `uWp08` (17), `uWp0A` (17), `uWp60` (17), `uShell09` (17), `uShell11` (17), `uShellAB` (17), `uWp49` (16), `uWp63` (16), `uWp69` (16), `uShell01P` (16), `uShellBD` (16), `uShellC7` (16), `uShellDC` (16), `uWp15` (15), `uWp16` (15), `uWp18` (15), `uWp68` (15), `uWp6A` (15), `uShell04` (15), `uShell40` (15), `uShellA4` (15), `uShellC6` (15), `uShellC9` (15), `uShellD2` (15), `uShellDE` (15), `uShellF3` (15), `uWp05` (14), `uWp17` (14), `uWp19` (14), `uWp43` (14), `uWp61` (14), `uWp66` (14), `uShellA0` (14), `uShellC0` (14), `uShellD0` (14), `uShellD1` (14), `uShellF0` (13), `uWp02` (13), `uWp0D` (13), `uWp0F` (13), `uShell08` (13), `uShell14` (13), `uShell1d` (13), `uShellA9` (13), `uShellcb` (13), `uShellC2` (13), `uShellCA` (13), `uShellD7` (13), `uWp4E` (12), `uWp6D` (12), `uShell0D` (12), `uShell19` (12), `uShellDB` (12), `uShellC1` (12), `uShellD8` (12), `uWp06` (11), `uWp40` (11), `uShell1a` (11), `uShell1b` (11), `uShell28` (11), `uShellB0` (11), `uShellbf` (11), `uShellCD` (11), `uShellCF` (11), `uEventWeaponVer2` (10), `uWp0E` (10), `uWp4D` (10), `uShell1c` (10), `uShellAD` (10), `uShellD9` (10), `uShellC4` (10), `uShellC5` (10), `uShellF2` (10), `uShellB4` (9), `uShellBB` (9), `uShell01G` (8), `uShell12` (8), `uShell18` (8), `uShellB3` (8), `uShellAF` (8), `uShellD5` (8), `uWp1c` (7), `uShell01D` (7), `uShellB5` (7), `uShellBA` (7), `uShellBE` (7), `uShellB1` (7), `uShellBC` (7), `uShellDA` (7), `uShellDD` (7), `rShellHitParamLayoutXml` (7), `rWeaponParamLayout` (7), `rWeaponParamLayoutXml` (7), `uWp1e` (6), `uWp20` (6), `uWp22` (6) ... and 31 more
 
 ## Already hooked / called by our DLL
 
@@ -55,7 +55,7 @@ Full list: `weapons.csv`. Decompiles of these functions from the main Ghidra pro
 | `0x00c9fce0` | `uWp15::vfunc_382_getMaxAmmo` | hooked | src/lp1/lp1_nades.cpp |
 | `0x00c9fd70` | `uWp15::vfunc_383_getAmmoPerShot` | hooked | src/lp1/lp1_nades.cpp |
 | `0x00ca89d0` | `uWeapon::vfunc_53` | hooked | src/lp1/lp1_vsmodels.cpp |
-| `0x00cb2ab0` | `uWp49::vfunc_88` | calls | src/lp1/lp1_greeneye.cpp |
+| `0x00cb2ab0` | `uWp49::vfunc_88_followHolder` | calls | src/lp1/lp1_greeneye.cpp |
 | `0x00cb2e40` | `uWp49::dtor` | calls | src/lp1/lp1_casings.cpp |
 | `0x00cbf520` | `uWp66::getDTI` | calls | src/lp1/lp1_attackwin.cpp |
 | `0x00cc5000` | `uWpCategory::vfunc_358_cartridge` | hooked | src/lp1/lp1_casings.cpp |
@@ -113,6 +113,7 @@ From `rebuild\hooks.csv`:
 | `0x00c7b570` | `uWeapon::createProperty` | 46 | 5132 | high |
 | `0x00de8d70` | `uShellBase::clearResourcesByKind` | 43 | 149 | high |
 | `0x00e4a6a0` | `uShellBase::vfunc_52_setup` | 43 | 55 | high |
+| `0x00c85af0` | `uWeapon::vfunc_339_actionInit` | 38 | 1064 | high |
 | `0x009b5f40` | `uCharacterBase::resetWeaponsForRide` | 37 | 67 | medium |
 | `0x00de8920` | `uShellBase::loadResourcesByKind` | 36 | 581 | high |
 | `0x00c7a820` | `uWeapon::getAmmo` | 35 | 40 | high |
@@ -120,43 +121,42 @@ From `rebuild\hooks.csv`:
 | `0x00e4acc0` | `uShellBase::createProperty` | 34 | 615 | high |
 | `0x00c83d80` | `uWeapon::vfunc_52_setup` | 33 | 842 | high |
 | `0x00c7a800` | `uWeapon::grenadeCount` | 31 | 29 | high |
+| `0x00c7d280` | `uWeapon::vfunc_336_act0Start` | 30 | 479 | high |
 | `0x00c82dc0` | `uWeapon::fixShotOriginNearWall` | 30 | 837 | high |
+| `0x008f90b0` | `uWeapon::isParamFlag1` | 29 | 22 | high |
 | `0x00ca8d30` | `uWeapon::hideAllParts` | 28 | 70 | high |
 | `0x00c3b2d0` | `uHmCustom::setWeaponModel` | 26 | 576 | medium |
 | `0x0081cb40` | `sItemManager::syncShellExplode` | 23 | 220 | medium |
-| `0x00c7a8d0` | `uWeapon::isMagazineEmpty` | 21 | 152 | high |
-| `0x00c77d50` | `uWeapon::playFireSe` | 20 | 286 | high |
-| `0x00deee70` | `uShell01::uShell01` | 20 | 222 | high |
 
 ## Biggest functions without a real name (start here)
 
 | address | name | size | callers | evidence |
 |---|---|---|---|---|
-| `0x00c84d80` | `uWeapon::vfunc_338` | 3280 | 8 | class uWeapon (subsystem_classes.csv) |
 | `0x00e0bdd0` | `FUN_00e0bdd0` | 3083 | 1 | all 1 callers are Weapons |
 | `0x00c3cf10` | `FUN_00c3cf10` | 2562 | 1 | all 1 callers are Weapons |
-| `0x00deac40` | `uShell00::vfunc_07` | 1894 | 0 | class uShell00 (subsystem_classes.csv) |
 | `0x00e0fcf0` | `FUN_00e0fcf0` | 1801 | 1 | all 1 callers are Weapons |
 | `0x00e5f970` | `FUN_00e5f970` | 1764 | 2 | job 02: all 2 callers are Weapons |
-| `0x00e44e10` | `FUN_00e44e10` | 1553 | 2 | job 02: all 2 callers are Weapons |
 | `0x00e0f570` | `FUN_00e0f570` | 1303 | 1 | all 1 callers are Weapons |
 | `0x00e10400` | `FUN_00e10400` | 1173 | 1 | all 1 callers are Weapons |
 | `0x00df2cb0` | `FUN_00df2cb0` | 1141 | 1 | job 02: all 1 callers are Weapons |
 | `0x00e0b950` | `FUN_00e0b950` | 1069 | 1 | all 1 callers are Weapons |
-| `0x00c85af0` | `uWeapon::vfunc_339` | 1064 | 38 | class uWeapon (subsystem_classes.csv) |
-| `0x00e32800` | `FUN_00e32800` | 1005 | 2 | job 02: all 2 callers are Weapons |
 | `0x00e108a0` | `FUN_00e108a0` | 962 | 1 | all 1 callers are Weapons |
-| `0x00cb2ab0` | `uWp49::vfunc_88` | 899 | 0 | class uWp49 (subsystem_classes.csv) |
-| `0x00e45450` | `FUN_00e45450` | 862 | 2 | job 02: all 2 callers are Weapons |
-| `0x00e51fc0` | `FUN_00e51fc0` | 861 | 2 | job 02: all 2 callers are Weapons |
-| `0x00e4e610` | `FUN_00e4e610` | 777 | 1 | job 02: all 1 callers are Weapons |
-| `0x00e477f0` | `FUN_00e477f0` | 728 | 1 | all 1 callers are Weapons |
-| `0x00e47ae0` | `FUN_00e47ae0` | 709 | 1 | all 1 callers are Weapons |
+| `0x00df44a0` | `FUN_00df44a0` | 651 | 1 | job 02: all 1 callers are Weapons |
+| `0x00e010b0` | `uShell04::vfunc_80` | 573 | 0 | class uShell04 (subsystem_classes.csv) |
+| `0x00f5b540` | `FUN_00f5b540` | 401 | 1 | job 02: all 1 callers are Weapons |
+| `0x00b241b0` | `FUN_00b241b0` | 312 | 21 | 16 of 21 callers are Weapons |
+| `0x00e57af0` | `FUN_00e57af0` | 256 | 1 | job 02: all 1 callers are Weapons |
+| `0x00e57bf0` | `FUN_00e57bf0` | 255 | 1 | job 02: all 1 callers are Weapons |
+| `0x00e4ba90` | `FUN_00e4ba90` | 240 | 3 | job 02: all 3 callers are Weapons |
+| `0x00e4a860` | `FUN_00e4a860` | 237 | 1 | job 02: all 1 callers are Weapons |
+| `0x00c866f0` | `FUN_00c866f0` | 224 | 3 | job 02: all 3 callers are Weapons |
+| `0x00f5b460` | `FUN_00f5b460` | 212 | 1 | job 02: all 1 callers are Weapons |
+| `0x00c93cb0` | `FUN_00c93cb0` | 211 | 1 | job 02: all 1 callers are Weapons |
 
 ## Open questions
 
 - (weapons.md) (Answered 2026-12-23) Weapon damage / ammo / rate numbers: the 84-byte weapon rows and 88-byte shot rows, [tuning-values](tuning-values.md).
 - (weapons.md) Whether grenade flight is simulated per client or host-driven in co-op.
 - (weapons.md) The uWp05 hang itself.
-- 156 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 129 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.
