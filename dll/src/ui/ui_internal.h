@@ -114,6 +114,9 @@ const wchar_t* HudGroupKey(int g); // its LPC.ini key: [UI] HudSizeVitals / Weap
 // the HUD drawn with sample values at screen size W x H, shrunk into a..b; hl = a group to frame (-1 none) (ui_hud.cpp)
 void HudPreview(ImDrawList* dl, ImVec2 a, ImVec2 b, float W, float H, float dt, int hl);
 // HudScale2 2026-12-24: positions per piece ([UI] HudPos<Piece>=dx,dy in 1/1000 of the screen height; layout screen)
+int HudStyle();                // HudScale2: 0 Combined (ours), 1 LP1 classic, 2 LP2 classic ([UI] HudStyle, live)
+void HudSetStyle(int st);      // writes HudStyle (+ NewHud) and applies at once
+float HudSizeReached(int g);   // the size the group really draws at in the preview (0 = not drawn yet)
 int HudPieceCount();
 const char* HudPieceName(int p);
 const wchar_t* HudPieceKey(int p);

@@ -1,5 +1,5 @@
 """LP1's classic HUD (HudArt 2026-12-24, lead: "both builds, new scenario with pictures"). Drawing: ui_hud_lp1.cpp,
-values: the block at the end of ui_hud.cpp; look and numbers: notes\\hud-lp1-classic.md. Needs [UI] NewHud=1 and the
+values: the block at the end of ui_hud.cpp; look and numbers: notes\\hud-lp1-classic.md. Switched by [UI] HudStyle; needs the
 files of lp1-port\\lp1_hud.py (nativePC\\lpc\\ui\\hud1).
 Checks on the pixels at LP1's own places (1280 x 720 units):
   1. style on: life bar in LP1's green at LP1's place, radar ring top right; style off: not there (our normal HUD)
@@ -90,7 +90,7 @@ def run(s):
     s.warp("lp2 1 3")
     s.call("cheat", "notarget", "on")
     s.cleanups.append(lambda: s.call("cheat", "notarget", "off"))
-    s.ini("Dev.HudLp1", 1)
+    s.ini("UI.HudStyle", "LP1")
     full = s.read("player.mLifeMax")       # a warp keeps life, T-ENG and guns
     s.write("player.mLife", full, unsafe=True)
     s.write("player.mEnergy", 1500, unsafe=True)
@@ -110,11 +110,11 @@ def run(s):
     s.check("the full life bar is LP1's green at LP1's place", bar > 0.9, share=bar)
     n = _share(on, (1000, 20, 1230, 250), lambda r, g, b: r > 150 and g < 90 and b < 90)
     s.check("the radar's red N is there", n > 0.0003, share=round(n, 5))
-    s.ini("Dev.HudLp1", 0)
+    s.ini("UI.HudStyle", "Combined")
     s.sleep(1.8)
     off = _share(take("off"), (118, 54, 278, 66), green)
     s.check("style off: our normal HUD, no LP1 bar", off < 0.3, share=off)
-    s.ini("Dev.HudLp1", 1)
+    s.ini("UI.HudStyle", "LP1")
     s.sleep(1.8)
 
     # 2. life

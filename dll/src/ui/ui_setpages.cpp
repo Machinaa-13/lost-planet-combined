@@ -215,6 +215,8 @@ const PRow kGameplay[] = {
 
 // ---------------------------------------------------------------- HUD ([UI] Hud*, read live by ui_hud.cpp)
 const char* kRet[] = {"Cross", "Dot", "Circle", "Off"};
+const char* kRetLp1[] = {"LP1", "Cross", "Dot", "Circle", "Off"};   // HudScale2: [UI] HudReticleLp1 (the LP1 look; LP1 = its own)
+const char* kStyle[] = {"Combined", "LP1 Classic", "LP2 Classic"};   // HudScale2: [UI] HudStyle
 const char* kNames[] = {"Always", "Aimed", "Off"};  // Nameplates 2026-11-28: [UI] PartnerNames
 // HudScale2 2026-12-24: one size row per HUD group (50..200 %, steps of 5)
 #define GROUP_SIZE(label, help, g) {label, help, 0, V { sprintf_s(o, n, "%d%%", IniInt(L"UI", HudGroupKey(g), 100)); }, \
@@ -230,10 +232,37 @@ int HudRowGroup(const char* label) {
     for (auto& e : k) if (label && !strcmp(label, e.l)) return e.g;
     return -1;
 }
+// HudScale2 2026-12-24: why a HUD page row does nothing in the chosen HUD STYLE (null = it works)
+const char* HudRowOff(const char* label) {
+    int st = HudStyle();
+    if (st == 2) return "LP2 CLASSIC: LP2's own HUD; this row is for COMBINED and LP1 CLASSIC.";
+    if (st == 1 && label && (!strcmp(label, "ALWAYS SHOW") || !strcmp(label, "FADED OPACITY"))) return "LP1's HUD doesn't fade.";
+    return nullptr;
+}
+// a size row whose size can't be reached (the part would meet another one): say so, so nobody moves a slider for nothing
+void HudRowLimitNote(const char* label, SetRowView* v) {
+    int g = -1;
+    static const struct { const char* l; int g; } k[] = {{"LIFE AND T-ENG", HgVitals}, {"WEAPON", HgWeapon}, {"RADAR AND COMPASS", HgRadar},
+                                                         {"RETICLE", HgReticle}, {"RADIO AND MESSAGES", HgRadio}, {"NAMES AND MARKERS", HgNames}};
+    for (auto& e : k) if (label && !strcmp(label, e.l)) g = e.g;
+    bool scale = label && !strcmp(label, "HUD SCALE");
+    if (g < 0 && !scale) return;
+    char b[128] = "";
+    for (int q = 0; q < HgCount; q++) {
+        if (!scale && q != g) continue;
+        float want = HudGroupScale(q), got = HudSizeReached(q);
+        if (got <= 0.f || got >= want - 0.005f) continue;
+        if (scale) { sprintf_s(b, "Size limit reached for some parts: they would meet another part."); break; }
+        sprintf_s(b, "Size limit reached: shows at %d%% here (it would meet another part).", (int)floorf(got / fmaxf(0.01f, HudGroupScale(q) / HudGroupSize(q)) * 100.f + 0.5f));
+    }
+    if (b[0]) { v->note = b; v->warn = true; }
+}
 const PRow kHud[] = {
-    {"NEW HUD", "Our HUD in place of LP2's cockpit HUD. The options below are for it.", 1,
-     V { OnOff(o, n, IniInt(L"UI", L"NewHud", 0) != 0); },
-     S { (void)d; IniWrite(L"UI", L"NewHud", IniInt(L"UI", L"NewHud", 0) ? "0" : "1"); }, nullptr},
+    // HudScale2 2026-12-24 (Chris: "switch them right to lp2, lp1 or my hud"): replaces NEW HUD (NewHud=0 = LP2 CLASSIC,
+    // 1 = COMBINED); live, no restart
+    {"HUD STYLE", "COMBINED: our HUD with every option below. LP1 CLASSIC: Lost Planet 1's own HUD, drawn from your LP1 "
+                  "files. LP2 CLASSIC: Lost Planet 2's own HUD.", 0,
+     V { Put(o, n, kStyle[HudStyle()]); }, S { HudSetStyle(Cycle(HudStyle(), d, 3)); }, nullptr},
     HEADER("LAYOUT"),
     // HudScale2 2026-12-24 (Chris: "show them how it would look if you change position of this or that")
     {"EDIT LAYOUT", "Move and size each part of the HUD on the real screen, with sample values. Click or Tab picks a part, "
@@ -259,9 +288,11 @@ const PRow kHud[] = {
     GROUP_SIZE("RADIO AND MESSAGES", "Size of radio calls, subtitles, notices and hint cards.", HgRadio),
     GROUP_SIZE("NAMES AND MARKERS", "Size of partner names and the squad list, button prompts, data post markers and damage numbers.", HgNames),
     HEADER("ELEMENTS"),
-    {"RETICLE STYLE", "Our reticle. Off: LP2's own.", 0,
-     V { Put(o, n, kRet[Pick(IniStr(L"UI", L"HudReticle", "Cross"), kRet, 4)]); },
-     S { Hud(L"HudReticle", kRet[Cycle(Pick(IniStr(L"UI", L"HudReticle", "Cross"), kRet, 4), d, 4)]); }, nullptr},
+    {"RETICLE STYLE", "Our reticle. Off: LP2's own. (LP1 CLASSIC: LP1's own reticle first; its own setting.)", 0,
+     V { if (HudStyle() == 1) Put(o, n, kRetLp1[Pick(IniStr(L"UI", L"HudReticleLp1", "LP1"), kRetLp1, 5)]);
+         else Put(o, n, kRet[Pick(IniStr(L"UI", L"HudReticle", "Cross"), kRet, 4)]); },
+     S { if (HudStyle() == 1) Hud(L"HudReticleLp1", kRetLp1[Cycle(Pick(IniStr(L"UI", L"HudReticleLp1", "LP1"), kRetLp1, 5), d, 5)]);
+         else Hud(L"HudReticle", kRet[Cycle(Pick(IniStr(L"UI", L"HudReticle", "Cross"), kRet, 4), d, 4)]); }, nullptr},
     {"DAMAGE NUMBERS", "Numbers over enemies you hit.", 0, V { OnOff(o, n, IniInt(L"UI", L"DamageNumbers", 0) != 0); },
      S { HudFlag(L"DamageNumbers", 0, d); }, nullptr},
     {"DAMAGE DIRECTION", "Marks on the screen's edge toward whoever hits you.", 0, V { OnOff(o, n, IniInt(L"UI", L"HudDamage", 1) != 0); },
@@ -449,7 +480,11 @@ void View(int p, int i, SetRowView* v) {
     v->arrows = r.step && !v->grey;
     if (p == PCamera && i == 2 && !MenuBlurHooked() && feel::g_set.blurOff)
         v->note = "Off takes effect the next time the game starts (it started with blur on).";
-    if (p == PHud && i > 0 && !IniInt(L"UI", L"NewHud", 0)) v->note = "NEW HUD is off: these apply once it's on.";
+    if (p == PHud && i > 0) {   // HudScale2 2026-12-24: rows the chosen HUD STYLE doesn't use, and sizes it can't reach
+        const char* off = HudRowOff(r.label);
+        if (off) { v->grey = true; v->arrows = false; v->note = off; }
+        else HudRowLimitNote(r.label, v);
+    }
     if (p == PDisplay && strstr(r.label, "(LP1)") && ExposureGame() != 0)   // Expo 2026-11-07
         v->note = "The scene on screen now is LP2: this applies (and previews) in the LP1 campaign.";
     if (p == PDisplay && strstr(r.label, "(LP2)") && ExposureGame() != 1)   // Expo 2026-11-07
@@ -464,6 +499,7 @@ void DoStep(int p, int i, int d) {
     if (p == PKeybinds) return;
     const PRow& r = kPages[p].rows[i];
     if (!r.step || r.applies == 2 || (r.grey && r.grey())) return;
+    if (p == PHud && i > 0 && HudRowOff(r.label)) return;   // HudScale2: greyed by the HUD STYLE
     r.step(d);
     ValueChanged();  // Menus 2026-11-28: door menu.changes
     char b[96] = "";

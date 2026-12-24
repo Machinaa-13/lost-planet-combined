@@ -59,7 +59,8 @@ namespace {
 
 // ---------------------------------------------------------------- settings
 struct HudSettings {
-    bool on = false;          // [UI] NewHud
+    bool on = false;          // [UI] NewHud (HudScale2 2026-12-24: from HudStyle, live: Combined / LP1 = on, LP2 = off)
+    int style = 0;            // HudScale2 2026-12-24: [UI] HudStyle 0 Combined (ours), 1 LP1 classic, 2 LP2 classic (LP2's own Flash HUD)
     float scale = 1.f;        // HudScale
     float size[HgCount] = {1.f, 1.f, 1.f, 1.f, 1.f, 1.f};   // HudScale2 2026-12-24: [UI] HudSize<Group> (percent / 100)
     float pos[6][2] = {};     // HudScale2 2026-12-24: [UI] HudPos<Piece>=dx,dy: a piece moved from its own spot, 1/1000 of the screen height
@@ -2267,7 +2268,18 @@ int HudDrawnClasses(char* out, int n, unsigned long long within) {   // "cls cls
 // Keys 2026-11-02: the [UI] Hud* options, also re-read live by the settings pages (HUD page); NewHud / HudDebug
 // stay start-up switches (HudInstall)
 std::atomic<bool> g_lp1Look;   // HudArt 2026-12-24: LP1's classic look draws now (Lp1HudWanted)
+// HudScale2 2026-12-24 (Chris: "switch them right to lp2, lp1 or my hud"): [UI] HudStyle = Combined / LP1 / LP2. An old
+// LPC.ini without it keeps its NewHud: 0 = LP2 classic, 1 = ours. NewHud is written along (start-up readers).
+int ReadHudStyle() {
+    std::string v = IniStr(L"UI", L"HudStyle", "");
+    if (!_stricmp(v.c_str(), "LP1")) return 1;
+    if (!_stricmp(v.c_str(), "LP2")) return 2;
+    if (!_stricmp(v.c_str(), "Combined")) return 0;
+    return IniInt(L"UI", L"NewHud", 0) ? 0 : 2;
+}
 void HudReloadSettings() {
+    S.style = ReadHudStyle();
+    S.on = S.style != 2;   // live: every hook asks S.on per call, LP2's movies draw again at once when it is off
     S.scale = (float)atof(IniStr(L"UI", L"HudScale", "1.0").c_str());
     if (S.scale < 0.5f || S.scale > 2.5f) S.scale = 1.f;
     for (int g = 0; g < HgCount; g++) {   // HudScale2 2026-12-24: size per group, percent (50..200, 100 = as the rest)
@@ -2332,7 +2344,6 @@ void HudReloadSettings() {
 
 void HudInstall() {
     AreaExitAddHook(&HudAreaExit, "ui_hud");   // LiveUnit 2026-11-30
-    S.on = IniInt(L"UI", L"NewHud", 0) != 0;
     S.debug = IniInt(L"UI", L"HudDebug", 0) != 0;
     if (IniStr(L"UI", L"NewHud", "").empty()) IniWrite(L"UI", L"NewHud", "0");  // make the switch visible in LPC.ini
     HudReloadSettings();
@@ -2341,7 +2352,8 @@ void HudInstall() {
     ObitInstall();  // Obit 2026-11-06: death records (killer names); the notice rewrite needs the Flash tap below
     // Nameplates 2026-11-28: LP2's name tags: skipped with the new HUD (ours draw), else every partner gets one on LP1 stages
     HookCode((void*)0x008B27F0, (void*)hkNameTag, (void**)&oNameTag, "uBattleMessage player name tag 0x008B27F0 (hud)");
-    if (!S.on && !S.debug) return;
+    // HudScale2 2026-12-24: the hooks go in whatever the style (HUD STYLE switches live; each one passes through while
+    // LP2 CLASSIC is on)
     if (S.debug) {
         g_tapLog = _wfsopen((g_gameDir + L"\\hud-tap.log").c_str(), L"w", _SH_DENYNO);  // readable while the game runs
         if (g_tapLog) setvbuf(g_tapLog, nullptr, _IOLBF, 4096);
@@ -2350,8 +2362,8 @@ void HudInstall() {
     HookCode((void*)0x00F4A390, (void*)hkInvoke, (void**)&oInvoke, "uPlanetFlash invoke 0x00F4A390 (hud)");
     HookCode((void*)0x00F4A550, (void*)hkSetVar, (void**)&oSetVar, "uPlanetFlash set variable 0x00F4A550 (hud)");
     HookCode((void*)0x00EC79A0, (void*)hkAddHit, (void**)&oAddHit, "uIdCockpitDamage add hit 0x00EC79A0 (hud)");
-    if (S.on) HookCode((void*)0x00EDF130, (void*)hkRadarIcons, (void**)&oRadarIcons, "uIdCockpitGFx radar icons 0x00EDF130 (hud)");
-    if (S.on) HookCode((void*)0x00EC6EA0, (void*)hkDamageDraw, (void**)&oDamageDraw, "uIdCockpitDamage::vfunc_09 0x00EC6EA0 (hud)");
+    HookCode((void*)0x00EDF130, (void*)hkRadarIcons, (void**)&oRadarIcons, "uIdCockpitGFx radar icons 0x00EDF130 (hud)");
+    HookCode((void*)0x00EC6EA0, (void*)hkDamageDraw, (void**)&oDamageDraw, "uIdCockpitDamage::vfunc_09 0x00EC6EA0 (hud)");
 }
 
 void HudLifeChanged(BYTE* u, float before, float after) {
@@ -2629,6 +2641,14 @@ State SampleState() {
 // (W x H, so 16:9 / 32:9 / Center / Edge come out as in play), shrunk into a..b. hl = a group to frame (-1 none).
 void HudPreview(ImDrawList* dl, ImVec2 a, ImVec2 b, float W, float H, float dt, int hl) {
     if (W < 16.f || H < 16.f || b.x - a.x < 8.f || b.y - a.y < 8.f) return;
+    if (S.style == 2) {   // HudScale2: LP2 CLASSIC is LP2's own Flash HUD: we can't draw it here, one line says so
+        const char* t = "LP2 CLASSIC: Lost Planet 2's own HUD, shown in play";
+        float tw = TextWidth(Font::Small, t), fs = FontSize(Font::Small);
+        ImVec2 p(floorf((a.x + b.x - tw) * 0.5f), floorf((a.y + b.y - fs) * 0.5f));
+        if (tw > b.x - a.x) { t = "LP2's own HUD"; p.x = floorf((a.x + b.x - TextWidth(Font::Small, t)) * 0.5f); }
+        Text(dl, Font::Small, p, colHud::IceDim, t);
+        return;
+    }
     Frame keepF = F;
     Memory keepM = M;
     Slot keepGun = g_lastGun;
@@ -2800,6 +2820,23 @@ void HudFrame(ImDrawList* dl, float W, float H, float dt) {
 
 float HudGroupScale(int g) { return S.scale * (g >= 0 && g < HgCount ? S.size[g] : 1.f); }   // HudScale2 2026-12-24
 // HudScale2 2026-12-24: positions per piece (the layout screen, ui_hudlayout.cpp)
+int HudStyle() { return S.style; }
+void HudSetStyle(int st) {
+    static const char* k[3] = {"Combined", "LP1", "LP2"};
+    st = st < 0 ? 0 : st > 2 ? 2 : st;
+    IniWrite(L"UI", L"HudStyle", k[st]);
+    IniWrite(L"UI", L"NewHud", st == 2 ? "0" : "1");
+    HudReloadSettings();
+    Log("ui: HUD style %s (live)", k[st]);
+}
+// the size a group really draws at (HUD SCALE x its size x the growth limit), from the preview's last frame (the
+// settings page draws it every frame); 0 = not drawn yet
+float HudSizeReached(int g) {
+    float k = 0.f;
+    for (int p = 0; p < PcCount; p++)
+        if (kPiece[p].group == g && g_pieceHas[1][p]) { float v = HudGroupScale(g) * g_fit[1].limit[p]; k = k == 0.f ? v : fminf(k, v); }
+    return k;
+}
 int HudPieceCount() { return PcCount; }
 const char* HudPieceName(int p) {
     static const char* k[PcCount] = {"LIFE AND T-ENG", "WEAPON", "BATTLE GAUGE", "SQUAD LIST", "COMPASS", "RADIO AND SUBTITLES"};
@@ -2831,11 +2868,11 @@ void HudPieceSetBox(int p, bool preview, ImVec2 lo, ImVec2 hi) {   // another lo
 
 // ---------------------------------------------------------------- LP1's classic look (HudArt 2026-12-24)
 // The seam (notes\hud-lp1-classic.md 2.5): this block turns State and the readers above into Lp1HudValues; the drawing
-// is ui_hud_lp1.cpp, which reads nothing of the game. [Dev] HudLp1=1 until the HUD STYLE setting exists.
+// is ui_hud_lp1.cpp, which reads nothing of the game. On with HUD STYLE = LP1 CLASSIC ([UI] HudStyle=LP1).
 bool Lp1HudWanted() {
-    static ULONGLONG next;
     static bool want;
-    if (Now() >= next) { next = Now() + 1000; bool w = IniInt(L"Dev", L"HudLp1", 0) != 0; if (w && !want) Lp1HudReset(); want = w; }   // switched on: missing files are looked for again
+    if (S.style == 1 && !want) Lp1HudReset();   // switched on: missing files are looked for again
+    want = S.style == 1;
     static bool was;
     bool on = want && Lp1HudReady();
     if (was && !on) Lp1HudReset();

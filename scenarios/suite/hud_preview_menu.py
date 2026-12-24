@@ -26,6 +26,7 @@ NEEDS = None
 TAGS = ("hud", "hudscale", "menus", "title")
 XFAIL = None
 OPT_IN = True
+NIGHTLY_ONLY = True   # HudScale2 2026-12-24: never through a tag (the hud tag of gates/trains): it needs a copy at the title (train copies sit in gameplay; lead 12-24: train 38 failed it in 0.0 s); --only runs it
 SCREEN_SETTINGS = 2
 
 
