@@ -1,1 +1,1403 @@
 address,type,text,origin
+0x00404510,plate,"builds a plane (normal, distance) from a point and a normal  (read from the code, not checked in the game)",names
+0x00404b10,plate,"stores start point and direction from two vec3s  (read from the code, not checked in the game)",names
+0x0040c0a0,plate,"Copies another string: drops the old text (refcount), takes the new one  (read from the code, not checked in the game)",names
+0x0040cc60,plate,"walks the child list and returns the first / next child of a DTI  (read from the code, not checked in the game)",names
+0x0040d820,plate,"writes the <asset> block  (read from the code, not checked in the game)",names
+0x00412610,plate,"reads the id and name attributes  (read from the code, not checked in the game)",names
+0x00417860,plate,"reads the sid attribute  (read from the code, not checked in the game)",names
+0x00418780,plate,"fills the 624-word Mersenne Twister state  (read from the code, not checked in the game)",names
+0x00418890,plate,"makes the next 624 words  (read from the code, not checked in the game)",names
+0x00418f90,plate,"farthest point in a direction plus the margin  (read from the code, not checked in the game)",names
+0x0041f270,plate,"Base ctor of the draw resources: refcount 1, adds itself to sRender's resource list (+0x19098, count +0x1D098)  (read from the code, not checked in the game)",names
+0x0041f720,plate,"Makes the D3D10 buffer (flags: 2 dynamic, 8 staging, 0x40 extra staging copy, 0x10000 stream output)  (read from the code, not checked in the game)",names
+0x004201e0,plate,"Maps the buffer for writing (discard, or the staging copy) and returns the pointer; null when already mapped  (read from the code, not checked in the game)",names
+0x00420260,plate,"Ends the writing started by map: Unmap, and with a staging copy the copy into the real buffer  (read from the code, not checked in the game)",names
+0x004203d0,plate,"Makes the D3D10 index buffer (same flags as the vertex buffer: 2 dynamic, 8 staging, 0x40 extra copy)  (read from the code, not checked in the game)",names
+0x004205d0,plate,"Ctor: clears size, format and views, border / scale values 1  (read from the code, not checked in the game)",names
+0x00420740,plate,"Frees the D3D views of a render target texture (flags 0x4004)  (read from the code, not checked in the game)",names
+0x004215d0,plate,"Makes the D3D10 cube texture (6 faces) and its views  (read from the code, not checked in the game)",names
+0x004224a0,plate,"reserves a range of draw order numbers  (read from the code, not checked in the game)",names
+0x004224d0,plate,"saves the scene state and starts a new one  (read from the code, not checked in the game)",names
+0x004226b0,plate,"restores the scene state saved by pushScene  (read from the code, not checked in the game)",names
+0x004231a0,plate,"looks up the current technique / pass and pushes its vertex, geometry and pixel shader as one block on the command stack  (read from the code, not checked in the game)",names
+0x004235a0,plate,"sets view, projection and their products as shader constants  (read from the code, not checked in the game)",names
+0x00426ca0,plate,"pushes a viewport command (x, y, w, h)  (read from the code, not checked in the game)",names
+0x00426f70,plate,"pushes a render target / depth command  (read from the code, not checked in the game)",names
+0x00427e10,plate,"single-instance mutex, window class, window  (read from the code, not checked in the game)",names
+0x0042ac90,plate,"leaves the critical section at +4 when locking is on  (read from the code, not checked in the game)",names
+0x0042acd0,plate,"puts a camera into viewport n (0x560 bytes each)  (read from the code, not checked in the game)",names
+0x0042b3a0,plate,"fog colour, start, end  (read from the code, not checked in the game)",names
+0x0042b950,plate,"draws one viewport (scene, filters, copy)  (read from the code, not checked in the game)",names
+0x00432de0,plate,"sphere against the view planes of all active viewports  (read from the code, not checked in the game)",names
+0x00437e50,plate,"per-frame update of the collision slots  (read from the code, not checked in the game)",names
+0x004387b0,plate,"counts the used ones of the 32 slots  (read from the code, not checked in the game)",names
+0x004387f0,plate,"empties the 32 slots  (read from the code, not checked in the game)",names
+0x00439b30,plate,"line against one triangle  (read from the code, not checked in the game)",names
+0x0043a220,plate,"sphere against one triangle  (read from the code, not checked in the game)",names
+0x0043ac90,plate,"sphere query; result bits by surface: 1 floor, 2 slope, 4 wall  (read from the code, not checked in the game)",names
+0x0043b7d0,plate,"walks all slots (mask +0xC) with a box and calls the context's callback  (read from the code, not checked in the game)",names
+0x00440d30,plate,"moves a sphere from A to B and returns where it stops  (read from the code, not checked in the game)",names
+0x004414c0,plate,"moves the sweep into the space of a moving part and tests it there  (read from the code, not checked in the game)",names
+0x00442250,plate,"triangle test of the moving-sphere query  (read from the code, not checked in the game)",names
+0x00443640,plate,"frees and re-allocates the node arrays for a count  (read from the code, not checked in the game)",names
+0x004445e0,plate,"Value of a vector key curve at a frame; every key carries a plus / minus range (three random numbers in)  (read from the code, not checked in the game)",names
+0x00446140,plate,"Value of a u16 key curve at a frame; every key may carry a random range  (read from the code, not checked in the game)",names
+0x00446b00,plate,"Value of a colour key curve at a frame (linear, quadratic or spline)  (read from the code, not checked in the game)",names
+0x004477a0,plate,"Finds the key before a frame in an effect key curve and returns how far it is to the next one (0..1); loops when the curve says so  (read from the code, not checked in the game)",names
+0x00447e70,plate,"Ctor of the shared base of sEffect and sEffectVFR  (read from the code, not checked in the game)",names
+0x004485f0,plate,"Fills the 4096 random numbers (u32 at +0x20, 0..1 at +0x4020) from Mersenne Twister with the fixed seed 0x19700709  (read from the code, not checked in the game)",names
+0x00449010,plate,"Sort key of a point from its view depth x the camera scale (+0x1F0), max 0xFFE  (read from the code, not checked in the game)",names
+0x0044b0e0,plate,"setter of the property ""Hook"": low-level keyboard hook and no-Windows-key mode on / off  (read from the code, not checked in the game)",names
+0x0044e4d0,plate,"takes a light out of sLight's list  (read from the code, not checked in the game)",names
+0x00458590,plate,"Returns the index (max 1023) of a texture triple, adding it when new, and marks the textures as used this frame  (read from the code, not checked in the game)",names
+0x0045c6c0,plate,"finds or makes a temporary render texture of a size and format  (read from the code, not checked in the game)",names
+0x0045cec0,plate,"finds or adds a vertex declaration and returns its number  (read from the code, not checked in the game)",names
+0x0045cfb0,plate,"sets the ""AdjustAspect"" option (+0x1E25C) and the resulting aspect factor  (read from the code, not checked in the game)",names
+0x0045dd20,plate,"lists the display modes: only >= 640 x 480 and width a multiple of 8  (read from the code, not checked in the game)",names
+0x0045e9f0,plate,"picks the listed mode nearest to a size  (read from the code, not checked in the game)",names
+0x0045ec00,plate,"waits until the render thread is done  (read from the code, not checked in the game)",names
+0x00462780,plate,"runs the draw side of one frame  (read from the code, not checked in the game)",names
+0x00463d90,plate,"is multisample mode n (1, 2, 4, 8, CSAA 8 / 8Q / 16 / 16Q) allowed for a format  (read from the code, not checked in the game)",names
+0x004672c0,plate,"runs the pending resource creations / updates  (read from the code, not checked in the game)",names
+0x00467390,plate,"gives a draw resource back when its count drops to 0  (read from the code, not checked in the game)",names
+0x0046d6c0,plate,"finds a technique name hash or adds it, returns the number  (read from the code, not checked in the game)",names
+0x0046d770,plate,"finds a shader global hash or adds it, returns the number  (read from the code, not checked in the game)",names
+0x0046e7c0,plate,"clear colour for all 8 viewports  (read from the code, not checked in the game)",names
+0x0046f290,plate,"text to hash  (read from the code, not checked in the game)",names
+0x0048ac60,plate,"ends the units of all 32 move lines  (read from the code, not checked in the game)",names
+0x0048b800,plate,"reads the file  (read from the code, not checked in the game)",names
+0x0048e1b0,plate,"writes the file  (read from the code, not checked in the game)",names
+0x0048e960,plate,"Frees the work memory of the cloth pieces (+0x6C)  (read from the code, not checked in the game)",names
+0x0048f670,plate,"Makes the work memory of every cloth piece (+0x6C) from the loaded data  (read from the code, not checked in the game)",names
+0x0048fd20,plate,"reads the file  (read from the code, not checked in the game)",names
+0x00490a40,plate,"writes the file  (read from the code, not checked in the game)",names
+0x004934b0,plate,"Releases the textures and models one element record holds  (read from the code, not checked in the game)",names
+0x004945c0,plate,"Frees all element records (0x004934B0 each) and the array (+0x84, count +0x90)  (read from the code, not checked in the game)",names
+0x0049e920,plate,"material with a given name  (read from the code, not checked in the game)",names
+0x0049ee00,plate,"writes the file  (read from the code, not checked in the game)",names
+0x004a1900,plate,"a texture by path: rTexture, r2Texture, rRenderTargetTexture, first cached only (0x80), then load (1)  (read from the code, not checked in the game)",names
+0x004a1b90,plate,"reads the model file  (read from the code, not checked in the game)",names
+0x004a3320,plate,"writes the file  (read from the code, not checked in the game)",names
+0x004a6090,plate,"writes the file  (read from the code, not checked in the game)",names
+0x004a7db0,plate,"reads the shader file, registers its globals  (read from the code, not checked in the game)",names
+0x004a8460,plate,"writes the file  (read from the code, not checked in the game)",names
+0x004b9420,plate,"reads the texture file  (read from the code, not checked in the game)",names
+0x004bfc80,plate,"moves the chain  (read from the code, not checked in the game)",names
+0x004cf470,plate,"Blends two 4-byte colours (out, a, b, t), per channel  (read from the code, not checked in the game)",names
+0x004cf690,plate,"Value of a vector key curve at a frame, turned from 1/4096 turns into radians  (read from the code, not checked in the game)",names
+0x004cf6f0,plate,"Fills one 0x40 byte ribbon vertex: position, width, picture, colours and side vectors  (read from the code, not checked in the game)",names
+0x004d1500,plate,"Adds a screen-space sprite (record type 0xD) to the primitive list with a sort key; used by lens flares, never depth tested  (read from the code, not checked in the game)",names
+0x004d18b0,plate,"Next picture of an animated sprite when its frame counter runs out; forwards or backwards, with loop  (read from the code, not checked in the game)",names
+0x004d1a40,plate,"3x3 matrix that turns the element's base axis to a given direction, safe when they point opposite ways  (read from the code, not checked in the game)",names
+0x004d3360,plate,"Texture corners of a quad from a pixel rectangle; bits 4 / 8 mirror, bit 2 turns it by 90 degrees  (read from the code, not checked in the game)",names
+0x004d3890,plate,"Bounding sphere: world position and radius 100  (read from the code, not checked in the game)",names
+0x004d38c0,plate,"Name of the unit: its effect file without the folder, else the class name  (read from the code, not checked in the game)",names
+0x004d3920,plate,"First run makes the elements, then updates position and particles; removes itself when nothing is left  (read from the code, not checked in the game)",names
+0x004d3b30,plate,"After-move pass: postMoveElements, then slot 24  (read from the code, not checked in the game)",names
+0x004d4c40,plate,"Swaps the effect data (+0xA4): frees the old elements, holds the new resource, builds the elements  (read from the code, not checked in the game)",names
+0x004d6270,plate,"Packs blend kind, layer and state bits into the first word of a primitive record  (read from the code, not checked in the game)",names
+0x004d6960,plate,"Frees the elements and both resources, resets the ids to -1  (read from the code, not checked in the game)",names
+0x004d6a10,plate,"Plays the effect from frame 0 again: clears pause and end flags, scale 1, counters back to their start  (read from the code, not checked in the game)",names
+0x004d6e80,plate,"Full setup of an effect unit (list, group, parent, position, joint...): setupKeepMask, then group mask, joint and draw flags  (read from the code, not checked in the game)",names
+0x004d6f10,plate,"World position and rotation of the effect from its parent joint (or its own, without a parent)  (read from the code, not checked in the game)",names
+0x004d7b50,plate,"Adds the frame step to the effect's own counter (+0x94) unless flag bit 9 (stopped) is set  (read from the code, not checked in the game)",names
+0x004d8160,plate,"Frees every element instance (0x120 each at +0xD8, count +0xD0) and its particle memory  (read from the code, not checked in the game)",names
+0x004d8390,plate,"Fills one element instance (0x120 bytes) from the resource's record: types, flags, sizes, motion, colours  (read from the code, not checked in the game)",names
+0x004d8fd0,plate,"Runs one element instance for a frame: how many particles are due, makes them, then ticks them by type  (read from the code, not checked in the game)",names
+0x004e3100,plate,"Sets or clears the mirror bits 0x80 / 1 / 4 at random for each bit asked for  (read from the code, not checked in the game)",names
+0x004e3b90,plate,"Builds the ribbon points of trail mode 1 from the element's own polyline  (read from the code, not checked in the game)",names
+0x004e4340,plate,"Makes a random straight path (length, spread, segments from the element) for type 6 ribbons and motion paths  (read from the code, not checked in the game)",names
+0x004e9800,plate,"Shifts a trail's points by one and puts the particle's position first  (read from the code, not checked in the game)",names
+0x004ec620,plate,"Fade factor of a particle by the element's fade kind (+0x9D): 1 / 2 tickFade, 3 / 4 the curve version 0x004EC880, else 1.0  (read from the code, not checked in the game)",names
+0x004ef290,plate,"Second motion step of a particle by motion kind (5 / 8, 6 / 9, 7 / 10)  (read from the code, not checked in the game)",names
+0x004f5b00,plate,"Draws element type 7: every sub sprite along the line through the screen middle, with distance and edge fades (effects.md, checked in s111)  (read from the code, not checked in the game)",names
+0x00509190,plate,"Takes a particle out of the live list, puts it at the end of the free list, returns the next live one. Partner of allocParticle  (read from the code, not checked in the game)",names
+0x00509b10,plate,"Rotation matrix from three angles in the given axis order 0..5; anything else = identity  (read from the code, not checked in the game)",names
+0x0050a0c0,plate,"Ctor of uEffectEmitter  (automatic, by its slot, not checked in the game)",names
+0x0050d5f0,plate,"Per-frame update of the effect unit (slot 6)  (automatic, by its slot, not checked in the game)",names
+0x0050e240,plate,"Dtor body: frees the elements and releases the two effect lists (+0xA0, +0xA4)  (read from the code, not checked in the game)",names
+0x0051ace0,plate,"Frees every element instance (0x220 each at +0x1BC) and their particle memory  (read from the code, not checked in the game)",names
+0x0052e440,plate,"Sets the two mirror bits 0x100 / 0x200 at random when 0x400 / 0x800 ask for it  (read from the code, not checked in the game)",names
+0x0052e4a0,plate,"Random colour between the element's two colours, per channel bit; channels share one random number unless bit 0x10 is set  (read from the code, not checked in the game)",names
+0x0052e630,plate,"Scales a particle colour by a fade value: alpha only for blend kinds 1 and 3, RGB for 2 and 4 (blend kind = element +0xC2)  (read from the code, not checked in the game)",names
+0x0053d600,plate,"Shifts a trail's points by one and puts the particle's position first  (read from the code, not checked in the game)",names
+0x005403e0,plate,"Copies the last position into this frame's half (byte +0x0B picks the half), then moves the particle by the element's move kind (+0xC3, 0..6)  (read from the code, not checked in the game)",names
+0x005432d0,plate,"Fade factor of a particle through its steps: in, hold, out; may loop  (read from the code, not checked in the game)",names
+0x00544730,plate,"Particle against ground / wall: gravity, height limits and bounce  (read from the code, not checked in the game)",names
+0x0057a740,plate,"draws the environment map  (read from the code, not checked in the game)",names
+0x0057fb40,plate,"stores the filter's draw order  (read from the code, not checked in the game)",names
+0x0057fcc0,plate,"full-screen quad for a filter: target rect, source rect, blend and sampler state, colour, scale  (read from the code, not checked in the game)",names
+0x00580780,plate,"13-tap Gauss offsets and weights as shader constants  (read from the code, not checked in the game)",names
+0x00589340,plate,"draws the filter  (read from the code, not checked in the game)",names
+0x0058bff0,plate,"draws the filter  (read from the code, not checked in the game)",names
+0x00591cf0,plate,"draws the filter  (read from the code, not checked in the game)",names
+0x0059b8a0,plate,"draws the filter  (read from the code, not checked in the game)",names
+0x0059c8c0,plate,"draws the filter  (read from the code, not checked in the game)",names
+0x0059d800,plate,"draws the filter  (read from the code, not checked in the game)",names
+0x0059e650,plate,"draws the filter  (read from the code, not checked in the game)",names
+0x005a0900,plate,"draws the water  (read from the code, not checked in the game)",names
+0x005a3d60,plate,"water level now: y + mTideAmp * sin(mTimer * mTideFreq * 2 pi)  (read from the code, not checked in the game)",names
+0x005a4a00,plate,"per-frame update  (read from the code, not checked in the game)",names
+0x005a51d0,plate,"draws the water  (read from the code, not checked in the game)",names
+0x005a9770,plate,"per-frame update  (read from the code, not checked in the game)",names
+0x005aa990,plate,"draws the water  (read from the code, not checked in the game)",names
+0x005b3e90,plate,"does the light reach a sphere  (read from the code, not checked in the game)",names
+0x005b4520,plate,"does the light reach a box  (read from the code, not checked in the game)",names
+0x005b7330,plate,"does the light reach a sphere  (read from the code, not checked in the game)",names
+0x005b7490,plate,"per-frame update  (read from the code, not checked in the game)",names
+0x005ba020,plate,"draws the light shaft  (read from the code, not checked in the game)",names
+0x005bf6b0,plate,"draws the mirror  (read from the code, not checked in the game)",names
+0x005c2ef0,plate,"writes the alpha of all materials  (read from the code, not checked in the game)",names
+0x005c2f80,plate,"alpha of the first material (1 when there is none)  (read from the code, not checked in the game)",names
+0x005c4090,plate,"file-name part of the model path  (read from the code, not checked in the game)",names
+0x005c5530,plate,"recomputes the bounding box and sphere from the joints  (read from the code, not checked in the game)",names
+0x005c6ee0,plate,"cUnit's slot 13, then moves the waist offset toward its goal by mWaistAdjustSpeed and rebuilds the joints  (read from the code, not checked in the game)",names
+0x005c8c80,plate,"bounding sphere in world space  (read from the code, not checked in the game)",names
+0x005cfc60,plate,"model against the view planes, -1 = outside  (read from the code, not checked in the game)",names
+0x005cfe80,plate,"one part (sphere) against the view planes, -1 = outside  (read from the code, not checked in the game)",names
+0x005d1b00,plate,"one part (box) against the view planes, -1 = outside  (read from the code, not checked in the game)",names
+0x005d8f20,plate,"bounding centre moved by the root joint  (read from the code, not checked in the game)",names
+0x005d8fa0,plate,"draws the model  (read from the code, not checked in the game)",names
+0x005d9dc0,plate,"light map scale of material n (cMaterialStandard +0xC0)  (read from the code, not checked in the game)",names
+0x005d9e60,plate,"sets the light map scale (cMaterialStandard +0xC0)  (read from the code, not checked in the game)",names
+0x006136e0,plate,"draws one material  (read from the code, not checked in the game)",names
+0x0062ba80,plate,"makes the shadow depth map for a viewport  (read from the code, not checked in the game)",names
+0x0062bf00,plate,"constructor  (read from the code, not checked in the game)",names
+0x0062d170,plate,"does the light reach a box  (read from the code, not checked in the game)",names
+0x0062de30,plate,"per-frame update  (read from the code, not checked in the game)",names
+0x006311e0,plate,"draws the ocean  (read from the code, not checked in the game)",names
+0x00635160,plate,"builds the draw sort key of the material  (read from the code, not checked in the game)",names
+0x00635400,plate,"sets the material's state and constants  (read from the code, not checked in the game)",names
+0x006357a0,plate,"chooses the technique / pass bits of the material  (read from the code, not checked in the game)",names
+0x006366e0,plate,"constructor  (read from the code, not checked in the game)",names
+0x00636a70,plate,"sets the material's state and constants  (read from the code, not checked in the game)",names
+0x00639200,plate,"updates the shape (blend) part of the model  (read from the code, not checked in the game)",names
+0x0063a580,plate,"Ctor of uEffect2D  (automatic, by its slot, not checked in the game)",names
+0x0063a6a0,plate,"Dtor body of uEffect2D  (automatic, by its slot, not checked in the game)",names
+0x0063a9a0,plate,"Draws the 2D effect: every element by its type  (read from the code, not checked in the game)",names
+0x0063f5f0,plate,"LP1's type ID hash (Mersenne Twister, not CRC32)  (read from the code, not checked in the game)",names
+0x006427e0,plate,"Rotation matrix, order 1: X, then Z, then Y  (read from the code, not checked in the game)",names
+0x00642d80,plate,"Rotation matrix, order 2: Y, then X, then Z  (read from the code, not checked in the game)",names
+0x006432e0,plate,"Rotation matrix, order 3: Y, then Z, then X (order from the table 0..5 of 0x00509B10)  (read from the code, not checked in the game)",names
+0x00643840,plate,"rotation matrix from three angles, multiplied Z, X, Y  (read from the code, not checked in the game)",names
+0x00643df0,plate,"Rotation matrix, order 5: Z, then Y, then X  (read from the code, not checked in the game)",names
+0x006532b0,plate,"notes the next area to jump to  (read from the code, not checked in the game)",names
+0x00655c40,plate,"sets the stage's outer box (+0x40 min, +0x50 max)  (read from the code, not checked in the game)",names
+0x006572f0,plate,"player slot whose character is this unit  (read from the code, not checked in the game)",names
+0x00657360,plate,"sum of the distances from a point to all players  (read from the code, not checked in the game)",names
+0x006575c0,plate,"debug: makes the unit chosen in the menu  (read from the code, not checked in the game)",names
+0x00657d80,plate,"the current area as aPlanetGame, or 0  (read from the code, not checked in the game)",names
+0x00657ec0,plate,"point is in water and so is the point 250 cm above it  (read from the code, not checked in the game)",names
+0x006580c0,plate,"debug: spawn wrapper for the menu  (read from the code, not checked in the game)",names
+0x006581e0,plate,"debug menu  (read from the code, not checked in the game)",names
+0x0065da00,plate,"asks for ZZPack2\Title_<language>  (read from the code, not checked in the game)",names
+0x0065e010,plate,"frees the demo archive slot with this number (0 / -1 = all)  (read from the code, not checked in the game)",names
+0x0065e0f0,plate,"frees all 4 archive slots  (read from the code, not checked in the game)",names
+0x0065e920,plate,"asks for ZZPack1\m<mission>0_s<area>  (read from the code, not checked in the game)",names
+0x00661a10,plate,"ray against the Havok world, returns the ground data (0xFFFFFFFF = none)  (read from the code, not checked in the game)",names
+0x00665b80,plate,"Builds a Havok vehicle: wheels, engine, gearbox, brakes, steering, suspension  (read from the code, not checked in the game)",names
+0x006688a0,plate,"chooses the alert box text (+0x10A0, 0 = none); 0x22 and 0x25 cannot be replaced  (read from the code, not checked in the game)",names
+0x00668920,plate,"state of the alert frame (+0x10A4): 0 = closed, 1 and 3 = the two open kinds; ignored while the text is 0x22 or 0x25  (read from the code, not checked in the game)",names
+0x006695b0,plate,"Think order box (cThink +0x98): adds {kind, item, unit}, max 4 (+0x44). Kinds 1 take, 2 drop, 3 0x0066BB50, 4 let go, 5 0x0066DF20. Class name from its size 0x48  (read from the code, not checked in the game)",names
+0x00669980,plate,"Adds one item request (kind, item, controller, slot, position, amount...) to the frame's list at +0xAB0 (0x70 each, max 128); 0x0066E3A0 runs them  (read from the code, not checked in the game)",names
+0x00669b10,plate,"unit from the kind table and index  (read from the code, not checked in the game)",names
+0x00669bd0,plate,"index of a unit in its kind table  (read from the code, not checked in the game)",names
+0x0066a240,plate,"unit behind a saved reference (kind, index), 0 when dead  (read from the code, not checked in the game)",names
+0x0066b700,plate,"Gives a weapon, Vital Suit or object a slot in the 128 item table (+0x20) and fills its cItemStatus; 0 = not an item, 2 = table full  (read from the code, not checked in the game)",names
+0x0066bc20,plate,"Marks an item with an item status as held (+0x1238 = 2) by a controller; refuses hand weapons  (read from the code, not checked in the game)",names
+0x0066be40,plate,"Request kind 7: tells the others about a thrown shell (unit, target, start, direction)  (read from the code, not checked in the game)",names
+0x0066bed0,plate,"Request kind 8: a thrown shell hit or went off (position, kind)  (read from the code, not checked in the game)",names
+0x0066bf60,plate,"Request kind 9, used by thrown shells where they go off: position and kind, once per shell in co-op  (read from the code, not checked in the game)",names
+0x0066bff0,plate,"Request kind 10 for a registered map object (+0x123C = 3): the host runs the object's slot 292 with these values and everybody gets the result  (read from the code, not checked in the game)",names
+0x0066e280,plate,"Empties a unit's cItemPost: kind 1 take, 2 drop, 4 let go..., and marks what the unit now holds  (read from the code, not checked in the game)",names
+0x0066e3a0,plate,"Runs the frame's item requests: 0 take, 1 taken, 2 release, 3 drop, 4 place, 5 make, 6 set rounds, 7 throw, 8 / 9 shell results, 10 object call; sends them to the others in co-op  (read from the code, not checked in the game)",names
+0x0066f6e0,plate,"resets message window n (3 windows, 0xFF = all)  (read from the code, not checked in the game)",names
+0x00673ae0,plate,"copies the 0x30-byte record of member n (+0x78)  (read from the code, not checked in the game)",names
+0x00678980,plate,"Takes a cPathFind out of the list (+0x28, count +0x24)  (read from the code, not checked in the game)",names
+0x006789c0,plate,"Path mesh by index (list +0x40, count +0x34), null when out of range  (read from the code, not checked in the game)",names
+0x00678c00,plate,"Nearest path node of mesh n to a position  (read from the code, not checked in the game)",names
+0x00678c50,plate,"Nearest path node of mesh n to a position, only nodes with the given mask bits  (read from the code, not checked in the game)",names
+0x00679370,plate,"Entry of the ready-made route table for a pair of path nodes (from, to); callers only test for -1 = no way there  (read from the code, not checked in the game)",names
+0x0067bcd0,plate,"Creates an effect of the id family 0x1000000; the id's range gives the group  (read from the code, not checked in the game)",names
+0x0067cb40,plate,"Creates an effect of the id family 0x6000000 (id, position, direction, parent, joint...); id decides groups and count. Partner of createKind2 / 3 / 7..A  (read from the code, not checked in the game)",names
+0x00684b90,plate,"is the special character uHm68 chosen (+0x10ECD = 2)  (read from the code, not checked in the game)",names
+0x00684bf0,plate,"is the special character uHm69 chosen (+0x10ECD = 3)  (read from the code, not checked in the game)",names
+0x00684c50,plate,"is the special character uHm67 chosen (sPlanetMain +0x10ECD = 1)  (read from the code, not checked in the game)",names
+0x00688490,plate,"key n (< 256) pressed this frame  (read from the code, not checked in the game)",names
+0x006884c0,plate,"mouse inside a UI rectangle (x, y, w, h in UI units)  (read from the code, not checked in the game)",names
+0x0068b7b0,plate,"marks all 16 engine voices as stopped, clears the counters  (read from the code, not checked in the game)",names
+0x0068d5d0,plate,"plays a unit's SE attached to it; for the local player's own VS the request gets bit 0x80 (own variant)  (read from the code, not checked in the game)",names
+0x0068dad0,plate,"sets the doppler / pitch of a playing SE found by bank name  (read from the code, not checked in the game)",names
+0x0068dc40,plate,"stops an SE by bank name; for a VS both variants (own and others)  (read from the code, not checked in the game)",names
+0x0068ec40,plate,"engine loop voices by speed: starts, stops, sets volume and pitch  (read from the code, not checked in the game)",names
+0x0068f080,plate,"stops BGM slot n (-1 = the current one) with a fade time; restarts the volume  (read from the code, not checked in the game)",names
+0x006922b0,plate,"asks for storage job n (+0xFC) and marks it busy (+0x108 = 1)  (read from the code, not checked in the game)",names
+0x006926f0,plate,"copies the profile data into the save buffer  (read from the code, not checked in the game)",names
+0x00693430,plate,"clears the scene boxes  (read from the code, not checked in the game)",names
+0x0069a1d0,plate,"clears the running pad vibration and turns it on (+flag)  (read from the code, not checked in the game)",names
+0x0069a260,plate,"turns pad vibration off (exposition / pause end calls both this and the quake one)  (read from the code, not checked in the game)",names
+0x0069a2a0,plate,"clears both camera quakes and the camera's offset  (read from the code, not checked in the game)",names
+0x0069a400,plate,"turns the camera quake off  (read from the code, not checked in the game)",names
+0x0069cfc0,plate,"makes the convert area's units  (read from the code, not checked in the game)",names
+0x0069d060,plate,"removes them  (read from the code, not checked in the game)",names
+0x0069ede0,plate,"setter of the property ""CtrlCommand"": number 1..14 runs one of the BGM actions (bgmA..bgmD ...)  (read from the code, not checked in the game)",names
+0x006a75a0,plate,"per-frame update  (read from the code, not checked in the game)",names
+0x006a8990,plate,"mRno[0] = 0 (init)  (read from the code, not checked in the game)",names
+0x006a89a0,plate,"mRno[0] = 1 (move)  (read from the code, not checked in the game)",names
+0x006a8c80,plate,"makes mpCloth  (read from the code, not checked in the game)",names
+0x006a8cd0,plate,"hands the rCloth resource to mpCloth when there is one  (read from the code, not checked in the game)",names
+0x006a8db0,plate,"world position of the root joint  (read from the code, not checked in the game)",names
+0x006a9ad0,plate,"draws the filter  (read from the code, not checked in the game)",names
+0x006ab170,plate,"sets the spare bullets (+0x1920), limited by the parameter row (+0x34)  (read from the code, not checked in the game)",names
+0x006aba30,plate,"puts a received packet into the queue  (read from the code, not checked in the game)",names
+0x006ad9d0,plate,"removes mpThink  (read from the code, not checked in the game)",names
+0x006adc50,plate,"sends the character's events (hits, ride on / off, weapon changes ...) as packets, only for the local side (mControlStatus 1)  (read from the code, not checked in the game)",names
+0x006ae800,plate,"sends the character's state when more than 10 frames passed or it moved more than 300 cm  (read from the code, not checked in the game)",names
+0x006aea60,plate,"puts a remote player into the VS named in the packet and starts the ride act  (read from the code, not checked in the game)",names
+0x006af380,plate,"per-frame update of the control  (read from the code, not checked in the game)",names
+0x006b0430,plate,"works off the packet queue  (read from the code, not checked in the game)",names
+0x006b08b0,plate,"copies a block of 5 view values  (read from the code, not checked in the game)",names
+0x006b89e0,plate,"look-at point (+0x2C0) = joint of the followed unit + offset; the old one goes to +0x2B0  (read from the code, not checked in the game)",names
+0x006b9c30,plate,"moves the sight  (read from the code, not checked in the game)",names
+0x006bfae0,plate,"small sphere sweep between two points against 0x33000 collision, true when a surface faces the start  (read from the code, not checked in the game)",names
+0x006c0a30,plate,"sets the followed unit and its joint  (read from the code, not checked in the game)",names
+0x006c2220,plate,"zoom in / out from the pad for the held weapon  (read from the code, not checked in the game)",names
+0x006c3ba0,plate,"Requests an act for the unit and marks the think as busy (+0x1E = 1); also resets the script's wait flag. LP2 twin of the idea: cThink::requestAction  (read from the code, not checked in the game)",names
+0x006c3ef0,plate,"Sends the unit to a Vital Suit: +0x3C = the suit, think step 2, act (2, 0). LP2 name 0x00902560  (read from the code, not checked in the game)",names
+0x006c4b30,plate,"Condition 0x60000060: nearer than n cm to its start position (+0xD60), 3D. LP2 name 0x00903DE0  (read from the code, not checked in the game)",names
+0x006c4d90,plate,"Command 0x0D: aim point (+0xD20) = 50 m away in the unit's facing turned by b  (read from the code, not checked in the game)",names
+0x006c5120,plate,"Command 0x0B: move target (+0xC80) = 50 m away in the unit's facing turned by b (1/4096 turn)  (read from the code, not checked in the game)",names
+0x006c5cf0,plate,"Dtor body of cPathTrace  (automatic, by its slot, not checked in the game)",names
+0x006c5f70,plate,"Dtor body of cThink  (read from the code, not checked in the game)",names
+0x006c6c00,plate,"Turns the last hit record into an act (3, n): slot 14 picks n, then volume and direction of the hit are passed on  (read from the code, not checked in the game)",names
+0x006c83c0,plate,"Starts taking a weapon (or the item order in +0x84 / +0x40) into slot n: posts order 1 and plays act (2, 0 / 3 / 5 / 7 / 8 / 0x15); LP2 cThink::pickUpWeapon  (read from the code, not checked in the game)",names
+0x006c9d90,plate,"Base think step: timers, dead references, hit reaction (slot 11), else the task or slot 28; true = nothing more to do this frame  (read from the code, not checked in the game)",names
+0x006c9e50,plate,"Dying: marks the unit dead (+0xBEC bit 1), picks the death act (slots 15 / 16, or 7 / 10 / 0xB) from the last hit. LP2 name 0x00916BC0  (read from the code, not checked in the game)",names
+0x006ca1b0,plate,"Looks for a way (requestPath) to the local player  (read from the code, not checked in the game)",names
+0x006cccd0,plate,"Starts a think script: program pointer and start at +0x20 / +0x24, first word at +0x2C, call depth 0  (read from the code, not checked in the game)",names
+0x006ce070,plate,"Per-frame think of a unit another player owns: follows the received position, aim and acts  (read from the code, not checked in the game)",names
+0x006d10a0,plate,"centre point of the player's camera  (read from the code, not checked in the game)",names
+0x006d1200,plate,"writes the found action object into the unit  (read from the code, not checked in the game)",names
+0x006d1290,plate,"zoom level back to none and applied to the camera  (read from the code, not checked in the game)",names
+0x006d1300,plate,"next zoom level of the held weapon  (read from the code, not checked in the game)",names
+0x006d1360,plate,"previous zoom level  (read from the code, not checked in the game)",names
+0x006d13e0,plate,"stick to a direction relative to the camera  (read from the code, not checked in the game)",names
+0x006d3390,plate,"applies the damage noted for this player once, then checks for death  (read from the code, not checked in the game)",names
+0x006d37c0,plate,"the point the sight points at, up to 50000 cm along the camera ray  (read from the code, not checked in the game)",names
+0x006d5300,plate,"best enemy near a ray: mControlStatus 3, moving (mRno[0] = 1), life > 0, within an angle and a distance  (read from the code, not checked in the game)",names
+0x006d6cc0,plate,"auto-aim, off when the option (sInfoManager +0x31) is off  (read from the code, not checked in the game)",names
+0x006d7360,plate,"which death step (act mode 4) the human player takes: slot 14's answer, else 9 / 0x0E on foot and 0x0A / 0x10 in the act states +0x1108 = 2..4  (read from the code, not checked in the game)",names
+0x006d7ff0,plate,"what the action button would use: weapons and objects within 120 cm, VS within 600 cm  (read from the code, not checked in the game)",names
+0x006da0c0,plate,"constructor  (read from the code, not checked in the game)",names
+0x006da2a0,plate,"copies the pad direction (player +0xF0) into the unit (+0xC60)  (read from the code, not checked in the game)",names
+0x006da660,plate,"which damage step the VS takes for a hit  (read from the code, not checked in the game)",names
+0x006dfd60,plate,"Dtor body of cThinkNpc: frees its two arrays, then cThink's  (read from the code, not checked in the game)",names
+0x006dfd80,plate,"Per-frame think step (slot 6); true = nothing more to do this frame  (automatic, by its slot, not checked in the game)",names
+0x006dfe00,plate,"Clears the target, ride target and the 7 pointers at +0x4C when those units are gone  (read from the code, not checked in the game)",names
+0x006dfe70,plate,"Decides what a hit does: dying (slot 13) when life is 0, else the hit reaction (slot 12) while +0xD90 bit 3 is set  (read from the code, not checked in the game)",names
+0x006dff00,plate,"Which reaction (3, n) a human takes: 0xFFFF none, 5 frozen, 2 / 3 stun gauges, 1 normal, 0xB / 0xD / 0xE by attack flags  (read from the code, not checked in the game)",names
+0x006e0130,plate,"Which death act a human takes: like the hit reaction, 0xE with attack flag 0x80000000  (read from the code, not checked in the game)",names
+0x006e0280,plate,"Ctor  (read from the code, not checked in the game)",names
+0x006e02b0,plate,"Dtor body  (read from the code, not checked in the game)",names
+0x006e1660,plate,"Which reaction (3, n) the unit takes (slot 14, called by reactToHit 0x006C6C00)  (automatic, by its slot, not checked in the game)",names
+0x006e1a60,plate,"Ctor  (read from the code, not checked in the game)",names
+0x006e1a90,plate,"Dtor body  (read from the code, not checked in the game)",names
+0x006e1eb0,plate,"True when the local player stands between it and its aim point: nearer than the point and within 400 cm or the given angle  (read from the code, not checked in the game)",names
+0x006e2790,plate,"Which reaction (3, n) the unit takes (slot 14, called by reactToHit 0x006C6C00)  (automatic, by its slot, not checked in the game)",names
+0x006e2d90,plate,"First act by the unit's variant (+0xB88) in think state 0x82: entrance scripts for variants 2..7, act (2, 2) for 1  (read from the code, not checked in the game)",names
+0x006e2ec0,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006e2ee0,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006e3760,plate,"Its own think conditions 0..8 (1 = full life), the rest go to cThinkEnemy  (read from the code, not checked in the game)",names
+0x006e3850,plate,"Its own think commands 0 and 1, the rest go to cThinkEnemy  (read from the code, not checked in the game)",names
+0x006e3c70,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006e3c90,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006e3e90,plate,"Own think commands by number, the rest go to the parent (slot 22, base 0x006CA540)  (automatic, by its slot, not checked in the game)",names
+0x006e4060,plate,"Acts in think state 0x82 (runByState 0x006FD340 calls it): first act by variant  (automatic, by its slot, not checked in the game)",names
+0x006e4140,plate,"Own think conditions by number, the rest go to the parent (slot 21, base 0x006CAC10)  (automatic, by its slot, not checked in the game)",names
+0x006e45d0,plate,"Acts in think state 0x82 (runByState 0x006FD340 calls it): first act by variant  (automatic, by its slot, not checked in the game)",names
+0x006e4610,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006e4630,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006e5870,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006e58b0,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006e5a10,plate,"Its own think command 0, the rest go to cThinkEnemy  (read from the code, not checked in the game)",names
+0x006e63b0,plate,"Own think commands by number, the rest go to the parent (slot 22, base 0x006CA540)  (automatic, by its slot, not checked in the game)",names
+0x006e67a0,plate,"First act by the unit's variant (+0xB88) in think state 0x82: 0 / 1 act (2, 3), 2 (2, 4), 3 (2, 6), else a script  (read from the code, not checked in the game)",names
+0x006e6820,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006e6970,plate,"Target nearer than the first range of its model number (0xB, 0x17, 0x1C). Family of LP2's condTargetNear2 / 3  (read from the code, not checked in the game)",names
+0x006e7600,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006e76e0,plate,"Acts in think state 0x82 (runByState 0x006FD340 calls it): first act by variant  (automatic, by its slot, not checked in the game)",names
+0x006e76f0,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006e7710,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006e7760,plate,"Own think commands by number, the rest go to the parent (slot 22, base 0x006CA540)  (automatic, by its slot, not checked in the game)",names
+0x006e7c00,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006e7c50,plate,"Which reaction (3, n) the unit takes (slot 14, called by reactToHit 0x006C6C00)  (automatic, by its slot, not checked in the game)",names
+0x006e8490,plate,"Number of the box (+0x2114) the target stands in and above, -1 = none  (read from the code, not checked in the game)",names
+0x006e8510,plate,"True when the target is in one of its boxes (+0x2118) and below the box's height  (read from the code, not checked in the game)",names
+0x006e9bf0,plate,"Is something between two points: collision ray, or its own list of quads (+0x2110)  (read from the code, not checked in the game)",names
+0x006ea8b0,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006ebb30,plate,"Acts in think state 0x82 (runByState 0x006FD340 calls it): first act by variant  (automatic, by its slot, not checked in the game)",names
+0x006ebb70,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006ec0e0,plate,"Acts in think state 0x82 (runByState 0x006FD340 calls it): first act by variant  (automatic, by its slot, not checked in the game)",names
+0x006ec0f0,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006ec110,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006ec460,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006ec8f0,plate,"Acts in think state 0x82 (runByState 0x006FD340 calls it): first act by variant  (automatic, by its slot, not checked in the game)",names
+0x006ecd70,plate,"Acts in think state 0x82 (runByState 0x006FD340 calls it): first act by variant  (automatic, by its slot, not checked in the game)",names
+0x006eceb0,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006eced0,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006ed4a0,plate,"Acts in think state 0x82 (runByState 0x006FD340 calls it): first act by variant  (automatic, by its slot, not checked in the game)",names
+0x006ed4e0,plate,"Which reaction (3, n) the unit takes (slot 14, called by reactToHit 0x006C6C00)  (automatic, by its slot, not checked in the game)",names
+0x006ed700,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006ed820,plate,"Own think conditions by number, the rest go to the parent (slot 21, base 0x006CAC10)  (automatic, by its slot, not checked in the game)",names
+0x006ed950,plate,"Own think commands by number, the rest go to the parent (slot 22, base 0x006CA540)  (automatic, by its slot, not checked in the game)",names
+0x006edb30,plate,"Acts in think state 0x82 (runByState 0x006FD340 calls it): first act by variant  (automatic, by its slot, not checked in the game)",names
+0x006edbb0,plate,"Which reaction (3, n) the unit takes (slot 14, called by reactToHit 0x006C6C00)  (automatic, by its slot, not checked in the game)",names
+0x006edcb0,plate,"Own think conditions by number, the rest go to the parent (slot 21, base 0x006CAC10)  (automatic, by its slot, not checked in the game)",names
+0x006ede30,plate,"Acts in think state 0x82 (runByState 0x006FD340 calls it): first act by variant  (automatic, by its slot, not checked in the game)",names
+0x006ede50,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006ede70,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006edef0,plate,"Own think conditions by number, the rest go to the parent (slot 21, base 0x006CAC10)  (automatic, by its slot, not checked in the game)",names
+0x006edf70,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006edf90,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006ee040,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006ee060,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006ee150,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006ee5a0,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006ee5c0,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006ef4c0,plate,"Per-frame think step (slot 6); true = nothing more to do this frame  (automatic, by its slot, not checked in the game)",names
+0x006f0b70,plate,"Which reaction (3, n) the unit takes (slot 14, called by reactToHit 0x006C6C00)  (automatic, by its slot, not checked in the game)",names
+0x006f0fc0,plate,"Which death act: 0xC1, 0xC4 (hard hits), 0xC5, 0xC6, 0x11 by its last act, the damage and chance  (read from the code, not checked in the game)",names
+0x006f27e0,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006f2800,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006f2ab0,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006f2ad0,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006f2e50,plate,"Acts in think state 0x82 (runByState 0x006FD340 calls it): first act by variant  (automatic, by its slot, not checked in the game)",names
+0x006f2ed0,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006f3450,plate,"Per-frame think step (slot 6); true = nothing more to do this frame  (automatic, by its slot, not checked in the game)",names
+0x006f5170,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006f5190,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006f64d0,plate,"Which reaction (3, n) the unit takes (slot 14, called by reactToHit 0x006C6C00)  (automatic, by its slot, not checked in the game)",names
+0x006f6590,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006f65c0,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006f6990,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006f69d0,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006f70b0,plate,"Acts in think state 0x82 (runByState 0x006FD340 calls it): first act by variant  (automatic, by its slot, not checked in the game)",names
+0x006f7190,plate,"Which reaction (3, n) the unit takes (slot 14, called by reactToHit 0x006C6C00)  (automatic, by its slot, not checked in the game)",names
+0x006f8130,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006f8150,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006f8990,plate,"Acts in think state 0x82 (runByState 0x006FD340 calls it): first act by variant  (automatic, by its slot, not checked in the game)",names
+0x006f8a90,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006f8d80,plate,"Own think commands by number, the rest go to the parent (slot 22, base 0x006CA540)  (automatic, by its slot, not checked in the game)",names
+0x006f9720,plate,"Own think conditions by number, the rest go to the parent (slot 21, base 0x006CAC10)  (automatic, by its slot, not checked in the game)",names
+0x006f9840,plate,"Acts in think state 0x82 (runByState 0x006FD340 calls it): first act by variant  (automatic, by its slot, not checked in the game)",names
+0x006f9860,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006fb400,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006fb420,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006fb5c0,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006fb600,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006fbb40,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006fbb60,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006fc0c0,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006fc0e0,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006fcbb0,plate,"Which reaction (3, n) the unit takes (slot 14, called by reactToHit 0x006C6C00)  (automatic, by its slot, not checked in the game)",names
+0x006fcc50,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006fcc70,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006fcd30,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006fcd50,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006fcde0,plate,"Acts in think state 0x82 (runByState 0x006FD340 calls it): first act by variant  (automatic, by its slot, not checked in the game)",names
+0x006fce00,plate,"Acts in think state 0x83 (runByState 0x006FD340 calls it): no target yet  (automatic, by its slot, not checked in the game)",names
+0x006fce20,plate,"Acts in think state 0x85 (runByState 0x006FD340 calls it): has a target  (automatic, by its slot, not checked in the game)",names
+0x006fd0b0,plate,"Which reaction (3, n) an enemy takes: 5 frozen, 2 / 3 stun gauges, 8 for a Vital Suit hit with flag 0x100000, 1 normal, 0xFFFF none  (read from the code, not checked in the game)",names
+0x006fd630,plate,"s502 only: counts frames (+0x20F0) while the player is in one of two boxes or between y -12250 and -10050  (read from the code, not checked in the game)",names
+0x006fe610,plate,"Decides what a hit does: dying (slot 13), reaction (slot 12), or the part-break act (unit slot 192); may switch the target to who shot  (read from the code, not checked in the game)",names
+0x006fec40,plate,"Per-frame think step (slot 6); true = nothing more to do this frame  (automatic, by its slot, not checked in the game)",names
+0x006fec80,plate,"Per-frame think step (slot 6); true = nothing more to do this frame  (automatic, by its slot, not checked in the game)",names
+0x006ff260,plate,"Per-frame think step (slot 6); true = nothing more to do this frame  (automatic, by its slot, not checked in the game)",names
+0x006ff300,plate,"Per-frame think step (slot 6); true = nothing more to do this frame  (automatic, by its slot, not checked in the game)",names
+0x006ffca0,plate,"the character's frame  (read from the code, not checked in the game)",names
+0x006fff60,plate,"copies position and state into the old fields  (read from the code, not checked in the game)",names
+0x006ffff0,plate,"moves the 8 motion layers  (read from the code, not checked in the game)",names
+0x00700700,plate,"turns the unit toward the local player by at most the given angle per frame, returns whether it faces him  (read from the code, not checked in the game)",names
+0x007007f0,plate,"turns by an angle per frame (frame-scaled)  (read from the code, not checked in the game)",names
+0x00700d10,plate,"the anchor weapon's status bit 23 = the anchor sits in something  (read from the code, not checked in the game)",names
+0x00700d40,plate,"true when there is no anchor or the wire is at least mWireLength long  (read from the code, not checked in the game)",names
+0x00701300,plate,"sets flag bits in motion n of motion list slot m  (read from the code, not checked in the game)",names
+0x00701620,plate,"drops the reserved weapon change  (read from the code, not checked in the game)",names
+0x007016a0,plate,"effect at the hit point of shape n, turned along the hit  (read from the code, not checked in the game)",names
+0x00702ba0,plate,"detection distance in cCharParam (+0x170), -1 = no limit  (read from the code, not checked in the game)",names
+0x00702be0,plate,"unit scale plus the scale of push and hit shapes and the cloth  (read from the code, not checked in the game)",names
+0x00702e60,plate,"the weapon in slot n goes away (its +0x1961 = 1) and the slot is empty  (read from the code, not checked in the game)",names
+0x007035b0,plate,"dead and frozen Akrid: drops its T-ENG, waits, disappears  (read from the code, not checked in the game)",names
+0x007038b0,plate,"ray straight down / up from a point  (read from the code, not checked in the game)",names
+0x00703920,plate,"ray from a point along an offset  (read from the code, not checked in the game)",names
+0x00703ae0,plate,"gets an rMotionList and stores it in slot n  (read from the code, not checked in the game)",names
+0x00703bd0,plate,"gets an rHit and builds a hit list from it  (read from the code, not checked in the game)",names
+0x00703ca0,plate,"gets an rHavokVertexLayout into the given pointer  (read from the code, not checked in the game)",names
+0x00704150,plate,"pad vibration request  (read from the code, not checked in the game)",names
+0x007041b0,plate,"pad vibration weaker with distance: range / distance, at most 1  (read from the code, not checked in the game)",names
+0x007043d0,plate,"camera quake request  (read from the code, not checked in the game)",names
+0x00704470,plate,"camera quake weaker with distance: range / distance, at most 1  (read from the code, not checked in the game)",names
+0x00709ac0,plate,"runs the act of the current mode  (read from the code, not checked in the game)",names
+0x00709d00,plate,"counts the think timer (+0xBF8) down and registers the unit for the radar / boss gauge by group and side  (read from the code, not checked in the game)",names
+0x0070a670,plate,"mRno[0] = 2 (dead)  (read from the code, not checked in the game)",names
+0x0070a770,plate,"base update: slots 71 and 58, then notes whether the unit is hidden (+0x161A)  (read from the code, not checked in the game)",names
+0x0070d170,plate,"position of the anchor (0 when none)  (read from the code, not checked in the game)",names
+0x0070d1f0,plate,"plane the anchor sticks to  (read from the code, not checked in the game)",names
+0x0070d290,plate,"distance from the parent's joint to the flying / stuck anchor, else 0  (read from the code, not checked in the game)",names
+0x0070d360,plate,"direction from the joint to the anchor times (mWireLength - distance), 0 when the wire is at its limit  (read from the code, not checked in the game)",names
+0x0070d5b0,plate,"notes a hit for damageCore  (read from the code, not checked in the game)",names
+0x0070d7a0,plate,"same for area damage  (read from the code, not checked in the game)",names
+0x0070d910,plate,"starts the status of a hit attribute bit (smoke, burning, shock, adhesive)  (read from the code, not checked in the game)",names
+0x00711210,plate,"Nearest empty Vital Suit within 1 m height, with its distance; soldiers of team 3 want one with rounds or models 0 / 8 / 0x50  (read from the code, not checked in the game)",names
+0x00711560,plate,"Nearest weapon a unit could pick up (nobody holds it, allowed for this unit), with its distance; some Vital Suits never look  (read from the code, not checked in the game)",names
+0x00712d90,plate,"fades the character when the camera is near: full at 400 cm, gone at 50 cm  (read from the code, not checked in the game)",names
+0x00712f50,plate,"passes mTransparency on  (read from the code, not checked in the game)",names
+0x00712f90,plate,"quake and vibration at a point, range 500 cm  (read from the code, not checked in the game)",names
+0x00713770,plate,"pad vibration only when the unit is the local player's  (read from the code, not checked in the game)",names
+0x007138c0,plate,"camera quake request for the local player  (read from the code, not checked in the game)",names
+0x007145e0,plate,"counts the status timers down  (read from the code, not checked in the game)",names
+0x00715300,plate,"nearest weapon on the ground within a range (400 cm instead when online on stage 0x905)  (read from the code, not checked in the game)",names
+0x007153b0,plate,"nearest VS that can be boarded within a range; for the local player also one already asked for  (read from the code, not checked in the game)",names
+0x007155c0,plate,"attacker side: a hand weapon that strikes something gives effect 0x3000042, SE HM_COMMON 10 and rumble to its holder (0x3000048 / SE 11 for VS weapons)  (read from the code, not checked in the game)",names
+0x007164a0,plate,"draws the character  (read from the code, not checked in the game)",names
+0x007174e0,plate,"this unit was hit: unmanned VS branch, duplicate check online, then damageCore on itself and the reaction slots  (read from the code, not checked in the game)",names
+0x00718390,plate,"walk step that ends at the target point  (read from the code, not checked in the game)",names
+0x00718470,plate,"run step that ends at the target point  (read from the code, not checked in the game)",names
+0x007188d0,plate,"true only on stages 0x132 and 0x413: there Extreme enemies do not notice the target by default  (read from the code, not checked in the game)",names
+0x007189d0,plate,"the fighter's frame  (read from the code, not checked in the game)",names
+0x00718b60,plate,"act mode 0, step 0  (read from the code, not checked in the game)",names
+0x00718b80,plate,"act mode 0, step 1  (read from the code, not checked in the game)",names
+0x00718bc0,plate,"act mode 3  (read from the code, not checked in the game)",names
+0x00718bf0,plate,"act mode 4  (read from the code, not checked in the game)",names
+0x00718d80,plate,"copies mPos; uHuman gives +0x18C0 instead, so the slot may mean a special position  (read from the code, not checked in the game)",names
+0x007195a0,plate,"the fighter behind a unit (weapon, shell or VS -> its owner)  (read from the code, not checked in the game)",names
+0x0071cb20,plate,"Writes the wheel positions of the Havok vehicle into the model's wheel joints  (read from the code, not checked in the game)",names
+0x0071f080,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00722eb0,plate,"Dtor body of uHavokToolVehicle  (automatic, by its slot, not checked in the game)",names
+0x007262c0,plate,"Effect id of a foot step: 0x400003B, or 0x400003C for joints 0x25 / 0x29 while +0x1148 bit 25 is set  (read from the code, not checked in the game)",names
+0x00726900,plate,"Act (0, 0): motion 0 with 20 frames blend. Mode 0 dispatchers call slot 330 for act 0 (uAk01 0x0073C440)  (read from the code, not checked in the game)",names
+0x00728590,plate,"Effect id of a foot step for a joint (slot 225, as uAk00 0x007262C0)  (automatic, by its slot, not checked in the game)",names
+0x007353b0,plate,"Set-up of uAk00 plus its own; special values in s611  (read from the code, not checked in the game)",names
+0x00736c70,plate,"Set-up; removes itself in s104 when sPlanetMain +0x103B0 bit 5 is set  (read from the code, not checked in the game)",names
+0x0073c340,plate,"Act mode 4 (dying) dispatcher  (read from the code, not checked in the game)",names
+0x0073c440,plate,"Act mode 0 (stand, walk, fall) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x0073cc80,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x0073db20,plate,"Can it go there: inside the arena (x > -33500, z 118000..163500), sees the player, nothing in the way around it  (read from the code, not checked in the game)",names
+0x0073df90,plate,"Dtor body of uAk02  (automatic, by its slot, not checked in the game)",names
+0x00741140,plate,"Act mode 0 (stand, walk, fall) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x00741650,plate,"Act mode 3 (reactions) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x00741720,plate,"Act mode 1 (attacks) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x00745670,plate,"In magma: motion 0x68, effect 0x4000139 (0x4000138 for the others), sound MT_MAGMA, over after 10..19 frames  (read from the code, not checked in the game)",names
+0x007551d0,plate,"Act (0, 0x95): entrance of variants 1 / 7; waits until the player is near enough, then motion 0x10 with effects 0x400005E / 0x4000060  (read from the code, not checked in the game)",names
+0x00757c30,plate,"Impact of the roll: camera shake, quake (radius 5 m) and effect 0x4000066 on the floor  (read from the code, not checked in the game)",names
+0x00759e40,plate,"Dtor body of uAk89  (automatic, by its slot, not checked in the game)",names
+0x0075b140,plate,"Class damage filter (slot 146, shape, damage*, flags): 0 = no life damage; the damage core 0x00716950 calls it (damage.md step 12, LP2 slot 153)  (automatic, by its slot, not checked in the game)",names
+0x0075b970,plate,"Throws T-ENG away from the last hit direction (speed 40, life 600)  (read from the code, not checked in the game)",names
+0x0075e4a0,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x00763a10,plate,"Ends in magma: motion 0x7B, effect 0x400013C, sound MT_MAGMA 2, then the ice body is set off  (read from the code, not checked in the game)",names
+0x007681a0,plate,"Moves 1 and 4: comes out with effect 0x5000058 in its facing direction, motion 6  (read from the code, not checked in the game)",names
+0x00768eb0,plate,"After posing a joint: ray from the parent joint, and when a wall is in the way the joint is put back in front of it (radius +0x30C)  (read from the code, not checked in the game)",names
+0x00769340,plate,"Dtor body of uAk1C  (automatic, by its slot, not checked in the game)",names
+0x00769620,plate,"Dtor body of uAk8B  (automatic, by its slot, not checked in the game)",names
+0x0076cda0,plate,"Act mode 2 (moves) dispatcher  (read from the code, not checked in the game)",names
+0x0076ce10,plate,"Act mode 3 (reactions) dispatcher; sets +0x1148 bit 28 while it runs  (read from the code, not checked in the game)",names
+0x0076cf30,plate,"Act mode 4 (dying) dispatcher: act number (+0x16) to its function  (read from the code, not checked in the game)",names
+0x0076d340,plate,"Act mode 0 (stand, walk, fall) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x0076d720,plate,"Nest glow from its life: f = life / (1.5 x maximum), colour (10 (1 - f), 10 (1 - f) f, same); checked in s111 (Hive8)  (read from the code, not checked in the game)",names
+0x0076da10,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x0076db10,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x0076e020,plate,"Act mode 2: 0 = first batch of children (variants 1 / 2 then remove themselves), 1 = burst, 2 = 0x0076DFC0  (read from the code, not checked in the game)",names
+0x0076ec90,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x0076eca0,plate,"Kill reward: throws 16 T-ENG pickups of amount / 16 around the hit direction. LP2 name vfunc_315_dropTEngKill  (read from the code, not checked in the game)",names
+0x0076fee0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00770ad0,plate,"Act mode 2 (moves, actions) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x00771480,plate,"Dying: effects 0x7000010 / 11 (0x1D: 0x700002D / 2E), in the air the 0x9.. ones, plus common sound 0x18 / 0x1F  (read from the code, not checked in the game)",names
+0x00771720,plate,"Dead / breaking up: effects 0x800001B..1E (0x1D: 0x8000047..4A), in the air the 0xA.. ones  (read from the code, not checked in the game)",names
+0x00773050,plate,"Dtor body of uAk8f  (automatic, by its slot, not checked in the game)",names
+0x00773230,plate,"Dtor body of uAk1d  (automatic, by its slot, not checked in the game)",names
+0x00773410,plate,"Dtor body of uAk9d  (automatic, by its slot, not checked in the game)",names
+0x00773a10,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x007748c0,plate,"Dtor body of uAk10  (automatic, by its slot, not checked in the game)",names
+0x00775f10,plate,"Fires a uShellModelB0 from the joint of the given mount at its target; damage 300 (kinds 0xB..0xE) or 200 (0xF / 0x10), effect 0x2000049, sound 0x32  (read from the code, not checked in the game)",names
+0x0077eb10,plate,"Per-frame update of the Green Eye: glow flash, foot effects, timers, part effects  (read from the code, not checked in the game)",names
+0x00783b00,plate,"Runs partBreak for each of the 32 part flags at +0x1264 with its record in 0x00CA6C00  (read from the code, not checked in the game)",names
+0x00787420,plate,"Effect at its feet by the floor material: 0 = 0x4000085, 1 = 0x4000084, 2 = 0x4000088  (read from the code, not checked in the game)",names
+0x0078a8b0,plate,"Act mode 0 (stand, walk, fall) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x0078a9f0,plate,"Act mode 1 (attacks) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x0078aa40,plate,"Act mode 3 (reactions) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x0078ba00,plate,"Turns a direction into its own frame and starts the two motions front / back (0x10 / 0x11) and left / right (0x12 / 0x13)  (read from the code, not checked in the game)",names
+0x0078d510,plate,"Plays its sounds 0x19 and 0x1B (0x1B = the running loop, with Doppler)  (read from the code, not checked in the game)",names
+0x0078d590,plate,"Stops loop 0x1B and plays the end sound 0x1C  (read from the code, not checked in the game)",names
+0x00790ce0,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x00791510,plate,"Class damage calculation (slot 161, damage, shape, hit): armour and weak windows; damage core step 6 (damage.md, LP2 slot 174)  (automatic, by its slot, not checked in the game)",names
+0x00794b50,plate,"Pointer to a joint's world position (joint matrix row 3) by joint number, null when missing  (read from the code, not checked in the game)",names
+0x00795150,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x0079ba40,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x0079cc00,plate,"Set-up: first act by variant; size x 1.2 in s111, x 0.875 in s411, else random  (read from the code, not checked in the game)",names
+0x0079e640,plate,"While it crawls or dies: Every 10 frames: camera shake and quake (35000, 25000) of 5 m radius  (read from the code, not checked in the game)",names
+0x0079f990,plate,"Act (1, 0x42): crawls (motion 0x3F at 1.5 x speed) for 30 frames per step, slot 461 every 10 frames, slot 466 (falling rock) every 30  (read from the code, not checked in the game)",names
+0x007a5250,plate,"Restarts its sound 0x62 every 15 frames (with Doppler) while a special move runs  (read from the code, not checked in the game)",names
+0x007ac670,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x007ac770,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x007acb20,plate,"Entrance act: motion 4, effects 0x500014A / 14B / 0x40000AE / 0x6000052, camera shake, then radio line 10  (read from the code, not checked in the game)",names
+0x007ad260,plate,"True for the hit shapes that count as weak points (slot 203, damage core step 3, damage.md)  (automatic, by its slot, not checked in the game)",names
+0x007ad3a0,plate,"Class damage calculation (slot 161, damage, shape, hit): armour and weak windows; damage core step 6 (damage.md, LP2 slot 174)  (automatic, by its slot, not checked in the game)",names
+0x007ad400,plate,"Class damage filter (slot 146, shape, damage*, flags): 0 = no life damage; the damage core 0x00716950 calls it (damage.md step 12, LP2 slot 153)  (automatic, by its slot, not checked in the game)",names
+0x007ae0b0,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x007ae3d0,plate,"Act mode 0 (stand, walk, fall) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x007ae450,plate,"Act mode 3 (reactions) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x007b0180,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x007b0940,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x007b0df0,plate,"Act mode 1 (attacks) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x007b0fb0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x007b1060,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x007b15b0,plate,"True for the hit shapes that count as weak points (slot 203, damage core step 3, damage.md)  (automatic, by its slot, not checked in the game)",names
+0x007b1720,plate,"Class damage filter (slot 146, shape, damage*, flags): 0 = no life damage; the damage core 0x00716950 calls it (damage.md step 12, LP2 slot 153)  (automatic, by its slot, not checked in the game)",names
+0x007b17c0,plate,"Class damage calculation (slot 161, damage, shape, hit): armour and weak windows; damage core step 6 (damage.md, LP2 slot 174)  (automatic, by its slot, not checked in the game)",names
+0x007b1db0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x007b20c0,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x007b4b70,plate,"Act mode 3 (reactions) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x007b4bb0,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x007b4c10,plate,"Act mode 1 (attacks) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x007b51b0,plate,"Dtor body of uAk20  (automatic, by its slot, not checked in the game)",names
+0x007b5250,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x007b7ea0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x007b7fd0,plate,"Fires one uShellEffect00 with damage row 0x12 (40) from joint 3, effect 0x2000052, sound 5  (read from the code, not checked in the game)",names
+0x007b8320,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x007b8420,plate,"Act mode 0 (stand, walk, fall) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x007b8600,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x007b8920,plate,"Dtor body of uAk21  (automatic, by its slot, not checked in the game)",names
+0x007b8990,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x007b8a80,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x007b8bf0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x007ba970,plate,"Plays sound 0x04 of the common Akrid bank (slots 439, 440 and 442 share it)  (read from the code, not checked in the game)",names
+0x007ba9a0,plate,"Plays sound 0x05 of the common Akrid bank  (read from the code, not checked in the game)",names
+0x007ba9d0,plate,"Plays sound 0x07 of the common Akrid bank  (read from the code, not checked in the game)",names
+0x007baa00,plate,"Plays sound 0x08 of the common Akrid bank  (read from the code, not checked in the game)",names
+0x007baa30,plate,"Plays sound 0x0A of the common Akrid bank  (read from the code, not checked in the game)",names
+0x007baa60,plate,"Plays sound 0x0B of the common Akrid bank  (read from the code, not checked in the game)",names
+0x007baa90,plate,"Plays sound 0x0D of the common Akrid bank  (read from the code, not checked in the game)",names
+0x007baac0,plate,"Plays sound 0x0E of the common Akrid bank  (read from the code, not checked in the game)",names
+0x007baaf0,plate,"Plays sound 0x10 of the common Akrid bank  (read from the code, not checked in the game)",names
+0x007bab20,plate,"Plays sound 0x11 of the common Akrid bank  (read from the code, not checked in the game)",names
+0x007bab50,plate,"Plays sound 0x13 of the common Akrid bank  (read from the code, not checked in the game)",names
+0x007bab80,plate,"Plays sound 0x14 of the common Akrid bank (class slot 3)  (read from the code, not checked in the game)",names
+0x007bae90,plate,"True while +0xBEC bit 2, 3 or 4 is set (hit just now); the updates use it for the glow flash  (read from the code, not checked in the game)",names
+0x007bc4f0,plate,"links pilot and VS  (read from the code, not checked in the game)",names
+0x007bc6a0,plate,"sets the hover start flags  (read from the code, not checked in the game)",names
+0x007bc6c0,plate,"sets mIsHoverEndReq  (read from the code, not checked in the game)",names
+0x007bc720,plate,"clears mIsHoverEndReq and mIsHoverEnd (slots 112 and 113 share it)  (read from the code, not checked in the game)",names
+0x007bcd40,plate,"step effect and SE in magma  (read from the code, not checked in the game)",names
+0x007bdbc0,plate,"dust effect 0x4000007 at joints 4 and 8  (read from the code, not checked in the game)",names
+0x007beb60,plate,"ride mode step 0  (read from the code, not checked in the game)",names
+0x007bf0b0,plate,"ground effect under the VS  (read from the code, not checked in the game)",names
+0x007c0d70,plate,"damage step: 60 frames, SE VS_COMMON 0x54, shock status  (read from the code, not checked in the game)",names
+0x007c0e80,plate,"ends the VS once (slot 57), notes it in +0x1A5A  (read from the code, not checked in the game)",names
+0x007c20a0,plate,"damage factor by VS type, side and stage  (read from the code, not checked in the game)",names
+0x007c25b0,plate,"same table for the second (short) damage value of a hit  (read from the code, not checked in the game)",names
+0x007c2de0,plate,"effect number, other one in water  (read from the code, not checked in the game)",names
+0x007c2e00,plate,"effect number, other one in water  (read from the code, not checked in the game)",names
+0x007c2ee0,plate,"keeps the body effects running each frame  (read from the code, not checked in the game)",names
+0x007c30e0,plate,"fades the arm motion layers 4 / 5 out by 0.07 per frame, then removes them  (read from the code, not checked in the game)",names
+0x007c3740,plate,"starts and stops the three engine loops by state  (read from the code, not checked in the game)",names
+0x007c3af0,plate,"plays an SE of a class bank with a volume  (read from the code, not checked in the game)",names
+0x007c3bd0,plate,"starts loop SE slot n from a class bank  (read from the code, not checked in the game)",names
+0x007c3ca0,plate,"stops loop SE slot n  (read from the code, not checked in the game)",names
+0x007c3f80,plate,"damage x 1.4 when the flag argument is 0, x 0.9 when it is set  (read from the code, not checked in the game)",names
+0x007c3fb0,plate,"turns a hit shape on while the manned VS drives; new attack every slot-586 interval  (read from the code, not checked in the game)",names
+0x007c4160,plate,"status bit 30: set when the pilot has left, cleared when one climbs in  (read from the code, not checked in the game)",names
+0x007c4180,plate,"effect of the run-over hit, a splash in water  (read from the code, not checked in the game)",names
+0x007c48d0,plate,"explosion: effect (other one in deep water), attack, parts  (read from the code, not checked in the game)",names
+0x007ccb70,plate,"copies the arm motions of layers 4 / 5 to 6 / 7 (motion, frame, weight) for the cross-fade  (read from the code, not checked in the game)",names
+0x007cfb60,plate,"starts the body effects  (read from the code, not checked in the game)",names
+0x007d0500,plate,"stops all loop SE  (read from the code, not checked in the game)",names
+0x007d05e0,plate,"stops loop slot 1 (uVs00, uVs01)  (read from the code, not checked in the game)",names
+0x007d0aa0,plate,"constructor of the engine sound state (volume table, 16 voice flags)  (read from the code, not checked in the game)",names
+0x007d0af0,plate,"destructor of the engine sound state  (read from the code, not checked in the game)",names
+0x007d3a00,plate,"the VS's frame; ride effect only within 500 cm of the player  (read from the code, not checked in the game)",names
+0x007d47e0,plate,"pilot's climb motion and start point by side: 0x851 / 0x853, 0x854 when mRideWaitType is 2  (read from the code, not checked in the game)",names
+0x007d4c20,plate,"loop SE 0x14 in loop slot 1  (read from the code, not checked in the game)",names
+0x007d4c50,plate,"stops loop slot 1 and plays the end SE  (read from the code, not checked in the game)",names
+0x007d58b0,plate,"counts +0x1C3C down  (read from the code, not checked in the game)",names
+0x007d5920,plate,"asks for a shot (mShotReq bit 7) and adds 120 frames to the timer  (read from the code, not checked in the game)",names
+0x007d5990,plate,"uVs01 version  (read from the code, not checked in the game)",names
+0x007d5f20,plate,"stops all loop SE  (read from the code, not checked in the game)",names
+0x007d6950,plate,"setup  (read from the code, not checked in the game)",names
+0x007d77a0,plate,"fires the beam shell  (read from the code, not checked in the game)",names
+0x007d8190,plate,"the VS's frame  (read from the code, not checked in the game)",names
+0x007d8980,plate,"mode 0 step 0  (read from the code, not checked in the game)",names
+0x007d8c00,plate,"step effect in magma  (read from the code, not checked in the game)",names
+0x007da0f0,plate,"uVs03 / uVs06 ride step 2: motion 0, energy drain kind 5  (read from the code, not checked in the game)",names
+0x007da740,plate,"damage step: 90 frames  (read from the code, not checked in the game)",names
+0x007da850,plate,"damage step: 120 frames  (read from the code, not checked in the game)",names
+0x007da960,plate,"damage step: 60 frames  (read from the code, not checked in the game)",names
+0x007db090,plate,"none in mode 0 (mMode), else the base version  (read from the code, not checked in the game)",names
+0x007db610,plate,"starts the body effects  (read from the code, not checked in the game)",names
+0x007db720,plate,"uVs03 version  (read from the code, not checked in the game)",names
+0x007dc9d0,plate,"uVs03 version (also stops the caterpillar loops 0x4E / 0x51)  (read from the code, not checked in the game)",names
+0x007dcad0,plate,"stops all loop SE  (read from the code, not checked in the game)",names
+0x007dcca0,plate,"turn speed (player / others): mode 0 0x40 / 0x10, mode 1 0x80 / 0x20  (read from the code, not checked in the game)",names
+0x007dd600,plate,"destructor body  (read from the code, not checked in the game)",names
+0x007e6280,plate,"start mode from the placement data (slot 83, value 1) and its turn speed  (read from the code, not checked in the game)",names
+0x007e9670,plate,"starts the body effects  (read from the code, not checked in the game)",names
+0x007e9eb0,plate,"uVs04 version  (read from the code, not checked in the game)",names
+0x007ea210,plate,"stops all loop SE  (read from the code, not checked in the game)",names
+0x007eb5b0,plate,"breaks off the requested parts: shape off, debris, effects, SE  (read from the code, not checked in the game)",names
+0x007ec760,plate,"the VS's frame  (read from the code, not checked in the game)",names
+0x007eca60,plate,"pilot climbs in; resets the engine SE state first  (read from the code, not checked in the game)",names
+0x007ed770,plate,"uVs04 / uVs05: stops the loop, plays VS_0400 SE 1  (read from the code, not checked in the game)",names
+0x007ee010,plate,"pilot's motion follows the VS's  (read from the code, not checked in the game)",names
+0x007eee10,plate,"mode 0 step 2  (read from the code, not checked in the game)",names
+0x007f0340,plate,"destructor body  (read from the code, not checked in the game)",names
+0x007f12c0,plate,"mode 0 step 3  (read from the code, not checked in the game)",names
+0x007f4060,plate,"uVs03 / uVs06 version of step 0: motion 0, energy drain kind 5  (read from the code, not checked in the game)",names
+0x007f49b0,plate,"damage step: 60 frames, SE VS_COMMON 0x54  (read from the code, not checked in the game)",names
+0x007f5870,plate,"starts the body effects  (read from the code, not checked in the game)",names
+0x007f5df0,plate,"stops all loop SE  (read from the code, not checked in the game)",names
+0x007f61f0,plate,"uVs06 version  (read from the code, not checked in the game)",names
+0x007f63e0,plate,"turn speed (player / others): 0x40 / 0x08 and 0x80 / 0x08  (read from the code, not checked in the game)",names
+0x007f6760,plate,"start mode from the placement data (slot 83); types 0x16 / 0x66 are always mode 1  (read from the code, not checked in the game)",names
+0x007f7f00,plate,"setup  (read from the code, not checked in the game)",names
+0x007f8b30,plate,"pilot climbs in  (read from the code, not checked in the game)",names
+0x007fd240,plate,"first live VS of type 0x42 with mDemoMode 0  (read from the code, not checked in the game)",names
+0x007ffc00,plate,"keeps / drops the lock target  (read from the code, not checked in the game)",names
+0x00802310,plate,"setup; boss on s123: detection distance 50000 cm  (read from the code, not checked in the game)",names
+0x00803270,plate,"setup; boss on s123: detection distance 50000 cm  (read from the code, not checked in the game)",names
+0x008056e0,plate,"uVs33 version of uFighter::actOnTarget (moving while firing; reaches the goal at 100 cm)  (read from the code, not checked in the game)",names
+0x0080d5f0,plate,"SE 0x57 of the class bank  (read from the code, not checked in the game)",names
+0x00819f60,plate,"two shells (type 0x18) at the target from one side's muzzle, each up to 100 cm off per axis  (read from the code, not checked in the game)",names
+0x0081a300,plate,"three shells (type 0x18) 15000 cm far in the facing direction, each up to 100 cm off per axis  (read from the code, not checked in the game)",names
+0x0081bd80,plate,"breaks off the requested parts (blades etc.): shape off, debris, effects 5 / 6, SE  (read from the code, not checked in the game)",names
+0x0081ffb0,plate,"act mode 1 (steps 0..11)  (read from the code, not checked in the game)",names
+0x00822db0,plate,"mode 0 step 0x0D (roll)  (read from the code, not checked in the game)",names
+0x00822e30,plate,"mode 0 steps 0x45..0x47 (ledge anchor, shot, hang)  (read from the code, not checked in the game)",names
+0x0082b6e0,plate,"setup of uHm61..uHm66: waist adjust 100, 2 per frame, heel 8.6 cm  (read from the code, not checked in the game)",names
+0x0082e4c0,plate,"base version plus effect 0xFC (uHm42, uHm66..6A)  (read from the code, not checked in the game)",names
+0x0082ef90,plate,"clears the resource set  (read from the code, not checked in the game)",names
+0x0082efa0,plate,"four weights and the quadrant for the aim motions from yaw and elevation; only the first one while reloading  (read from the code, not checked in the game)",names
+0x00831e00,plate,"mode 0 step 0x20: motion 0xA5, turns to the anchor  (read from the code, not checked in the game)",names
+0x00831ed0,plate,"mode 0 step 0x21: blended motions 0x93..0x96, turns to the anchor  (read from the code, not checked in the game)",names
+0x00832130,plate,"mode 0 step 0x22: blended motions 0x97..0x9A, turns to the anchor  (read from the code, not checked in the game)",names
+0x00834d80,plate,"when the shot is over: takes the motion layers 4..7 off, returns 1  (read from the code, not checked in the game)",names
+0x00835ef0,plate,"moves to a position and rotation through the wall check; fails when pushed 70 cm or more  (read from the code, not checked in the game)",names
+0x008364b0,plate,"mode 1 step 0x10: motion 0x88 (0x188 crouched), turns to the target, ends after 4 frames  (read from the code, not checked in the game)",names
+0x00836610,plate,"mode 1 step 0x11: motion 0x88 from frame 1 to its end  (read from the code, not checked in the game)",names
+0x008366c0,plate,"mode 1 step 0x12: motion 0x7B (0x17B crouched), ends after 4 frames  (read from the code, not checked in the game)",names
+0x00836830,plate,"mode 1 step 0x13: motion 0x7B to its end  (read from the code, not checked in the game)",names
+0x00838a40,plate,"mode 2 step 0x0D: goes to the boarding point beside the VS (52 cm to the side, 163 cm ahead)  (read from the code, not checked in the game)",names
+0x0083bb90,plate,"online: 1 while rolling, else -1; offline the base version  (read from the code, not checked in the game)",names
+0x0083bbf0,plate,"attribute 0x20 on the one breakable part: takes the damage off the part instead of the life (online or enemies)  (read from the code, not checked in the game)",names
+0x0083bc90,plate,"hit effect 0x1C / 0x1D at the hit shape  (read from the code, not checked in the game)",names
+0x0083bcd0,plate,"same effect from the unit's own hit record  (read from the code, not checked in the game)",names
+0x0083cfa0,plate,"effect 0xF8 on the body  (read from the code, not checked in the game)",names
+0x0083cfd0,plate,"grenades in the second hand (type 8 = uWp08), -1 = none  (read from the code, not checked in the game)",names
+0x0083cff0,plate,"fills them up and returns the count  (read from the code, not checked in the game)",names
+0x0083d020,plate,"adds grenades  (read from the code, not checked in the game)",names
+0x0083d040,plate,"turns a hit shape on / off with attack data 0x00CAF320  (read from the code, not checked in the game)",names
+0x0083d0c0,plate,"turns a hit shape on / off with attack data 0x00CAF348  (read from the code, not checked in the game)",names
+0x0083d1f0,plate,"online respawn: untouchable 300 frames (210 in the other rule state) with effect 0x5000007  (read from the code, not checked in the game)",names
+0x0083d6e0,plate,"destructor body  (read from the code, not checked in the game)",names
+0x00841390,plate,"looks for a place to stand behind the anchored wall: up to 10 steps of 50 cm, 300 cm down each  (read from the code, not checked in the game)",names
+0x00841730,plate,"fires the anchor (mShotReq bit 6) at mShootTargetPos and waits until it sticks  (read from the code, not checked in the game)",names
+0x00842d10,plate,"the effect list all hand weapons share  (read from the code, not checked in the game)",names
+0x008431b0,plate,"takes the parameter row (offline, +0x4C online, +0x98 enemy) and fills life, shots, magazine  (read from the code, not checked in the game)",names
+0x00844430,plate,"clears all 128 part bits  (read from the code, not checked in the game)",names
+0x00844460,plate,"clears part bit n (+0x12C)  (read from the code, not checked in the game)",names
+0x00845de0,plate,"where the shell starts: muzzle, or the camera line for the local player  (read from the code, not checked in the game)",names
+0x00847820,plate,"puts a lying weapon on the ground: 35 cm above it, 80 cm for VS weapons  (read from the code, not checked in the game)",names
+0x0084d820,plate,"muzzle flash 0x200003E; none offline when the holder is uHm68 or uHm69  (read from the code, not checked in the game)",names
+0x00851570,plate,"throws the grenade; the shell row depends on type and side  (read from the code, not checked in the game)",names
+0x0085a6a0,plate,"fires at the lock targets, next shot 60 frames later  (read from the code, not checked in the game)",names
+0x00860360,plate,"fires the next of its muzzles  (read from the code, not checked in the game)",names
+0x00862860,plate,"Dtor body of uOm: sets the uOm table, then the base dtor  (read from the code, not checked in the game)",names
+0x00863090,plate,"Object call (item request kind 10): call 3 stores four values at +0x1760 for the object's own code  (read from the code, not checked in the game)",names
+0x00863860,plate,"Kill reward of a map object: throws T-ENG of the given amount (0x008637B0)  (read from the code, not checked in the game)",names
+0x00863ce0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00867420,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x00867560,plate,"Glow colour of part n: 0 = +0x17E0, else the base one  (read from the code, not checked in the game)",names
+0x00867620,plate,"Effect when it starts dying (createKind7, id from slot 332)  (read from the code, not checked in the game)",names
+0x00867f50,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008686f0,plate,"Effect when dead / when it breaks (createKind8, id from slot 333 or 334)  (read from the code, not checked in the game)",names
+0x00868740,plate,"Per-frame think step (slot 6); true = nothing more to do this frame  (automatic, by its slot, not checked in the game)",names
+0x0086a0c0,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x0086dbf0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x0086dc60,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00871d90,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x00875bb0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x00875c20,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00875c80,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00875cf0,plate,"s411 / s412: switches render bits of two scenery units with mission flag [5] 0x80000000  (read from the code, not checked in the game)",names
+0x00875fe0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x00876060,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008760c0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00876100,plate,"Act mode 0 (stand, walk, fall) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008762d0,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x00876710,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00877150,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x00877230,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008776a0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x00877ad0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00879360,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008793f0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00879460,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008794f0,plate,"Act mode 3 (reactions) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x00879560,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x00879880,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008798d0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00879910,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x00879960,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008799a0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008799f0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00879a30,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x00879a80,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00879ac0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x00879b10,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00879be0,plate,"Dtor body of uOm8200  (automatic, by its slot, not checked in the game)",names
+0x00879c40,plate,"Set-up of the uOm82xx kind that is first in uOm8200's table  (read from the code, not checked in the game)",names
+0x00879de0,plate,"Dtor body of uOm8211  (automatic, by its slot, not checked in the game)",names
+0x00879e50,plate,"Dtor body of uOm8215  (automatic, by its slot, not checked in the game)",names
+0x00879ec0,plate,"Dtor body of uOm8216  (automatic, by its slot, not checked in the game)",names
+0x00879f30,plate,"Dtor body of uOm8221  (automatic, by its slot, not checked in the game)",names
+0x0087b310,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x0087b350,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x0087b830,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x0087b8b0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x0087c0a0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x0087c130,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x0087c1a0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x0087c410,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x0087c490,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x0087c4f0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x0087c7d0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x0087c820,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x0087c8d0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x0087c920,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x0087c960,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x0087c980,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x0087cb00,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x0087cc10,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x0087ceb0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x0087e360,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x0087e920,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x0087eb10,plate,"Dtor body of uOm863f  (automatic, by its slot, not checked in the game)",names
+0x0087eb70,plate,"Own joint matrix pass (slot 14 = LP2 slot 15 jointMatrices, 24 strong pairs)  (automatic, by its slot, not checked in the game)",names
+0x00880580,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x00880ce0,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x00880e80,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008810f0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00881310,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x00881360,plate,"Class damage filter (slot 146, shape, damage*, flags): 0 = no life damage; the damage core 0x00716950 calls it (damage.md step 12, LP2 slot 153)  (automatic, by its slot, not checked in the game)",names
+0x00881490,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x00881510,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00881570,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00881610,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x00881690,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008816f0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00881710,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x008818e0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x00881950,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00881fb0,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x008840f0,plate,"Per-frame think step (slot 6); true = nothing more to do this frame  (automatic, by its slot, not checked in the game)",names
+0x008841d0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x00884260,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008842e0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00884310,plate,"Act mode 3 (reactions) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008843e0,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x00884430,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008844e0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00884560,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008846d0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008847e0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008848c0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00884a80,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x00884ae0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x00884c00,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00884d10,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00884e00,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x00885380,plate,"Dtor body of uOm830d  (automatic, by its slot, not checked in the game)",names
+0x008853e0,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008858d0,plate,"Own joint matrix pass (slot 14 = LP2 slot 15 jointMatrices, 24 strong pairs)  (automatic, by its slot, not checked in the game)",names
+0x00886dc0,plate,"Act mode 3 (reactions) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008873c0,plate,"Dtor body of uOm8312  (automatic, by its slot, not checked in the game)",names
+0x008877f0,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x00887970,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008879d0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00887da0,plate,"Ctor of the shared base of uOm8304 / 8308 / 8309 / 830B  (read from the code, not checked in the game)",names
+0x00887ee0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008881e0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00888300,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008883a0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x00888490,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00888610,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00889100,plate,"Class damage calculation (slot 161, damage, shape, hit): armour and weak windows; damage core step 6 (damage.md, LP2 slot 174)  (automatic, by its slot, not checked in the game)",names
+0x008895c0,plate,"Per-frame think step (slot 6); true = nothing more to do this frame  (automatic, by its slot, not checked in the game)",names
+0x0088a280,plate,"Idle by how broken it is (slot 83 level 0..2): 0x00889620 / 980 / DA0  (read from the code, not checked in the game)",names
+0x0088b100,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x0088b1e0,plate,"Per-frame think step (slot 6); true = nothing more to do this frame  (automatic, by its slot, not checked in the game)",names
+0x0088b350,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x0088b460,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x0088b5f0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x0088b910,plate,"Dtor body of uOm8305  (automatic, by its slot, not checked in the game)",names
+0x0088bad0,plate,"Own joint matrix pass (slot 14 = LP2 slot 15 jointMatrices, 24 strong pairs)  (automatic, by its slot, not checked in the game)",names
+0x0088dbb0,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x0088dc80,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x0088dd10,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x0088dd90,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x0088de60,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x0088df00,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x0088df70,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x0088e040,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x0088e5c0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x0088e640,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x0088e6b0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x0088e700,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x0088ea60,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x0088eb50,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x0088ebf0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x0088ef10,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x0088f5e0,plate,"Dtor body of uOm830c  (automatic, by its slot, not checked in the game)",names
+0x0088f930,plate,"Dtor body of uOm8319  (automatic, by its slot, not checked in the game)",names
+0x0088fc10,plate,"Dtor body of uOm831d  (automatic, by its slot, not checked in the game)",names
+0x0088fc70,plate,"Own joint matrix pass (slot 14 = LP2 slot 15 jointMatrices, 24 strong pairs)  (automatic, by its slot, not checked in the game)",names
+0x008910f0,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x00891750,plate,"Goes off at once: explosion shell uShellEffectA3 with its own damage (+0xBA4), radius 50; in s104 also effect 0x500010F, then removes itself  (read from the code, not checked in the game)",names
+0x00891920,plate,"Per-frame think step (slot 6); true = nothing more to do this frame  (automatic, by its slot, not checked in the game)",names
+0x00891a90,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00891db0,plate,"Act mode 3 (reactions) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x00891e10,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x00891f50,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x00892320,plate,"Dtor body of uOm8600  (automatic, by its slot, not checked in the game)",names
+0x008923c0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00892530,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x00892650,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008927f0,plate,"Dtor body of uOm860b  (automatic, by its slot, not checked in the game)",names
+0x00892900,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008929a0,plate,"Act mode 3 (reactions) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x00892b30,plate,"Dtor body of uOm860d  (automatic, by its slot, not checked in the game)",names
+0x00892c20,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00892c90,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00892f10,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00893380,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x00893d20,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x00893e10,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00893eb0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00893fb0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008940a0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00894140,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00894200,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x00894290,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00894300,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00894340,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x00895dd0,plate,"Dtor body of uOm864a  (automatic, by its slot, not checked in the game)",names
+0x00896120,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x00897960,plate,"Dtor body of uOm864b  (automatic, by its slot, not checked in the game)",names
+0x00897cf0,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x00899540,plate,"Per-frame think step (slot 6); true = nothing more to do this frame  (automatic, by its slot, not checked in the game)",names
+0x0089a460,plate,"Per-frame think step (slot 6); true = nothing more to do this frame  (automatic, by its slot, not checked in the game)",names
+0x0089bb00,plate,"Break of the 0x86xx barrel type: effect 0x40000B5 and a uShellEffectA3 with damage row 0x00CB26D8 (500), 50 cm above its foot; called by five classes' death act  (read from the code, not checked in the game)",names
+0x008a2d40,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008a40e0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008a4240,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008a4860,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008a4970,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008a49e0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008a4a40,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008a4b00,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008a4bf0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008a4c90,plate,"Set-up: collision box moved to y -162, hit shapes 0..5 only for some attacks  (read from the code, not checked in the game)",names
+0x008a4f20,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008a5010,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008a5150,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008a5310,plate,"Dtor body of uOm8604  (automatic, by its slot, not checked in the game)",names
+0x008a5390,plate,"Own joint matrix pass (slot 14 = LP2 slot 15 jointMatrices, 24 strong pairs)  (automatic, by its slot, not checked in the game)",names
+0x008a89f0,plate,"Act mode 0 (stand, walk, fall) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008a8ae0,plate,"Act mode 3 (reactions) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008a8c20,plate,"Dtor body of uOm8637  (automatic, by its slot, not checked in the game)",names
+0x008a8c80,plate,"Own joint matrix pass (slot 14 = LP2 slot 15 jointMatrices, 24 strong pairs)  (automatic, by its slot, not checked in the game)",names
+0x008aac50,plate,"Dtor body of uOm8642  (automatic, by its slot, not checked in the game)",names
+0x008aacb0,plate,"Own joint matrix pass (slot 14 = LP2 slot 15 jointMatrices, 24 strong pairs)  (automatic, by its slot, not checked in the game)",names
+0x008ac490,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008ac580,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008ad180,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008ad2c0,plate,"Act mode 3 (reactions) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008ad680,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008ad8e0,plate,"Act mode 3 (reactions) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008ade30,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008ae090,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x008ae170,plate,"Act mode 3 (reactions) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008afca0,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008b1910,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008b3670,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008b43e0,plate,"Makes its physics body from the link layout (+0x18B0) when it breaks  (read from the code, not checked in the game)",names
+0x008b44e0,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x008b4550,plate,"Idle: starts its break when its mission flag is set; shadow / draw bits by stage  (read from the code, not checked in the game)",names
+0x008b4920,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008b4b00,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008b4c90,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008b4f00,plate,"Act mode 3 (reactions) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008b52e0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008b5380,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x008b5450,plate,"Idle: sets or clears bits 2 / 3 of +0xD89 by stage number, nothing else  (read from the code, not checked in the game)",names
+0x008b5500,plate,"Act mode 3 (reactions): act number +0x16 decides  (automatic, by its slot, not checked in the game)",names
+0x008b5830,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008b59f0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008b5ad0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008b5b50,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008b5c50,plate,"Act mode 3 (reactions) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008b6040,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008b8b30,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008bc1e0,plate,"Dtor body of uOm863b  (automatic, by its slot, not checked in the game)",names
+0x008bc250,plate,"Own joint matrix pass (slot 14 = LP2 slot 15 jointMatrices, 24 strong pairs)  (automatic, by its slot, not checked in the game)",names
+0x008beb30,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008c2c50,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008c2fd0,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008c3390,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008c3a70,plate,"Act mode 3 (reactions): act number +0x16 decides  (automatic, by its slot, not checked in the game)",names
+0x008c4070,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x008c4820,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008c4880,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008c4950,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008c56d0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008c5720,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008c5760,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008c57b0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008c5800,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008c5870,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008c58e0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008c5940,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008c6140,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008c61e0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008c6260,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008c6300,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x008c6540,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008c6640,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008c67c0,plate,"Dtor body of uOm861a  (automatic, by its slot, not checked in the game)",names
+0x008c8c90,plate,"Dtor body of uOm820f  (automatic, by its slot, not checked in the game)",names
+0x008c8d80,plate,"Dtor body of uOm8222  (automatic, by its slot, not checked in the game)",names
+0x008c8e70,plate,"Dtor body of uOm8640  (automatic, by its slot, not checked in the game)",names
+0x008c9080,plate,"Dtor body of uOm8668  (automatic, by its slot, not checked in the game)",names
+0x008c9580,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008c9600,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008c9660,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008c9990,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008c9a50,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008c9f40,plate,"uCharacter's version, then its own colour, normal and third texture for the broken state  (read from the code, not checked in the game)",names
+0x008caae0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008cac40,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008cae40,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008cafb0,plate,"Dtor body of uOm8652  (automatic, by its slot, not checked in the game)",names
+0x008cb010,plate,"Own joint matrix pass (slot 14 = LP2 slot 15 jointMatrices, 24 strong pairs)  (automatic, by its slot, not checked in the game)",names
+0x008cd120,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008cf680,plate,"Dtor body of uOm8667  (automatic, by its slot, not checked in the game)",names
+0x008cf6e0,plate,"Own joint matrix pass (slot 14 = LP2 slot 15 jointMatrices, 24 strong pairs)  (automatic, by its slot, not checked in the game)",names
+0x008d0c40,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008d1770,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x008d1930,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008d1a50,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008d1d10,plate,"Dtor body of uOm8619  (automatic, by its slot, not checked in the game)",names
+0x008d1d80,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008d2910,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x008d3b50,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008d3bd0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008d3c40,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008d3cc0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008d3d30,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008d3db0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008d3e20,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008d3ea0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008d3f10,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008d3f90,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008d4000,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008d4080,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008d40f0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008d4170,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008d41e0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008d4260,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008d42d0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008d4350,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008d43c0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008d4440,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008d44b0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008d4530,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008d45a0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008d4620,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008d4690,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008d4710,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008d4780,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008d4800,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008d4870,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008d48f0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008d4960,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008d49e0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008d4a50,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008d4ac0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008d4c60,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008d4d00,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008d4d70,plate,"Act mode 3 (reactions) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008d51b0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008d52b0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008d6e80,plate,"Dtor body of uOm860c  (automatic, by its slot, not checked in the game)",names
+0x008d8460,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008d8aa0,plate,"Dtor body of uOm861b  (automatic, by its slot, not checked in the game)",names
+0x008d8be0,plate,"Dtor body of uOm861c  (automatic, by its slot, not checked in the game)",names
+0x008d8d20,plate,"Dtor body of uOm861d  (automatic, by its slot, not checked in the game)",names
+0x008d8e60,plate,"Dtor body of uOm861e  (automatic, by its slot, not checked in the game)",names
+0x008d8fa0,plate,"Dtor body of uOm861f  (automatic, by its slot, not checked in the game)",names
+0x008d90d0,plate,"Dtor body of uOm8620  (automatic, by its slot, not checked in the game)",names
+0x008d9200,plate,"Dtor body of uOm8621  (automatic, by its slot, not checked in the game)",names
+0x008d9330,plate,"Dtor body of uOm8622  (automatic, by its slot, not checked in the game)",names
+0x008d9460,plate,"Dtor body of uOm8623  (automatic, by its slot, not checked in the game)",names
+0x008d9590,plate,"Dtor body of uOm8624  (automatic, by its slot, not checked in the game)",names
+0x008d96c0,plate,"Dtor body of uOm8625  (automatic, by its slot, not checked in the game)",names
+0x008d97f0,plate,"Dtor body of uOm8626  (automatic, by its slot, not checked in the game)",names
+0x008d9920,plate,"Dtor body of uOm8627  (automatic, by its slot, not checked in the game)",names
+0x008d9a50,plate,"Dtor body of uOm8628  (automatic, by its slot, not checked in the game)",names
+0x008d9b80,plate,"Dtor body of uOm8629  (automatic, by its slot, not checked in the game)",names
+0x008d9cb0,plate,"Dtor body of uOm862a  (automatic, by its slot, not checked in the game)",names
+0x008d9de0,plate,"Dtor body of uOm862b  (automatic, by its slot, not checked in the game)",names
+0x008d9f30,plate,"Dtor body of uOm862f  (automatic, by its slot, not checked in the game)",names
+0x008da2e0,plate,"Dtor body of uOm8632  (automatic, by its slot, not checked in the game)",names
+0x008da340,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008da6d0,plate,"Dtor body of uOm8635  (automatic, by its slot, not checked in the game)",names
+0x008dab10,plate,"Dtor body of uOm8648  (automatic, by its slot, not checked in the game)",names
+0x008dab90,plate,"Own joint matrix pass (slot 14 = LP2 slot 15 jointMatrices, 24 strong pairs)  (automatic, by its slot, not checked in the game)",names
+0x008dc0f0,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008dec50,plate,"Dtor body of uOm8633  (automatic, by its slot, not checked in the game)",names
+0x008decc0,plate,"Dtor body of uOm8634  (automatic, by its slot, not checked in the game)",names
+0x008df9e0,plate,"Per-frame think step (slot 6); true = nothing more to do this frame  (automatic, by its slot, not checked in the game)",names
+0x008dfc60,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008dfd80,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008dfe20,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008e0030,plate,"Its own joint matrix pass (LP2 slot 15 jointMatrices): poses the parts of the side that is moving (+0x1800 bits 0 / 1)  (read from the code, not checked in the game)",names
+0x008e2130,plate,"Update of the breaking halves: timer, fade-out of the pieces, frees their physics bodies  (read from the code, not checked in the game)",names
+0x008e2330,plate,"Class damage filter (slot 146, shape, damage*, flags): 0 = no life damage; the damage core 0x00716950 calls it (damage.md step 12, LP2 slot 153)  (automatic, by its slot, not checked in the game)",names
+0x008e28a0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008e2f40,plate,"Per-frame think step (slot 6); true = nothing more to do this frame  (automatic, by its slot, not checked in the game)",names
+0x008e5720,plate,"Per-frame think step (slot 6); true = nothing more to do this frame  (automatic, by its slot, not checked in the game)",names
+0x008e8e90,plate,"Per-frame think step (slot 6); true = nothing more to do this frame  (automatic, by its slot, not checked in the game)",names
+0x008e9470,plate,"Class damage calculation (slot 161, damage, shape, hit): armour and weak windows; damage core step 6 (damage.md, LP2 slot 174)  (automatic, by its slot, not checked in the game)",names
+0x008e9680,plate,"Dtor body of uOm8663  (automatic, by its slot, not checked in the game)",names
+0x008e96f0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008e97a0,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x008e9bd0,plate,"Own joint matrix pass (slot 14 = LP2 slot 15 jointMatrices, 24 strong pairs)  (automatic, by its slot, not checked in the game)",names
+0x008eaf40,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008eb870,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x008ebca0,plate,"Own joint matrix pass (slot 14 = LP2 slot 15 jointMatrices, 24 strong pairs)  (automatic, by its slot, not checked in the game)",names
+0x008ed8b0,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008edd50,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008ede20,plate,"Per-frame think step (slot 6); true = nothing more to do this frame  (automatic, by its slot, not checked in the game)",names
+0x008f1f80,plate,"Per-frame think step (slot 6); true = nothing more to do this frame  (automatic, by its slot, not checked in the game)",names
+0x008f2080,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008f20f0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008f28f0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008f2b10,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008f2ba0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008f2c10,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008f2c30,plate,"Act mode 3 (reactions) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008f2d60,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008f2f90,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008f3020,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008f3090,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008f3170,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x008f31a0,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008f3520,plate,"Act mode 4 (dying) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x008f3a20,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008f3aa0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008f3b10,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008f3ba0,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x008f3fa0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008f4020,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008f4090,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008f4180,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x008f44e0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008f4560,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008f45d0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008f4660,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x008f4bf0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008f4c50,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008f4fa0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x008f5000,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008f52f0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008f5330,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x008f7190,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008f7ab0,plate,"Dtor body of uOmMovePillar  (automatic, by its slot, not checked in the game)",names
+0x008f8f10,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x008fad30,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008fb0c0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008fb190,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x008fd6f0,plate,"makes the debris object (uOmVsPartsXX) for a broken part: unit, part number, kind, matrix  (read from the code, not checked in the game)",names
+0x008fdeb0,plate,"Draws the effect unit (slot 9)  (automatic, by its slot, not checked in the game)",names
+0x008fe1e0,plate,"constructor with start data  (read from the code, not checked in the game)",names
+0x008fe230,plate,"draws the beam in pieces, faded at its start  (read from the code, not checked in the game)",names
+0x008ff4e0,plate,"Per-frame update of the effect unit (slot 6)  (automatic, by its slot, not checked in the game)",names
+0x008ff8d0,plate,"Dtor body  (read from the code, not checked in the game)",names
+0x009002e0,plate,"world position (and direction) from the parent's joint  (read from the code, not checked in the game)",names
+0x00902180,plate,"Per-frame update of the effect unit (slot 6)  (automatic, by its slot, not checked in the game)",names
+0x009023a0,plate,"makes one uPlanetEffectField at a point, not beyond mCullingDist  (read from the code, not checked in the game)",names
+0x00902ab0,plate,"Clears pointers to units that are gone (slot 22)  (automatic, by its slot, not checked in the game)",names
+0x00902b90,plate,"After-move pass of the effect unit (slot 8)  (automatic, by its slot, not checked in the game)",names
+0x00902de0,plate,"Draws the effect unit (slot 9)  (automatic, by its slot, not checked in the game)",names
+0x00903cc0,plate,"Per-frame update of the effect unit (slot 6)  (automatic, by its slot, not checked in the game)",names
+0x00905430,plate,"Dtor body of uShellEffect: also frees its hit object  (read from the code, not checked in the game)",names
+0x00905480,plate,"Clears the owner / target pointer (+0x100) when that unit is gone  (read from the code, not checked in the game)",names
+0x009054c0,plate,"Per-frame update of the effect unit (slot 6)  (automatic, by its slot, not checked in the game)",names
+0x00905580,plate,"Draws the effect when +0x150 is set  (read from the code, not checked in the game)",names
+0x00905940,plate,"First step: loads the files of its kind (slot 36), removes itself when that fails, clears its hit results  (read from the code, not checked in the game)",names
+0x009059c0,plate,"After-move pass of an effect shell: drops a dead target, moves the effect, updates the hit shapes and runs slot 41 (hits)  (read from the code, not checked in the game)",names
+0x00905fa0,plate,"Loads the files of its kind (slot 36)  (automatic, by its slot, not checked in the game)",names
+0x009061a0,plate,"Effect resource, group and speed of a bullet's light trail by its trail kind (+0x1C0)  (read from the code, not checked in the game)",names
+0x00906310,plate,"Effect id of a bullet hit by shell kind: 0x40000F2 (0..5), F4 (7..9), F3 (0xA..0xC, 0x17), F5 (0xD..0xF), else CD  (read from the code, not checked in the game)",names
+0x009086f0,plate,"After-move pass of the effect unit (slot 8)  (automatic, by its slot, not checked in the game)",names
+0x00909720,plate,"Loads the files of its kind (slot 36)  (automatic, by its slot, not checked in the game)",names
+0x009098c0,plate,"Draws the effect unit (slot 9)  (automatic, by its slot, not checked in the game)",names
+0x0090a140,plate,"Dtor body of uShellEffect02  (automatic, by its slot, not checked in the game)",names
+0x0090a1e0,plate,"First step of the shell update by step +0x15: flight, hit, fading out; false = remove  (read from the code, not checked in the game)",names
+0x0090a770,plate,"After-move pass of the effect unit (slot 8)  (automatic, by its slot, not checked in the game)",names
+0x0090ae00,plate,"Ctor plus init; kills itself when init fails  (read from the code, not checked in the game)",names
+0x0090af70,plate,"Loads the files of its kind (slot 36)  (automatic, by its slot, not checked in the game)",names
+0x0090bf40,plate,"Loads the files of its kind (slot 36)  (automatic, by its slot, not checked in the game)",names
+0x0090bfa0,plate,"Clears pointers to units that are gone (slot 22)  (automatic, by its slot, not checked in the game)",names
+0x0090c570,plate,"Dtor body of uShellEffect09  (automatic, by its slot, not checked in the game)",names
+0x0090da00,plate,"After-move pass of the effect unit (slot 8)  (automatic, by its slot, not checked in the game)",names
+0x0090df60,plate,"Loads the files of its kind (slot 36)  (automatic, by its slot, not checked in the game)",names
+0x0090e0f0,plate,"Dtor body of uShellEffect0C  (automatic, by its slot, not checked in the game)",names
+0x0090e1b0,plate,"Draws the effect unit (slot 9)  (automatic, by its slot, not checked in the game)",names
+0x0090f430,plate,"Loads the class's files (called by slot 36)  (automatic, by its slot, not checked in the game)",names
+0x0090f4d0,plate,"Loads the files of its kind (slot 36)  (automatic, by its slot, not checked in the game)",names
+0x0090f6f0,plate,"Dtor body of uShellEffect0F  (automatic, by its slot, not checked in the game)",names
+0x0090f790,plate,"First step of the shell update: life timer, hit test, follows its joint; false = remove (uShellEffect update 0x009054C0)  (read from the code, not checked in the game)",names
+0x0090ff30,plate,"Effects where it hits, by kind; kinds 0 / 1 add 5 burning floor shells around the point  (read from the code, not checked in the game)",names
+0x00910a30,plate,"Loads sound SH_0242, the common weapon sounds, effects and lp8100 texture / animation for kinds 0..4  (read from the code, not checked in the game)",names
+0x00910ad0,plate,"Loads the files of its kind (slot 36)  (automatic, by its slot, not checked in the game)",names
+0x00910b40,plate,"Draws the effect unit (slot 9)  (automatic, by its slot, not checked in the game)",names
+0x00910ef0,plate,"Dtor body of uShellEffect12  (automatic, by its slot, not checked in the game)",names
+0x009116b0,plate,"Loads the class's files (called by slot 36)  (automatic, by its slot, not checked in the game)",names
+0x009117b0,plate,"Loads the files of its kind (slot 36)  (automatic, by its slot, not checked in the game)",names
+0x00911840,plate,"Draws the effect unit (slot 9)  (automatic, by its slot, not checked in the game)",names
+0x00911ad0,plate,"Dtor body of uShellEffect13  (automatic, by its slot, not checked in the game)",names
+0x00911b50,plate,"First step of the shell update by step +0x15: beam length, hit shape, end; false = remove  (read from the code, not checked in the game)",names
+0x00912750,plate,"Loads the class's files (called by slot 36)  (automatic, by its slot, not checked in the game)",names
+0x00912830,plate,"Loads the files of its kind (slot 36)  (automatic, by its slot, not checked in the game)",names
+0x00912900,plate,"After-move pass of the effect unit (slot 8)  (automatic, by its slot, not checked in the game)",names
+0x00912aa0,plate,"Dtor body of uShellEffect15  (automatic, by its slot, not checked in the game)",names
+0x00912e80,plate,"First step of the shell update: takes this frame's on / off and length from the Vital Suit that owns it; false = remove  (read from the code, not checked in the game)",names
+0x009133a0,plate,"Second step of the shell update (after its effect moved): lengthens or shortens the beam and its hit shape; false = remove  (read from the code, not checked in the game)",names
+0x009141c0,plate,"Draws the effect unit (slot 9)  (automatic, by its slot, not checked in the game)",names
+0x00914500,plate,"Loads the files of its kind (slot 36)  (automatic, by its slot, not checked in the game)",names
+0x00914560,plate,"Frees the files of its kind (0..8), also the uShellEffectAE ones for kinds 4..7  (read from the code, not checked in the game)",names
+0x00914ad0,plate,"Ctor plus init (owner, kind, position, direction, on / off, attack data); kills itself when init fails  (read from the code, not checked in the game)",names
+0x00915920,plate,"After-move pass of the effect unit (slot 8)  (automatic, by its slot, not checked in the game)",names
+0x00915950,plate,"Clears pointers to units that are gone (slot 22)  (automatic, by its slot, not checked in the game)",names
+0x00916b10,plate,"Loads the files of its kind (slot 36)  (automatic, by its slot, not checked in the game)",names
+0x00916b80,plate,"Clears pointers to units that are gone (slot 22)  (automatic, by its slot, not checked in the game)",names
+0x00916d30,plate,"After-move pass of the effect unit (slot 8)  (automatic, by its slot, not checked in the game)",names
+0x00916d70,plate,"Dtor body of uShellEffectA8  (automatic, by its slot, not checked in the game)",names
+0x00918df0,plate,"Loads the class's files (called by slot 36)  (automatic, by its slot, not checked in the game)",names
+0x00918ec0,plate,"Loads the files of its kind (slot 36)  (automatic, by its slot, not checked in the game)",names
+0x0091a800,plate,"Loads the resources of one beam kind (0..6): effects, and the sound SH_AE00 (kinds 1..3) or SH_A010 (kind 6)  (read from the code, not checked in the game)",names
+0x0091a9c0,plate,"Loads the files of its kind (slot 36)  (automatic, by its slot, not checked in the game)",names
+0x0091aa60,plate,"Frees the resources of one kind (0..6); partner of loadResources  (read from the code, not checked in the game)",names
+0x0091aae0,plate,"Init of the burning floor shell: position, damage row 0x00CB8488 + kind x 0x50 (life, radius, height), one hit shape  (read from the code, not checked in the game)",names
+0x0091b120,plate,"Ctor plus init by slot 44 (start, end, owner, kind 0..6); kills itself when init fails  (read from the code, not checked in the game)",names
+0x0091b660,plate,"Loads the class's files (called by slot 36)  (automatic, by its slot, not checked in the game)",names
+0x0091b6c0,plate,"Loads the files of its kind (slot 36)  (automatic, by its slot, not checked in the game)",names
+0x0091bb70,plate,"Ctor plus init; kills itself when init fails  (read from the code, not checked in the game)",names
+0x0091bee0,plate,"Dtor body of uShellModel  (read from the code, not checked in the game)",names
+0x0091c100,plate,"After the hit test: for the first shape that met something calls slot 331 (unit) or 332 (surface, with normal and material); slot 333 when nothing  (read from the code, not checked in the game)",names
+0x0091c3a0,plate,"Loads what all grenade kinds share: common weapon sounds, effects, uShellEffectAE kind 2  (read from the code, not checked in the game)",names
+0x0091c3f0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x0091c420,plate,"Set-up of a thrown shell by its kind: fuse time +0x17D0 (180 frames for kinds 0..2, else from 0x00851280), Havok body, effects  (read from the code, not checked in the game)",names
+0x0091cb30,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x0091ce40,plate,"After-move pass: base part, then slot 335 unless slot 336 says no  (read from the code, not checked in the game)",names
+0x0091d620,plate,"A thrown shell was hit by an attack: goes off (act 0, 5) for attack target bits 0x12E77, for wide attacks only near the ground  (read from the code, not checked in the game)",names
+0x0091d780,plate,"Places the shell: on a unit's joint (act 0, 3) or at a point (act 0, 2), speed 0, fuse started again, hit shape off  (read from the code, not checked in the game)",names
+0x0091dac0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x0091dc20,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x00920750,plate,"The grenade goes off: looks for ground within 1 m, damage row 0x00CB67E8 (1000) or 0x00CB6828 (1800)  (read from the code, not checked in the game)",names
+0x00921880,plate,"Dtor body of uShellModel01G  (automatic, by its slot, not checked in the game)",names
+0x00921900,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00921da0,plate,"Dtor body of uShellModel01H  (automatic, by its slot, not checked in the game)",names
+0x00921e20,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x009222f0,plate,"Dtor body of uShellModel01D  (automatic, by its slot, not checked in the game)",names
+0x00922370,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00922740,plate,"Act mode 0 (stand, walk, fall) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x00922fb0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x00923030,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00923080,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00923bf0,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x00923fd0,plate,"Act mode 0 (stand, walk, fall) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x009247d0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00924830,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00924c70,plate,"Dtor body of uShellModel06  (automatic, by its slot, not checked in the game)",names
+0x00924e50,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x009275f0,plate,"Act mode 0 (stand, walk, fall) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x00927620,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x009276c0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00927830,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x00927c80,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x009290c0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x00929160,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x009291d0,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x0092a290,plate,"Ctor plus init  (read from the code, not checked in the game)",names
+0x0092a2f0,plate,"Dtor body of uShellModel0A  (automatic, by its slot, not checked in the game)",names
+0x0092a5b0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x0092a640,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x0092aa20,plate,"Goes off: stops its sound, effect by floor material (0x40000E4) or the air / water version, explosion shell  (read from the code, not checked in the game)",names
+0x0092b160,plate,"Dtor body of uShellModel0B  (automatic, by its slot, not checked in the game)",names
+0x0092b200,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x0092cec0,plate,"Init (start, target, owner, data): called only by its ctor  (read from the code, not checked in the game)",names
+0x0092d770,plate,"Ctor plus init  (read from the code, not checked in the game)",names
+0x0092e360,plate,"Act mode 0 (stand, walk, fall) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x0092e3c0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x0092e430,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x0092ea20,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x0092f6e0,plate,"Act mode 0 (stand, walk, fall) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x0092f740,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x0092f7b0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x0092f800,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x0092ff80,plate,"Dtor body of uShellModel0E  (automatic, by its slot, not checked in the game)",names
+0x00930230,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x00930e50,plate,"Act mode 0 (stand, walk, fall) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x00930f60,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00930fb0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00931170,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x00932500,plate,"Act mode 0 (stand, walk, fall) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x00932540,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x009325a0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x009325e0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00932a50,plate,"Dtor body of uShellModel11  (automatic, by its slot, not checked in the game)",names
+0x00932d00,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x00933db0,plate,"Act mode 0 (stand, walk, fall) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x00933e30,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00933e90,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00933f80,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x009345c0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x00934680,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00934900,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x00934980,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00934aa0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x00934b20,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00934c40,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x00934cc0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00934e20,plate,"Flight of the model 0x40 shells: smoke by kind and by being under water, then movement and hits  (read from the code, not checked in the game)",names
+0x00935940,plate,"After-move pass: base part, in act 1 also 0x00934510  (read from the code, not checked in the game)",names
+0x00935960,plate,"Effect and sound where the shell meets a unit; water versions under water  (read from the code, not checked in the game)",names
+0x00935d90,plate,"Effect and sound where the shell meets a surface, by material; material 0x13 makes a uShellEffectAE  (read from the code, not checked in the game)",names
+0x00936b30,plate,"Dtor body of uShellModelB4  (automatic, by its slot, not checked in the game)",names
+0x00936cb0,plate,"Dtor body of uShellModelB5  (automatic, by its slot, not checked in the game)",names
+0x00936e50,plate,"Dtor body of uShellModelBA  (automatic, by its slot, not checked in the game)",names
+0x00937910,plate,"Act mode 0 (stand, walk, fall) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x00937d90,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x00937f30,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00938f50,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x00939550,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x009395b0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x0093c7e0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x0093c840,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x0093c880,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x0093d3f0,plate,"Act mode 0 (stand, walk, fall) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x0093d460,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x0093d4d0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x0093f900,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x0093f960,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x0093f9b0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x0093fa00,plate,"Shells know only act mode 0: calls slot 59  (read from the code, not checked in the game)",names
+0x0093fdb0,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x009418c0,plate,"Act mode 0 (stand, walk, fall) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x00941ac0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x009425f0,plate,"Act mode 0 (stand, walk, fall) dispatcher: act number +0x16 to its function (dispatchActMode 0x00700370 calls slot 59 + mode)  (automatic, by its slot, not checked in the game)",names
+0x00942920,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x009429d0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x00942a30,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00942b10,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x00944c40,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00944ca0,plate,"Set-up of the unit: slot 52, runs once before the first update  (automatic, by its slot, not checked in the game)",names
+0x00946540,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x00946700,plate,"Effect (0x4000176 / 177 / 178 by material) and sound where the shell meets a surface; stops the flight sound  (read from the code, not checked in the game)",names
+0x009468d0,plate,"Loads the class's files (called by slot 32)  (automatic, by its slot, not checked in the game)",names
+0x00946930,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x009469e0,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00946a90,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00946b10,plate,"Flight of the model 0xB1 shells: smoke 0x2000000 / 1 / 4 and sound by kind, then movement and hits  (read from the code, not checked in the game)",names
+0x00947150,plate,"Effect and sound where the shell meets a unit, by kind; stops the flight sound  (read from the code, not checked in the game)",names
+0x00947370,plate,"Init of the model 0xB1 family: kind, size 1.0 (0.3 for kind 3), attack data 0x00CB8850 + kind x 0x40, one hit shape  (read from the code, not checked in the game)",names
+0x00947d70,plate,"Loads model sh17, sounds SH_B217 / B233 / B250 and effects for kinds 0..5  (read from the code, not checked in the game)",names
+0x00947e20,plate,"Loads the class's files into its resource item (slot 32, LP2 slot 41 ..Load)  (automatic, by its slot, not checked in the game)",names
+0x00947eb0,plate,"Set-up: the uCharacter part, then unit state +0x14 = 1, act 0  (read from the code, not checked in the game)",names
+0x00948580,plate,"Dtor body of uShellModelB2  (automatic, by its slot, not checked in the game)",names
+0x00949410,plate,"Per-frame update of the unit (slot 53, after the shared uCharacter part)  (automatic, by its slot, not checked in the game)",names
+0x0099a890,plate,"runs slots 6, 7, 8, 9 one after another until each is done, then reports ready  (read from the code, not checked in the game)",names
+0x0099bfc0,plate,"Moves a chain of hanging joints (0x90 each at +8, count +4): rest pose on the first frame, then simulation and write-back  (read from the code, not checked in the game)",names
+0x0099d780,plate,"Sets up a joint chain of n joints from its first joint  (read from the code, not checked in the game)",names
+0x0099d7b0,plate,"Sets up a joint chain from a list of joint numbers  (read from the code, not checked in the game)",names
+0x0099e340,plate,"adds to gauge A (+0x0C); at 0 it refills and returns 0  (read from the code, not checked in the game)",names
+0x0099e360,plate,"adds to gauge B (+0x12); at 0 it refills and returns 0  (read from the code, not checked in the game)",names
+0x009a2260,plate,"queues a ""cEventExecMessage"" event: kind, message number, two values  (read from the code, not checked in the game)",names
+0x009a34a0,plate,"enemy sense range by difficulty: Easy x0.8, Normal x1, Hard / Extreme x2  (read from the code, not checked in the game)",names
+0x009a3c70,plate,"puts the saved flag words 1..7 back into sPlanetMain  (read from the code, not checked in the game)",names
+0x009aba70,plate,"Makes a human from its placement record (0xA0 each) with its controller; checks the difficulty bits  (read from the code, not checked in the game)",names
+0x009abbb0,plate,"Makes a Vital Suit from its placement record (0xB0 each) and, when the record says so, its pilot and controller  (read from the code, not checked in the game)",names
+0x009abd50,plate,"Makes the unit of one object-set record when its difficulty allows it and its byte +0x18 is 1; gives the unit back  (read from the code, not checked in the game)",names
+0x009acb80,plate,"number of the player on this PC, -1 = none  (read from the code, not checked in the game)",names
+0x009acc40,plate,"is this unit the local player's character  (read from the code, not checked in the game)",names
+0x009acfc0,plate,"puts the player at a position and angles (the continue point wins)  (read from the code, not checked in the game)",names
+0x009ad150,plate,"bit 0 of the PDA screen  (read from the code, not checked in the game)",names
+0x009addf0,plate,"drops the dead units from the 16 player slots and reads the pads  (read from the code, not checked in the game)",names
+0x009ae1b0,plate,"Puts a resource into slot n of the item's extra list (+0x8C) when free or the same, counts the use (+0xFC)  (read from the code, not checked in the game)",names
+0x009ae2f0,plate,"Loads an rModel by path and puts it in the class's resource item (+0x14); false when the file is missing. LP2 twin 0x00F8E6F0  (read from the code, not checked in the game)",names
+0x009ae3e0,plate,"Loads an rCloth by path into the resource item (+0x20)  (read from the code, not checked in the game)",names
+0x009ae520,plate,"Loads a resource of any type by path and puts it in slot n of the item's extra list (0x009AE1B0); false when the file is missing or the slot is taken  (read from the code, not checked in the game)",names
+0x009ae5f0,plate,"SoundN\rave\<name> as rSoundWed into resource slot n  (read from the code, not checked in the game)",names
+0x009ae670,plate,"SoundN\rave\<name> as rSoundRrd into resource slot n  (read from the code, not checked in the game)",names
+0x009ae990,plate,"resource slot n into the given pointer  (read from the code, not checked in the game)",names
+0x009af560,plate,"loads the effect lists of an id table (bytes / 4 entries)  (read from the code, not checked in the game)",names
+0x009b5340,plate,"Dtor body of cHit: frees the shapes, releases the hit resource  (read from the code, not checked in the game)",names
+0x009b6b00,plate,"Hit shape: copies an attack data record into the shape (0x009B67D0) when it is an attacker without its own data, then takes +0x60 / +0x64 from its class record. Same name as LP2  (read from the code, not checked in the game)",names
+0x009c5130,plate,"scenery, collision, bounds, player start (another one in mission 3)  (read from the code, not checked in the game)",names
+0x009c5c50,plate,"shows scenery parts by the player's position (x > -21130, y > 7300)  (read from the code, not checked in the game)",names
+0x009c60b0,plate,"starts the s224scr scheduler when the boss is down  (read from the code, not checked in the game)",names
+0x009c8110,plate,"camera within 30 cm of the water surface  (read from the code, not checked in the game)",names
+0x009c9060,plate,"stores the character's loadout, removes schedulers, scenery, units  (read from the code, not checked in the game)",names
+0x009c9460,plate,"constructor  (read from the code, not checked in the game)",names
+0x009c99d0,plate,"makes a uScr from an rModel and adds it to line 13  (read from the code, not checked in the game)",names
+0x009c9f00,plate,"online only: a random point (or the one farthest from all players) of the stage's point list, up to 106 cm off  (read from the code, not checked in the game)",names
+0x009ca3c0,plate,"where a line enters the water  (read from the code, not checked in the game)",names
+0x009ca650,plate,"is a point below the water level  (read from the code, not checked in the game)",names
+0x009ca6b0,plate,"water level, 0 = the stage has none  (read from the code, not checked in the game)",names
+0x009ca720,plate,"destructor body  (read from the code, not checked in the game)",names
+0x009ca740,plate,"tool\game, toolPC\mission<m>0\s<area>env and ...envobj  (read from the code, not checked in the game)",names
+0x009ca830,plate,"the stage's frame: schedulers, cScr, objects, filter  (read from the code, not checked in the game)",names
+0x009cab80,plate,"destructor body: scenery, sky, effect fields away  (read from the code, not checked in the game)",names
+0x009cb330,plate,"remembers the first live uFlatWater (+0x144)  (read from the code, not checked in the game)",names
+0x009cb3e0,plate,"loads a stage: fog, flags, area set, schedulers, cScr, sound  (read from the code, not checked in the game)",names
+0x009cf110,plate,"destructor body  (read from the code, not checked in the game)",names
+0x009d0420,plate,"runs the flow demo: starts it, skips on pad bit 8, fades 30 frames, ends  (read from the code, not checked in the game)",names
+0x009d0ae0,plate,"loads and runs the intermission screen, then the next flow row  (read from the code, not checked in the game)",names
+0x009d11a0,plate,"runs the demo of the flow row, then the next row  (read from the code, not checked in the game)",names
+0x009d2fd0,plate,"fills the result list: 0 teams by points, 1 players by mRankPointGain, 2 teams by wins x 100000 + points  (read from the code, not checked in the game)",names
+0x009d3ea0,plate,"the online match: load, sync, play, result  (read from the code, not checked in the game)",names
+0x009d6350,plate,"Dtor body of cPathFind  (automatic, by its slot, not checked in the game)",names
+0x009d6e70,plate,"Path node by index, null when out of range (count +8, list +0x14)  (read from the code, not checked in the game)",names
+0x009d7c50,plate,"Clears the way: base part, node counters, best distance back to the maximum  (read from the code, not checked in the game)",names
+0x009d8c20,plate,"next point of the path to walk to; returns 1 on the way, 2 at the goal, 3 no path  (read from the code, not checked in the game)",names
+0x009dbf40,plate,"frees the element array (+0x60)  (read from the code, not checked in the game)",names
+0x009dfb00,plate,"frees the element array (+0x60)  (read from the code, not checked in the game)",names
+0x009fecb0,plate,"Dtor body of cFSM::ParamProperty  (automatic, by its slot, not checked in the game)",names
+0x009fedd0,plate,"Dtor body of cFSM::ParamConstString  (automatic, by its slot, not checked in the game)",names
+0x009ff480,plate,"Dtor body of cFSM::ParamSubCondition  (automatic, by its slot, not checked in the game)",names
+0x009ff7f0,plate,"Dtor body of cFSM::Transition  (automatic, by its slot, not checked in the game)",names
+0x009ff9e0,plate,"Dtor body of cFSM::State  (automatic, by its slot, not checked in the game)",names
+0x009ffc90,plate,"Dtor body of cFSM  (automatic, by its slot, not checked in the game)",names
+0x00a00400,plate,"Ctor  (read from the code, not checked in the game)",names
+0x00a00fa0,plate,"Dtor body of cFSMManager::FuncParamFSM  (automatic, by its slot, not checked in the game)",names
+0x00a01fa0,plate,"Dtor body of rFSM::Action  (automatic, by its slot, not checked in the game)",names
+0x00a02040,plate,"Dtor body of rFSM::ParamProperty  (automatic, by its slot, not checked in the game)",names
+0x00a02180,plate,"Dtor body of rFSM::ParamConstString  (automatic, by its slot, not checked in the game)",names
+0x00a02200,plate,"Dtor body of rFSM::ParamSubCondition  (automatic, by its slot, not checked in the game)",names
+0x00a02270,plate,"Dtor body of rFSM::Transition  (automatic, by its slot, not checked in the game)",names
+0x00a02320,plate,"Dtor body of rFSM::State  (automatic, by its slot, not checked in the game)",names
+0x00a03bd0,plate,"Dtor body of rFSM  (automatic, by its slot, not checked in the game)",names
+0x00a04920,plate,"Dtor body of cWordID  (read from the code, not checked in the game)",names
+0x00a04940,plate,"Text of the word id from sWordIDManager; empty when unknown  (read from the code, not checked in the game)",names
+0x00a04ec0,plate,"Sets the id from a text: looks the word up, else adds it; -1 for none  (read from the code, not checked in the game)",names
