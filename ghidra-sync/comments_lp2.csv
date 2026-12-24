@@ -10499,10 +10499,10 @@ address,type,text,origin
 0x00ba3410,plate,"[slot 52; body; code only]  (read from the code, not checked in the game)",names
 0x00ba34d0,plate,"[slot 53; body; code only]  (read from the code, not checked in the game)",names
 0x00ba3a00,plate,"[slot 389; body; code only]  (read from the code, not checked in the game)",names
-0x00ba3b30,plate,"act (0,5): end motion of the move of step 4  (read from the code, not checked in the game)",names
-0x00ba3c40,plate,"act (0,7): end motion of the move of step 6  (read from the code, not checked in the game)",names
-0x00ba4070,plate,"act (0,0xA): end motion of the move of step 9  (read from the code, not checked in the game)",names
-0x00ba4160,plate,"act (0,0xC): end motion of the move of step 0xB  (read from the code, not checked in the game)",names
+0x00ba3b30,plate,"act (0,5): end of act 4  (read from the code, not checked in the game)",names
+0x00ba3c40,plate,"act (0,7): end of act 6  (read from the code, not checked in the game)",names
+0x00ba4070,plate,"act (0,0xA): end of act 9  (read from the code, not checked in the game)",names
+0x00ba4160,plate,"act (0,0xC): end of act 0xB  (read from the code, not checked in the game)",names
 0x00ba42f0,plate,"sets mMode 0  (read from the code, not checked in the game)",names
 0x00ba43b0,plate,"act (0,0x11): change to mode 1 from any other mode  (read from the code, not checked in the game)",names
 0x00ba5d50,plate,"(n 0-7): the waiting time of weapon n is over (+0x26A4..+0x26B8, or the timer of the arm weapons)  (read from the code, not checked in the game)",names
@@ -14784,8 +14784,8 @@ address,type,text,origin
 0x00ba9560,plate,"Sets the attack value and switches of the body hit nodes every frame  (read from the code, not checked in the game)",names
 0x00ba95e0,plate,"turns hit nodes 0xC and 0x1D on while a flag or a time is running (+0x267D, +0x26C0, +0x26C8)  (read from the code, not checked in the game)",names
 0x00baa3f0,plate,"moves the camera around the dying boss, one degree per frame  (read from the code, not checked in the game)",names
-0x00bab2f0,plate,"moves with speed 100 to 200 for 10 frames at a time, own motions in robot form  (read from the code, not checked in the game)",names
-0x00bab900,plate,"the same with one set of motions  (read from the code, not checked in the game)",names
+0x00bab2f0,plate,"act (0,6): sinks while it moves  (read from the code, not checked in the game)",names
+0x00bab900,plate,"act (0,0xB): straight down  (read from the code, not checked in the game)",names
 0x00babc70,plate,"moves with speed 200 to 400, slower motion when the moving parts are broken  (read from the code, not checked in the game)",names
 0x00bacf30,plate,"moves with speed 200 to 500 for a set time, then the end motion 0x95  (read from the code, not checked in the game)",names
 0x00bad3b0,plate,"same code as action 0x10  (read from the code, not checked in the game)",names
@@ -22795,8 +22795,8 @@ address,type,text,origin
 0x00b99530,plate,"motion 0xD0, 0xD1 held for 60 ticks, 0xD2; turns to the target all the time  (read from the code, not checked in the game)",names
 0x00b9b860,plate,"reaction when moving part A breaks  (read from the code, not checked in the game)",names
 0x00b9b990,plate,"reaction when moving part B breaks  (read from the code, not checked in the game)",names
-0x00bab050,plate,"first of its move acts  (read from the code, not checked in the game)",names
-0x00bab680,plate,"third of its move acts  (read from the code, not checked in the game)",names
+0x00bab050,plate,"act (0,4): rises while it moves  (read from the code, not checked in the game)",names
+0x00bab680,plate,"act (0,9): straight up  (read from the code, not checked in the game)",names
 0x00bb9d40,plate,"first blade attack  (read from the code, not checked in the game)",names
 0x00bb9f90,plate,"second blade attack  (read from the code, not checked in the game)",names
 0x00bba220,plate,"third blade attack  (read from the code, not checked in the game)",names
@@ -22930,7 +22930,6 @@ address,type,text,origin
 0x00403a20,plate,"Only jumps to slot 88 of the same object.  (only what the code does, purpose not known, not checked in the game)",names
 0x00403a30,plate,"Only jumps to slot 92 of the same object.  (only what the code does, purpose not known, not checked in the game)",names
 0x00403ba0,plate,"Writes a constant: 0x0 = 0x16d137c.  (only what the code does, purpose not known, not checked in the game)",names
-0x00416ee0,plate,"Writes constants: 0x98 = 0x16c22f0; 0x0 = 0x16dca40.  (only what the code does, purpose not known, not checked in the game)",names
 0x0041dd00,plate,"Only jumps to slot 23 of the same object.  (only what the code does, purpose not known, not checked in the game)",names
 0x0041dd10,plate,"Only jumps to slot 24 of the same object.  (only what the code does, purpose not known, not checked in the game)",names
 0x0041dd20,plate,"Only jumps to slot 25 of the same object.  (only what the code does, purpose not known, not checked in the game)",names
@@ -22939,14 +22938,13 @@ address,type,text,origin
 0x00429e30,plate,"Always returns 0. One body for 8 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
 0x0042aa80,plate,"Writes its argument into its field 0xc0 (value).  (only what the code does, purpose not known, not checked in the game)",names
 0x0042ae50,plate,"Writes a constant: 0x8 = 0x16dca40.  (only what the code does, purpose not known, not checked in the game)",names
-0x0042aec0,plate,"Writes a constant: 0x108 = 0x16dca40.  (only what the code does, purpose not known, not checked in the game)",names
 0x0042e130,plate,"clears the settings for the next session like clearSessionSettings 0x00431B30, and also +0x124  (read from the code, not checked in the game)",names
 0x00444b10,plate,"Writes a constant: 0x0 = 0x16d8018.  (only what the code does, purpose not known, not checked in the game)",names
 0x00448c80,plate,"Writes a constant: 0x71fcc = 1.  (only what the code does, purpose not known, not checked in the game)",names
-0x0044b570,plate,"Property list of uSoundSubMixer: writes ""Env"".  (read from the code, not checked in the game)",names
-0x0044b580,plate,"Property list of uSoundSubMixer: writes ""System"".  (read from the code, not checked in the game)",names
+0x0044b570,plate,"One body for 1 properties: uSoundSubMixer ""Env"". Also used by NetworkCommunity::requestGetAccountSelfLanguage.  (only what the code does, purpose not known, not checked in the game)",names
+0x0044b580,plate,"One body for 1 properties: uSoundSubMixer ""System"". Also used by NetworkCommunity::requestGetUserBinary.  (only what the code does, purpose not known, not checked in the game)",names
 0x0044b590,plate,"Only jumps to slot 28 of the same object.  (only what the code does, purpose not known, not checked in the game)",names
-0x0044b5a0,plate,"Property list of uSoundSubMixer: writes ""Voice"".  (read from the code, not checked in the game)",names
+0x0044b5a0,plate,"One body for 1 properties: uSoundSubMixer ""Voice"". Also used by NetworkCommunity::requestEditFriendList.  (only what the code does, purpose not known, not checked in the game)",names
 0x0044c260,plate,"Always returns -1.  (only what the code does, purpose not known, not checked in the game)",names
 0x0044d790,plate,"Writes a constant: 0x1c = 0x16dca40.  (only what the code does, purpose not known, not checked in the game)",names
 0x0044f1f0,plate,"Writes a constant: 0x0 = 0x16dc6c8.  (only what the code does, purpose not known, not checked in the game)",names
@@ -23082,7 +23080,6 @@ address,type,text,origin
 0x0045abf0,plate,"Property list of sMain: reads ""mFrameWait"".  (read from the code, not checked in the game)",names
 0x0045ac00,plate,"Property list of sMain: is called by the button ""Skip"".  (read from the code, not checked in the game)",names
 0x0045b360,plate,"Property list of sMain: writes ""mJobThreadNum"".  (read from the code, not checked in the game)",names
-0x0045cc60,plate,"Returns its field 0x21 (byte).  (only what the code does, purpose not known, not checked in the game)",names
 0x004602c0,plate,"Property list of cUnit: reads ""mMoveLine"".  (read from the code, not checked in the game)",names
 0x00460320,plate,"Property list of cUnit: writes ""Fix"".  (read from the code, not checked in the game)",names
 0x00460340,plate,"Property list of cUnit: writes ""Move"".  (read from the code, not checked in the game)",names
@@ -23111,7 +23108,6 @@ address,type,text,origin
 0x00460df0,plate,"Property list of nDraw::Texture: writes ""MSAAMode"".  (read from the code, not checked in the game)",names
 0x00463b40,plate,"Returns its field 0x2c (int / pointer).  (only what the code does, purpose not known, not checked in the game)",names
 0x00463bb0,plate,"Writes its argument into its field mStretchBlur (byte).  (only what the code does, purpose not known, not checked in the game)",names
-0x00463ce0,plate,"Returns its field 0x419009 (byte).  (only what the code does, purpose not known, not checked in the game)",names
 0x00466d00,plate,"Property list of uDOFFilter: writes ""mBlurCount"".  (read from the code, not checked in the game)",names
 0x00467380,plate,"Property list of uDOFFilter: reads ""mFar"".  (read from the code, not checked in the game)",names
 0x00467390,plate,"Property list of uDOFFilter: writes ""mFar"".  (read from the code, not checked in the game)",names
@@ -23127,15 +23123,10 @@ address,type,text,origin
 0x0047f730,plate,"Property list of uAmbientOcclusionFilter: writes ""mResolution"".  (read from the code, not checked in the game)",names
 0x0047f750,plate,"Property list of uAmbientOcclusionFilter: reads ""mOccluderNum"".  (read from the code, not checked in the game)",names
 0x0047f760,plate,"Property list of uAmbientOcclusionFilter: writes ""mOccluderNum"".  (read from the code, not checked in the game)",names
-0x004933b0,plate,"Returns its field 0x3f8 (int / pointer).  (only what the code does, purpose not known, not checked in the game)",names
 0x004933c0,plate,"Property list of sRender: reads ""ScaleMode"".  (read from the code, not checked in the game)",names
 0x004933d0,plate,"Property list of sRender: reads ""Gamma"".  (read from the code, not checked in the game)",names
 0x004933e0,plate,"Property list of sRender: writes ""Gamma"".  (read from the code, not checked in the game)",names
-0x00493400,plate,"Returns its field 0x400 (int / pointer).  (only what the code does, purpose not known, not checked in the game)",names
 0x00493410,plate,"Property list of sRender: reads ""SceneAttribute"".  (read from the code, not checked in the game)",names
-0x00493420,plate,"Returns its field 0x419008 (byte).  (only what the code does, purpose not known, not checked in the game)",names
-0x00493470,plate,"Returns its field 0x45bf64 (byte).  (only what the code does, purpose not known, not checked in the game)",names
-0x0049a170,plate,"Returns its field 0x3fc (int / pointer).  (only what the code does, purpose not known, not checked in the game)",names
 0x0049a930,plate,"Property list of sRender: writes ""ScaleMode"".  (read from the code, not checked in the game)",names
 0x0049a940,plate,"Property list of sRender: writes ""PresentInterval"".  (read from the code, not checked in the game)",names
 0x0049a960,plate,"Property list of sRender: reads ""PresentInterval"".  (read from the code, not checked in the game)",names
@@ -23204,7 +23195,6 @@ address,type,text,origin
 0x004adf80,plate,"One body for 2 properties: sCollision::Sbc ""Parts"", sCollision::Sbc ""Parts List"".  (only what the code does, purpose not known, not checked in the game)",names
 0x004ae0d0,plate,"Property list of sCollision: reads ""mSbcList"".  (read from the code, not checked in the game)",names
 0x004b0cd0,plate,"Property list of sCollision::Collider: reads ""Tree Level"".  (read from the code, not checked in the game)",names
-0x004b7af0,plate,"Only jumps to sCollision::cColArray::set_mLength (0x004b7a60).  (only what the code does, purpose not known, not checked in the game)",names
 0x004b8dd0,plate,"Property list of sCollision::NodeList: reads ""Tree"".  (read from the code, not checked in the game)",names
 0x004b8de0,plate,"Property list of sCollision::NodeList: writes ""Tree"".  (read from the code, not checked in the game)",names
 0x004b98c0,plate,"Writes its argument into its field 0x28 (value). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
@@ -23325,8 +23315,6 @@ address,type,text,origin
 0x005424d0,plate,"Returns its field 0x78 (float).  (only what the code does, purpose not known, not checked in the game)",names
 0x005424e0,plate,"Property list of cMaterial: reads ""DisplacementFactor"".  (read from the code, not checked in the game)",names
 0x005424f0,plate,"Property list of cMaterial: writes ""DisplacementFactor"".  (read from the code, not checked in the game)",names
-0x00542500,plate,"Returns its field 0x248 (byte).  (only what the code does, purpose not known, not checked in the game)",names
-0x00542510,plate,"Returns its field 0x12c (float).  (only what the code does, purpose not known, not checked in the game)",names
 0x005428b0,plate,"Property list of cMaterial: writes ""Type"".  (read from the code, not checked in the game)",names
 0x00543d30,plate,"Property list of cMaterial: reads ""TechniqueName"".  (read from the code, not checked in the game)",names
 0x005447a0,plate,"File extension of this resource type: ""tex"".  (read from the code, not checked in the game)",names
@@ -23379,7 +23367,6 @@ address,type,text,origin
 0x005538f0,plate,"Property list of uMovie: is called by the button ""Seek"".  (read from the code, not checked in the game)",names
 0x00554e50,plate,"Property list of uMovie: reads ""PlayerStatus"".  (read from the code, not checked in the game)",names
 0x00556a60,plate,"File extension of this resource type: ""sdl"".  (read from the code, not checked in the game)",names
-0x00556e30,plate,"Returns its field 0x38c (byte).  (only what the code does, purpose not known, not checked in the game)",names
 0x0055a330,plate,"One body for 4 properties: uLightSpaceShadow ""mPCFType"", uPointShadow ""mPCFType"", uSpotShadow ""mPCFType"" and others.  (only what the code does, purpose not known, not checked in the game)",names
 0x0055a4a0,plate,"One body for 4 properties: uLightSpaceShadow ""mDispersion"", uPointShadow ""mDispersion"", uSpotShadow ""mDispersion"" and others.  (only what the code does, purpose not known, not checked in the game)",names
 0x0055a4d0,plate,"One body for 4 properties: uLightSpaceShadow ""mVSMBlurType"", uPointShadow ""mVSMBlurType"", uSpotShadow ""mVSMBlurType"" and others.  (only what the code does, purpose not known, not checked in the game)",names
@@ -23527,10 +23514,6 @@ address,type,text,origin
 0x00592c40,plate,"File extension of this resource type: ""grs"".  (read from the code, not checked in the game)",names
 0x00592c50,plate,"Returns the address of its field 0x88.  (only what the code does, purpose not known, not checked in the game)",names
 0x00596f70,plate,"Returns its field 0x124 (int / pointer).  (only what the code does, purpose not known, not checked in the game)",names
-0x00596f80,plate,"Returns its field 0x130 (float).  (only what the code does, purpose not known, not checked in the game)",names
-0x00596f90,plate,"Returns its field 0x38e (byte).  (only what the code does, purpose not known, not checked in the game)",names
-0x00596fa0,plate,"Writes its argument into its field 0x38e (byte).  (only what the code does, purpose not known, not checked in the game)",names
-0x00596ff0,plate,"Returns its field 0x38d (byte).  (only what the code does, purpose not known, not checked in the game)",names
 0x00597000,plate,"One body for 2 properties: uLight ""mPriority"", uShadowRegion ""mShadowGroup"".  (only what the code does, purpose not known, not checked in the game)",names
 0x0059b020,plate,"Property list of sScene: writes ""Gamma"".  (read from the code, not checked in the game)",names
 0x0059d140,plate,"Property list of cWaveParticle: reads ""mpBoundary"".  (read from the code, not checked in the game)",names
@@ -23807,7 +23790,7 @@ address,type,text,origin
 0x006d3470,plate,"Property list of uProjectionEffect: writes ""mFadeInEnd"".  (read from the code, not checked in the game)",names
 0x006d3490,plate,"Property list of uProjectionEffect: writes ""mFadeOutStart"".  (read from the code, not checked in the game)",names
 0x006d5b70,plate,"File extension of this resource type: ""occ"".  (read from the code, not checked in the game)",names
-0x006d63f0,plate,"Property list of rOccluder::cQuad: is called by the button ""fitting"".  (read from the code, not checked in the game)",names
+0x006d63f0,plate,"One body for 1 properties: rOccluder::cQuad ""fitting"". Also used by sUnit::vfunc_08_moveLine.  (only what the code does, purpose not known, not checked in the game)",names
 0x006d6410,plate,"Property list of sCapture: reads ""mCurrentFrame"".  (read from the code, not checked in the game)",names
 0x006d6420,plate,"Property list of sCapture: writes ""mCurrentFrame"".  (read from the code, not checked in the game)",names
 0x006d93c0,plate,"Property list of sVibration: reads ""mpVibration"".  (read from the code, not checked in the game)",names
@@ -23973,7 +23956,6 @@ address,type,text,origin
 0x007644f0,plate,"Property list of rNavigationMesh: writes ""mpNode"".  (read from the code, not checked in the game)",names
 0x00764580,plate,"Property list of rNavigationMesh: sets the number of entries of ""mpNode"".  (read from the code, not checked in the game)",names
 0x00764810,plate,"Property list of rNavigationMesh: writes ""mpNodeInfo"".  (read from the code, not checked in the game)",names
-0x00764d30,plate,"Writes constants: 0x4 = 0; 0x0 = 0x16dda08.  (only what the code does, purpose not known, not checked in the game)",names
 0x00764da0,plate,"Property list of cAISvDynamicPathFinding::GroupManagement: writes ""mRange"".  (read from the code, not checked in the game)",names
 0x00767520,plate,"One body for 2 properties: uModel::Joint ""mSymmetry"", rAIPathBase::HierarchyArea ""mpGeometryList"".  (only what the code does, purpose not known, not checked in the game)",names
 0x00767530,plate,"Property list of rAIPathBase::HierarchyArea: writes ""mpGeometryList"".  (read from the code, not checked in the game)",names
@@ -24132,23 +24114,13 @@ address,type,text,origin
 0x0082cf00,plate,"Only jumps to sPlanet2Sound::loadMenuReverb (0x0082ce80).  (only what the code does, purpose not known, not checked in the game)",names
 0x00834f80,plate,"Returns the address of its field mPosition.  (only what the code does, purpose not known, not checked in the game)",names
 0x00834f90,plate,"Returns its field mRangeType (byte).  (only what the code does, purpose not known, not checked in the game)",names
-0x0083b360,plate,"Returns its field 0x3c (int / pointer).  (only what the code does, purpose not known, not checked in the game)",names
-0x0083b370,plate,"Property list of uIdBriefing: reads ""FlashDef"".  (read from the code, not checked in the game)",names
-0x0083dc40,plate,"Writes its argument into its field 0x248 (byte).  (only what the code does, purpose not known, not checked in the game)",names
+0x0083b370,plate,"One body for 1 properties: uIdBriefing ""FlashDef"". Also used by sPlanetConfig::sPlanetConfig.  (only what the code does, purpose not known, not checked in the game)",names
 0x0083f030,plate,"Slot 6 of cSystem: 46 of 54 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
-0x0083ff10,plate,"Writes its argument into its field 0x24 (value).  (only what the code does, purpose not known, not checked in the game)",names
 0x0083ff30,plate,"Returns its field 0x34 (int / pointer).  (only what the code does, purpose not known, not checked in the game)",names
 0x0083ff40,plate,"Writes its argument into its field 0x34 (value).  (only what the code does, purpose not known, not checked in the game)",names
-0x0083ff50,plate,"Writes its argument into its field 0x3c (value).  (only what the code does, purpose not known, not checked in the game)",names
-0x0083ff60,plate,"Writes its argument into its field 0x40 (value).  (only what the code does, purpose not known, not checked in the game)",names
-0x0083ff70,plate,"Writes its argument into its field 0x44 (value).  (only what the code does, purpose not known, not checked in the game)",names
-0x0083ff90,plate,"Writes its argument into its field 0x48 (value).  (only what the code does, purpose not known, not checked in the game)",names
-0x0083ffa0,plate,"Writes its argument into its field 0x4c (value).  (only what the code does, purpose not known, not checked in the game)",names
-0x0083ffb0,plate,"Property list of rAreaBarrierEdit::Work: reads ""mEfcType"".  (read from the code, not checked in the game)",names
+0x0083ffb0,plate,"One body for 1 properties: rAreaBarrierEdit::Work ""mEfcType"". Also used by sPlanetConfig::sPlanetConfig.  (only what the code does, purpose not known, not checked in the game)",names
 0x0083ffc0,plate,"Property list of rAreaBarrierEdit::Work: writes ""mEfcType"".  (read from the code, not checked in the game)",names
-0x0083ffd0,plate,"Writes its argument into its field 0xf4 (value).  (only what the code does, purpose not known, not checked in the game)",names
 0x00840010,plate,"Slot 5 of cSystem: 25 of 31 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
-0x008413f0,plate,"Returns its field 0xf4 (int / pointer).  (only what the code does, purpose not known, not checked in the game)",names
 0x00841440,plate,"Property list of sPlanetEffectVFR: reads ""EventWeatherResource"".  (read from the code, not checked in the game)",names
 0x00841450,plate,"Property list of sPlanetEffectVFR: reads ""EventWeatherType"".  (read from the code, not checked in the game)",names
 0x00841460,plate,"Property list of sPlanetEffectVFR: reads ""mShellIntensityRate"".  (read from the code, not checked in the game)",names
@@ -24227,7 +24199,7 @@ address,type,text,origin
 0x00869430,plate,"Property list of rSceneBox2::GlobalData: writes ""mAreaScatteringRenderType"".  (read from the code, not checked in the game)",names
 0x00869440,plate,"Property list of rSceneBox2::GlobalData: reads ""mDynamicWaveLayoutId"".  (read from the code, not checked in the game)",names
 0x00869450,plate,"Property list of rSceneBox2::GlobalData: reads ""mSoil2MudSwitchRate"".  (read from the code, not checked in the game)",names
-0x00869480,plate,"Property list of rFieldSet::FieldSetWork: reads ""mVanishType"".  (read from the code, not checked in the game)",names
+0x00869480,plate,"One body for 1 properties: rFieldSet::FieldSetWork ""mVanishType"". Also used by sPlanetConfig::sPlanetConfig.  (only what the code does, purpose not known, not checked in the game)",names
 0x008694a0,plate,"Property list of sSceneBox2: reads ""mFogContentsActive"".  (read from the code, not checked in the game)",names
 0x008694b0,plate,"Property list of sSceneBox2: reads ""mIsLoopScrInShadowSpCheck"".  (read from the code, not checked in the game)",names
 0x008694c0,plate,"Property list of sSceneBox2: writes ""mIsLoopScrInShadowSpCheck"".  (read from the code, not checked in the game)",names
@@ -24547,8 +24519,6 @@ address,type,text,origin
 0x00916d60,plate,"Always returns 0.0. One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
 0x00916d90,plate,"Always returns 1. One body for 3 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
 0x00916f80,plate,"Property list of cThinkPlanAI::ActHistory: reads ""mName"".  (read from the code, not checked in the game)",names
-0x00916fc0,plate,"Returns its field 0xcc (int / pointer).  (only what the code does, purpose not known, not checked in the game)",names
-0x00916fd0,plate,"Returns its field 0x570 (int / pointer).  (only what the code does, purpose not known, not checked in the game)",names
 0x009173b0,plate,"Property list of cThinkPlanAI: reads ""mpThinkAIResource"".  (read from the code, not checked in the game)",names
 0x009173c0,plate,"Property list of cThinkPlanAI: writes ""mpThinkAIResource"".  (read from the code, not checked in the game)",names
 0x009187d0,plate,"Slot 6 of cAIPlanFilterObject: 39 of 39 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
@@ -24748,6 +24718,7 @@ address,type,text,origin
 0x00a52ac0,plate,"Always returns 27 (0x1b). One body for 7 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
 0x00a52ad0,plate,"Always returns 57 (0x39). One body for 2 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
 0x00a52ae0,plate,"Always returns 4. One body for 5 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x00a59310,plate,"act (0, 0xC): waits up to 180 ticks until the uVs13 it keeps at +0x2460 reports ready (+0x268D), then 90 ticks later flies along z to 139000 or 144000, depending on that unit's side value +0x268C  (read from the code, not checked in the game)",names
 0x00a5ac90,plate,"Slot 6 of cUnit: 229 of 235 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
 0x00a61060,plate,"Slot 94 of uCharacterBase: 24 of 29 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
 0x00a63590,plate,"Slot 174 of uCharacterBase: 10 of 10 named bodies carry this role. Named by its slot, body not read.  (automatic, by its slot, not checked in the game)",names
@@ -25647,7 +25618,6 @@ address,type,text,origin
 0x00f672f0,plate,"Property list of cCustomPartsViewer::cCustomParts: writes ""Race"".  (read from the code, not checked in the game)",names
 0x00f67300,plate,"Property list of cCustomPartsViewer::cCustomParts: writes ""Parts"".  (read from the code, not checked in the game)",names
 0x00f67b10,plate,"Only calls MtArray::deleteAll (0x004aa1e0) for its part at 0x4.  (only what the code does, purpose not known, not checked in the game)",names
-0x00f757f0,plate,"Only calls GThread::OnExit (0x00bd79b0) for the object at 0x01852144.  (only what the code does, purpose not known, not checked in the game)",names
 0x00f85d90,plate,"One body for 2 properties: cPlanetWind ""mDirPitchCycle"", rFieldSet::FieldSetWork ""mWindUpdateInterval"".  (only what the code does, purpose not known, not checked in the game)",names
 0x00f85da0,plate,"Property list of cPlanetWind: reads ""mDirPitchCycleAdd"".  (read from the code, not checked in the game)",names
 0x00f85db0,plate,"One body for 2 properties: cPlanetWind ""mDirPitchAmpValue"", rFieldSet::FieldSetWork ""mLoopFrame"".  (only what the code does, purpose not known, not checked in the game)",names
@@ -25725,13 +25695,11 @@ address,type,text,origin
 0x00fc2280,plate,"Property list of rAreaBarrierEdit::Work: writes ""mTriangle0Pos2"".  (read from the code, not checked in the game)",names
 0x00fc22b0,plate,"Property list of rAreaBarrierEdit::Work: writes ""mTriangle1Pos1"".  (read from the code, not checked in the game)",names
 0x00fc30f0,plate,"File extension of this resource type: ""abe"".  (read from the code, not checked in the game)",names
-0x00fc34a0,plate,"Constructor: sets the class table of rAreaHitLayout::LayoutInfo and returns the object.  (read from the code, not checked in the game)",names
 0x00fc4240,plate,"File extension of this resource type: ""ahl"".  (read from the code, not checked in the game)",names
 0x00fc42f0,plate,"File extension of this resource type: ""ahl.xml"".  (read from the code, not checked in the game)",names
 0x00fc45e0,plate,"Property list of rAreaHitLayout: writes ""mpLayoutInfoList"".  (read from the code, not checked in the game)",names
 0x00fc5920,plate,"File extension of this resource type: ""asl"".  (read from the code, not checked in the game)",names
 0x00fc5b90,plate,"Property list of rAreaSetLayout: writes ""mpLayoutInfoList"".  (read from the code, not checked in the game)",names
-0x00fc5f50,plate,"Constructor: sets the class table of rAreaTerritoryLayout::LayoutInfo and returns the object.  (read from the code, not checked in the game)",names
 0x00fc62b0,plate,"File extension of this resource type: ""asl.xml"".  (read from the code, not checked in the game)",names
 0x00fc6520,plate,"Property list of rAreaTerritoryLayout: writes ""mpLayoutInfoList"".  (read from the code, not checked in the game)",names
 0x00fc6710,plate,"File extension of this resource type: ""bta"".  (read from the code, not checked in the game)",names
@@ -25789,11 +25757,9 @@ address,type,text,origin
 0x00fc9f90,plate,"File extension of this resource type: ""fes"".  (read from the code, not checked in the game)",names
 0x00fca170,plate,"File extension of this resource type: ""gpr"".  (read from the code, not checked in the game)",names
 0x00fca9b0,plate,"File extension of this resource type: ""gpr.xml"".  (read from the code, not checked in the game)",names
-0x00fcaf90,plate,"Constructor: sets the class table of rHavokConstraintLayout::LayoutInfo and returns the object.  (read from the code, not checked in the game)",names
 0x00fcbc50,plate,"File extension of this resource type: ""hcl"".  (read from the code, not checked in the game)",names
 0x00fcbd00,plate,"File extension of this resource type: ""hcl.xml"".  (read from the code, not checked in the game)",names
 0x00fcbf20,plate,"Property list of rHavokConstraintLayout: writes ""mpLayoutInfoList"".  (read from the code, not checked in the game)",names
-0x00fcc2c0,plate,"Constructor: sets the class table of rHavokLinkCollisionLayout::LayoutInfo and returns the object.  (read from the code, not checked in the game)",names
 0x00fcc6e0,plate,"File extension of this resource type: ""hlc"".  (read from the code, not checked in the game)",names
 0x00fcc790,plate,"File extension of this resource type: ""hlc.xml"".  (read from the code, not checked in the game)",names
 0x00fcc9e0,plate,"Property list of rHavokLinkCollisionLayout: writes ""mpLayoutInfoList"".  (read from the code, not checked in the game)",names
@@ -25973,3 +25939,6 @@ address,type,text,origin
 0x01200500,plate,"Always returns 21 (0x15). One body for 5 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
 0x01201920,plate,"Always returns 25 (0x19). One body for 4 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
 0x012c8190,plate,"Always returns 0.0. One body for 150 different class slots.  (only what the code does, purpose not known, not checked in the game)",names
+0x00a2c1d0,plate,"dispatcher of act mode 1  (read from the code, not checked in the game)",names
+0x0089c8f0,plate,"every tick of the session list: when the network is lost it sets the game's own error 0x15 and goes to aError, once  (read from the code, not checked in the game)",names
+0x00bc84b0,plate,"dispatcher of act mode 2: act 0x90 through the own table entry +0xBF8, the rest goes to uVitalSuit  (read from the code, not checked in the game)",names
