@@ -125,8 +125,8 @@ LP1_EXPOSURE = {"s104": dict(unit=2.976, mc=1.078, meter=0.687)}
 # sits BEFORE the level correct and belongs to LP1's tone map, not to s104. Every other stage = its own uLevelCorrectFilter over
 # LP1_PRE, its own mMiddleGray / limits. The unit and the meter's factor are the two games' scene units, not s104's.
 LP1_EXPOSURE.update({s: LP1_EXPOSURE["s104"] for s in ("s102", "s105", "s106", "s121", "s123", "s124")})
-LP1_PRE = ([0.0, 0.06, 0.12, 0.18, 0.26, 0.34, 0.42, 0.5, 0.58, 0.66, 0.74, 0.82, 0.9, 0.98, 1.06, 1.14, 1.2, 1.3],
-           [0.0, 0.058, 0.120, 0.188, 0.270, 0.348, 0.424, 0.495, 0.562, 0.624, 0.682, 0.729, 0.770, 0.796, 0.815, 0.828, 0.834, 0.84])
+LP1_PRE = ([0.0, 0.06, 0.12, 0.18, 0.26, 0.34, 0.42, 0.5, 0.58, 0.66, 0.74, 0.82, 0.9, 0.98, 1.06, 1.14, 1.2, 1.3, 1.4],
+           [0.0, 0.058, 0.120, 0.188, 0.270, 0.348, 0.424, 0.495, 0.562, 0.624, 0.682, 0.729, 0.770, 0.795, 0.815, 0.833, 0.845, 0.86, 0.87])   # above 0.83: guessed on (s104 is white there; s102 / s105 / s106 need 0.857 and do reach white)
 LP1_PRE_GAIN = (0.999, 1.051, 1.074)   # LP1_CURVE_GAIN x the channel's factor in LP1_CURVE (1, 0.94, 0.925)
 LP1_CURVE_GAIN = (0.999, 1.118, 1.161)
 LP1_CURVE_U = [0.0, 0.06, 0.12, 0.18, 0.26, 0.34, 0.42, 0.5, 0.58, 0.66, 0.74, 0.82, 0.9, 0.98, 1.06, 1.14, 1.22, 1.3]
