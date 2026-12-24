@@ -253,7 +253,7 @@ const RuleDef kRules[] = {
     {L"HoverTime", "HOVER TIME", {"Normal", "Long", "Very long"}, 3, true,
      "Vital Suits that can hover stay in the air 2 or 4 times as long. Can be changed during the game."},
     {L"EnemyAim", "ENEMY AIM", {"Normal", "Poor", "Stormtrooper"}, 3, true,
-     "How well enemy soldiers shoot. Poor: fewer of their shots hit you. Stormtrooper: most go past you. Akrid are not "
+     "How well enemy soldiers shoot. Poor: fewer of their shots hit you. Stormtrooper: fewer still. Akrid are not "
      "affected. Both campaigns; can be changed during the game."},
     {L"FreeHealing", "FREE HEALING", {"Off", "On"}, 2, true,
      "Healing yourself uses up no thermal energy; you still need a little to start. Both campaigns; can be changed during the "
