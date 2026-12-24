@@ -1293,3 +1293,7 @@ address,kind,namespace,name,confidence,evidence
 0x00696EC0,function,,setStageCollisionSlot,medium,"Roar4 2026-12-22: thiscall on DAT_00CD3A64 (slot, collision): stores the slot object at +0xA4 + slot * 4 under its lock; slot 5 = +0xB8, which cScr111::vfunc_05 switches off (+0x14(0)) and uOm8300::updateDoor 0x008839A0 on (+0x14(1)) with 13/6 on s111"
 0x00703760,function,uCharacter,iceShatterAt,medium,"Break5 2026-12-22: vtable slot 0x520, the shot carcass's shatter: passes a position to the per-class shatter, whose next effect id is group 1 (0x00703250 hold end uses slot 0x51C, group 0)"
 0x00728350,function,uAk00,iceShatterId,medium,"Break5 2026-12-22: first of uAk00's shatter id getters (vtable +0x760 = 0x8000000 ak00f0 group 0; +0x764..+0x77C: 0x8000001 / 04 / 06 / 02 / 03 / 05 / 07); read by 0x00730D30"
+0x0062AA30,function,uShadow,setShadowTypeFromFile,high,"file mShadowType 0..4 -> unit +0xE8 0 / 2 / 3 / 3 / 1 (jump table 0x0062AAEC); 4 = one map, not off (Cine9 2026-12-23)"
+0x0062ACF0,function,uShadow,createShadowMaps,high,allocates the depth maps +0x18.. (three for cascade) (Cine9 2026-12-23)
+0x0062AC60,function,uShadow,releaseShadowMaps,high,releases +0x18..+0x2C (Cine9 2026-12-23)
+0x00624CC0,function,uShadow,setReceiverConstants,high,writes XfShadowColor from +0x60 and the light matrices (Cine9 2026-12-23)

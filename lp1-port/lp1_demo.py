@@ -342,10 +342,11 @@ LIGHT_ATTR = os.environ.get("LP1DEMO_LIGHT_ATTR", "1") == "1"
 # LP1DEMO_ATTR2_K=0.5 = Cine11's halving.
 ATTR2_K = float(os.environ.get("LP1DEMO_ATTR2_K", "1.0"))
 # LP1'S SHADE ON PEOPLE BY CUT (Room1 2026-12-22, lead: "until the bloom step"; the bloom is in since, and with it these
-# halves give LP1's own values, so they stay until LP1's cast shadow is ported): people LP1 has in its cast shadow in a cut (about x 0.5), which ours lack;
+# halves give LP1's own values): people our lights hit about twice as hard as LP1's in a cut. NOT the cast shadow (Cine9 2026-12-23: with
+# LP1's shadows in, 1.0 is still too bright: d70000 f3028 mean 98 against LP1 75, halved 72; d11x00 f1483 166 / 106 / 149). Cause open;
 # at full light they are blown out white (d11x00 f1221 Luka: face 224, LP1 140; d70000 f2307, f4859, f6116).
-# (demo, light): [(first, last frame of the cut, factor)], on the light's colour. To be replaced by LP1's own shade when
-# LP1's bloom is in. LP1DEMO_SHADE_UNTIL_BLOOM=0 = off.
+# (demo, light): [(first, last frame of the cut, factor)], on the light's colour. 
+# LP1DEMO_SHADE_UNTIL_BLOOM=0 = off.
 SHADE_UNTIL_BLOOM = {
     # Luka 1171-1706 (two cuts), Yuri 114-195
     ("d11x00", "hm_front_Light"): [(114, 195, 0.6), (1171, 1706, 0.5)],
