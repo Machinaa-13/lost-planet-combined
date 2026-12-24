@@ -7,6 +7,9 @@ Checks on the pixels at LP1's own places (1280 x 720 units):
   3. T-ENG 0: red digits
   4. a gun on the ground: LP1's blue pickup panel; picked up: the panel is gone, the old gun small above the new one
   5. HUD SCALE 1.5: the life bar grows, but no further than where the groups of one side would meet; 0.75: shorter
+  6. settings that must work in this look too: COLOR-BLIND MODE (life white, a sight on an enemy orange with corners),
+     HIGH CONTRAST (darker panels), LOW HEALTH VIGNETTE and DATA POST NOTICE on / off, a picked cross instead of LP1's
+     reticle, and positions (HudPosVitals): one paused moment, only the setting changes between two pictures
 Pictures: work\\scratch\\hudclassic\\scenario\\<case>.png (HUD1_OUT = another folder)."""
 import os
 import shutil
@@ -174,3 +177,65 @@ def run(s):
     s.sleep(1.2)
     n75 = _length(take("size_75"))
     s.check("HUD SCALE 0.75: the bar is three quarters as long", abs(n75 / max(1, n1) - 0.75) < 0.03, at100=n1, at75=n75)
+    s.ini("UI.HudScale", "1.0")
+    s.sleep(1.2)
+
+    # 6. settings that must work in this look too. Time stands still, so only the setting changes the picture
+    # (time.sleep: the game clock stands)
+    ck = s.read("@0x%X:u32" % (s.read("@0x01852078:u32") + 0x6BC)) + 0xF4   # the cockpit's sight state: 1 nothing, 2 enemy
+    s.pause()
+    time.sleep(0.3)
+
+    def held(case, **ini):
+        for k, v in ini.items():
+            s.ini("UI." + k, v)
+        time.sleep(0.6)
+        return take(case, paused=False)
+
+    def ice(r, g, b):
+        return min(r, g, b) > 140 and max(r, g, b) - min(r, g, b) < 45
+
+    def orange(r, g, b):
+        return r > 150 and 90 < g < 190 and b < 70 and r > g + 40
+
+    life, sight, plate = (118, 54, 278, 66), (610, 330, 670, 390), (1005, 612, 1210, 682)
+    s.write("@0x%X:u32" % ck, 2, unsafe=True)
+    a = held("set_normal", HudColorBlind=0, HudContrast=0)
+    b = held("set_colorblind", HudColorBlind=1)
+    r = [round(_share(a, life, ice), 3), round(_share(b, life, ice), 3), round(_share(a, sight, orange), 4), round(_share(b, sight, orange), 4)]
+    s.check("COLOR-BLIND MODE: the life bar is white, the sight on an enemy orange", r[1] > 0.9 and r[0] < 0.1 and r[3] > r[2] + 0.01, normal_life=r[0], life=r[1], normal_sight=r[2], sight=r[3])
+    c = held("set_contrast", HudColorBlind=0, HudContrast=1)
+    k, x0 = a.size[1] / 720.0, (a.size[0] - 1280 * a.size[1] / 720.0) / 2      # the gun's panel, without what is bright on it
+    pair = sorted((sum(p), sum(q)) for p, q in zip(*[im.crop((int(x0 + plate[0] * k), int(plate[1] * k), int(x0 + plate[2] * k), int(plate[3] * k))).getdata() for im in (a, c)]))
+    pair = pair[len(pair) // 5: len(pair) * 3 // 5]
+    light = [sum(p[i] for p in pair) for i in (0, 1)]
+    s.check("HIGH CONTRAST: the panel behind the gun is darker", light[1] < light[0] * 0.75, normal=light[0], contrast=light[1])
+    d = held("set_cross", HudContrast=0, HudReticleLp1="Cross")
+    arm = (630, 360, 634, 361)             # the left arm of our cross; LP1's sight has nothing there
+    warm = lambda r, g, b: r > 180 and g < 130 and b < 120
+    s.check("RETICLE STYLE Cross: our cross instead of LP1's reticle", _share(d, arm, warm) > 0.3 > _share(a, arm, warm), lp1=_share(a, arm, warm), cross=_share(d, arm, warm))
+    s.write("@0x%X:u32" % ck, 1, unsafe=True)
+    e = held("set_moved", HudReticleLp1="LP1", HudPosVitals="100,150")   # 72 and 108 units
+    s.check("a moved life bar is where the setting says", _share(e, (190, 162, 350, 174), green) > 0.9, share=_share(e, (190, 162, 350, 174), green))
+    s.write("player.mLife", full * 0.2, unsafe=True)
+    f, g = held("set_vignette", HudPosVitals="0,0", HudVignette=1), held("set_no_vignette", HudVignette=0)
+    edge = [sum(p[0] - p[1] for p in im.crop((0, int(im.size[1] * 0.4), int(im.size[1] * 0.05), int(im.size[1] * 0.6))).getdata()) for im in (f, g)]
+    s.check("LOW HEALTH VIGNETTE: red edges, and none when switched off", edge[0] > edge[1] * 1.3 + 1000, on=edge[0], off=edge[1])
+    s.write("player.mLife", full, unsafe=True)
+    gm = s.read("@0x018520C0:u32")
+    if s.read("@0x%X:u32" % (gm + 0x52E0)):    # a data post turns ours
+        post = "@0x%X:i32" % (s.read("@0x%X:u32" % (gm + 0x52A0)) + 0x20AC)
+        was = s.read(post)
+        text = lambda r, g, b: b > 190 and g > 150 and b > r + 50
+        n = []
+        for case, on in (("set_notice", 1), ("set_no_notice", 0)):
+            s.write(post, -1, unsafe=True)
+            s.ini("UI.ObjectiveNotice", on)
+            s.ini("UI.HudVignette", 1)         # a Hud key makes the door read all of them again
+            time.sleep(2.2)
+            s.write(post, 0, unsafe=True)
+            time.sleep(0.35)
+            n.append(round(_share(take(case, paused=False), (560, 80, 720, 125), text), 4))
+        s.write(post, was, unsafe=True)
+        s.check("DATA POST NOTICE: the line comes, and doesn't when switched off", n[0] > n[1] + 0.01, on=n[0], off=n[1])
+    s.resume()

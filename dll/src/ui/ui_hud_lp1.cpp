@@ -262,7 +262,7 @@ const Colours kBlind = {
     colHud::Ice, IM_COL32(158, 170, 182, 255), kCbRed, IM_COL32(190, 40, 28, 255),
     colHud::Orange, IM_COL32(176, 78, 10, 255),
     kCbRed, colHud::Orange,
-    colHud::Ice, kCbRed, kCbFriend, colHud::Orange,
+    colHud::Muted, kCbRed, kCbFriend, colHud::Orange,   // the name stands on the bar in white: the normal HUD's darker ice
     kCbEnemy, kCbFriend, colHud::Orange, kCbRed,
     kCbFriend, kCbEnemy, kCbRed};
 const Colours* C = &kLp1;
@@ -429,8 +429,8 @@ void Ticks(const Lp1Arm& a, float cx, float cy, const char* first) {   // the ar
 }
 
 // Colour-blind mode: what the sight is on, as a shape too, the same ones as at our normal reticle: enemy = four corners,
-// friend = a bar under the sight, something to use or hook onto = a hook to the lower right. r = just outside the ring.
-void AimMark(int aim, float x, float y, ImU32 col, float r) {
+// friend = a bar under the sight, something to use or hook onto = a hook to the lower right. r = just outside the ring, below = the bar's place.
+void AimMark(int aim, float x, float y, ImU32 col, float r, float below) {
     if (aim != LaEnemy && aim != LaFriend && aim != LaUse) return;
     float t = fmaxf(1.f, Rnd(1.8f * G.p.k)), e = g_contrast ? EdgeW() : 1.f;
     for (int pass = 0; pass < 2; pass++) {
@@ -445,7 +445,7 @@ void AimMark(int aim, float x, float y, ImU32 col, float r) {
         if (aim == LaEnemy)
             for (int i = -1; i <= 1; i += 2)
                 for (int j = -1; j <= 1; j += 2) { box(x + i * r, y + j * r, -i * n, -j * t); box(x + i * r, y + j * r, -i * t, -j * n); }
-        else if (aim == LaFriend) box(x - 14, y + r, 28 * G.p.k, t);
+        else if (aim == LaFriend) box(x - 14, y + below, 28 * G.p.k, t);
         else { box(x + r * 0.8f, y + r * 0.8f, t, 14 * G.p.k); box(x + r * 0.8f, y + r * 0.8f + 14, -n, t); box(x + r * 0.8f - 9, y + r * 0.8f + 14, t, -n * 0.7f); }
     }
 }
@@ -455,17 +455,18 @@ void Reticle(const Lp1HudValues& v) {
     const Lp1Arm &r = v.arm[1], &l = v.arm[0];
     ImU32 aim = v.aim == LaEnemy ? C->aimEnemy : v.aim == LaFriend ? C->aimFriend : v.aim == LaUse && !v.vs ? C->aimUse : v.aim == LaTeng ? C->aimTeng : 0;
     auto at = [&](const char* n, float dx, ImU32 col = 0) { const Elem& e = El(n); Spr(g_ck, e.spr, x + dx, y, col ? col : e.col); };
-    // high contrast: the thin ring of light first as a solid one with a dark edge
-    auto solid = [&](const char* n, float dx, ImU32 col = 0) { if (g_contrast) { Edged edge; at(n, dx, col); } };
-    if (v.colorBlind && v.ownSight) AimMark(v.aim, x, y, aim, v.vs ? 68.f : 40.f);
+    // the thin rings are added light in LP1; high contrast: solid with a dark edge (light over solid would shift the
+    // colours: orange came out yellow)
+    auto light = [&](const char* n, float dx, ImU32 col = 0) {
+        if (g_contrast) { { Edged edge; at(n, dx, col); } at(n, dx, col); return; }
+        Additive add;
+        at(n, dx, col);
+    };
+    if (v.colorBlind && v.ownSight) AimMark(v.aim, x, y, aim, v.vs ? 68.f : 24.f, v.vs ? 45.f : 24.f);
     if (!v.vs) {
         if (r.shown && (v.ownSight || r.energy)) at(r.energy ? "137_hm_laser_0" : "074_target_hm_1", 0);
-        if (v.ownSight) solid("target_hm", 0, aim);
-        {
-            Additive add;
-            if (v.ownSight) at("target_hm", 0, aim);
-            if (r.shown) at(r.energy ? "138_hm_laser_1" : "108_hm_reloadguide", 0);
-        }
+        if (v.ownSight) light("target_hm", 0, aim);
+        if (r.shown) light(r.energy ? "138_hm_laser_1" : "108_hm_reloadguide", 0);
         if (r.shown && !r.energy) Ticks(r, x, y + 26, "075_hm_reload_0");
     } else {
         const char* const shade[2] = {"target_left", "target_right"}; const char* const ring[2] = {"target_left_1", "target_right_1"};
@@ -476,9 +477,7 @@ void Reticle(const Lp1HudValues& v) {
             float dx = s ? 16.f : -16.f;       // the halves stand 16 apart from the middle
             if (v.ownSight || a.energy) {
                 at(a.energy ? ls[s] : shade[s], dx);
-                solid(a.energy ? lr[s] : ring[s], dx);
-                Additive add;
-                at(a.energy ? lr[s] : ring[s], dx);
+                light(a.energy ? lr[s] : ring[s], dx);
             }
             if (v.ownSight) { Edged edge; at(mark[s], dx, aim); }
             if (a.shown && !a.energy) Ticks(a, x + (s ? 56 : -56), y, s ? "064_r_reload_0" : "054_l_reload_0");

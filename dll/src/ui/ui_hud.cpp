@@ -2850,6 +2850,20 @@ void Lp1Body(const State& s, float dt) {
     const bool scope = s.drawn[MScope] || s.drawn[MScope2] || s.drawn[MTrainScope];
     Group(HgVitals, false);
     if (life && !g_sample) DrawVignette(s);    // LOW HEALTH VIGNETTE: the same in both looks
+    // LP2's "Equipped / Rifle" at a weapon change: as in DrawWeapons it only teaches us the gun's name; LP1 shows no line
+    if (weapon && !g_sample) {
+        static BYTE *hand, *left;
+        static ULONGLONG handTick, leftTick;
+        if (s.right[0].unit != hand) { hand = s.right[0].unit; handTick = Now(); }
+        if (s.left[0].unit != left) { left = s.left[0].unit; leftTick = Now(); }
+        ULONGLONG nt = g_noticeTick;
+        auto closeTo = [&](ULONGLONG t) { return t && nt && (t > nt ? t - nt : nt - t) < 1500; };
+        if (g_noticeName[0] && (closeTo(handTick) || closeTo(leftTick))) {
+            if (!closeTo(leftTick) && hand && s.aim != 5 && !IsEquipment(s.right[0])) LearnName(hand);
+            g_noticeName[0] = 0;
+            g_noticeClaimed = nt;
+        }
+    }
     // what LP1 has no piece for keeps our look: names over partners, damage numbers, notices
     Group(HgNames);
     if (life && !g_sample) DrawNameplates(s, dt); else g_platesDrawn = 0, g_platesBehind = 0;
