@@ -5,15 +5,15 @@ Full list: `area.csv`. Decompiles of these functions from the main Ghidra projec
 
 | | |
 |---|---|
-| Functions | 1875 (high 1676, medium 72, low 127) |
-| With a real name | 1577 |
-| Code size | 251.5 KB |
+| Functions | 1875 (high 1679, medium 70, low 126) |
+| With a real name | 1584 |
+| Code size | 250.0 KB |
 | Engine manual | `notes\engine\areas-and-loading.md` |
-| Our DLL touches | 119 functions (11 hooked) |
+| Our DLL touches | 120 functions (11 hooked) |
 
 ## Classes (290)
 
-`aEvent` (89), `cArea` (55), `sPlanetArea` (41), `sResource` (36), `sAreaHit` (23), `aCampaignResult` (19), `sAreaBarrier` (17), `sArea` (15), `sAreaSet` (14), `rAreaBarrierEdit::Work` (12), `sPlanetResource` (11), `aLogo` (10), `aPowerOn` (9), `rAreaHitLayout` (9), `aEpisodeBase` (8), `aGame` (8), `rAreaBarrierEdit` (8), `rArchive::DecompressStream` (7), `rArchive` (7), `aArea_6_05` (7), `aGameOver` (7), `aTitle` (7), `aTrainingTop` (7), `rAreaHitLayoutXml` (7), `sAreaTerritory` (6), `aArea_2_01` (6), `aArea_6_01` (6), `aArea_6_19` (6), `aArea_ONLINE_09` (6), `aCampaign` (6), `aColorBar` (6), `aCustomize` (6), `aDownload` (6), `aMyPage` (6), `rArchivePack` (6), `rAreaSetLayout` (6), `rAreaSetLayoutXml` (6), `rAreaTerritoryLayout` (6), `rAreaTerritoryLayoutXml` (6), `sResource::DecompressStream` (5), `aArea_TUTOREAL_27` (5), `aArea_TUTOREAL_30` (5), `aArea_TUTOREAL_32` (5), `aArea_1_01` (5), `aArea_1_03` (5), `aArea_1_08` (5), `aArea_1_09` (5), `aArea_1_10` (5), `aArea_1_12` (5), `aArea_2_10` (5), `aArea_2_18` (5), `aArea_3_01` (5), `aArea_3_02` (5), `aArea_3_03` (5), `aArea_3_04` (5), `aArea_3_05` (5), `aArea_4_06` (5), `aArea_4_10` (5), `aArea_4_13` (5), `aArea_5_01` (5), `aArea_5_02` (5), `aArea_6_02` (5), `aArea_6_04` (5), `aArea_6_06` (5), `aArea_6_07` (5), `aArea_6_09` (5), `aArea_6_10` (5), `aArea_6_11` (5), `aArea_6_12` (5), `aArea_6_15` (5), `aArea_6_17` (5), `aArea_6_18` (5), `aArea_6_23` (5), `aArea_6_24` (5), `aArea_6_26` (5), `aArea_6_28` (5), `aArea_ST_9` (5), `aArea_ONLINE_06` (5), `aBenchmarkResult` (5), `aCampaignList` (5), `aDemo` (5), `aError` (5), `aGrid` (5), `aInit` (5), `aMyListGj` (5), `aOption` (5), `aPcSetting` (5), `aRecord` (5), `aRecordCampaign` (5), `aReset` (5), `aLost2` (4), `aFlow` (4), `aArea_TUTOREAL_18` (4), `aArea_TUTOREAL_26` (4), `aArea_TUTOREAL_29` (4), `aArea_TUTOREAL_31` (4), `aArea_TUTOREAL_34` (4), `aArea_TUTOREAL_36` (4), `aArea_TUTOREAL_46` (4), `aArea_1_00PROLOGUE` (4), `aArea_1_02` (4), `aArea_1_04` (4), `aArea_1_05` (4), `aArea_1_06` (4), `aArea_1_07` (4), `aArea_1_11` (4), `aArea_1_14` (4), `aArea_1_99EPILOGUE` (4), `aArea_2_02` (4), `aArea_2_04` (4), `aArea_2_11` (4), `aArea_2_12` (4), `aArea_2_13` (4), `aArea_2_14` (4), `aArea_2_99EPILOGUE` (4), `aArea_3_99EPILOGUE` (4), `aArea_4_01` (4), `aArea_4_02` (4), `aArea_4_03` (4), `aArea_4_04` (4), `aArea_4_05` (4), `aArea_4_07` (4), `aArea_4_08` (4), `aArea_4_09` (4), `aArea_4_12` (4), `aArea_4_99EPILOGUE` (4), `aArea_5_03` (4), `aArea_5_04` (4), `aArea_5_05` (4), `aArea_5_06` (4), `aArea_5_99EPILOGUE` (4), `aArea_6_03` (4), `aArea_6_13` (4), `aArea_6_14` (4), `aArea_6_16` (4), `aArea_6_20` (4), `aArea_6_21` (4), `aArea_6_22` (4), `aArea_6_25` (4), `aArea_6_27` (4), `aArea_6_99EPILOGUE` (4), `aArea_ONLINE_01` (4), `aArea_ONLINE_02` (4), `aArea_ONLINE_05` (4), `aArea_ONLINE_08` (4), `aArea_ONLINE_10` (4), `aArea_ONLINE_12` (4), `aArea_BE_1` (4), `aCaution` (4), `aMyListItem` (4) ... and 140 more
+`aEvent` (90), `cArea` (55), `sPlanetArea` (41), `sResource` (37), `sAreaHit` (23), `aCampaignResult` (19), `sAreaBarrier` (17), `sArea` (15), `sAreaSet` (14), `rAreaBarrierEdit::Work` (12), `sPlanetResource` (11), `aLogo` (10), `aPowerOn` (9), `rAreaHitLayout` (9), `aEpisodeBase` (8), `aGame` (8), `rAreaBarrierEdit` (8), `rArchive::DecompressStream` (7), `rArchive` (7), `aArea_6_05` (7), `aArea_ONLINE_09` (7), `aGameOver` (7), `aTitle` (7), `aTrainingTop` (7), `rAreaHitLayoutXml` (7), `sAreaTerritory` (6), `aArea_2_01` (6), `aArea_6_01` (6), `aArea_6_19` (6), `aCampaign` (6), `aColorBar` (6), `aCustomize` (6), `aDownload` (6), `aMyPage` (6), `rArchivePack` (6), `rAreaSetLayout` (6), `rAreaSetLayoutXml` (6), `rAreaTerritoryLayout` (6), `rAreaTerritoryLayoutXml` (6), `sResource::DecompressStream` (5), `aArea_TUTOREAL_27` (5), `aArea_TUTOREAL_30` (5), `aArea_TUTOREAL_32` (5), `aArea_1_01` (5), `aArea_1_03` (5), `aArea_1_08` (5), `aArea_1_09` (5), `aArea_1_10` (5), `aArea_1_12` (5), `aArea_2_10` (5), `aArea_2_18` (5), `aArea_3_01` (5), `aArea_3_02` (5), `aArea_3_03` (5), `aArea_3_04` (5), `aArea_3_05` (5), `aArea_4_06` (5), `aArea_4_10` (5), `aArea_4_13` (5), `aArea_5_01` (5), `aArea_5_02` (5), `aArea_6_02` (5), `aArea_6_04` (5), `aArea_6_06` (5), `aArea_6_07` (5), `aArea_6_09` (5), `aArea_6_10` (5), `aArea_6_11` (5), `aArea_6_12` (5), `aArea_6_15` (5), `aArea_6_17` (5), `aArea_6_18` (5), `aArea_6_23` (5), `aArea_6_24` (5), `aArea_6_26` (5), `aArea_6_28` (5), `aArea_ST_9` (5), `aArea_ONLINE_06` (5), `aBenchmarkResult` (5), `aCampaignList` (5), `aDemo` (5), `aError` (5), `aGrid` (5), `aInit` (5), `aMyListGj` (5), `aOption` (5), `aPcSetting` (5), `aRecord` (5), `aRecordCampaign` (5), `aReset` (5), `aLost2` (4), `aFlow` (4), `aArea_TUTOREAL_18` (4), `aArea_TUTOREAL_26` (4), `aArea_TUTOREAL_29` (4), `aArea_TUTOREAL_31` (4), `aArea_TUTOREAL_34` (4), `aArea_TUTOREAL_36` (4), `aArea_TUTOREAL_46` (4), `aArea_1_00PROLOGUE` (4), `aArea_1_02` (4), `aArea_1_04` (4), `aArea_1_05` (4), `aArea_1_06` (4), `aArea_1_07` (4), `aArea_1_11` (4), `aArea_1_14` (4), `aArea_1_99EPILOGUE` (4), `aArea_2_02` (4), `aArea_2_04` (4), `aArea_2_11` (4), `aArea_2_12` (4), `aArea_2_13` (4), `aArea_2_14` (4), `aArea_2_99EPILOGUE` (4), `aArea_3_99EPILOGUE` (4), `aArea_4_01` (4), `aArea_4_02` (4), `aArea_4_03` (4), `aArea_4_04` (4), `aArea_4_05` (4), `aArea_4_07` (4), `aArea_4_08` (4), `aArea_4_09` (4), `aArea_4_12` (4), `aArea_4_99EPILOGUE` (4), `aArea_5_03` (4), `aArea_5_04` (4), `aArea_5_05` (4), `aArea_5_06` (4), `aArea_5_99EPILOGUE` (4), `aArea_6_03` (4), `aArea_6_13` (4), `aArea_6_14` (4), `aArea_6_16` (4), `aArea_6_20` (4), `aArea_6_21` (4), `aArea_6_22` (4), `aArea_6_25` (4), `aArea_6_27` (4), `aArea_6_99EPILOGUE` (4), `aArea_ONLINE_01` (4), `aArea_ONLINE_02` (4), `aArea_ONLINE_05` (4), `aArea_ONLINE_08` (4), `aArea_ONLINE_10` (4), `aArea_ONLINE_12` (4), `aArea_BE_1` (4), `aCaution` (4), `aMyListItem` (4) ... and 140 more
 
 ## Singletons
 
@@ -48,6 +48,7 @@ Full list: `area.csv`. Decompiles of these functions from the main Ghidra projec
 | `0x0089e440` | `aCampaignResult::chapterResultDone` | calls | src/ui/ui_report.cpp |
 | `0x008a0c40` | `aEpisodeBase::setupSessionPlayers` | hooked | src/dev/warp.cpp, src/lp1/lp1_flow.cpp, src/lp1/lp1_flow.h |
 | `0x0083c610` | `sPlanetArea::vfunc_06_update` | hooked | src/dev/warp.cpp, src/dev/warp.h |
+| `0x00863310` | `sPlanetResource::vfunc_11_getResource` | calls | src/lp1/lp1_chars.cpp |
 | `0x0087cf70` | `aArea_TUTOREAL_07::getDTI` | calls | src/lp1/lp1_doorlamps.cpp, src/lp1/lp1_doorsfx.cpp |
 | `0x0087d600` | `cArea::vfunc_07` | calls | src/dev/construct_profile.cpp |
 | `0x008839a0` | `aArea_TUTOREAL_47::MyDTI::newInstance` | calls | src/lp1/lp1_doors.cpp, src/lp1/lp1_final.cpp |
@@ -109,7 +110,6 @@ Full list: `area.csv`. Decompiles of these functions from the main Ghidra projec
 | `0x00891810` | `aArea_6_02::vfunc_07_update` | calls | src/dev/construct_profile.cpp |
 | `0x008918a0` | `aArea_6_03::vfunc_07_update` | calls | src/dev/construct_profile.cpp |
 | `0x00891920` | `aArea_6_04::vfunc_07_update` | calls | src/dev/construct_profile.cpp |
-| `0x008919c0` | `aArea_6_05::vfunc_07_update` | calls | src/dev/construct_profile.cpp |
 
 From `rebuild\hooks.csv`:
 
@@ -130,6 +130,7 @@ From `rebuild\hooks.csv`:
 | `0x0084dbc0` | `clearArea` | 66 | 110 | medium |
 | `0x004a5550` | `cArea::cArea` | 65 | 37 | high |
 | `0x008a2730` | `aEvent::createScheduler` | 65 | 169 | high |
+| `0x008a2b90` | `aEvent::setWorldActive` | 62 | 331 | high |
 | `0x007f3ca0` | `sGameManager::setEventNo` | 62 | 281 | low |
 | `0x004a55d0` | `cArea::dtorBody` | 51 | 55 | high |
 | `0x004a5640` | `cArea::vfunc_05_requestShaderPackage` | 47 | 291 | high |
@@ -137,6 +138,7 @@ From `rebuild\hooks.csv`:
 | `0x0083b8d0` | `sPlanetArea::findAreaIndex` | 31 | 63 | high |
 | `0x0083bbb0` | `sPlanetArea::getEpisodePart` | 29 | 93 | high |
 | `0x0085d560` | `sPlanetArea::isSceneIgnoringNetErrors` | 24 | 2418 | high |
+| `0x008786d0` | `cArea::cleanupSceneCommon` | 23 | 124 | high |
 | `0x0083ba20` | `sPlanetArea::getEpisodeChapter` | 17 | 51 | high |
 | `0x0080f040` | `sInfoManager::requestObjective` | 15 | 82 | low |
 | `0x00894c70` | `cArea::lockPlayersAndHud` | 14 | 572 | high |
@@ -152,22 +154,13 @@ From `rebuild\hooks.csv`:
 | `0x008793b0` | `cArea::startFade` | 6 | 120 | high |
 | `0x008c9340` | `uTrainSimu::uTrainSimu` | 6 | 921 | low |
 | `0x0083be10` | `sPlanetArea::setBGColor` | 5 | 19 | high |
-| `0x008889a0` | `sInfoManager::startCountdown` | 5 | 91 | medium |
-| `0x004a0500` | `sResource::registerResource` | 4 | 82 | high |
 
 ## Biggest functions without a real name (start here)
 
 | address | name | size | callers | evidence |
 |---|---|---|---|---|
 | `0x00ae99f0` | `FUN_00ae99f0` | 4488 | 1 | string BGM\aArea_2_14\02_BGM_aArea_2_14_FO | BG |
-| `0x0087dd40` | `cArea::vfunc_12` | 1345 | 0 | class cArea (subsystem_classes.csv) |
-| `0x00b8b0a0` | `FUN_00b8b0a0` | 535 | 1 | string DYNAMICS\aArea_6_21\621_3_Dynamics |
-| `0x004a06e0` | `FUN_004a06e0` | 506 | 1 | job 02: all 1 callers are Area loading |
-| `0x00eb0480` | `FUN_00eb0480` | 384 | 1 | string Sound\SE\Event\aArea_1_09\HM\HM_aArea_1_ |
-| `0x008a2b90` | `FUN_008a2b90` | 331 | 62 | job 02: all 62 callers are Area loading |
 | `0x0066c8a0` | `FUN_0066c8a0` | 288 | 1 | job 02: string 'loading' |
-| `0x00a2e9d0` | `FUN_00a2e9d0` | 251 | 1 | string BGM\aArea_1_06\51_BGN_aArea_1_06_FI |
-| `0x00a2ead0` | `FUN_00a2ead0` | 222 | 1 | string BGM\aArea_1_06\51_BGN_aArea_1_06_FI |
 | `0x00810380` | `FUN_00810380` | 208 | 1 | job 02: all 1 callers are Area loading |
 | `0x00fca4d0` | `FUN_00fca4d0` | 156 | 2 | job 02: all 2 callers are Area loading |
 | `0x00fc22e0` | `FUN_00fc22e0` | 114 | 1 | job 02: all 1 callers are Area loading |
@@ -179,11 +172,18 @@ From `rebuild\hooks.csv`:
 | `0x008a0b10` | `FUN_008a0b10` | 74 | 1 | job 02: all 1 callers are Area loading |
 | `0x008a0b60` | `FUN_008a0b60` | 74 | 1 | job 02: all 1 callers are Area loading |
 | `0x00879430` | `FUN_00879430` | 73 | 63 | job 02: all 63 callers are Area loading |
+| `0x00888a00` | `FUN_00888a00` | 71 | 6 | 5 of 6 callers are Area loading |
+| `0x0083c2c0` | `sPlanetArea::vfunc_11` | 70 | 0 | class sPlanetArea (subsystem_classes.csv) |
+| `0x007de0e0` | `FUN_007de0e0` | 67 | 2 | job 02: all 2 callers are Area loading |
+| `0x004d6df0` | `FUN_004d6df0` | 67 | 1 | job 02: all 1 callers are Area loading |
+| `0x008a2b50` | `FUN_008a2b50` | 64 | 1 | job 02: all 1 callers are Area loading |
+| `0x004d6dc0` | `FUN_004d6dc0` | 48 | 1 | job 02: all 1 callers are Area loading |
+| `0x009a8120` | `FUN_009a8120` | 44 | 1 | all 1 callers are Area loading |
 
 ## Open questions
 
 - (areas-and-loading.md) Full meaning of the area-table link/info bytes and flag 0x40.
 - (areas-and-loading.md) What each ScrList mType does past those listed (≥ 39 in use); mType 25 = "Easy only" is unconfirmed in code.
 - (areas-and-loading.md) Our own area entries (preload table row + area-table entry) instead of borrowing 1-08.
-- 127 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 126 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.

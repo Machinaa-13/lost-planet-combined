@@ -16,6 +16,10 @@
 //   VsArmor      Normal | Sturdy | Fragile    x0.5 / x2 on the damage a manned Vital Suit of yours takes
 //   Gravity      Normal | Low | Moon          x0.6 / x0.35 on cJump's gravity for players and their squad
 //   LifeSteal    Off | On                     5 % of the damage you do to enemies comes back as life
+//   RespawnTime  Normal | Fast | Slow         1 s / 10 s before LP2 lets you back in after a death
+//   EnemyAggression Normal | Calm | Very calm  one attack start in 2.5 / 6 s for all enemies together
+//   VsEnergy     Normal | Half | Free         what a Vital Suit of yours spends (detour in lp1\lp1_teng.cpp)
+//   HoverTime    Normal | Long | Very long    x2 / x4 on the time a Vital Suit of yours can hover
 #include "lpc.h"
 #include "mods.h"
 #include "lp2_locks.h"
@@ -37,7 +41,7 @@ template <class T> bool Wr(void* p, T v) {
 }
 
 // ---------------------------------------------------------------- the rules
-enum { rSenses, rSpeed, rDamage, rSize, rWeak, rAmmo, rRate, rBlast, rArmor, rGravity, rSteal, rN };
+enum { rSenses, rSpeed, rDamage, rSize, rWeak, rAmmo, rRate, rBlast, rArmor, rGravity, rSteal, rRespawn, rAggro, rVsEnergy, rHover, rN };
 struct Rule { const char* key; const char* names[3]; float f[3]; };
 const Rule kRule[rN] = {
     {"EnemySenses", {"Normal", "Dull", "Sharp"}, {1.f, 0.5f, 2.f}},
@@ -51,6 +55,10 @@ const Rule kRule[rN] = {
     {"VsArmor", {"Normal", "Sturdy", "Fragile"}, {1.f, 0.5f, 2.f}},
     {"Gravity", {"Normal", "Low", "Moon"}, {1.f, 0.6f, 0.35f}},
     {"LifeSteal", {"Off", "On", nullptr}, {0.f, 0.05f, 0.f}},
+    {"RespawnTime", {"Normal", "Fast", "Slow"}, {0.f, 1.f, 10.f}},   // seconds; 0 = LP2's own (3 s, some versus rules 10 s)
+    {"EnemyAggression", {"Normal", "Calm", "Very calm"}, {0.f, 2.5f, 6.f}},   // seconds between two attack starts
+    {"VsEnergy", {"Normal", "Half", "Free"}, {1.f, 0.5f, 0.f}},
+    {"HoverTime", {"Normal", "Long", "Very long"}, {1.f, 2.f, 4.f}},
 };
 std::atomic<float> g_f[rN];
 std::atomic<int> g_opt[rN];
@@ -362,11 +370,91 @@ bool ModsBottomless(const void* weapon) {
     return Rd((const u8*)weapon + 0x24, &holder) && Side(holder) == 1;
 }
 
+// ---------------------------------------------------------------- enemy aggression
+// Enemies ask before they start an attack (think condition 0x40000008, 0x0098A3F0; lp1_attackwin.cpp has the hook). The
+// game lets most asks through (measured with 8 Dongos: 23 of 26 in 20 s, on LP1 stages 19 of 33), so granting every one
+// changes nothing you would notice (20): there is no "more aggressive" here. Calm / Very calm: one start in 2.5 / 6 s of
+// game time, for all enemies together. 0 = the game's own rule answers.
+long g_asks, g_asksYes;
+float g_calm;   // game frames (1/29.97 s) until the next start
+int AttackAsk() {
+    float f = F(rAggro);
+    if (f == 0.f) return 0;
+    InterlockedIncrement(&g_asks);
+    if (g_calm > 0.f) return -1;
+    g_calm = f * 29.97f;
+    InterlockedIncrement(&g_asksYes);
+    return 1;
+}
+void CalmTick() {
+    u8* m = nullptr;
+    float dt = 0.f;
+    if (g_calm > 0.f && Rd((void*)0x018D08AC, &m) && m && Rd(m + 0x14810, &dt) && dt >= 0.f && dt < 10.f) g_calm -= dt;   // mTrueDeltaTime
+}
+
+// ---------------------------------------------------------------- Vital Suit energy, hover time
+bool MySuit(u8* u) {
+    u8 cat = 0;
+    return u && Rd(u + kCat, &cat) && cat == 2 && Side(u) == 1;
+}
+float g_vsSaved;
+long g_vsSpends;
+// Called by lp1_teng.cpp's detour of uCharacterBase::addEnergy 0x009C3AC0 with the caller's address. Only what the suit
+// itself spends: suit code, its weapons' costs, its brain and LP2's per-frame update; not T-ENG lost to hits or taken by
+// traps and machines.
+float VsSpend(u8* u, uintptr_t from, float d) {
+    float f = F(rVsEnergy);
+    if (f == 1.f || !(d < 0.f)) return d;
+    bool own = (from >= 0x00B20000 && from < 0x00BA0000) || (from >= 0x00C78000 && from < 0x00C7B000) ||
+               (from >= 0x009447C0 && from < 0x00946000) || (from >= 0x009C3CA0 && from < 0x009C4020) ||
+               (from >= 0x01001F80 && from < 0x01002200);
+    if (!own || !MySuit(u)) return d;
+    g_vsSaved += d * (f - 1.f);
+    InterlockedIncrement(&g_vsSpends);
+    return d * f;
+}
+// The time a suit's model can hover (thiscall, float, plain RET), copied to +0x23E0 at the start of a hover and counted
+// down: 0x00B23100 initHoveringTimeTbl (jump again in the air: VS00 3 s, VS03 / VS04 4 s, 0 = cannot; the function map
+// calls it getHoverSpeed) and 0x00B23280 initHoverTimeTbl (uVitalSuit::vfunc_362 0x00B30020).
+using HoverTime_t = float(__fastcall*)(u8*);
+HoverTime_t oHover, oHovering;
+float g_hoverWas, g_hoverNow;
+float HoverFor(u8* u, float t) {
+    float f = F(rHover);
+    if (Side(u) != 1) return t;
+    g_hoverWas = t;
+    if (f != 1.f) t *= f;
+    g_hoverNow = t;
+    return t;
+}
+float __fastcall hkHover(u8* u) { return HoverFor(u, oHover(u)); }
+float __fastcall hkHovering(u8* u) { return HoverFor(u, oHovering(u)); }
+
+// ---------------------------------------------------------------- respawn time
+// uCtrlPlayer::vfunc_17 0x008FF650 (thiscall, no arguments, RET): your death, step +0x19 0 -> 1 sets the shortest wait
+// +0x100 (ticks of 1/29.97 s, counts down on the true frame time) and the forced respawn +0xFC (33 s).
+using Reborn_t = void(__fastcall*)(u8*);
+Reborn_t oReborn;
+long g_reborns;
+float g_rebornWas, g_rebornNow;
+void __fastcall hkReborn(u8* c) {
+    u8 s0 = c[0x19];
+    oReborn(c);
+    if (s0 != 0 || c[0x19] != 1) return;
+    float* w = (float*)(c + 0x100);
+    g_rebornWas = *w / 29.97f;
+    float sec = F(rRespawn);
+    if (sec > 0.f && *w < 100000.f) *w = sec * 29.97f;   // (1,080,000 ticks: a versus rule's "no respawn", kept)
+    g_rebornNow = *w / 29.97f;
+    InterlockedIncrement(&g_reborns);
+}
+
 void ModsFrame() {
     if (!g_installed) return;
     ReadRules();
     g_demo = ui::CutsceneActive();
     SizeFrame();
+    CalmTick();
 }
 
 void ModsInstall() {
@@ -385,14 +473,22 @@ void ModsInstall() {
     HookCode((void*)0x00C7A790, (void*)hkTick, (void**)&oTick, "uWeapon::tickTimer 0x00C7A790 (FIRE RATE)");
     HookCode((void*)0x00E2B110, (void*)hkBlastInit, (void**)&oBlastInit, "uShellA3::init 0x00E2B110 (BLAST SIZE)");
     HookCode((void*)0x00F7BED0, (void*)hkJump, (void**)&oJump, "cJump::update 0x00F7BED0 (GRAVITY)");
+    HookCode((void*)0x008FF650, (void*)hkReborn, (void**)&oReborn, "uCtrlPlayer death / respawn 0x008FF650 (RESPAWN TIME)");
+    HookCode((void*)0x00B23280, (void*)hkHover, (void**)&oHover, "uVitalSuit hover time 0x00B23280 (HOVER TIME)");
+    HookCode((void*)0x00B23100, (void*)hkHovering, (void**)&oHovering, "uVitalSuit hovering time 0x00B23100 (HOVER TIME)");
     g_installed = true;
-    Log("mods: gameplay modifiers installed (11 host rules, all Normal unless [Rules] says otherwise)");
+    Log("mods: gameplay modifiers installed (15 host rules, all Normal unless [Rules] says otherwise)");
 }
+
+int ModsAttackAsk() { return AttackAsk(); }
+void ModsAttackAnswer(bool yes) { InterlockedIncrement(&g_asks); if (yes) InterlockedIncrement(&g_asksYes); }
+float ModsVsSpend(void* unit, uintptr_t from, float amount) { return VsSpend((u8*)unit, from, amount); }
+float ModsVsEnergy() { return F(rVsEnergy); }
 
 bool ModsDoorGet(const char* n, double* v) {
     if (strncmp(n, "mods.", 5)) return false;
     n += 5;
-    static const char* const kOpt[rN] = {"senses", "speed", "damage", "size", "weak", "ammo", "rate", "blast", "armor", "gravity", "steal"};
+    static const char* const kOpt[rN] = {"senses", "speed", "damage", "size", "weak", "ammo", "rate", "blast", "armor", "gravity", "steal", "respawn", "aggro", "vsEnergy", "hover"};
     for (int r = 0; r < rN; r++) if (!strcmp(n, kOpt[r])) { *v = g_opt[r]; return true; }
     if (!strcmp(n, "hitsEnemy")) { *v = g_dmgEnemy; return true; }
     if (!strcmp(n, "hitsArmor")) { *v = g_dmgArmor; return true; }
@@ -407,6 +503,15 @@ bool ModsDoorGet(const char* n, double* v) {
     if (!strcmp(n, "blastWas")) { *v = g_blastWas; return true; }
     if (!strcmp(n, "blastNow")) { *v = g_blastNow; return true; }
     if (!strcmp(n, "gravityCalls")) { *v = g_jumps; return true; }
+    if (!strcmp(n, "vsSaved")) { *v = g_vsSaved; return true; }
+    if (!strcmp(n, "vsSpends")) { *v = g_vsSpends; return true; }
+    if (!strcmp(n, "hoverWas")) { *v = g_hoverWas; return true; }
+    if (!strcmp(n, "hoverNow")) { *v = g_hoverNow; return true; }
+    if (!strcmp(n, "asks")) { *v = g_asks; return true; }
+    if (!strcmp(n, "asksYes")) { *v = g_asksYes; return true; }
+    if (!strcmp(n, "respawns")) { *v = g_reborns; return true; }
+    if (!strcmp(n, "respawnWas")) { *v = g_rebornWas; return true; }
+    if (!strcmp(n, "respawnNow")) { *v = g_rebornNow; return true; }
     if (!strcmp(n, "sized")) { *v = g_sizedNow; return true; }
     return false;
 }

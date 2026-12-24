@@ -185,6 +185,10 @@ void __fastcall hkEject(u8* w) {
 
 }  // namespace
 
+// Turbo3 2026-12-23: cases made since the start (door `mission tough throw`: cases_made). The door's unit_spawned events
+// miss some: a case is freed and the next one gets its address before the door's next scan (91 of 100 seen)
+long Lp1CasingsMade() { return g_spawned; }
+
 void Lp1CasingsInstall() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_on = GetPrivateProfileIntW(L"LP1Test", L"Lp1Casings", 1, ini.c_str());

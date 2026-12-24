@@ -34,6 +34,7 @@ static bool SwitchSet(const char* name, bool use, char* before, int beforeLen, c
 static void* CameraIfFresh() { return rb::CameraIfFresh(); }
 static void* CameraAny() { return rb::Camera(); }
 static void LogCameraState() { rb::LogCameraState(); }
+static void NoteFrame() { rb::NoteFrame(); }   // Turbo3 2026-12-23
 static void LoadFeel() { feel::LoadSettings(); }
 
 struct Sym { const char* name; void* fn; };
@@ -52,6 +53,7 @@ static const Sym kSyms[] = {
     {"rb::CameraIfFresh", (void*)&CameraIfFresh},
     {"rb::Camera", (void*)&CameraAny},
     {"rb::LogCameraState", (void*)&LogCameraState},
+    {"rb::NoteFrame", (void*)&NoteFrame},
     {"rb::SwitchList", (void*)&SwitchList},
     {"rb::SwitchSet", (void*)&SwitchSet},
     {"feel::LoadSettings", (void*)&LoadFeel},

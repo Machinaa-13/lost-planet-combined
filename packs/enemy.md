@@ -5,15 +5,15 @@ Full list: `enemy.csv`. Decompiles of these functions from the main Ghidra proje
 
 | | |
 |---|---|
-| Functions | 5325 (high 4694, medium 21, low 610) |
-| With a real name | 4476 |
-| Code size | 1428.6 KB |
+| Functions | 5326 (high 4801, medium 19, low 506) |
+| With a real name | 4627 |
+| Code size | 1428.5 KB |
 | Engine manual | `notes\engine\units-and-characters.md` |
 | Our DLL touches | 77 functions (34 hooked) |
 
 ## Classes (470)
 
-`uAkC0` (163), `uAk00` (100), `uAk18` (90), `uAk60` (86), `uAkrid` (85), `uAk0B` (83), `uAkC7` (83), `uAk0A` (74), `uAk6c` (73), `uAkC4` (70), `uAk13` (66), `uAk09` (64), `uAk12` (61), `uAk08` (59), `uAkD0` (58), `uAk11` (55), `uAk70` (50), `uAk64` (50), `uAk67` (50), `cThinkEmHm40` (49), `uAk09_dmc` (49), `uAk6b` (49), `uHm40` (48), `uAk61` (47), `uAk01` (43), `uAk02` (42), `uAk05` (41), `uAk62` (39), `uAk15` (37), `uAkC6` (36), `uAk63` (35), `uHmGenerator` (33), `uAk68` (32), `uAk0f` (31), `cThinkEmVs00` (30), `uAk20` (30), `uAkC1` (29), `cThinkEmAkC0` (27), `uAk0E` (27), `cThinkEmAk00` (25), `cThinkEmAk08` (25), `cThinkEmAk0A` (24), `cThinkEmAk0B` (24), `uAkD6` (23), `cThinkEmAk64` (22), `cThinkEmAk61` (21), `cThinkEmVsCE` (21), `uAk04` (21), `uAk08::Fly` (20), `uAk0D` (20), `cThinkEmVs03` (19), `uAk40` (19), `cThinkEmAk60` (18), `cThinkEmAk12` (17), `cThinkEmAk18` (17), `cThinkEmAk63` (17), `cThinkEmAkC7` (17), `cThinkEmVs32` (17), `uAk30` (17), `cThinkEmAk09` (16), `cThinkEmAk67` (16), `uHm41` (16), `cThinkEmAk15` (15), `cThinkEmAkC4` (15), `uHm00` (15), `cThinkEmVsC9` (14), `cThinkEmVsD0` (14), `cThinkEmVsE0` (14), `cThinkEmAk09_dmc` (14), `uAk16` (14), `uAk14` (14), `uHm05` (14), `uCtrlEnemy` (13), `cThinkEmAkD0` (13), `cThinkEmHm05` (13), `cThinkEmVs42` (13), `uAk21` (13), `uAkD3` (13), `uHm04` (13), `cThinkEmAk01` (12), `cThinkEmVs05` (12), `cThinkEmVs06` (12), `cThinkEmVsC6` (12), `uAk31` (12), `cThinkEmAkC6` (11), `cThinkEmVs30` (11), `cThinkEmVsD5` (11), `cThinkEmAk05` (10), `cThinkEmAk62` (10), `cThinkEmAkD6` (10), `cThinkEmVs31` (10), `uAk01EventModel` (9), `uHmGeneratorControl` (9), `cThinkEmAk02` (9), `cThinkEmAk68` (9), `cThinkEmAk0D` (9), `cThinkEmAk11` (9), `cThinkEmAk13` (9), `cThinkEmAk14` (9), `cThinkEmAk6C` (9), `cThinkEmVs01` (9), `cThinkEmVs41` (9), `uAk66` (9), `uAkF1` (9), `uAkC8` (9), `cThinkEmAk0E` (8), `cThinkEmAk0F` (8), `cThinkEmVs04` (8), `cThinkEmVs40` (8), `cThinkEmVsF0` (8), `uAk6d` (8), `uAk25` (8), `uAk17` (8), `uAk24` (8), `uAkC5` (8), `cThinkEmAk04` (7), `cThinkEmAk6B` (7), `cThinkEmVs33` (7), `cThinkEmVsCB` (7), `cThinkEmVsD4` (7), `cThinkEmVsD7` (7), `uAk00::Antenna` (7), `uAk1C` (7), `uAk1E` (7), `uAkD4` (7), `uAkD7` (7), `uAkDC` (7), `cThinkEmAk40` (6), `cThinkEmAk20` (6), `cThinkEmAk30` (6), `cThinkEmAkC5` (6), `cThinkEmVs34` (6), `cThinkEmVsC3` (6), `cThinkEmVsD6` (6), `uAk80` (6), `uAk96` (6), `uAk76` (6), `uAk97` (6), `uAk8f` (6), `uAk1d` (6), `uAk9d` (6), `uAk22` (6), `uAk27` (6), `uAk94` (6), `uHm20` (6), `uHm21` (6), `uHm22` (6), `uHm23` (6), `uHm24` (6), `uHm25` (6) ... and 320 more
+`uAkC0` (172), `uAk00` (104), `uAk18` (93), `uAk0B` (91), `uAk60` (91), `uAkC7` (88), `uAkrid` (85), `uAk6c` (82), `uAk0A` (81), `uAkC4` (76), `uAk13` (66), `uAk09` (65), `uAk12` (65), `uAk08` (59), `uAkD0` (59), `uAk11` (58), `uAk67` (54), `uAk64` (53), `uAk09_dmc` (51), `uAk70` (51), `uAk61` (51), `cThinkEmHm40` (50), `uAk6b` (49), `uHm40` (48), `uAk01` (44), `uAk02` (43), `uAk05` (43), `uAk62` (41), `uAk15` (38), `uAk63` (37), `uAkC6` (37), `uHmGenerator` (33), `uAk68` (32), `uAk0f` (31), `cThinkEmAkC0` (30), `cThinkEmVs00` (30), `uAk20` (30), `uAkC1` (30), `uAk0E` (27), `cThinkEmAk00` (25), `cThinkEmAk08` (25), `cThinkEmAk0A` (24), `cThinkEmAk0B` (24), `uAkD6` (24), `cThinkEmVsCE` (23), `cThinkEmAk64` (22), `cThinkEmAk61` (21), `uAk04` (21), `uAk08::Fly` (21), `uAk0D` (20), `cThinkEmVs03` (19), `cThinkEmVs32` (19), `uAk40` (19), `uAk30` (19), `cThinkEmAk12` (18), `cThinkEmAk60` (18), `cThinkEmAk63` (18), `cThinkEmAk18` (17), `cThinkEmAkC7` (17), `cThinkEmAk09` (16), `cThinkEmAk67` (16), `uHm05` (16), `uHm41` (16), `cThinkEmAk15` (15), `cThinkEmAkC4` (15), `uHm00` (15), `cThinkEmVsC9` (14), `cThinkEmVsD0` (14), `cThinkEmVsE0` (14), `cThinkEmAk09_dmc` (14), `uAk16` (14), `uAk14` (14), `uCtrlEnemy` (13), `cThinkEmAkD0` (13), `cThinkEmHm05` (13), `cThinkEmVs42` (13), `uAk21` (13), `uAk31` (13), `uAkD3` (13), `uHm04` (13), `cThinkEmAk01` (12), `cThinkEmVs05` (12), `cThinkEmVs06` (12), `cThinkEmVsC6` (12), `cThinkEmAkC6` (11), `cThinkEmVs30` (11), `cThinkEmVsD5` (11), `cThinkEmAk05` (10), `cThinkEmAk62` (10), `cThinkEmAkD6` (10), `cThinkEmVs31` (10), `uAk01EventModel` (9), `uHmGeneratorControl` (9), `cThinkEmAk02` (9), `cThinkEmAk68` (9), `cThinkEmAk0D` (9), `cThinkEmAk11` (9), `cThinkEmAk13` (9), `cThinkEmAk14` (9), `cThinkEmAk6C` (9), `cThinkEmVs01` (9), `cThinkEmVs41` (9), `uAk66` (9), `uAkF1` (9), `uAkC8` (9), `cThinkEmAk0E` (8), `cThinkEmAk0F` (8), `cThinkEmVs04` (8), `cThinkEmVs40` (8), `cThinkEmVsF0` (8), `uAk6d` (8), `uAk25` (8), `uAk17` (8), `uAk24` (8), `uAkC5` (8), `cThinkEmAk04` (7), `cThinkEmAk6B` (7), `cThinkEmVs33` (7), `cThinkEmVsCB` (7), `cThinkEmVsD4` (7), `cThinkEmVsD7` (7), `uAk00::Antenna` (7), `uAk1C` (7), `uAk1E` (7), `uAkD4` (7), `uAkD7` (7), `uAkDC` (7), `cThinkEmAk40` (6), `cThinkEmAk20` (6), `cThinkEmAk30` (6), `cThinkEmAkC5` (6), `cThinkEmVs34` (6), `cThinkEmVsC3` (6), `cThinkEmVsD6` (6), `uAk80` (6), `uAk96` (6), `uAk76` (6), `uAk97` (6), `uAk8f` (6), `uAk1d` (6), `uAk9d` (6), `uAk22` (6), `uAk27` (6), `uAk94` (6), `uHm20` (6), `uHm21` (6), `uHm22` (6), `uHm23` (6), `uHm24` (6), `uHm25` (6) ... and 320 more
 
 ## Already hooked / called by our DLL
 
@@ -132,6 +132,7 @@ From `rebuild\hooks.csv`:
 | `0x00b14a90` | `uAkrid::setGlowTable` | 28 | 91 | high |
 | `0x00b166f0` | `uAkrid::partHitEffect` | 26 | 583 | high |
 | `0x00b16320` | `uAkrid::setMaterialGlow` | 25 | 152 | high |
+| `0x00b16640` | `uAkrid::vfunc_96_actMode4` | 25 | 163 | high |
 | `0x00a8d1a0` | `uAk60::setBodyMode` | 23 | 355 | high |
 | `0x00a877c0` | `uAk60::holdSpeed` | 21 | 111 | high |
 | `0x00a7bb40` | `uAk18::startFlyPath` | 20 | 173 | high |
@@ -148,37 +149,36 @@ From `rebuild\hooks.csv`:
 | `0x00b15180` | `uAkrid::rollRandomSize` | 13 | 473 | high |
 | `0x00ab0490` | `uAk6c::setMotion` | 12 | 189 | high |
 | `0x009b5e20` | `uCharacterBase::moveForward` | 12 | 149 | low |
-| `0x00b15090` | `uCharacterBase::isFrozenOrBreaking` | 12 | 58 | low |
 
 ## Biggest functions without a real name (start here)
 
 | address | name | size | callers | evidence |
 |---|---|---|---|---|
 | `0x00abe0a0` | `FUN_00abe0a0` | 7116 | 1 | job 02: all 1 callers are Enemy |
-| `0x009f6420` | `FUN_009f6420` | 3346 | 5 | job 02: all 5 callers are Enemy |
 | `0x009f74b0` | `FUN_009f74b0` | 3219 | 5 | job 02: all 5 callers are Enemy |
 | `0x00ac1dc0` | `FUN_00ac1dc0` | 2536 | 1 | job 02: all 1 callers are Enemy |
-| `0x00ad3350` | `FUN_00ad3350` | 2485 | 1 | job 02: all 1 callers are Enemy |
-| `0x00985150` | `FUN_00985150` | 2349 | 1 | job 02: all 1 callers are Enemy |
-| `0x00a54e60` | `FUN_00a54e60` | 2291 | 1 | job 02: all 1 callers are Enemy |
-| `0x00ad13c0` | `FUN_00ad13c0` | 2247 | 1 | job 02: all 1 callers are Enemy |
-| `0x00ad9150` | `FUN_00ad9150` | 2218 | 1 | job 02: all 1 callers are Enemy |
-| `0x00aa6ac0` | `FUN_00aa6ac0` | 2132 | 1 | job 02: all 1 callers are Enemy |
-| `0x00a3c350` | `FUN_00a3c350` | 2021 | 8 | job 02: all 8 callers are Enemy |
-| `0x00a545a0` | `uAk11::vfunc_339` | 1978 | 0 | class uAk11 (subsystem_classes.csv) |
 | `0x00ac3570` | `FUN_00ac3570` | 1887 | 2 | all 2 callers are Enemy |
-| `0x00af0260` | `uAkC4::vfunc_466` | 1860 | 0 | class uAkC4 (subsystem_classes.csv) |
-| `0x00a10560` | `FUN_00a10560` | 1827 | 1 | job 02: all 1 callers are Enemy |
-| `0x00b031c0` | `FUN_00b031c0` | 1824 | 1 | job 02: all 1 callers are Enemy |
-| `0x00aac5a0` | `FUN_00aac5a0` | 1818 | 1 | job 02: all 1 callers are Enemy |
-| `0x00b14220` | `FUN_00b14220` | 1753 | 1 | job 02: all 1 callers are Enemy |
-| `0x00a91c80` | `FUN_00a91c80` | 1724 | 1 | job 02: all 1 callers are Enemy |
-| `0x00a7d680` | `uAk18::vfunc_489` | 1708 | 0 | class uAk18 (subsystem_classes.csv) |
+| `0x00ac0740` | `FUN_00ac0740` | 1518 | 1 | job 02: all 1 callers are Enemy |
+| `0x00a07070` | `FUN_00a07070` | 1456 | 1 | job 02: all 1 callers are Enemy |
+| `0x004c3530` | `FUN_004c3530` | 1303 | 1 | job 02: all 1 callers are Enemy |
+| `0x00ad7c90` | `FUN_00ad7c90` | 1150 | 2 | job 02: all 2 callers are Enemy |
+| `0x00a39e40` | `FUN_00a39e40` | 1132 | 1 | job 02: all 1 callers are Enemy |
+| `0x00acf330` | `FUN_00acf330` | 1129 | 2 | all 2 callers are Enemy |
+| `0x00aa76e0` | `FUN_00aa76e0` | 1090 | 1 | job 02: all 1 callers are Enemy |
+| `0x00a2af00` | `FUN_00a2af00` | 1052 | 2 | job 02: all 2 callers are Enemy |
+| `0x00a4d260` | `FUN_00a4d260` | 1006 | 1 | job 02: all 1 callers are Enemy |
+| `0x00b01dc0` | `FUN_00b01dc0` | 996 | 1 | job 02: all 1 callers are Enemy |
+| `0x00a90920` | `FUN_00a90920` | 953 | 1 | job 02: all 1 callers are Enemy |
+| `0x00aa7b40` | `FUN_00aa7b40` | 810 | 1 | job 02: all 1 callers are Enemy |
+| `0x00a100a0` | `FUN_00a100a0` | 740 | 0 | all 2 callees are Enemy |
+| `0x00a8da00` | `FUN_00a8da00` | 728 | 1 | job 02: all 1 callers are Enemy |
+| `0x00a74070` | `FUN_00a74070` | 665 | 1 | job 02: all 1 callers are Enemy |
+| `0x00a89db0` | `FUN_00a89db0` | 663 | 1 | job 02: all 1 callers are Enemy |
 
 ## Open questions
 
 - (units-and-characters.md) Which flag says "AI partner" vs "remote human" on a party character (no AI flag found on `uCtrlPlayer` yet).
 - (units-and-characters.md) Many hundreds of uHuman / uVitalSuit step functions are only known by slot.
 - (units-and-characters.md) Motion events groups 1–3; the 0x40/0x20/0x10000000 cancel meanings.
-- 610 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 506 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.

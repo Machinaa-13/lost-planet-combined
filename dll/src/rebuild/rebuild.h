@@ -39,7 +39,8 @@ void InstallAll();                  // after MinHook init: read LPC.ini, hook ev
 const char* Situation();            // "foot", "aim", "vs" (+ camera mode), "menu"
 void NoteCamera(void* uCtrlCamera); // the update hook records the active gameplay camera
 void* Camera();
-void* CameraIfFresh();              // Camera() if the camera update ran in the last 0.5 s (else null: not in gameplay)
+void NoteFrame();                  // once per game frame (dev\warp.cpp hkAreaMove)
+void* CameraIfFresh();              // Camera() if the camera update ran in the last 0.5 s or 2 game frames (else null: not in gameplay)
 void LogCameraState();
 
 // dev door (src\door): list and switch rebuilt functions live (call on the game thread at the safe point)

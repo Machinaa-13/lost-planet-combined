@@ -17,6 +17,7 @@ namespace ui { bool ThemeDoorGet(const char* name, double* v); bool ThemeDoorSet
 #include "../dev/bgcopy.h"   // Gate 2026-11-06: background copies (input.*)
 #include "../lp1/lp1_difficulty.h"  // Diff1 2026-12-09: lp1.diff* fields
 #include "../lp1/lp1_attackwin.h"  // AttackWin 2026-12-23: lp1.attack* fields
+#include "../lp1/lp1_enemylife.h"  // EnemyLife 2026-12-23: lp1.enemyLife* fields
 #include "../lp1/lp1_demo.h"        // Diff3 2026-12-22: lp1.demoSkip* (cut-scene skip keys, test input)
 #include "../lp1/lp1_hints.h"  // Hint 2026-11-24: lp1.hint*
 #include "../ui/ui.h"          // Hint 2026-11-24: ui.capturing
@@ -122,6 +123,12 @@ bool GetUiPaused(double* v) { return IngameDoorGet("paused", v); }
 bool GetUiKills(double* v) { return IngameDoorGet("kills", v); }
 bool GetUiDeaths(double* v) { return IngameDoorGet("deaths", v); }
 bool GetUiPartnerKills(double* v) { return IngameDoorGet("partnerKills", v); }
+bool GetAreaExitSafe(double* v) { return AreaExitDoorGet("safe", v); }   // Cine14 2026-12-23: areaexit.cpp
+bool GetAreaExits(double* v) { return AreaExitDoorGet("exits", v); }
+bool GetAreaExitStale(double* v) { return AreaExitDoorGet("stale", v); }
+bool GetAreaExitReused(double* v) { return AreaExitDoorGet("reused", v); }
+bool GetAreaExitPoison(double* v) { return AreaExitDoorGet("poison", v); }
+bool GetAreaExitPoisoned(double* v) { return AreaExitDoorGet("poisoned", v); }
 bool GetUiHint(double* v) { return IngameDoorGet("hint", v); }
 bool SetUiHint(double v) { return IngameDoorSet("hint", v); }
 bool GetUiFailed(double* v) { return IngameDoorGet("failed", v); }
@@ -252,6 +259,9 @@ bool GetLp1AttackGranted(double* v) { *v = (double)Lp1AttackWinCount(1, -1); ret
 bool GetLp1AttackDenied(double* v) { *v = (double)Lp1AttackWinCount(2, -1); return true; }
 bool GetLp1AttackClosed(double* v) { *v = (double)Lp1AttackWinCount(3, -1); return true; }
 bool GetLp1AttackGranted1(double* v) { *v = (double)Lp1AttackWinCount(1, 1); return true; }
+bool GetLp1EnemyLifeOn(double* v) { *v = Lp1EnemyLifeOn(); return true; }
+bool SetLp1EnemyLifeOn(double v) { Lp1EnemyLifeSetOn(v != 0); return true; }
+bool GetLp1EnemyLifeUnits(double* v) { *v = (double)Lp1EnemyLifeUnits(); return true; }
 bool GetLp1DiffLevel(double* v) { return Lp1DifficultyDoorGet("level", v); }
 bool GetLp1DiffFactor(double* v) { return Lp1DifficultyDoorGet("factor", v); }
 bool GetLp1DiffScaled(double* v) { return Lp1DifficultyDoorGet("scaled", v); }
@@ -365,6 +375,8 @@ TENGF(hitLoss) TENGF(hitDrains)   // Diff2 2026-12-10
 MODSF(senses) MODSF(speed) MODSF(damage) MODSF(size) MODSF(weak) MODSF(ammo) MODSF(rate) MODSF(blast)
 MODSF(armor) MODSF(gravity) MODSF(steal) MODSF(hitsEnemy) MODSF(hitsArmor) MODSF(hitsWeak) MODSF(lastFactor) MODSF(lastShape)
 MODSF(stolen) MODSF(speedUnits) MODSF(speedOwn) MODSF(rateTicks) MODSF(blasts) MODSF(blastWas) MODSF(blastNow) MODSF(gravityCalls) MODSF(sized)
+MODSF(respawn) MODSF(respawns) MODSF(respawnWas) MODSF(respawnNow) MODSF(aggro) MODSF(asks) MODSF(asksYes)
+MODSF(vsEnergy) MODSF(vsSpends) MODSF(vsSaved) MODSF(hover) MODSF(hoverWas) MODSF(hoverNow)
 #undef MODSF
 #define MCF(n) bool GetMc_##n(double* v) { return MouseClipDoorGet(#n, v); }
 MCF(confine) MCF(simulateActive) MCF(simulateLoss) MCF(clipTest) MCF(clipMode) MCF(clipHeld) MCF(clipOurs) MCF(clipBy)
@@ -529,7 +541,7 @@ const Field kFields[] = {
     {"lp1cam.posDist", "feel", FEEL(lp1CamParam[1]), T::F32, 0, 0, false, "camera", "PosDist the LP1 style set last (cm)"},
     {"lp1cam.centerOfsY", "feel", FEEL(lp1CamParam[4]), T::F32, 0, 0, false, "camera", "CenterOfsY the LP1 style set last (cm)"},
     {"lp1cam.dbg", "feel", FEEL(lp1CamDbg), T::U8, 0, 255, true, "camera", "LP1 camera style test switches: 1 no FOV write, 2 no parameters, 4 no pitch limits, 8 no sight move, 16 game's blends run"},
-    {"dev.keys2", "feel", FEEL(devKeys2), T::U8, 0, 255, true, "player", "test input: more keys for LP2's key map: 1 = Z (zoom in / aim), 2 = Space (jump), 4 = V (dash)"},
+    {"dev.keys2", "feel", FEEL(devKeys2), T::U8, 0, 255, true, "player", "test input: more keys for LP2's key map: 1 = Z (zoom in / aim), 2 = Space (jump), 4 = V (dash), 8 / 16 = left / right mouse button"},
     {"fp.eyeRel", "feel", FEEL(fpEyeRel), T::Vec3, 0, 0, false, "camera", "steady eye - your position, body frame (right, up, forward), cm"},
     {"fp.headRel", "feel", FEEL(fpHeadRel), T::Vec3, 0, 0, false, "camera", "head joint - your position, body frame (right, up, forward), cm"},
     {"fp.near", "feel", FEEL(fpNearNow), T::F32, 0, 0, false, "camera", "near plane in use in first person, cm"},
@@ -578,6 +590,19 @@ const Field kFields[] = {
     {"mods.blastNow", nullptr, 0, T::Fn, 0, 0, false, "player", "the last explosion: radius in force", GetMods_blastNow, NoSet},
     {"mods.gravityCalls", nullptr, 0, T::Fn, 0, 0, false, "player", "jump steps GRAVITY changed", GetMods_gravityCalls, NoSet},
     {"mods.sized", nullptr, 0, T::Fn, 0, 0, false, "player", "living Akrid AKRID SIZE has changed", GetMods_sized, NoSet},
+    {"mods.respawn", nullptr, 0, T::Fn, 0, 0, false, "player", "RESPAWN TIME in force: 0 Normal 1 Fast 2 Slow", GetMods_respawn, NoSet},
+    {"mods.respawns", nullptr, 0, T::Fn, 0, 0, false, "player", "deaths that wait for LP2's respawn", GetMods_respawns, NoSet},
+    {"mods.respawnWas", nullptr, 0, T::Fn, 0, 0, false, "player", "the last one: LP2's shortest wait, seconds", GetMods_respawnWas, NoSet},
+    {"mods.respawnNow", nullptr, 0, T::Fn, 0, 0, false, "player", "the last one: the wait in force, seconds", GetMods_respawnNow, NoSet},
+    {"mods.aggro", nullptr, 0, T::Fn, 0, 0, false, "player", "ENEMY AGGRESSION in force: 0 Normal 1 Calm 2 Very calm", GetMods_aggro, NoSet},
+    {"mods.asks", nullptr, 0, T::Fn, 0, 0, false, "player", "attack starts enemies asked for", GetMods_asks, NoSet},
+    {"mods.asksYes", nullptr, 0, T::Fn, 0, 0, false, "player", "of these, granted", GetMods_asksYes, NoSet},
+    {"mods.vsEnergy", nullptr, 0, T::Fn, 0, 0, false, "player", "VS ENERGY in force: 0 Normal 1 Half 2 Free", GetMods_vsEnergy, NoSet},
+    {"mods.vsSpends", nullptr, 0, T::Fn, 0, 0, false, "player", "times a suit of yours spent energy under VS ENERGY", GetMods_vsSpends, NoSet},
+    {"mods.vsSaved", nullptr, 0, T::Fn, 0, 0, false, "player", "energy it saved", GetMods_vsSaved, NoSet},
+    {"mods.hover", nullptr, 0, T::Fn, 0, 0, false, "player", "HOVER TIME in force: 0 Normal 1 Long 2 Very long", GetMods_hover, NoSet},
+    {"mods.hoverWas", nullptr, 0, T::Fn, 0, 0, false, "player", "your suit's last hover: LP2's time, ticks of 1/29.97 s", GetMods_hoverWas, NoSet},
+    {"mods.hoverNow", nullptr, 0, T::Fn, 0, 0, false, "player", "the time in force", GetMods_hoverNow, NoSet},
     {"teng.mode", nullptr, 0, T::Fn, 0, 0, false, "player", "THERMAL ENERGY rule in force: 0 Normal (LP2), 1 LP1 drain, 2 Infinite ([Rules] ThermalEnergy; a co-op guest: the host's)", GetTeng_mode, NoSet},  // Thermal 2026-11-24
     {"teng.fromHost", nullptr, 0, T::Fn, 0, 0, false, "player", "1 = the rule came from the session host (co-op guest)", GetTeng_fromHost, NoSet},  // Thermal 2026-11-24
     {"teng.level", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 difficulty level for the drain (0 Easy .. 3 Extreme, from LP2's difficulty)", GetTeng_level, NoSet},  // Thermal 2026-11-24
@@ -700,6 +725,8 @@ const Field kFields[] = {
     {"lp1.attackGranted1", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 stages: tickets granted, kind 1 (attribute 0x17F77)", GetLp1AttackGranted1, NoSet},
     {"lp1.attackDenied", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 stages: tickets refused, both kinds", GetLp1AttackDenied, NoSet},
     {"lp1.attackClosed", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 stages: refused because the window was in its pause (LP1 rule only)", GetLp1AttackClosed, NoSet},
+    {"lp1.enemyLifeLevel", nullptr, 0, T::Fn, 0, 1, true, "lp1", "LP1 stages: 1 = enemy life x LP1's factor per level (0.7 / 1 / 1.15 / 1.35 of LP2's Normal), 0 = LP2's factors; units made from now on (EnemyLife)", GetLp1EnemyLifeOn, SetLp1EnemyLifeOn},
+    {"lp1.enemyLifeUnits", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 stages: enemy units whose life got LP1's level factor, since the start", GetLp1EnemyLifeUnits, NoSet},
     {"lp1.diffLevel", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 level from LP2's difficulty (0 Easy .. 3 Extreme)", GetLp1DiffLevel, NoSet},
     {"lp1.diffSenseFactor", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 enemy sight / hearing reach factor at this level (0.8 / 1 / 2 / 2)", GetLp1DiffFactor, NoSet},
     {"lp1.diffSenseScaled", nullptr, 0, T::Fn, 0, 0, false, "lp1", "enemy sense ranges / angles scaled by LP1's level so far", GetLp1DiffScaled, NoSet},
@@ -810,6 +837,12 @@ const Field kFields[] = {
     {"ui.kills", nullptr, 0, T::Fn, 0, 0, false, "ui", "your kills this chapter (our counter)", GetUiKills, NoSet},
     {"ui.deaths", nullptr, 0, T::Fn, 0, 0, false, "ui", "your deaths this chapter (our counter)", GetUiDeaths, NoSet},
     {"ui.partnerKills", nullptr, 0, T::Fn, 0, 0, false, "ui", "AI partners' kills this chapter (our counter)", GetUiPartnerKills, NoSet},
+    {"area.exitSafe", nullptr, 0, T::Fn, 0, 1, true, "main", "[General] AreaExitSafe: a deleted area scheduler leaves its owner's list, no call into freed memory (this run only)", GetAreaExitSafe, AreaExitDoorSet},
+    {"area.exits", nullptr, 0, T::Fn, 0, 0, false, "main", "areas left so far (global schedulers deleted)", GetAreaExits, NoSet},
+    {"area.exitStale", nullptr, 0, T::Fn, 0, 0, false, "main", "deleted area schedulers still in their owner's list when it goes (0 with AreaExitSafe, 6 per area without)", GetAreaExitStale, NoSet},
+    {"area.exitReused", nullptr, 0, T::Fn, 0, 0, false, "main", "of those: memory used again and saying alive, LP2 crashes there without AreaExitSafe", GetAreaExitReused, NoSet},
+    {"area.exitPoison", nullptr, 0, T::Fn, 0, 1, true, "main", "TEST: a deleted area scheduler's memory holds the crash's words until its owner is gone; without AreaExitSafe the next area change crashes", GetAreaExitPoison, AreaExitPoisonSet},
+    {"area.exitPoisoned", nullptr, 0, T::Fn, 0, 0, false, "main", "deleted schedulers poisoned so far", GetAreaExitPoisoned, NoSet},
     // Tailor 2026-11-02: loadout & customization (writes need the screen open: custom.open 1 at the title)
     {"custom.open", nullptr, 0, T::Fn, 0, 1, true, "custom", "our loadout screen open (title: menu + room; over the action report: as CHANGE LOADOUT); 0 closes without saving", GetCu_open, SetCu_open},
     {"custom.tab", nullptr, 0, T::Fn, 0, 5, true, "custom", "tab: 0 parts 1 weapons 2 emotes 3 abilities 4 title 5 presets", GetCu_tab, SetCu_tab},

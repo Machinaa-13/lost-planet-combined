@@ -245,6 +245,18 @@ bool MayShow(std::string* why) {
     return true;
 }
 
+// Turbo3 2026-12-23: what holds a waiting page back goes into the log after 2 s, and when it changes (a page that never
+// came left no trace: s223's T-ENG page, LP2c 12-22 17:16 and LP2p 12-23 20:32)
+std::string g_heldWhy;
+double g_heldAt;
+bool g_heldLogged;
+void Held(double now, const std::string& why) {
+    if (why != g_heldWhy) { g_heldWhy = why; g_heldAt = now; g_heldLogged = false; }
+    if (g_heldLogged || now - g_heldAt < 2.0) return;
+    g_heldLogged = true;
+    Lp1MissionLog("hints: LP1 hint page %d waits: %s", g_queue.empty() ? g_cur.page : g_queue.front().page, why.c_str());
+}
+
 void Show(double now) {
     g_curCoop = Coop();
     g_state = Up;
@@ -453,7 +465,9 @@ void Lp1HintsFrame(double now) {
     std::string why;
     switch (g_state.load()) {
         case Idle:
-            if (g_queue.empty() || !MayShow(&why)) break;
+            if (g_queue.empty()) { g_heldWhy.clear(); break; }
+            if (!MayShow(&why)) { Held(now, why); break; }
+            g_heldWhy.clear();
             g_cur = g_queue.front();
             g_queue.pop_front();
             g_delayLeft = g_cur.page >= 0 && g_cur.page < 10 ? g_delay[g_cur.page] : 0.f;
@@ -463,7 +477,8 @@ void Lp1HintsFrame(double now) {
             } else Show(now);
             break;
         case Delay:
-            if (MayShow(&why)) g_delayLeft -= dt;   // LP1 counts game time: not during a cut-scene or the pause menu
+            if (MayShow(&why)) { g_delayLeft -= dt; g_heldWhy.clear(); }
+            else Held(now, why);   // LP1 counts game time: not during a cut-scene or the pause menu
             if (g_delayLeft <= 0.f) Show(now);
             break;
         case Up:

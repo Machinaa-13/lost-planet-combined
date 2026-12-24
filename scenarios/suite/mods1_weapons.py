@@ -20,6 +20,9 @@ def mg(s):
 
 
 def throw(s):
+    """radius of each volume of one thrown grenade's explosion ([] = nothing exploded, never an older one's number)"""
+    M.refill_grenades(s)
+    time.sleep(0.3)
     n0 = s.read("mods.blasts")
     s.write("dev.fire", 2, undo=False)
     time.sleep(0.3)
@@ -27,6 +30,8 @@ def throw(s):
     t0 = time.time()
     while s.read("mods.blasts") == n0 and time.time() - t0 < 8:
         time.sleep(0.05)
+    if s.read("mods.blasts") == n0:
+        return []
     seen = {round(s.read("mods.blastNow"))}
     t0 = time.time()
     while time.time() - t0 < 2:

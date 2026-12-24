@@ -21,7 +21,24 @@ python work\scenarios\run.py work\scenarios\suite\post_tap.py --copy LP2y     on
   `party on` (only what differs is written) and logs one line, `reset: clean (...)` or `reset: set god off, party on`
   (JSON: `"reset"`). A scenario that needs god / notarget / party off still turns them on itself; it can no longer leak
   them into the next scenario (train 2026-11-26: god left on made lp1_partners_rule.py's `mission die` fail). Still add
-  your own cleanups: a single-scenario run, or the last one of a run, isn't followed by a reset.
+  your own cleanups: a single-scenario run, or the last one of a run, isn't followed by a reset. Since 2026-12-23 it also
+  resets infinite T-ENG and the clock (paused, `time scale`, `time speed`).
+- **Game time** (Turbo3 2026-12-23): `GAME_CLOCK = True` in a scenario = normal speed in exact 60 fps steps (`time speed 1
+  step 0.5`); `s.sleep`, `s.sample`, `s.gnow` and the events' `t` then count game time. A busy PC makes it take longer,
+  it can't change what it measures. Use it when you check a time, a speed or a distance.
+
+**What made scenarios fail once and pass on the retry** (Turbo3 2026-12-23; the retry is a fresh copy):
+- *The copy's history.* LP1's hint pages show once per session (`mission flag 1 <n> 0` + `flag 2 <n> 0` forgets one);
+  door counters (`zone_kills`, `cases_made`, `shots` ...) run on: compare with the value at your start; freed heap keeps
+  the last stage's data: read the live unit, don't scan the process.
+- *Wall time.* Not `time.time()` for something that happens in the game: `s.gnow()`, `s.sleep`, or wait for the event.
+- *Reading while the game runs.* The door reads in the middle of a frame: positions of many pieces can be half updated.
+  `s.time("pause")`, then `s.step(n)` and read. Two values that belong together: read the one that changes last first.
+- *`unit_spawned` / `unit_removed` miss units* that get the address of one freed since the last scan (9 of 100 cases).
+  For exact counts take a counter of our DLL.
+- *A stalled PC.* What waits N seconds of game time (hint pages: 3.0 s, dt capped at 0.1 s) takes longer in real time:
+  `s.wait(target, op, value, timeout=20)` for it, never a sleep a little over N. A page that is held back says why in
+  LPC.log (`hints: LP1 hint page 2 waits: <reason>`, after 2 s).
 
 **Opt-in scenarios** (Walker 2026-11-08): a scenario with `OPT_IN = True` (the long walking tests) runs only when
 `--tags` or `--only` picks it (`--tags walk`; the merge gate: `gate.py <Name> --scenarios walk`), never in a plain
