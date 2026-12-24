@@ -11,6 +11,8 @@ static float g_sizes[4];
 // HudScale2 2026-12-24: extra Bahnschrift sizes for scaled HUD text (built with the others, at start) and the factor
 static ImFont* g_big[3];
 static float g_bigSize[3];
+static ImFont* g_tiny[3];   // HudScale2: small sizes for the HUD preview and HUD sizes under 100 % (0.45 / 0.6 / 0.8 x the small font)
+static float g_tinySize[3];
 static float g_textScale = 1.f;
 void SetTextScale(float k) { g_textScale = k > 0.f ? k : 1.f; }
 float TextScale() { return g_textScale; }
@@ -28,6 +30,7 @@ static ImFont* Scaled(Font f, ImFont* own) {
     };
     for (int i = 0; i < 4; i++) see(g_fonts[i], g_sizes[i]);
     for (int i = 0; i < 3; i++) see(g_big[i], g_bigSize[i]);
+    for (int i = 0; i < 3; i++) see(g_tiny[i], g_tinySize[i]);
     return best ? best : biggest ? biggest : own;
 }
 
@@ -204,7 +207,16 @@ void UiAddFonts(float screenH) {
             fc.PixelSnapH = true;
             g_big[i] = io.Fonts->AddFontFromFileTTF(face.c_str(), g_bigSize[i], &fc, io.Fonts->GetGlyphRangesDefault());
         }
+        const float t[3] = {0.45f, 0.6f, 0.8f};
+        for (int i = 0; i < 3; i++) {
+            g_tinySize[i] = floorf(g_sizes[3] * t[i]);
+            if (g_tinySize[i] < 6.f || (i && g_tinySize[i] <= g_tinySize[i - 1])) { g_tinySize[i] = 0.f; continue; }
+            ImFontConfig fc;
+            fc.OversampleH = 2;
+            fc.PixelSnapH = true;
+            g_tiny[i] = io.Fonts->AddFontFromFileTTF(face.c_str(), g_tinySize[i], &fc, io.Fonts->GetGlyphRangesDefault());
+        }
     }
-    Log("ui: fonts %s at %.0f / %.0f / %.0f / %.0f px (HUD sizes %.0f / %.0f / %.0f)", face.empty() ? "(built-in)" : face.c_str(),
-        g_sizes[0], g_sizes[1], g_sizes[2], g_sizes[3], g_bigSize[0], g_bigSize[1], g_bigSize[2]);
+    Log("ui: fonts %s at %.0f / %.0f / %.0f / %.0f px (HUD sizes %.0f / %.0f / %.0f, small %.0f / %.0f / %.0f)", face.empty() ? "(built-in)" : face.c_str(),
+        g_sizes[0], g_sizes[1], g_sizes[2], g_sizes[3], g_bigSize[0], g_bigSize[1], g_bigSize[2], g_tinySize[0], g_tinySize[1], g_tinySize[2]);
 }

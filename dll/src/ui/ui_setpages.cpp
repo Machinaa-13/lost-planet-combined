@@ -235,6 +235,10 @@ const PRow kHud[] = {
      V { OnOff(o, n, IniInt(L"UI", L"NewHud", 0) != 0); },
      S { (void)d; IniWrite(L"UI", L"NewHud", IniInt(L"UI", L"NewHud", 0) ? "0" : "1"); }, nullptr},
     HEADER("LAYOUT"),
+    // HudScale2 2026-12-24 (Chris: "show them how it would look if you change position of this or that")
+    {"EDIT LAYOUT", "Move and size each part of the HUD on the real screen, with sample values. Click or Tab picks a part, "
+                    "drag or arrows move it, the wheel sizes it. Enter saves.", 0,
+     V { Put(o, n, "Open"); }, S { if (d > 0) HudLayoutOpen(); }, nullptr},
     {"HUD SCALE", "Size of the whole HUD. The sizes below are on top of it.", 0, V { sprintf_s(o, n, "%.2fx", IniF(L"UI", L"HudScale", "1.0")); },
      S { char b[16]; sprintf_s(b, "%.2f", Step(IniF(L"UI", L"HudScale", "1.0"), d, 0.05f, 0.5f, 2.5f)); Hud(L"HudScale", b); }, nullptr},
     {"HUD OPACITY", "How solid the HUD is.", 0, V { sprintf_s(o, n, "%.0f%%", IniF(L"UI", L"HudOpacity", "0.95") * 100.f); },
@@ -503,6 +507,37 @@ bool SettingsPagesStep(int d) {
 bool SettingsPagesBusy() { return KeysCapturing(); }
 int SettingsPagesEditRow() { return g_editPage == g_page ? g_edit : -1; }
 
+// HudScale2 2026-12-24 (lead: "what a player really wants to see"): hold F / pad Y while the HUD page shows = the menu
+// goes away and the HUD with the sample values stands over the paused game (main menu: over a dark picture) at its real
+// size, the selected row's part framed. Let go = back to the menu.
+static int g_hudPageFrame = -100, g_peekGroup = -1, g_peekShownFrame = -100;
+static bool g_peeking, g_peekForce;
+bool SettingsPagesOnHud() { return ImGui::GetFrameCount() - g_hudPageFrame <= 2; }
+bool SettingsPagesPeekShown() { return ImGui::GetFrameCount() - g_peekShownFrame <= 2; }
+void SettingsPagesPeekForce(bool on) { g_peekForce = on; }
+bool SettingsPagesPeek(const InputFrame& in) {
+    if (HudLayoutIsOpen()) { g_peeking = false; return true; }   // the layout screen (EDIT LAYOUT) owns the screen
+    bool held = (in.held & NavPeek) || g_peekForce;
+    g_peeking = held && g_page == PHud && g_edit < 0 && (g_peeking || SettingsPagesOnHud());
+    return g_peeking;
+}
+void HudPeekFrame(ImDrawList* dl, float W, float H, float dt, bool backdrop, const InputFrame& in) {
+    SkinUnmark();   // the real HUD's look: no menu vignette, scanlines or bands over it
+    if (HudLayoutIsOpen()) { HudLayoutFrame(dl, W, H, dt, in, backdrop); g_hudPageFrame = ImGui::GetFrameCount(); return; }
+    bool pad = in.pad;
+    g_peekShownFrame = ImGui::GetFrameCount();
+    g_hudPageFrame = g_peekShownFrame;   // still on the HUD page
+    if (backdrop)   // the main menu: a calm dark picture (no game picture in the DLL)
+        dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(W, H), IM_COL32(30, 38, 46, 255), IM_COL32(30, 38, 46, 255),
+                                    IM_COL32(9, 12, 16, 255), IM_COL32(9, 12, 16, 255));
+    HudPreview(dl, ImVec2(0, 0), ImVec2(W, H), W, H, dt, g_peekGroup);
+    const char* t = pad ? "Let go of Y to return" : "Let go of F to return";
+    float fs = FontSize(Font::Small), tw = TextWidth(Font::Small, t), pd = H * 0.008f;
+    ImVec2 p0(floorf((W - tw) * 0.5f - pd * 2.f), floorf(H * 0.30f)), p1(floorf((W + tw) * 0.5f + pd * 2.f), floorf(H * 0.30f + fs + pd * 2.f));
+    dl->AddRectFilled(p0, p1, IM_COL32(6, 10, 16, 170), H * 0.003f);
+    Text(dl, Font::Small, ImVec2(p0.x + pd * 2.f, p0.y + pd), col::Ice, t);
+}
+
 // HudScale2: on screens wider than 2:1 the pause menu's panel is narrow; the HUD preview then goes under the help text
 static bool PreviewBelowHelp(bool compact) {
     ImVec2 ds = ImGui::GetIO().DisplaySize;
@@ -585,7 +620,7 @@ bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, flo
 
     // ---- the list
     int page = g_page, n = RowCount(page);
-    float helpH = compact ? (page == PHud ? H * 0.30f : H * 0.17f) : 0.f;   // HudScale2: room for the HUD preview
+    float helpH = compact ? (page == PHud ? H * 0.36f : H * 0.17f) : 0.f;   // HudScale2: room for the HUD preview
     float y0 = stripBottom + (page == PKeybinds ? H * 0.045f : H * 0.02f), listBottom = bottom - helpH;
     float rowH = compact || page == PKeybinds ? H * 0.043f : H * 0.054f;
     int visible = (int)((listBottom - y0) / rowH);
@@ -732,16 +767,24 @@ bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, flo
     // HudScale2 2026-12-24 (Chris: "for HUD we can show them how it would look"): the HUD page shows the whole HUD in a
     // small screen of the player's own shape, drawn by the HUD's own code with sample values; the selected row's part
     // is framed. Main menu: under the help panel; pause menu: under the list, right of the help text.
+    if (page == PHud) {   // the full-screen preview (above): this page showed, and the part it frames
+        g_hudPageFrame = ImGui::GetFrameCount();
+        g_peekGroup = active || !compact ? HudRowGroup(selView.label.c_str()) : -1;
+    }
     auto hudPreview = [&]() {
         if (page != PHud || a <= 0.05f) return;
         ImVec2 ds = ImGui::GetIO().DisplaySize;
         float pw, px, py;
         if (!compact) { pw = helpW; px = helpX - H * 0.02f; py = helpY + H * 0.36f; }
-        else if (!PreviewBelowHelp(compact)) { pw = w * 0.42f; px = x + w - pw; py = listBottom + H * 0.015f; }
-        else { pw = w; px = x; py = listBottom + H * 0.075f; }   // very wide screens: under the help text, the panel's full width
+        else if (!PreviewBelowHelp(compact)) { pw = w * 0.64f; px = x + w - pw; py = listBottom + H * 0.015f; }
+        else {   // very wide screens (pause menu): the panel is narrow; the preview stands left of it, its bottom on the panel's
+            pw = fminf(ds.x * 0.40f, x - ds.x * 0.18f - H * 0.03f);
+            px = x - H * 0.03f - pw;
+            py = bottom - H * 0.03f - pw * ds.y / fmaxf(1.f, ds.x);
+        }
         float ph = pw * ds.y / fmaxf(1.f, ds.x);
-        float maxH = compact ? (bottom - py - H * 0.03f) : H * 0.30f;
-        if (ph > maxH) { ph = maxH; pw = ph * ds.x / fmaxf(1.f, ds.y); if (compact) px = x + w - pw; }
+        float maxH = compact && !PreviewBelowHelp(compact) ? (bottom - py - H * 0.03f) : compact ? H * 0.5f : H * 0.30f;
+        if (ph > maxH) { ph = maxH; pw = ph * ds.x / fmaxf(1.f, ds.y); if (compact && !PreviewBelowHelp(compact)) px = x + w - pw; }
         if (ph <= H * 0.05f) return;
         ImVec2 p0(floorf(px), floorf(py)), p1(floorf(px + pw), floorf(py + ph));
         dl->AddRectFilledMultiColor(p0, p1, IM_COL32(28, 36, 44, 255), IM_COL32(28, 36, 44, 255), IM_COL32(10, 13, 17, 255),
@@ -755,12 +798,12 @@ bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, flo
     if (!active && !used && compact) {
         Wrapped(dl, Font::Small, ImVec2(x, listBottom + H * 0.02f), Alpha(col::Muted, a),
                 "ENTER / A or a click on a row to change settings (click, then the wheel or < >). Q / E (LB / RB): pages.",
-                page == PHud && !PreviewBelowHelp(compact) ? w * 0.55f : w);
+                page == PHud && !PreviewBelowHelp(compact) ? w * 0.33f : w);
         hudPreview();
         return used;
     }
     float hx = compact ? x : helpX, hy = compact ? listBottom + H * 0.015f : helpY, hw = compact ? w : helpW;
-    if (compact && page == PHud && !PreviewBelowHelp(compact)) hw = w * 0.55f;   // HudScale2: the preview sits right of the help text
+    if (compact && page == PHud && !PreviewBelowHelp(compact)) hw = w * 0.33f;   // HudScale2: the preview sits right of the help text
     if (!compact) {
         Panel(dl, ImVec2(hx - H * 0.02f, hy), ImVec2(hx + hw, hy + H * 0.34f), a);
         hy += H * 0.022f;

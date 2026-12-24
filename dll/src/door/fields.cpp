@@ -157,6 +157,8 @@ bool GetHudRayTest(double* v) { *v = UiHudPlates(6); return true; }
 bool GetHudLp1Boss(double* v) { *v = UiHudPlates(7); return true; }   // HudFeel 2026-12-02
 bool GetHudLp2BossSkipped(double* v) { *v = UiHudPlates(8); return true; }
 bool GetHudLp1Msg2(double* v) { *v = UiHudPlates(9); return true; }   // HudFeel 2026-12-02
+bool GetHudBossBars(double* v) { *v = UiHudPlates(10); return true; }   // HudScale2 2026-12-24
+bool GetHudStaleGauges(double* v) { *v = UiHudPlates(11); return true; }
 bool GetHudPostArrow(double* v) { *v = UiPostArrow(0); return true; }   // PostArrow 2026-12-23
 bool GetHudPostArrowLast(double* v) { *v = UiPostArrow(1); return true; }
 bool GetHudPostArrowNext(double* v) { *v = UiPostArrow(2); return true; }
@@ -311,6 +313,8 @@ CUSTOMF(bandero)   // Bandero 2026-12-10
 #define KEYSF(n) bool GetKy_##n(double* v) { return ui::KeysDoorGet(#n, v); } bool SetKy_##n(double v) { return ui::KeysDoorSet(#n, v); }
 KEYSF(page) KEYSF(idx) KEYSF(row) KEYSF(next) KEYSF(cfg) KEYSF(live) KEYSF(ed) KEYSF(save) KEYSF(reset) KEYSF(dump)
 KEYSF(sel) KEYSF(step)   // Expo 2026-11-07
+KEYSF(peek)              // HudScale2 2026-12-24
+KEYSF(layout) KEYSF(lpick) KEYSF(lmove) KEYSF(lsize) KEYSF(lreset)   // HudScale2 2026-12-24: the HUD layout screen
 #undef KEYSF
 // our menus' test input and state (ui_menu.cpp, Menus 2026-11-28)
 #define MENUF(n) bool GetMn_##n(double* v) { return ui::MenuDoorGet(#n, v); } bool SetMn_##n(double v) { return ui::MenuDoorSet(#n, v); }
@@ -660,6 +664,8 @@ const Field kFields[] = {
     {"ui.drawVerts", nullptr, 0, T::Fn, 0, 0, false, "ui", "vertices our UI drew last frame", GetTh_drawVerts, NoSet},
     {"ui.tabmap", nullptr, 0, T::Fn, 0, 1, true, "ui", "hold-Tab scoreboard + map: 1 = as if Tab were held, 0 = released (read = on screen)", GetUiTabMap, SetUiTabMap},
     {"hud.plates", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: our partner nameplates drawn last frame (new HUD)", GetHudPlates, NoSet},
+    {"hud.bossBars", nullptr, 0, T::Fn, 0, 0, false, "ui", "HudScale2: boss / target / ship bars our HUD drew last frame (LP2-style bars; LP1 look: hud.lp1Boss)", GetHudBossBars, NoSet},
+    {"hud.staleGauges", nullptr, 0, T::Fn, 0, 0, false, "ui", "HudScale2: LP2 gauges left on at 0 % (value older than 2.5 s) that our HUD left out last frame", GetHudStaleGauges, NoSet},
     {"hud.platesBehind", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: of those, behind a wall (LP2 sight ray from the camera)", GetHudPlatesBehind, NoSet},
     {"hud.lp2TagsSkipped", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: LP2 name tag calls (0x008B27F0, per player per frame) skipped for ours", GetHudLp2TagsSkipped, NoSet},
     {"hud.lp2TagsShown", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: LP2 name tag calls passed to LP2 (new HUD off)", GetHudLp2TagsShown, NoSet},
@@ -854,6 +860,12 @@ const Field kFields[] = {
     {"keys.reset", nullptr, 0, T::Fn, 1, 1, true, "ui", "1 = every key back to the defaults (LP2's and ours)", GetKy_save, SetKy_reset},
     {"keys.sel", nullptr, 0, T::Fn, 0, 99, true, "ui", "settings: the selected row of the page showing (headers refused; scrolls to it)", GetKy_sel, SetKy_sel},  // Expo 2026-11-07
     {"keys.step", nullptr, 0, T::Fn, -1, 1, true, "ui", "settings: -1 / 1 = left / right on the selected row (writes LPC.ini, applies like the menu)", GetKy_step, SetKy_step},  // Expo 2026-11-07
+    {"keys.peek", nullptr, 0, T::Fn, 0, 1, true, "ui", "HudScale2: write 1 = hold the full-screen HUD preview key (F / pad Y) on the HUD settings page, 0 = let go; read 1 = the full-screen preview showed last frame", GetKy_peek, SetKy_peek},
+    {"keys.layout", nullptr, 0, T::Fn, 0, 2, true, "ui", "HudScale2: the HUD layout screen: write 1 = open (EDIT LAYOUT), 0 = leave without saving, 2 = save and leave; read 1 = open", GetKy_layout, SetKy_layout},
+    {"keys.lpick", nullptr, 0, T::Fn, 0, 5, true, "ui", "HudScale2: layout screen: the picked piece (0 life, 1 weapon, 2 battle gauge, 3 squad list, 4 compass, 5 radio)", GetKy_lpick, SetKy_lpick},
+    {"keys.lmove", nullptr, 0, T::Fn, 0, 19999999, true, "ui", "HudScale2: layout screen: move the picked piece by (dx+1000)*10000 + (dy+1000), in 1/1000 of the screen height", GetKy_lmove, SetKy_lmove},
+    {"keys.lsize", nullptr, 0, T::Fn, -20, 20, true, "ui", "HudScale2: layout screen: size steps (5 %) for the picked piece's group", GetKy_lsize, SetKy_lsize},
+    {"keys.lreset", nullptr, 0, T::Fn, 1, 2, true, "ui", "HudScale2: layout screen: 1 = reset the picked piece, 2 = reset all", GetKy_lreset, SetKy_lreset},
     {"keys.dump", nullptr, 0, T::Fn, 1, 1, true, "ui", "1 = log LP2's 45 key entries (config, live map, LP2's names) and ours to LPC.log", GetKy_save, SetKy_dump},
     // Gate 2026-11-06: background copies (dev\bgcopy.cpp, notes\door.md "Background copies: input and focus")
     {"input.gated", nullptr, 0, T::Fn, 0, 0, false, "input", "1 = real keyboard / mouse / pad input is being dropped now ([Dev] BackgroundInput=0 and another program is in front, or in front without a click into it)", GetBg_gated, NoSet},
@@ -1301,7 +1313,7 @@ static const char* IniApplyLive(const std::wstring& sec, const std::wstring& key
         return "live";
     }
     if (!_wcsicmp(sec.c_str(), L"Rebuild")) return "next start or module reload (use 'door rebuild' to switch live)";
-    if (!_wcsicmp(sec.c_str(), L"UI") && !_wcsnicmp(key.c_str(), L"Hud", 3)) { ui::HudReloadSettings(); return "live"; }  // HudScale2
+    if (!_wcsicmp(sec.c_str(), L"UI") && (!_wcsnicmp(key.c_str(), L"Hud", 3) || !_wcsicmp(key.c_str(), L"PartnerNames"))) { ui::HudReloadSettings(); return "live"; }  // HudScale2
     if (!_wcsicmp(sec.c_str(), L"LP1Test") && !_wcsicmp(key.c_str(), L"Redirect")) return "next level load (use 'door warp table')";
     return "next start";
 }

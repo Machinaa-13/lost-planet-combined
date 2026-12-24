@@ -59,6 +59,7 @@ struct HudSettings {
     bool on = false;          // [UI] NewHud
     float scale = 1.f;        // HudScale
     float size[HgCount] = {1.f, 1.f, 1.f, 1.f, 1.f, 1.f};   // HudScale2 2026-12-24: [UI] HudSize<Group> (percent / 100)
+    float pos[6][2] = {};     // HudScale2 2026-12-24: [UI] HudPos<Piece>=dx,dy: a piece moved from its own spot, 1/1000 of the screen height
     bool testBlack = false;   // HudTestBlack (tests only): black under our HUD, for pixel comparisons between builds
     bool edge = false;        // HudLayout=Edge (else Center: the middle 16:9)
     bool contrast = false;    // HudContrast: dark outlines behind everything
@@ -111,7 +112,19 @@ ULONGLONG g_drawTick[MCount];  // last time LP2 drew (or asked to draw) each coc
 ULONGLONG Now() { return GetTickCount64(); }
 // HudScale2 2026-12-24: LP2's cockpit update ran within ms (or the door's time pause holds the frame: tests shoot paused)
 bool CockpitFresh(ULONGLONG ms) { return DoorClockPaused() || Now() - g_cockpitTick < ms; }
+// HudScale2 2026-12-24: the gameplay camera for the HUD. The door's time pause stops the camera's updates, and after
+// 0.5 s rb::CameraIfFresh no longer counts it: the compass and the partners' nameplates vanished from paused-frame
+// shots (the 32:9 "missing compass"). While paused the last fresh camera is kept (readers are under __try). A player
+// never sees a door pause; LP2's own pause hides the HUD.
+void* HudCam() {
+    static void* last;
+    void* c = rb::CameraIfFresh();
+    if (c) last = c;
+    else if (DoorClockPaused()) c = last;
+    return c;
+}
 bool g_sample;   // HudScale2 2026-12-24: the preview draws with sample values (HudPreview): no game reads
+float g_previewText = 1.f;   // HudScale2: preview height / screen height while the preview draws (fonts are built for the screen)
 float g_subsLift[2];   // HudScale2: the radio line's lift over big bottom corners, [0] HUD [1] preview (FitResolve)
 
 using Update_t = void(__fastcall*)(BYTE* self, void* edx);
@@ -954,7 +967,7 @@ void DrawReticle(const State& s, float dt) {
 
 void DrawDamage(const State& s) {
     if (!S.damage) return;
-    void* cc = rb::CameraIfFresh();
+    void* cc = HudCam();
     if (!cc) return;
     float fwd[2];
     __try {
@@ -1069,7 +1082,7 @@ void DrawPartners(const State& s, float dt, float top) {
 std::string PlainText(const char* s);
 // world (cm) -> screen pixels with the live gameplay camera (uCamera pos +0x40, target +0x60, vertical FOV +0x30 deg)
 bool Project(const float w[3], float* sx, float* sy) {
-    void* cc = rb::CameraIfFresh();
+    void* cc = HudCam();
     if (!cc) return false;
     float p[3], t[3], fov;
     __try {
@@ -1180,7 +1193,7 @@ void PlatesGameThread() {
     if (!S.on || S.plates == 0 || !g_cockpit || !CockpitFresh(500)) return;
     static unsigned frame;
     if (++frame % 3) return;  // all partners every third frame (at most 15 short rays)
-    void* cc = rb::CameraIfFresh();
+    void* cc = HudCam();
     if (!cc) return;
     float eye[3];
     BYTE* mine;
@@ -1661,7 +1674,7 @@ void DrawToast() {
 // within 80 m (red pips; Akrid / VS bigger), from the move lines. Objectives and data posts: open (notes\hud.md).
 float g_northYaw = 321.f * 3.14159265f / 180.f;  // radians; refined from LP2's frame whenever it arrives
 bool CamYaw(float* yaw) {  // plain C under __try
-    void* cc = rb::CameraIfFresh();
+    void* cc = HudCam();
     if (!cc) return false;
     __try {
         BYTE* cam = *(BYTE**)((BYTE*)cc + 0x50);
@@ -2050,8 +2063,21 @@ BYTE* g_testBoss;  // HudDebug: a unit shown as the boss (LPC.hudtest "<unit> -1
 BYTE* CockpitBoss() {  // plain C under __try
     __try { return g_cockpit ? *(BYTE**)(g_cockpit.load() + 0x1CC8) : nullptr; } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
 }
+// HudScale2 2026-12-24 (NamesB6's find): LP2 leaves its gauge flags on when the stage changes under them (warp from
+// the s111 boss to LP2 1-3: an empty "TARGET 0%" bar stayed). A percent bar at 0 whose value LP2 last set more than
+// 2.5 s ago is left out; the short moment at 0 right after a boss dies stays.
+int g_bossBars, g_staleGauges;   // door hud.bossBars / hud.staleGauges: bars drawn, stale gauges left out (last frame)
+bool GaugeGone(const char* key) {
+    Tap t;
+    if (!TapGet(key, &t) || !t.n) return false;   // never set: as before (LP2's default 100 %)
+    bool gone = t.num[0] <= 0.f && Now() - t.tick > 2500;
+    if (gone && TapNum(key, 0, 1.f) <= 0.f) g_staleGauges++;
+    return gone;
+}
 void DrawBoss(const State& s, float dt, float top) {
     static float ghost[6], hold[6];
+    g_staleGauges = 0;
+    g_bossBars = 0;
     float y = F.y0 + F.m + top;
     int slot = 0;
     // LP2's boss (only while LP2 shows its gauge)
@@ -2084,15 +2110,15 @@ void DrawBoss(const State& s, float dt, float top) {
     }
     if (lp2Gauge && boss && BossLife(boss, &cur, &max)) {
         y += DrawOneBossBar(y, BossName(boss, nullptr).c_str(), cur, max, true, ghost[slot], hold[slot], dt); slot++;
-    } else if (lp2Gauge) {  // area gauge (no unit): LP2's percent
+    } else if (lp2Gauge && !GaugeGone("mc_BOSS.setBossGauge")) {  // area gauge (no unit): LP2's percent
         float v = TapNum("mc_BOSS.setBossGauge", 0, 100.f);
         y += DrawOneBossBar(y, "TARGET", v, 100.f, false, ghost[slot], hold[slot], dt); slot++;
     }
-    if (TapNum("mc_LastBoss.visibleLastBossGauge", 0, 0.f) > 0.5f) {
+    if (TapNum("mc_LastBoss.visibleLastBossGauge", 0, 0.f) > 0.5f && !GaugeGone("mc_LastBoss.setLastBossGauge")) {
         float v = TapNum("mc_LastBoss.setLastBossGauge", 0, 100.f);
         y += DrawOneBossBar(y, "TARGET", v, 100.f, false, ghost[slot], hold[slot], dt); slot++;
     }
-    if (TapNum("mc_SHIP.visibleShipGauge", 0, 0.f) > 0.5f) {
+    if (TapNum("mc_SHIP.visibleShipGauge", 0, 0.f) > 0.5f && !GaugeGone("mc_SHIP.setShipGauge")) {
         float v = TapNum("mc_SHIP.setShipGauge", 0, 100.f);
         y += DrawOneBossBar(y, "SHIP", v, 100.f, false, ghost[slot], hold[slot], dt); slot++;
     }
@@ -2105,6 +2131,7 @@ void DrawBoss(const State& s, float dt, float top) {
         else if (BossLife((BYTE*)units[i], &cur, &max) && cur > 0.f)
             { y += DrawOneBossBar(y, BossName((BYTE*)units[i], names[i]).c_str(), cur, max, true, ghost[slot], hold[slot], dt); slot++; }
     g_bossBottom = slot ? y : 0.f;   // Obit 2026-11-06: the toast goes below the boss bars
+    g_bossBars = slot;
     g_bossTick = Now();
 }
 
@@ -2227,6 +2254,11 @@ void HudReloadSettings() {
     for (int g = 0; g < HgCount; g++) {   // HudScale2 2026-12-24: size per group, percent (50..200, 100 = as the rest)
         int v = IniInt(L"UI", HudGroupKey(g), 100);
         S.size[g] = (v < 50 ? 50 : v > 200 ? 200 : v) / 100.f;
+    }
+    for (int p = 0; p < HudPieceCount(); p++) {   // HudScale2 2026-12-24: positions ("dx,dy", 1/1000 of the screen height)
+        float x = 0.f, y = 0.f;
+        sscanf_s(IniStr(L"UI", HudPieceKey(p), "0,0").c_str(), "%f,%f", &x, &y);
+        S.pos[p][0] = fmaxf(-1000.f, fminf(1000.f, x)); S.pos[p][1] = fmaxf(-1000.f, fminf(1000.f, y));
     }
     S.edge = !_stricmp(IniStr(L"UI", L"HudLayout", "Center").c_str(), "Edge");
     S.contrast = IniInt(L"UI", L"HudContrast", 0) != 0;
@@ -2368,10 +2400,31 @@ int g_piece = -1, g_pieceV0 = 0;
 Fit& CurFit() { return g_fit[g_sample ? 1 : 0]; }
 float PieceLimit(int p) { return p >= 0 && p < PcCount ? CurFit().limit[p] : 1.f; }
 
+// HudScale2 2026-12-24: positions. A piece moves by its [UI] HudPos offset (1/1000 of the screen height, so the same
+// spot at any resolution and in the preview), and never leaves the screen: the move is cut where its box would reach
+// the edge (a piece already past an edge at its own spot is not pushed further)
+void MovePiece(int p) {
+    if (p < 0 || p >= PcCount || (S.pos[p][0] == 0.f && S.pos[p][1] == 0.f)) return;
+    ImVec2 lo(1e9f, 1e9f), hi(-1e9f, -1e9f);
+    for (int i = g_pieceV0; i < F.dl->VtxBuffer.Size; i++) {
+        const ImDrawVert& v = F.dl->VtxBuffer[i];
+        if (!(v.col & IM_COL32_A_MASK)) continue;
+        lo.x = fminf(lo.x, v.pos.x); lo.y = fminf(lo.y, v.pos.y); hi.x = fmaxf(hi.x, v.pos.x); hi.y = fmaxf(hi.y, v.pos.y);
+    }
+    if (lo.x > hi.x) return;
+    float m = F.H * 0.004f;
+    float dx = floorf(S.pos[p][0] * F.H / 1000.f + 0.5f), dy = floorf(S.pos[p][1] * F.H / 1000.f + 0.5f);
+    dx = fmaxf(fminf(0.f, m - lo.x), fminf(fmaxf(0.f, F.W - m - hi.x), dx));
+    dy = fmaxf(fminf(0.f, m - lo.y), fminf(fmaxf(0.f, F.H - m - hi.y), dy));
+    for (int i = g_pieceV0; i < F.dl->VtxBuffer.Size; i++) { F.dl->VtxBuffer[i].pos.x += dx; F.dl->VtxBuffer[i].pos.y += dy; }
+}
+ImVec2 g_pieceLo[2][PcCount], g_pieceHi[2][PcCount];   // last frame's boxes (layout screen: picking, frames)
+bool g_pieceHas[2][PcCount];
 void PieceClose() {
     int p = g_piece;
     g_piece = -1;
     if (p < 0 || !F.dl) return;
+    MovePiece(p);
     Fit& f = CurFit();
     for (int i = g_pieceV0; i < F.dl->VtxBuffer.Size; i++) {
         const ImDrawVert& v = F.dl->VtxBuffer[i];
@@ -2446,6 +2499,8 @@ void FitResolve() {
     }
     for (int p = 0; p < PcCount; p++) {
         if (fabsf(lim[p] - f.limit[p]) >= 0.01f || lim[p] == 1.f) f.limit[p] = lim[p];   // small steps: no shimmer
+        int k = g_sample ? 1 : 0;
+        g_pieceHas[k][p] = f.has[p]; g_pieceLo[k][p] = f.lo[p]; g_pieceHi[k][p] = f.hi[p];
         f.has[p] = false;
     }
     f.lift = fabsf(lift - f.lift) >= 1.f || lift == 0.f ? lift : f.lift; g_subsLift[g_sample ? 1 : 0] = f.lift;
@@ -2462,11 +2517,11 @@ void GroupClose() {
     }
 }
 void Group(int g, bool track = true, int piece = -1) {
+    PieceClose();   // first: the group's box then holds the moved piece
     GroupClose();
-    PieceClose();
     float k = HudGroupScale(g) * PieceLimit(piece);
     F.s = k * F.H / 1080.f;
-    SetTextScale(k);
+    SetTextScale(k * (g_sample ? g_previewText : 1.f));   // the preview draws at its own size: text follows its height
     g_track.cur = track ? g : -1;
     g_track.v0 = F.dl ? F.dl->VtxBuffer.Size : 0;
     g_piece = piece;
@@ -2503,8 +2558,8 @@ void DrawBody(const State& s, float dt) {
     if ((life || s.life <= 0.f) && !g_sample) DrawToast();
     Group(HgNames);
     if (!g_sample && S.prompts && s.drawn[MOther] && !(S.keep & (1u << MOther))) { DrawDataPosts(); DrawPrompts(s, dt); }
-    GroupClose();
     PieceClose();
+    GroupClose();
     g_track.cur = -1;
     FitResolve();
 }
@@ -2547,18 +2602,22 @@ void HudPreview(ImDrawList* dl, ImVec2 a, ImVec2 b, float W, float H, float dt, 
     g_sample = true;
     for (int g = 0; g < HgCount; g++) g_track.has[g] = false;
     g_track.keep = true;
+    // drawn at the preview's own size (text from the small fonts, crisp), then moved to a; at full size (a..b = the
+    // screen) it is the real HUD's picture
+    float pw = b.x - a.x, ph = b.y - a.y;
+    g_previewText = ph / H;
     F.dl = dl;
-    F.W = W; F.H = H;
-    F.s = S.scale * H / 1080.f;
-    float center = H * 16.f / 9.f;
-    bool wide = W > center + 2.f;
-    F.x0 = !S.edge && wide ? (W - center) * 0.5f : 0.f;
-    F.x1 = !S.edge && wide ? F.x0 + center : W;
-    F.y0 = 0.f; F.y1 = H;
+    F.W = pw; F.H = ph;
+    F.s = S.scale * ph / 1080.f;
+    float center = ph * 16.f / 9.f;
+    bool wide = pw > center + 2.f;
+    F.x0 = !S.edge && wide ? (pw - center) * 0.5f : 0.f;
+    F.x1 = !S.edge && wide ? F.x0 + center : pw;
+    F.y0 = 0.f; F.y1 = ph;
     F.m = Px(44);
     SetHudText(true);
     int v0 = dl->VtxBuffer.Size;
-    dl->PushClipRect(ImVec2(0, 0), ImVec2(W, H), false);   // full screen while drawing: ImGui drops text outside the clip
+    dl->PushClipRect(ImVec2(0, 0), ImVec2(pw, ph), false);   // while drawing at the origin: ImGui drops text outside the clip
     dl->AddDrawCmd();   // a command of our own: PushClipRect can merge back into the menu's last one (its rows got our clip)
     int c0 = dl->CmdBuffer.Size - 1;
     Group(HgRadio, true, PcSubs);
@@ -2567,12 +2626,13 @@ void HudPreview(ImDrawList* dl, ImVec2 a, ImVec2 b, float W, float H, float dt, 
     DrawBody(s, 0.f);
     SetTextScale(1.f);
     SetHudText(false);
-    // shrink into a..b; the commands drawn here clip to a..b; HUD opacity as in play
-    float kx = (b.x - a.x) / W, ky = (b.y - a.y) / H;
+    g_previewText = 1.f;
+    // move to a..b; the commands drawn here clip to a..b; HUD opacity as in play
+    const float kx = 1.f, ky = 1.f;
     for (int i = v0; i < dl->VtxBuffer.Size; i++) {
         ImDrawVert& v = dl->VtxBuffer[i];
-        v.pos.x = a.x + v.pos.x * kx;
-        v.pos.y = a.y + v.pos.y * ky;
+        v.pos.x = a.x + v.pos.x;
+        v.pos.y = a.y + v.pos.y;
         if (S.opacity < 0.999f) {
             ImU32 al = (ImU32)(((v.col >> IM_COL32_A_SHIFT) & 0xFF) * S.opacity);
             v.col = (v.col & ~IM_COL32_A_MASK) | (al << IM_COL32_A_SHIFT);
@@ -2695,6 +2755,35 @@ void HudFrame(ImDrawList* dl, float W, float H, float dt) {
 }
 
 float HudGroupScale(int g) { return S.scale * (g >= 0 && g < HgCount ? S.size[g] : 1.f); }   // HudScale2 2026-12-24
+// HudScale2 2026-12-24: positions per piece (the layout screen, ui_hudlayout.cpp)
+int HudPieceCount() { return PcCount; }
+const char* HudPieceName(int p) {
+    static const char* k[PcCount] = {"LIFE AND T-ENG", "WEAPON", "BATTLE GAUGE", "SQUAD LIST", "COMPASS", "RADIO AND SUBTITLES"};
+    return p >= 0 && p < PcCount ? k[p] : "";
+}
+const wchar_t* HudPieceKey(int p) {
+    static const wchar_t* k[PcCount] = {L"HudPosVitals", L"HudPosWeapon", L"HudPosGauge", L"HudPosSquad", L"HudPosCompass", L"HudPosRadio"};
+    return p >= 0 && p < PcCount ? k[p] : L"";
+}
+int HudPieceGroup(int p) { return p >= 0 && p < PcCount ? kPiece[p].group : -1; }
+void HudPiecePos(int p, float* dx, float* dy) { *dx = p >= 0 && p < PcCount ? S.pos[p][0] : 0.f; *dy = p >= 0 && p < PcCount ? S.pos[p][1] : 0.f; }
+void HudSetPiecePos(int p, float dx, float dy) {
+    if (p < 0 || p >= PcCount) return;
+    S.pos[p][0] = fmaxf(-1000.f, fminf(1000.f, dx)); S.pos[p][1] = fmaxf(-1000.f, fminf(1000.f, dy));
+}
+void HudSetGroupSize(int g, float k) { if (g >= 0 && g < HgCount) S.size[g] = fmaxf(0.5f, fminf(2.f, k)); }
+float HudGroupSize(int g) { return g >= 0 && g < HgCount ? S.size[g] : 1.f; }
+bool HudPieceBox(int p, bool preview, ImVec2* lo, ImVec2* hi) {
+    int k = preview ? 1 : 0;
+    if (p < 0 || p >= PcCount || !g_pieceHas[k][p]) return false;
+    *lo = g_pieceLo[k][p]; *hi = g_pieceHi[k][p];
+    return true;
+}
+void HudPieceSetBox(int p, bool preview, ImVec2 lo, ImVec2 hi) {   // another look (LP1 classic) tells where a piece drew
+    if (p < 0 || p >= PcCount) return;
+    int k = preview ? 1 : 0;
+    g_pieceLo[k][p] = lo; g_pieceHi[k][p] = hi; g_pieceHas[k][p] = true;
+}
 
 }  // namespace ui
 
@@ -2723,6 +2812,8 @@ int UiHudPlates(int what) {
         case 7: return g_lp1BossShown && Now() - g_bossTick < 300;     // HudFeel 2026-12-02: LP1's boss gauge on screen
         case 8: return g_lp2BossSkipped && Now() - g_bossTick < 300;   // HudFeel: LP2's own gauge left out on an LP1 stage
         case 9: return (int)g_msg2Skipped;                              // HudFeel: uMessage2 draws skipped on LP1 stages
+        case 10: return Now() - g_bossTick < 300 ? g_bossBars : 0;       // HudScale2: boss bars drawn last frame
+        case 11: return Now() - g_bossTick < 300 ? g_staleGauges : 0;    // HudScale2: stale 0 % gauges left out
         default: return 0;
     }
 }
