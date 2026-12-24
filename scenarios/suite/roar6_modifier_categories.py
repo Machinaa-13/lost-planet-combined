@@ -1,11 +1,11 @@
 """Roar6 2026-12-22 (Chris: "Also categorize all the modifiers"; ui\\ui_menu.cpp RulesList / kCats): the host rules
-come as 8 categories first (name + how many rules are off their default), then the chosen category's rules with a tab
+come as 9 categories first (name + how many rules are off their default), then the chosen category's rules with a tab
 strip (Q / E, LB / RB, a click). Driven in the pause menu's MODIFIERS page (CHANGE RULES MID-GAME On): the same
 RulesList as the lobby's MODIFIERS and a guest's read-only view.
   1. every rule is in exactly one category (menu.catErrors 0; the build also has a static_assert on the count);
-  2. the category list: Down with the keyboard and the controller visits the 8 categories and RESET ALL;
+  2. the category list: Down with the keyboard and the controller visits the 9 categories and RESET ALL;
   3. each category opened from the list (keyboard Enter for even ones, controller A for odd ones): Down visits each of
-     its rules and its RESET row; together the 8 categories reach all 34 rules; Back returns to the list;
+     its rules and its RESET row; together the 9 categories reach all 45 rules; Back returns to the list;
   4. Q / E and LB / RB switch category inside;
   5. RESET ALL (asks first), then one value changed in each category (Right / pad Right): LPC.ini [Rules] has the new value for exactly that key,
      the list's counts say "changed"; a fresh read of LPC.ini (menu.modReread: what a restart does) gives the same;
@@ -13,7 +13,7 @@ RulesList as the lobby's MODIFIERS and a guest's read-only view.
   7. all values put back as they were.
 The restart itself (copy stopped and started) was checked by hand for Roar6 (notes\\new-ui.md)."""
 import time
-NAME = "Modifiers: 8 categories first, every rule reachable by keyboard and controller, a change per category saved"
+NAME = "Modifiers: 9 categories first, every rule reachable by keyboard and controller, a change per category saved"
 NEEDS = "lp1 104"
 TAGS = ("ui", "menus", "modifiers", "roar6")
 XFAIL = None
@@ -24,10 +24,12 @@ CATS = [   # = ui_menu.cpp kCats (the order the list shows)
     ("GENERAL", ["MidGameRules", "FriendlyFire", "BattleGauge"]),
     ("SQUAD", ["Characters", "Lp1Partners", "SquadDrops"]),
     ("WEAPONS", ["Arsenal", "Loadouts", "Loadout", "KeepWeapons", "ActiveReload", "ReloadCancel", "ReloadThroughJump",
-                 "SwapWhileMoving"]),
-    ("THERMAL ENERGY", ["ThermalEnergy", "TEngSupplier"]),
-    ("ENEMIES", ["EnemyScaling", "CoopHealthPerPlayer", "CoopBotWeight", "EnemyHitReactions"]),
-    ("MOVEMENT", ["Movement", "VsMovement", "Knockdowns", "DoubleRoll"]),
+                 "SwapWhileMoving", "WeakSpots", "Ammo", "FireRate", "BlastSize"]),
+    ("THERMAL ENERGY", ["ThermalEnergy", "TEngSupplier", "LifeSteal"]),
+    ("ENEMIES", ["EnemyScaling", "CoopHealthPerPlayer", "CoopBotWeight", "EnemyHitReactions", "EnemySenses", "EnemySpeed",
+                 "EnemyDamage", "AkridSize"]),
+    ("MOVEMENT", ["Movement", "Knockdowns", "DoubleRoll", "Gravity"]),
+    ("VITAL SUITS", ["VsMovement", "VsArmor"]),
     ("SPRINT", ["Sprint", "SprintOmni", "SprintSwap", "SprintTeng", "LP2Dash"]),
     ("GRAPPLE", ["GrappleRange", "GrappleInAir", "GrappleChain", "GrappleAfterFlip", "GrappleShoot"]),
 ]
@@ -38,8 +40,10 @@ DEFAULT = {   # option 0's LPC.ini value of each rule (ui_menu.cpp kRules)
     "CoopHealthPerPlayer": "0.5", "CoopBotWeight": "0.5", "EnemyHitReactions": "LP1", "ThermalEnergy": "Normal",
     "Sprint": "On", "SprintOmni": "On", "SprintSwap": "On", "SprintTeng": "0", "LP2Dash": "Off", "SwapWhileMoving": "On",
     "ReloadCancel": "On", "ReloadThroughJump": "On", "DoubleRoll": "On", "GrappleRange": "1.75", "GrappleInAir": "On",
-    "GrappleChain": "On", "GrappleAfterFlip": "On", "GrappleShoot": "Off", "ActiveReload": "1"}
-CHANGE = [1, 2, 3, 1, 2, 3, 1, 2]   # the row changed per category (never CHANGE RULES MID-GAME: it hides this page)
+    "GrappleChain": "On", "GrappleAfterFlip": "On", "GrappleShoot": "Off", "ActiveReload": "1",
+    "EnemySenses": "Normal", "EnemySpeed": "Normal", "EnemyDamage": "Normal", "AkridSize": "Normal", "WeakSpots": "Normal",
+    "Ammo": "Normal", "FireRate": "Normal", "BlastSize": "Normal", "VsArmor": "Normal", "Gravity": "Normal", "LifeSteal": "Off"}
+CHANGE = [1, 2, 3, 1, 2, 3, 1, 1, 2]   # the row changed per category (never CHANGE RULES MID-GAME: it hides this page)
 
 
 def frames(n=3):
@@ -82,7 +86,7 @@ def run(s):
     nav(s, ACCEPT)   # into the page
 
     # 1. the table
-    s.check("every rule in exactly one category (catErrors 0), 8 categories, 34 rules",
+    s.check("every rule in exactly one category (catErrors 0), 9 categories, 45 rules",
             s.read("menu.catErrors") == 0 and s.read("menu.catCount") == len(CATS) and s.read("menu.ruleCount") == len(keys),
             errors=s.read("menu.catErrors"), cats=s.read("menu.catCount"), rules=s.read("menu.ruleCount"))
     s.check("the page opens on the category list", s.read("menu.modCat") == -1, cat=s.read("menu.modCat"))
@@ -93,7 +97,7 @@ def run(s):
         for _ in range(len(CATS) + 1):
             seen.append(int(s.read("menu.modCatSel")))
             nav(s, DOWN, pad)
-        s.check("category list by %s: Down visits the 8 categories and RESET ALL" % ("controller" if pad else "keyboard"),
+        s.check("category list by %s: Down visits the 9 categories and RESET ALL" % ("controller" if pad else "keyboard"),
                 sorted(set(seen)) == list(range(len(CATS) + 1)), seen=seen)
 
     # 3. each category: every rule reachable
@@ -115,7 +119,7 @@ def run(s):
         nav(s, BACK, pad)
         s.check("%s: Back returns to the category list" % name, s.read("menu.modCat") == -1 and s.read("ui.pause") == 1,
                 cat=s.read("menu.modCat"))
-    s.check("all 34 rules reachable", reached == set(range(len(keys))), missing=sorted(set(range(len(keys))) - reached))
+    s.check("all 45 rules reachable", reached == set(range(len(keys))), missing=sorted(set(range(len(keys))) - reached))
 
     # 4. Q / E and LB / RB inside a category
     s.write("menu.modCat", 0, undo=False)
@@ -127,7 +131,7 @@ def run(s):
     nav(s, PREV)
     back1 = s.read("menu.modCat")
     nav(s, PREV, pad=True)
-    s.check("E / RB walk the categories 1..7, Q / LB step back", tabs == list(range(1, len(CATS))) and back1 == len(CATS) - 2 and
+    s.check("E / RB walk the categories 1..8, Q / LB step back", tabs == list(range(1, len(CATS))) and back1 == len(CATS) - 2 and
             s.read("menu.modCat") == len(CATS) - 3, tabs=tabs, back=[back1, s.read("menu.modCat")])
 
     # 5. RESET ALL (YES), then one change per category
