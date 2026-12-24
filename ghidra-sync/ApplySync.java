@@ -62,7 +62,7 @@ public class ApplySync extends GhidraScript {
                     String curNs = (cur == null || cur.isGlobal()) ? "" : cur.getName(true);
                     if (f.getName().equals(name) && curNs.equals(ns)) { fSame++; continue; }
                     SourceType src = f.getSymbol().getSource();
-                    if (src != SourceType.DEFAULT && !isOurs(bm, a)) { fForeign++; continue; }
+                    if (src != SourceType.DEFAULT && !isOurs(bm, a) && !curNs.startsWith("switchD_")) { fForeign++; continue; }
                     f.setParentNamespace(n);
                     f.setName(name, SourceType.USER_DEFINED);
                     bm.setBookmark(a, BookmarkType.INFO, "LPC sync", note);

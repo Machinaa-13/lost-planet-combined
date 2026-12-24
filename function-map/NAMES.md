@@ -8,7 +8,7 @@ When you learn what a function, global or field is, put it back here, not only i
    `address,kind,namespace,name,confidence,evidence`
    - `address` `0x00xxxxxx` (LP2 unwrapped exe), `kind` = `function` or `label` (data/global)
    - `namespace` = the MT class (`sPlanetArea`, `uCtrlCamera::SightControl`) or empty; `name` = a short verb/noun (`requestArea`, `unloadSlot`); for globals `g_<what>`
-   - `confidence` `high` (read in code / verified in game) or `medium` (inferred); `evidence` = where it comes from (note § or source file)
+   - `confidence` `high` (read in code / verified in game) or `medium` (inferred), or `does` (the name only says what the code does, its purpose is not known: never counts as named, and a better name may replace it); `evidence` = where it comes from (note § or source file)
 2. From `work\`: `python py\add_names.py my_names.csv --dry`, read the report, then without `--dry`.
 3. What it does:
    - `function_map.csv`: a default name (`FUN_…`) becomes yours; a structural MT name keeps its slot: `vfunc_09` → `vfunc_09_changeScene`; ctors, `getDTI`, `createProperty` and earlier semantic names are kept and reported (fix by hand if really wrong). `source` becomes `USER_DEFINED`.
@@ -32,3 +32,5 @@ Add a field only when its offset **and** type are certain: reflected in `structu
 ## LP1
 
 LP1 (`LostPlanetDX10.exe`) names go in `lp1_names.csv` (same columns, LP1 addresses); `add_names.py` is LP2 only.
+
+`found_functions.csv` (naming wave 11, 2026-12-24): functions Ghidra had missed (column `what`: `new`), pieces that are no functions (`false`), and addresses left out with the reason. `false_pairs.csv`: pairs between the two games that are wrong; `ghidra-sync/twin/match.py` skips them.
