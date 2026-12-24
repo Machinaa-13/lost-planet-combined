@@ -127,6 +127,7 @@ static void Init() {
     IntroInstall();
     { void FpsSafeInstall(); FpsSafeInstall(); }  // Turbo3 2026-12-23: [General] FpsSafe, the exe's fixed values per call follow the frame time (src/fpssafe.cpp)
     { void AreaExitInstall(); AreaExitInstall(); }  // Cine14 2026-12-23: [General] AreaExitSafe, no call into deleted area schedulers (src/areaexit.cpp)
+    { void EngagedGuardInstall(); EngagedGuardInstall(); }  // Squad7 2026-12-24: [General] EngagedTargetGuard, no target = not engaged (src/engagedguard.cpp)
     QuickStartInstall();  // LPC.ini [Dev] QuickStart: play the menu path into a level (src/dev)
     DoorInstall();     // dev door ([Dev] Door=1): local control pipe for agents (src/door, notes\door.md)  (before the hooks that ask DoorEnabled)
     { void QuarantineInstall(); QuarantineInstall(); }  // Crash 2026-11-28: [Dev] FreeQuarantine (src/dev/quarantine.cpp): use-after-free finder

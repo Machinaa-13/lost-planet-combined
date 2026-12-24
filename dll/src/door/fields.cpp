@@ -53,6 +53,7 @@ bool MsgLoopDoorGet(const char* name, double* v);   // Crash4 2026-12-03: src\ms
 #include <cmath>
 #include <cstddef>
 
+long EngagedGuardCount();   // Squad7 2026-12-24: engagedguard.cpp (engaged.guarded)
 namespace door {
 
 // Probe 2026-11-06: reads / writes by struct field path (src/door/probe.cpp, LPC.types)
@@ -130,6 +131,7 @@ bool GetAreaExitStale(double* v) { return AreaExitDoorGet("stale", v); }
 bool GetAreaExitReused(double* v) { return AreaExitDoorGet("reused", v); }
 bool GetAreaExitPoison(double* v) { return AreaExitDoorGet("poison", v); }
 bool GetAreaExitPoisoned(double* v) { return AreaExitDoorGet("poisoned", v); }
+bool GetEngagedGuarded(double* v) { *v = (double)EngagedGuardCount(); return true; }
 bool GetUiHint(double* v) { return IngameDoorGet("hint", v); }
 bool SetUiHint(double v) { return IngameDoorSet("hint", v); }
 bool GetUiFailed(double* v) { return IngameDoorGet("failed", v); }
@@ -845,6 +847,7 @@ const Field kFields[] = {
     {"area.exitSafe", nullptr, 0, T::Fn, 0, 1, true, "main", "[General] AreaExitSafe: a deleted area scheduler leaves its owner's list, no call into freed memory (this run only)", GetAreaExitSafe, AreaExitDoorSet},
     {"area.exits", nullptr, 0, T::Fn, 0, 0, false, "main", "areas left so far (global schedulers deleted)", GetAreaExits, NoSet},
     {"area.exitStale", nullptr, 0, T::Fn, 0, 0, false, "main", "deleted area schedulers still in their owner's list when it goes (0 with AreaExitSafe, 6 per area without)", GetAreaExitStale, NoSet},
+    {"engaged.guarded", nullptr, 0, T::Fn, 0, 0, false, "main", "[General] EngagedTargetGuard: engaged enemy thinks that found no target and skipped a tick (LP2 read address 0x1F there)", GetEngagedGuarded, NoSet},
     {"area.exitReused", nullptr, 0, T::Fn, 0, 0, false, "main", "of those: memory used again and saying alive, LP2 crashes there without AreaExitSafe", GetAreaExitReused, NoSet},
     {"area.exitPoison", nullptr, 0, T::Fn, 0, 1, true, "main", "TEST: a deleted area scheduler's memory holds the crash's words until its owner is gone; without AreaExitSafe the next area change crashes", GetAreaExitPoison, AreaExitPoisonSet},
     {"area.exitPoisoned", nullptr, 0, T::Fn, 0, 0, false, "main", "deleted schedulers poisoned so far", GetAreaExitPoisoned, NoSet},
