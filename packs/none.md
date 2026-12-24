@@ -5,8 +5,8 @@ Full list: `none.csv`. Decompiles of these functions from the main Ghidra projec
 
 | | |
 |---|---|
-| Functions | 4124 (high 0, medium 0, low 0) |
-| With a real name | 2177 |
+| Functions | 4123 (high 0, medium 0, low 0) |
+| With a real name | 2178 |
 | Code size | 1013.3 KB |
 | Engine manual | (none yet) |
 | Our DLL touches | 35 functions (10 hooked) |
@@ -36,7 +36,7 @@ Full list: `none.csv`. Decompiles of these functions from the main Ghidra projec
 | `0x007e1750` | `sGameManager::evSetGravity` | calls | src/dev/construct.cpp |
 | `0x00871d90` | `sSlipDamageManager::MyDTI::newInstance` | calls | src/lp1/lp1_tengland.cpp |
 | `0x008794d0` | `areaEventSchedulerSet` | calls | src/lp1/lp1_demo.cpp |
-| `0x008c2000` | `uPlanetModel::MyDTI::newInstance` | calls | src/dev/construct_kit.cpp, src/lp1/lp1_crumble_live.cpp |
+| `0x008c2000` | `uPlanetModel::MyDTI::newInstance` | calls | src/dev/construct_kit.cpp, src/lp1/lp1_crumble_live.cpp, src/lp1/lp1_doors.cpp |
 | `0x008cd2a0` | `uCharacterBase::vfunc_116` | calls | src/lp1/lp1_vsmove.cpp |
 | `0x008dbf90` | `uControl::vfunc_06_update` | calls | src/ui/ui_obit.cpp |
 | `0x0099d0f0` | `uTeamAI::update` | calls | src/lp1/lp1_squad.cpp |

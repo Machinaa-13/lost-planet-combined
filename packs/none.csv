@@ -177,7 +177,6 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x008c1b80,uPlanetModel::vfunc_09_draw,75,3,1,,,
 0x008cc1b0,FUN_008cc1b0,23,3,0,,,
 0x008d79b0,sInfoManager::setTeamLastGain,72,3,2,,,
-0x009723c0,uCharacterBase::getOnMoveScrHitObjSpd,41,3,0,,,
 0x009e83c0,rGlobalProperty::addCharParam,164,3,6,,,
 0x009e8890,rGlobalProperty::addVector3,164,3,6,,,
 0x009e8e10,rGlobalProperty::addSlipDamageParam,164,3,6,,,
@@ -1265,7 +1264,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00f59140,cCharParam::recoverElectric,28,1,0,,,
 0x00f591a0,cCharParam::tickEnergyLoss,110,1,1,,,
 0x00f59210,cCharParam::tickEnergyDrain,86,1,1,,,
-0x00f594f0,FUN_00f594f0,52,1,0,,,
+0x00f594f0,addFearUpToMax,52,1,0,,,
 0x00f59530,cCharParam::getViewRange,37,1,1,,,
 0x00f595c0,cCharParam::scaleCoreDamage,40,1,0,,,calls src/mods.cpp
 0x00f595f0,pctScale196,80,1,0,,,
@@ -2890,7 +2889,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x008c1380,uPlanetCompActorModel::dtor,41,0,2,,,
 0x008c13b0,uPlanetCompActorModel::vfunc_06_update,230,0,2,,,
 0x008c1b60,uPlanetModel::getDTI,6,0,0,,,
-0x008c2000,uPlanetModel::MyDTI::newInstance,34,0,2,,,calls src/dev/construct_kit.cpp;src/lp1/lp1_crumble_live.cpp
+0x008c2000,uPlanetModel::MyDTI::newInstance,34,0,2,,,calls src/dev/construct_kit.cpp;src/lp1/lp1_crumble_live.cpp;src/lp1/lp1_doors.cpp
 0x008c2030,uPlanetModel::dtor,41,0,2,,,
 0x008c5870,uPublicReq::getDTI,6,0,0,,,
 0x008c5880,uPublicReq::MyDTI::newInstance,34,0,2,,,
@@ -3427,7 +3426,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00f94cb0,cSprAnm::dtor,35,0,2,,,
 0x00f95e30,FUN_00f95e30,54,0,1,,,
 0x00faf3a0,FUN_00faf3a0,1339,0,6,,,
-0x00fc2140,cTarget::Node::vfunc_12,32,0,0,,,
+0x00fc2140,cTarget::Node::vfunc_12_setPos,32,0,0,,,
 0x00fc6c40,rCharaParamLayoutXml::vfunc_09_load,83,0,3,,,
 0x00fc6ca0,rCharaParamLayoutXml::vfunc_10_save,68,0,3,,,
 0x00fc6cf0,rCharaParamLayout::LayoutInfo::getDTI,6,0,0,,,

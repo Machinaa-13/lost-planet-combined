@@ -3190,7 +3190,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x009bd230,uCharacterBase::vfunc_46,11,10,1,medium,vtables of 5 classes (uCharacterBase),
 0x00ff7cb0,getPlayerPlacedShell,58,8,0,medium,name getPlayerPlacedShell,
 0x007f5670,sGameManager::checkAllWeaponsOwned,202,7,5,medium,name checkAllWeaponsOwned,
-0x00b3fbd0,uCharacterBase::setOnMoveScrHitObjSpd,44,7,0,medium,all 7 callers are Weapons,
+0x00b3fbd0,uCharacterBase::setShotStartPos,44,7,0,medium,name setShotStartPos,
 0x009d3f80,attachWeaponToSlot,624,6,9,medium,name attachWeaponToSlot,calls src/dev/spawn.cpp;src/feel/swapmove.cpp;src/lp1/lp1_loadout.cpp;src/lp1/lp1_squaddrop.cpp;src/teng_supplier.cpp;src/ui/ui_loadout.cpp
 0x007f4630,sGameManager::addWeaponPoint,1972,5,2,medium,name addWeaponPoint,
 0x009b5f90,uCharacterBase::isSameWeaponInSlot,112,5,0,medium,name isSameWeaponInSlot,
@@ -3210,6 +3210,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x008131a0,FUN_008131a0,22,3,0,medium,all 3 callers are Weapons,
 0x0081b750,sItemManager::requestSpareWeapon,281,3,8,medium,name requestSpareWeapon,
 0x008f9070,uCharacterBase::findWeaponByModel,59,3,0,medium,name findWeaponByModel,calls src/teng_supplier.cpp
+0x009723c0,uCharacterBase::getShotStartPos,41,3,0,medium,name getShotStartPos,
 0x009af7d0,findNearestUsableWeapon,1018,3,6,medium,name findNearestUsableWeapon,
 0x00c39bd0,isPistolHoldWeapon,44,3,0,medium,name isPistolHoldWeapon,calls src/lp1/lp1_bandero.cpp
 0x00c8fe80,createRocketShell,1450,3,23,medium,name createRocketShell,
@@ -3351,7 +3352,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00db5bc0,uCharacterBase::vfunc_08,5,2,0,low,job 02: all 2 callers are Weapons,
 0x00de9490,FUN_00de9490,35,2,0,low,job 02: all 2 callers are Weapons,
 0x00e16550,FUN_00e16550,10,2,1,low,job 02: all 2 callers are Weapons,
-0x00e30db0,FUN_00e30db0,103,2,1,low,job 02: all 2 callers are Weapons,
+0x00e30db0,uShellModelA8::turnToDir,103,2,1,low,job 02: all 2 callers are Weapons,
 0x00e57a40,FUN_00e57a40,166,2,2,low,job 02: all 2 callers are Weapons,
 0x00e5f970,FUN_00e5f970,1764,2,2,low,job 02: all 2 callers are Weapons,
 0x00e66e20,uShell::isAttackNodeHit,83,2,1,low,job 02: all 2 callers are Weapons,

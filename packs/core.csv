@@ -331,7 +331,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x008674d0,sPlanetUnit::threadJob,70,2,0,high,class sPlanetUnit (parent sUnit),
 0x00867bd0,sPlanetUnit::sPlanetUnit,127,2,3,high,class sPlanetUnit (parent sUnit),
 0x00f8f9e0,cResItem::cResItem,929,2,0,high,class cResItem (class rule),
-0x00ff3650,MtMatrix::makeBasisFixX,1123,2,0,high,class MtMatrix (class rule),
+0x00ff3650,MtMatrix::makeBasisZFirst,1123,2,0,high,class MtMatrix (class rule),
 0x0045a940,MtProperty::setupBool,67,1,0,high,class MtProperty (class rule),
 0x0045ab00,MtPerformance::init,80,1,2,high,class MtPerformance (class rule),
 0x0045af00,sMain::hasCpuid,45,1,0,high,class sMain (class rule),

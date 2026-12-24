@@ -1836,7 +1836,7 @@ address,type,text,origin
 0x00b28760,plate,"switches mpScrollCollisionGeometry on or off (mFlgUseScrollCollisionGeometry) and moves it with the VS's matrix  (read from the code, not checked in the game)",names
 0x00b39c40,plate,"(joint, bool strong, u8 kind 1..5): hit sounds 0xA7 / 0xA9 / 0x9B with a pitch or volume step  (read from the code, not checked in the game)",names
 0x00b3a040,plate,"(joint): sound 0x9D, class bank slot 3  (read from the code, not checked in the game)",names
-0x00b3fbd0,plate,"this in ecx, (vec): +0x13E0  (read from the code, not checked in the game)",names
+0x00b3fbd0,plate,"keeps the place a shell was fired from  (read from the code, not checked in the game)",names
 0x00b41090,plate,"this in ecx: mode 1, act 0..3, and motion 0x92 not past frame 12  (read from the code, not checked in the game)",names
 0x00b41540,plate,"(0 whole, 1 damaged, 2 gone): switches the model groups (+0x158..) of break part 0  (read from the code, not checked in the game)",names
 0x00b415b0,plate,"as setPartDisp0 for break part 1  (read from the code, not checked in the game)",names
@@ -2479,7 +2479,7 @@ address,type,text,origin
 0x00ff1830,plate,"(quat, radians): turn about the Z axis (0x018504D0)  (read from the code, not checked in the game)",names
 0x00ff19a0,plate,"(quat, from, to): signed heading difference from the facing to the direction from -> to, 4096 units  (read from the code, not checked in the game)",names
 0x00ff2710,plate,"(quat, dir): as getYawToPos for a direction, measured against the reversed direction (all terms * -1)  (read from the code, not checked in the game)",names
-0x00ff3650,plate,"(out, axis, up): orthonormal matrix that keeps the first vector exactly and squares the second against it; handles parallel input  (read from the code, not checked in the game)",names
+0x00ff3650,plate,"matrix with the first direction as its Z row, the second squared against it  (read from the code, not checked in the game)",names
 0x00ff3ac0,plate,"(out, axis, up): same, other row order; used to aim suit joints  (read from the code, not checked in the game)",names
 0x00ff3f50,plate,"(out, a, b, weight a, weight b): axes and position mixed by the weights, axes made square again  (read from the code, not checked in the game)",names
 0x00ff4780,plate,"(quat, axis, from, to, maxAngle): turns the quaternion about the axis from one direction toward another, at most maxAngle; true when it got there  (read from the code, not checked in the game)",names
@@ -3821,7 +3821,6 @@ address,type,text,origin
 0x00c37460,plate,"Loads model hmff and effects, binds them  (read from the code, not checked in the game)",names
 0x00c39f40,plate,"Loads this class's files into its resource set (cResMan::ensureItem first), true when every load call succeeded; Model model/hm/pl00/pl00; Se HM_COMMON/HM_COMMON; motion motion/hm/hmf8/hmf8_0000/hmf8_0000, motion/hm/hmf8/hmf8_1000/hmf8_1000, motion/hm/hmf8/hmf8_6000/hmf8_6000 ..  (read from the code, not checked in the game)",names
 0x00c3f8d0,plate,"model hmff, then the shared motion banks  (read from the code, not checked in the game)",names
-0x00c3fee0,plate,"this in ecx, (head, body .. part codes): makes the cCustomParts of a player character and puts the parts on; most enemy bodies skip it  (read from the code, not checked in the game)",names
 0x00c41f30,plate,"standing motions per layer by weapon kind and crouch  (read from the code, not checked in the game)",names
 0x00c42ef0,plate,"act (0, 3): motions 6, 7, 0x8C, landing 0x53 / 0xC  (read from the code, not checked in the game)",names
 0x00c439c0,plate,"act (0, 0x38): 0xA5, then 0xA8 with speed 20 forward, fall, landing 9 / 0xC  (read from the code, not checked in the game)",names
@@ -5930,10 +5929,10 @@ address,type,text,origin
 0x009f15e0,plate,"(position): hit node of the unbroken part (nodes 0xC, 8, 0) nearest to the point, 0 = none  (read from the code, not checked in the game)",names
 0x009f1920,plate,"(hit node, shell): hit sound 0xD of the class when a shot meets a shape that isn't a weak point  (read from the code, not checked in the game)",names
 0x009f1e10,plate,"damage act (3, 3): turns to the hit, one of four motions by hit side (0x6F, 0x7A, 0x7D ..), slides back while timer mFTimer0 runs, then lies and gets up (0x82 / 0x83 / 0x71 / 0x70, then 0x87..0x8A)  (read from the code, not checked in the game)",names
-0x009f2580,plate,"damage act (3, 8): one of 6 random motions, ends after 10..24 ticks  (read from the code, not checked in the game)",names
+0x009f2580,plate,"flinch in magma, clears the magma bit 13 of mUCharFlag0 at the end [all seven versions read; LP1 slot 432 is the same act, with magma effect and sound]; damage act (3, 8): one of 6 random motions, ends after 10..24 ticks  (read from the code, not checked in the game)",names
 0x009f31e0,plate,"Loads (if needed) and binds model, motions, optional motions, joints, hit data, motion sounds; true when every step succeeded  (read from the code, not checked in the game)",names
 0x009f32f0,plate,"only when mIsS611: line from 2.5 m above to 2.5 m below, sets its height to the ground  (read from the code, not checked in the game)",names
-0x009f3420,plate,"damage act (3, 8): one of 6 random motions, ends after 10..24 ticks  (read from the code, not checked in the game)",names
+0x009f3420,plate,"flinch in magma, clears the magma bit 13 of mUCharFlag0 at the end [all seven versions read; LP1 slot 432 is the same act, with magma effect and sound]; damage act (3, 8): one of 6 random motions, ends after 10..24 ticks  (read from the code, not checked in the game)",names
 0x009f3810,plate,"Loads (if needed) and binds model, motions, optional motions, joints, hit data, motion sounds; true when every step succeeded  (read from the code, not checked in the game)",names
 0x009f3a20,plate,"Loads (if needed) and binds model, motions, optional motions, joints, hit data, motion sounds; true when every step succeeded  (read from the code, not checked in the game)",names
 0x009f3c20,plate,"Loads (if needed) and binds model, motions, optional motions, joints, hit data, motion sounds; true when every step succeeded  (read from the code, not checked in the game)",names
@@ -5995,7 +5994,7 @@ address,type,text,origin
 0x00a141d0,plate,"Loads (if needed) and binds model, motions, joints, hit data, motion sounds; true when every step succeeded  (read from the code, not checked in the game)",names
 0x00a14240,plate,"Set-up: random size, start radius mDefaultHitRad; user data 2 = self-destruct timer  (read from the code, not checked in the game)",names
 0x00a14360,plate,"act (0, 6): motion 2 while it turns to the target; ends when the motion has gone round once  (read from the code, not checked in the game)",names
-0x00a14d60,plate,"damage act (3, 8): motion 0x68, swells (slots 465 / 466), ends after 10..19 ticks  (read from the code, not checked in the game)",names
+0x00a14d60,plate,"flinch in magma, clears the magma bit 13 of mUCharFlag0 at the end [all seven versions read; LP1 slot 432 is the same act, with magma effect and sound]; damage act (3, 8): motion 0x68, swells (slots 465 / 466), ends after 10..19 ticks  (read from the code, not checked in the game)",names
 0x00a14ed0,plate,"(hit node): effect 0x82 on shape 1, else sound 0x13 and effect 0x80  (read from the code, not checked in the game)",names
 0x00a151d0,plate,"Size by lost life: mTargetScale = 1 + 2 x (1 - life / maximum), also the radius of its hit and push shapes  (read from the code, not checked in the game)",names
 0x00a155a0,plate,"Loads (if needed) and binds model, motions, joints, hit data, motion sounds; true when every step succeeded  (read from the code, not checked in the game)",names
@@ -6075,7 +6074,7 @@ address,type,text,origin
 0x00a36850,plate,"Update: surface state mScrAdjRno, which hit nodes are on  (read from the code, not checked in the game)",names
 0x00a36bf0,plate,"Loads (if needed) and binds model, motions, joints, hit data, motion sounds; true when every step succeeded  (read from the code, not checked in the game)",names
 0x00a36c80,plate,"Gives back what uAk0B::loadResources took: its set 0x01869F58, the shared Akrid set, uOm4006, uShellAB  (read from the code, not checked in the game)",names
-0x00a378a0,plate,"damage act (3, 8): one of 2 random motions, ends after 10..19 ticks  (read from the code, not checked in the game)",names
+0x00a378a0,plate,"flinch in magma, clears the magma bit 13 of mUCharFlag0 at the end [all seven versions read; LP1 slot 432 is the same act, with magma effect and sound]; damage act (3, 8): one of 2 random motions, ends after 10..19 ticks  (read from the code, not checked in the game)",names
 0x00a37a40,plate,"death act (4, 8): motion 0x7B, at its end startIceCarcass, surface state 9  (read from the code, not checked in the game)",names
 0x00a37f10,plate,"Loads (if needed) and binds model, motions, joints, hit data, motion sounds; true when every step succeeded  (read from the code, not checked in the game)",names
 0x00a37fa0,plate,"Gives back what uAk17::loadResources took: its set 0x01869FA8, the shared Akrid set, uOm401C, uShellAF  (read from the code, not checked in the game)",names
@@ -6123,7 +6122,7 @@ address,type,text,origin
 0x00a4cea0,plate,"act 1: motion 0x10 at half speed in a loop, turns slowly (8 per tick) to the target  (read from the code, not checked in the game)",names
 0x00a4d170,plate,"acts 0x90 / 0x91: turns to the target (40 per tick), without a target to one side  (read from the code, not checked in the game)",names
 0x00a4dc60,plate,"(hit node): effect 1 on the shell; on shapes 0x1E, 0x1F, 0x2A the weak part effect  (read from the code, not checked in the game)",names
-0x00a4e0f0,plate,"damage act (3, 8): one of 4 random motions, ends after 10..24 ticks  (read from the code, not checked in the game)",names
+0x00a4e0f0,plate,"flinch in magma, clears the magma bit 13 of mUCharFlag0 at the end [all seven versions read; LP1 slot 432 is the same act, with magma effect and sound]; damage act (3, 8): one of 4 random motions, ends after 10..24 ticks  (read from the code, not checked in the game)",names
 0x00a4e380,plate,"(shape, damage): shape 0x1E = part 2 (its node goes off when broken), 0x21 / 0x22 part 1, 0x23 / 0x24 part 0  (read from the code, not checked in the game)",names
 0x00a4e700,plate,"Loads (if needed) and binds model, motions, joints, hit data, motion sounds; true when every step succeeded  (read from the code, not checked in the game)",names
 0x00a4eb60,plate,"act 1: moves with two motion layers by the move vector of its rider or itself (motions 0xF, 0x13..0x15)  (read from the code, not checked in the game)",names
@@ -6180,7 +6179,7 @@ address,type,text,origin
 0x00a6d3c0,plate,"Update: that of uAk09, motion layer 2, keeps the lava effect while it is over lava (ground material 0xE)  (read from the code, not checked in the game)",names
 0x00a6d4c0,plate,"Entrance: rolls towards the local player's human (at most 900 ticks, ends when it meets something for 15), then uncurls and turns  (read from the code, not checked in the game)",names
 0x00a6d680,plate,"Entrance: rolls at the local player's human until it hits something or for 600 ticks, then the attack 0x8A / 0x8B to his side  (read from the code, not checked in the game)",names
-0x00a6d830,plate,"damage act (3, 8): one of 4 random motions, ends after 15..29 ticks  (read from the code, not checked in the game)",names
+0x00a6d830,plate,"flinch in magma, clears the magma bit 13 of mUCharFlag0 at the end [all seven versions read; LP1 slot 432 is the same act, with magma effect and sound]; damage act (3, 8): one of 4 random motions, ends after 15..29 ticks  (read from the code, not checked in the game)",names
 0x00a6d990,plate,"death act (4, 8): one of 2 motions, at its end startIceCarcass  (read from the code, not checked in the game)",names
 0x00a6e110,plate,"Loads (if needed) and binds model, motions, joints, hit data; true when every step succeeded  (read from the code, not checked in the game)",names
 0x00a6e170,plate,"Set-up: that of uAkrid, size 1.2, slope adjust  (read from the code, not checked in the game)",names
@@ -9669,7 +9668,7 @@ address,type,text,origin
 0x0096db10,plate,"(unit, out position): position of the nearest of its 8 enemy notes (mEnemyInfo) that is still valid; false when none  (read from the code, not checked in the game)",names
 0x0096dbf0,plate,"(number 1..8): emote button of an AI soldier: pad bits 0x400000 and up together with bit 0x80  (read from the code, not checked in the game)",names
 0x0096ddb0,plate,"(?, unit): think mode 0x85: fight script pair of uHm42 (0x01788470); spawn kinds 3 and 4 as in Hm40  (read from the code, not checked in the game)",names
-0x009723c0,plate,"[copies mOnMoveScrHitObjSpd (+0x13E0) (code only, not checked in the game)]  (read from the code, not checked in the game)",names
+0x009723c0,plate,"place a shell was fired from  (read from the code, not checked in the game)",names
 0x00972490,plate,"(unit): usual wake; uVsA5 in area 6-01 drops its target first  (read from the code, not checked in the game)",names
 0x00972520,plate,"(?, unit): think mode 0x83: idle script, its own for uVsA5 in area 6-01  (read from the code, not checked in the game)",names
 0x00972610,plate,"(unit): target closer than script variable 6 on the ground plane; script condition 0  (read from the code, not checked in the game)",names
@@ -10015,7 +10014,7 @@ address,type,text,origin
 0x00a74d80,plate,"Dispatcher of act mode 0: steps 0..0x15 go to the flight acts in slots 334 and 465..485  (read from the code, not checked in the game)",names
 0x00a74ed0,plate,"(angle, blend frames, start frame): two of the four motions 0x10..0x13 on layers 0 and 1, mixed by the angle  (read from the code, not checked in the game)",names
 0x00a75420,plate,"damage act (3, 2 / 3): two of the motions 0x65..0x68 mixed by the side the hit came from, 100 without a hit; fills the stagger points up again  (read from the code, not checked in the game)",names
-0x00a757a0,plate,"damage act (3, 8): motion 0x71 held until slot 188 says its hit pause is over  (read from the code, not checked in the game)",names
+0x00a757a0,plate,"flinch in magma, clears the magma bit 13 of mUCharFlag0 at the end [all seven versions read; LP1 slot 432 is the same act, with magma effect and sound]; damage act (3, 8): motion 0x71 held until slot 188 says its hit pause is over  (read from the code, not checked in the game)",names
 0x00a77b40,plate,"Dispatcher of act mode 4 (death): 0 and 0x80..0x82 its own, 0x16 / 0x17 ice carcass  (read from the code, not checked in the game)",names
 0x00a78200,plate,"death act (4, 8): once 0x00A74AA0, then startIceCarcass  (read from the code, not checked in the game)",names
 0x00a79300,plate,"this = the route, (route n, unit): row n of the table 0x01434154, but the points (up to 5, until one is zero) come from the unit's own words at +0xBD0  (read from the code, not checked in the game)",names
@@ -20280,7 +20279,6 @@ address,type,text,origin
 0x00c3dca0,plate,"(place): swapPart with the loaded part, then the draw bit of all parts  (read from the code, not checked in the game)",names
 0x00c3ec80,plate,"when the archives are loaded, applyLoadedPart for each waiting part, state 3  (read from the code, not checked in the game)",names
 0x00c3f3e0,plate,"frame of the weapon in the customize screen: timers, then the trial or change step by +0x1FDC  (read from the code, not checked in the game)",names
-0x00c401c0,plate,"by model number; makes the custom parts  (read from the code, not checked in the game)",names
 0x00c54b00,plate,"foot sound next to the foot effect: calls slots 249 and 250  (read from the code, not checked in the game)",names
 0x00c54b80,plate,"drops the reference +0x2550 to the trap object uOm868f when it is gone  (read from the code, not checked in the game)",names
 0x00c54bb0,plate,"drops the reference +0x2554 to the trap object uOm86c2 when it is gone  (read from the code, not checked in the game)",names
@@ -22451,6 +22449,7 @@ address,type,text,origin
 0x00a7c2f0,plate,"flies 600 over the target height  (read from the code, not checked in the game)",names
 0x00a7cb10,plate,"flies path 0x18 600 to 900 over the target height  (read from the code, not checked in the game)",names
 0x00b3b0f0,plate,"(target, move kind, restart): turns to the target and picks the walking motions  (read from the code, not checked in the game)",names
+0x00b43d20,plate,"Asks for a shot of weapon slot 4  (read from the code, not checked in the game)",names
 0x00c4c8a0,plate,"act (2,1): stays as slot 555 left it, cannot be hurt, until the task goes on  (read from the code, not checked in the game)",names
 0x00dcf5d0,plate,"model om0006 into set 0x018926FC  (read from the code, not checked in the game)",names
 0x00414a20,plate,"(EAX member index, team): writes the member's team as the user property 0x1000800B of its xuid  (read from the code, not checked in the game)",names
