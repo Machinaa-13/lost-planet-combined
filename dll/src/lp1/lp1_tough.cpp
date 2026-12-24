@@ -820,6 +820,13 @@ bool Enemy(u8* u) {
            Rd(u + 0xCD0, &cs) && cs == 3;
 }
 
+// Tank 2026-12-23: a Vital Suit that isn't the enemy's (empty, yours, a partner's) with a [Life] row: LP1's life for its
+// class (uVs05: LP1 5000 = 500, LP2 600). Once per suit, its share of life kept, never the co-op factor (that's enemies').
+// [LP1Test] VsLifeLp1=1 (0 = LP2's).
+int g_vsLife = 1;
+struct VsLife { DWORD type; float base; };       // base = LP2's own class life (never scaled twice when a suit changes hands)
+std::unordered_map<u8*, VsLife> g_vsDone;
+
 void Apply(u8* u, Tracked& t, float scale, bool keepFraction) {
     float life = 0.f, max = 0.f;
     if (!LifeGet(u, &life) || !Rd(u + 0x18D4, &max) || max <= 0.f) return;
@@ -836,6 +843,7 @@ void Apply(u8* u, Tracked& t, float scale, bool keepFraction) {
 void OnLoad(const char* stage) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     g_units.clear();
+    g_vsDone.clear();
     g_partLeft.clear();   // Tough4
     g_partLife.clear();
     g_ge.clear();   // Tough5
@@ -847,6 +855,7 @@ void OnLoad(const char* stage) {
 void OnUnload(const char*) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     g_units.clear();
+    g_vsDone.clear();
     g_partLeft.clear();   // Tough4
     g_partLife.clear();
     g_ge.clear();   // Tough5
@@ -917,7 +926,28 @@ void OnFrame(const char* stage, double now, float) {
             if (Enemy(u) || (Rd(u + 0x1F, &cat) && (cat == 1 || (g_vsHit && cat == 2) || (g_objMelee && cat == 6)))) Wrap151(u);   // Tough2: attacker capture (Map104: objects too)
             if (g_mgScale > 0.f && g_mgScale != 1.f) { DWORD ty = 0; if (Rd(u + 0x1C, &ty) && ty == 0x04300000) MgRate(u); }   // Tough3
             if (g_gatScale > 0.f && Lp1GunsOn()) { DWORD ty = 0; u8 cs = 0; if (Rd(u + 0x1C, &ty) && ty == 0x04410000 && Rd(u + 0xCD0, &cs) && cs != 3) MgRate(u, true); }   // Guns1
+            if (g_vsLife && Rd(u + 0x1F, &cat) && cat == 2 && !Enemy(u)) {   // Tank
+                DWORD ty = 0, f = 0;
+                auto d = g_vsDone.find(u);
+                if (Rd(u + 0x1C, &ty) && Rd(u + 4, &f) && ((f & 7) == 1 || (f & 7) == 2) && (d == g_vsDone.end() || d->second.type != ty)) {
+                    auto c = g_ttk.find(ClassName(u));
+                    Tracked t;
+                    float lf = 0.f;
+                    if (c == g_ttk.end()) g_vsDone[u] = {ty, 0.f};
+                    else if (Rd(u + 0x18D4, &t.baseMax) && t.baseMax > 0.f && LifeGet(u, &lf) && lf > 0.f) {
+                        auto e = g_units.find(u);   // it was the enemy's: already scaled, take its own class life
+                        if (e != g_units.end() && e->second.type == ty && e->second.baseMax > 0.f) t.baseMax = e->second.baseMax;
+                        if (e != g_units.end()) g_units.erase(e);
+                        t.ttk = c->second;
+                        Apply(u, t, 1.f, true);
+                        g_vsDone[u] = {ty, t.baseMax};
+                        Lp1MissionLog("tough: %s life %.0f -> %.0f (LP1's)", ClassName(u).c_str(), t.baseMax, t.baseMax * t.ttk);
+                    }
+                }
+            }
             if (Enemy(u)) {
+                float vsBase = 0.f;   // Tank: a suit we scaled before the enemy took it
+                if (auto d = g_vsDone.find(u); d != g_vsDone.end()) { vsBase = d->second.base; g_vsDone.erase(d); }
                 auto it = g_units.find(u);
                 DWORD type = 0;
                 Rd(u + 0x1C, &type);
@@ -926,6 +956,7 @@ void OnFrame(const char* stage, double now, float) {
                     Tracked t;
                     t.type = type;
                     if (Rd(u + 0x18D4, &t.baseMax) && t.baseMax > 0.f) {
+                        if (vsBase > 0.f) t.baseMax = vsBase;
                         auto c = g_ttk.find(ClassName(u));
                         t.ttk = c != g_ttk.end() ? c->second : 1.f;
                         if (t.ttk != 1.f || g_coop != 1.f) { Apply(u, t, g_coop, false); g_adjusted++; }
@@ -1031,6 +1062,7 @@ void Lp1ToughInstall() {
         GetPrivateProfileStringW(L"LP1Test", L"GrenadeLift", L"0.145", b, 32, ini.c_str()); g_throwLift = (float)_wtof(b);
         GetPrivateProfileStringW(L"LP1Test", L"GrenadeFuse", L"60", b, 32, ini.c_str()); g_throwFuse = (float)_wtof(b);
         GetPrivateProfileStringW(L"LP1Test", L"MgRateScale", L"0.818", b, 32, ini.c_str()); g_mgScale = (float)_wtof(b);
+        g_vsLife = GetPrivateProfileIntW(L"LP1Test", L"VsLifeLp1", 1, ini.c_str());   // Tank
         GetPrivateProfileStringW(L"LP1Test", L"GatlingRateScale", L"0.8533", b, 32, ini.c_str()); g_gatScale = (float)_wtof(b);   // Guns1
         g_mgCarry = GetPrivateProfileIntW(L"LP1Test", L"MgRateCarry", 1, ini.c_str());   // Regress1 2026-12-08
     }

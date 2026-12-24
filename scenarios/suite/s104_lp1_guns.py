@@ -69,6 +69,24 @@ def climb(shots):
     return (p[-1] - p[0]) / (len(p) - 1) if len(p) > 1 else 0.0
 
 
+def cam_pitch(s):
+    c = s.ok("read", "camera")
+    d = [b - a for a, b in zip(c["pos"], c["target"])]
+    return math.degrees(math.asin(d[1] / math.sqrt(sum(v * v for v in d))))
+
+
+def kick(s, taps):
+    """how far each single shot lifts the camera, degrees (mean); a shotgun's own pellets scatter too much to show it"""
+    p = [cam_pitch(s)]
+    for _ in range(taps):
+        s.call("write", "dev.fire", "1")
+        s.sleep(0.12)
+        s.call("write", "dev.fire", "0")
+        s.sleep(1.4)
+        p.append(cam_pitch(s))
+    return (p[-1] - p[0]) / taps
+
+
 def wide(shots):
     """how far apart the bullets' end points are sideways (cm)"""
     e = [[f + x["reach"] * d for f, d in zip(x["from"], x["dir"])] for x in shots]
@@ -127,7 +145,10 @@ def run(s):
     s.number("mg_scatter_walking_sd_deg", round(b, 3))
     s.check("machine gun: every bullet flies 38 m standing (LP1 38, LP2 70)", len(a) > 10 and all(abs(r - 38) < 0.6 for r in reach(a)), n=len(a), m=sorted(set(reach(a)))[:4])
     s.check("machine gun standing: no scatter (LP1)", len(a) > 10 and scatter(a) < 0.4, deg=round(scatter(a), 3))
-    s.number("mg_climb_deg_per_shot", round(climb(a), 3))   # not ported, accepted gap: LP1 0.21, ours 0.44-0.48
+    s.number("mg_climb_deg_per_shot", round(climb(a), 3))
+    # Tank 2026-12-23: LP1's camera kick. Real LP1 0.19-0.28 a shot; ours over 28 shots 0.20-0.22, with LP2's kick 0.44-0.45
+    # (`mission guns kick lp2`, [LP1Test] KickLp1=0), with none 0.00
+    s.check("machine gun: the aim climbs as LP1's (0.21 deg a shot; LP2 0.45)", len(a) > 10 and 0.10 < climb(a) < 0.34, deg=round(climb(a), 3), n=len(a))
     # LP2 alone is 0.42-0.54: close, so this only guards against too much (80 cm in the row gave 0.88-1.43)
     s.check("machine gun walking: about LP1's spread (sideways sd 0.66 deg), not above 0.9", b < 0.9, deg=round(b, 3))
 

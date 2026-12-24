@@ -21,7 +21,7 @@
 //   - the gatling's rate is lp1_tough.cpp's MgRate (per unit, as the machine gun's).
 // Nothing is written into LP2's tables beyond one call, so LP2's stages and enemies keep LP2's values with nothing to put
 // back. LP1's third row per gun (enemies: gatling interval 6, shotgun pellets 120 / 50) is not used: enemies keep LP2's.
-// [LP1Test] GunsLp1=1 (0 = LP2's guns). Door `mission guns [on|off] | log on|off | shots [since N] | vsfire <bits>`.
+// [LP1Test] GunsLp1=1 (0 = LP2's guns). Door `mission guns [on|off] | log on|off | shots [since N] | vsfire <bits> | kick lp1|lp2|none`.
 #include "../lpc.h"
 #include "../door/json.h"
 #include "mission.h"
@@ -43,7 +43,7 @@ template <class T> bool Wr(void* p, T v) {
     __try { *(T*)p = v; return true; } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 
-constexpr DWORD kMg = 0x04300000, kSg = 0x04310000, kGat = 0x04410000;   // unit type ids (+0x1C): uWp30 / uWp31 / uWp41
+constexpr DWORD kMg = 0x04300000, kSg = 0x04310000, kGat = 0x04410000, kRifle = 0x04330000;   // unit type ids (+0x1C): uWp30 / uWp31 / uWp41 / uWp33
 constexpr int kRow = 0x2184, kRowSize = 0x54, kSide = 0xCD0;             // uWeapon: parameter row in use; control status
 constexpr uintptr_t kShellRows = 0x018946E8;                             // uShell00 shot rows, 0x58 each
 constexpr int kShellRowSize = 0x58, kShellRowPtr = 0xD54;
@@ -191,6 +191,47 @@ int __fastcall hkVsThink(u8* think, void* edx, void* ctx, u8* u) {
     return oVsThink(think, edx, ctx, u);
 }
 
+// Tank 2026-12-23: the camera kick of your own shot on foot (NamesZ5 read LP1's: uWeapon::shotShakeAndVib 0x008476A0 ->
+// uCtrlCamera::startBlowBack). LP1: the point you look at moves up by random 0..1 cm (x3 for the shotgun and the rifle: row byte +0x48) and
+// sideways by random +-0.5 cm, time 4, added on 3 ticks with 1 + 0.75 + 0.5 = 2.25 of it, never taken back. LP2's twin
+// applyRecoil 0x00C834B0 -> startRecoil 0x00C77A30 (its only caller) never kicks up by less than 0.6 and scales with the
+// row's TargetShake +0x38. LP2 adds the kick by frame time, so its sum depends on the frame rate: scaled to LP1's 2.25.
+// Measured on the camera (LP1b, s104, single shots): machine gun 0.19 deg a shot (0.02..0.40), sideways sd 0.11; shotgun 0.70
+// (0.06..1.17), sideways sd 0.12. The rifle's x3 is read in its row only (uWp04 0x00CAF850).
+// [LP1Test] KickLp1=1 (0 = LP2's). Door `mission guns kick lp1|lp2|none` (none: test only).
+int g_kick = 1;
+long g_kicks;
+thread_local u8* t_kickGun;
+using Recoil_t = void(__fastcall*)(u8* w, void* edx);
+Recoil_t oRecoil;
+void __fastcall hkRecoil(u8* w, void* edx) {
+    t_kickGun = w;
+    oRecoil(w, edx);
+    t_kickGun = nullptr;
+}
+float Rnd01() {   // our own: the game's random numbers stay as they were
+    static DWORD s = 0x2545F491u;
+    s ^= s << 13; s ^= s >> 17; s ^= s << 5;
+    return (float)(s >> 8) / 16777216.f;
+}
+using StartRecoil_t = void(__fastcall*)(u8* cam, void* edx, float time, float* kick);
+StartRecoil_t oStartRecoil;
+void __fastcall hkStartRecoil(u8* cam, void* edx, float time, float* kick) {
+    DWORD ty = 0;
+    const bool mine = g_kick != 0 && g_on && g_stage && t_kickGun && Rd(t_kickGun + 0x1C, &ty) &&
+                      (ty == kMg || ty == kSg || ty == kRifle);
+    if (!mine) { oStartRecoil(cam, edx, time, kick); return; }
+    g_kicks++;
+    if (g_kick < 0) return;
+    float dt = 0.f, sum = 0.f;
+    if (!Rd(cam + 0x14, &dt) || !(dt > 0.05f)) dt = 0.05f;
+    if (dt > 1.f) dt = 1.f;
+    for (float t = 4.f; t > 1.f; t -= dt) sum += t / 4.f * dt;
+    const float k = 2.25f / sum;
+    alignas(16) float v[4] = {(Rnd01() - 0.5f) * k, Rnd01() * (ty == kMg ? 1.f : 3.f) * k, 0.f, 0.f};
+    oStartRecoil(cam, edx, 4.f, v);
+}
+
 void OnLoad(const char* stage) { g_stage = stage && *stage; }
 void OnFrame(const char*, double now, float) { g_now = now; }
 void OnUnload(const char*) { g_stage = false; g_vsFire = 0; }
@@ -205,7 +246,10 @@ void Lp1GunsInstall() {
     done = true;
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_on = GetPrivateProfileIntW(L"LP1Test", L"GunsLp1", 1, ini.c_str()) != 0;
+    g_kick = GetPrivateProfileIntW(L"LP1Test", L"KickLp1", 1, ini.c_str()) != 0;
     Lp1MissionAddHook(&kHook);
+    HookCode((void*)0x00C834B0, (void*)hkRecoil, (void**)&oRecoil, "uWeapon::applyRecoil 0x00C834B0 (LP1 camera kick, Tank)");
+    HookCode((void*)0x00C77A30, (void*)hkStartRecoil, (void**)&oStartRecoil, "uCtrlCamera::startRecoil 0x00C77A30 (LP1 camera kick, Tank)");
     HookCode((void*)0x00BDAB20, (void*)hkRange, (void**)&oRange, "uWeapon::vfunc_379 0x00BDAB20 (LP1 gun reach, Guns1)");
     HookCode((void*)0x00C81C00, (void*)hkDir, (void**)&oDir, "uWeapon::shotDirection 0x00C81C00 (LP1 gun scatter, Guns1)");
     HookCode((void*)0x00DEE220, (void*)hkSetup, (void**)&oSetup, "uShell00::vfunc_99 0x00DEE220 (LP1 shotgun pellets, Guns1)");
@@ -221,10 +265,12 @@ Json GunsCommand(const std::vector<std::string>& args) {
     if (v == "on") g_on = true;
     if (v == "off") g_on = false;
     if (v == "vsfire") g_vsFire = args.size() > 2 ? strtoul(args[2].c_str(), nullptr, 0) : 0;
+    if (v == "kick" && args.size() > 2) g_kick = args[2] == "none" ? -1 : args[2] == "lp1";
     if (v == "log") g_log = args.size() > 2 && args[2] == "on";
     Json j = Json::Object();
     j["ok"] = true; j["on"] = g_on; j["hooked"] = g_hooked; j["stage"] = (bool)g_stage; j["log"] = g_log;
     j["dirs"] = (double)g_dirs; j["pellets"] = (double)g_pellets; j["next"] = (double)g_seq;
+    j["kick"] = g_kick > 0 ? "lp1" : g_kick < 0 ? "none" : "lp2"; j["kicks"] = (double)g_kicks;
     if (v == "shots") {
         const unsigned since = args.size() > 3 && args[2] == "since" ? (unsigned)strtoul(args[3].c_str(), nullptr, 0) : 0;
         Json a = Json::Array();

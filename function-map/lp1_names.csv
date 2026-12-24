@@ -8774,3 +8774,5 @@ address,kind,namespace,name,confidence,evidence
 0x009F62F0,function,cTarget,vfunc_12_findById,medium,"from the LP2 twin 0x00FF71A0 cTarget::vfunc_12_findById (pair high, vtable 1.000; Names1 2026-12-23, the LP1 code itself was not read)"
 0x009F63F0,function,cTarget,vfunc_14_findFreeNode,medium,"from the LP2 twin 0x00FF72A0 cTarget::vfunc_14_findFreeNode (pair high, vtable 1.000; Names1 2026-12-23, the LP1 code itself was not read)"
 0x009F6420,function,cTarget,vfunc_15_deleteNodes,medium,"from the LP2 twin 0x00FF72D0 cTarget::vfunc_15_deleteNodes (pair high, vtable 1.000; Names1 2026-12-23, the LP1 code itself was not read)"
+0x007158A0,function,uCharacter,loseEnergyByDamage,high,"Tank 2026-12-23, checked in LP1b s104: an object (category 6) hit where slot 203 says yes loses damage / life max x T-ENG max (+0x1220 / +0x1224) and drops it as pickups; twin LP2 0x009D2A50"
+0x0070DBA0,function,uCharacter,dropTEngFromHit,high,"Tank 2026-12-23: throws out the T-ENG a hit took from an object as uOm7000 pickups (seen in LP1b s104 on uOm8607); called by 0x007158A0; twin LP2 0x009C2CD0"
