@@ -8,7 +8,8 @@ Three causes, all in our effect layer:
   size on the screen is LP1's whatever the lens.
 Pictures at 960 x 540. The mist's puffs are random, so it is measured on the wall (0, 20)-(560, 160), not in the small dark cave mouth
 (12 .. 29 in 8 runs, 9 without; LP1 33): wall 43.3 .. 49.7 in 8 runs, 36.6 .. 37.1 in 4 without the pre-run, bar 40, LP1 67 (GAP).
-LP1: f700 / f725 green - red +19 / +23, blue - red +37 / +44; sparks f665 + f700 + f725 57.
+LP1: f700 / f725 green - red +19 / +23, blue - red +37 / +44; sparks f665 + f700 + f725 57 (ours 83 .. 113, 27 with
+the old data, bar 50).
 Without the changes: -4 / -3; +8 / +10; 16. FAILs with fx test demoloop 0 (mist), fx test demodepth 0 (light), or data built with
 LP1FX_NO_FADE_SETS without ik_hm0002 (sparks). Data: lp1_demo_fx.py d11x00."""
 import time
@@ -98,4 +99,4 @@ def run(s):
         r, g, b = _rgb(seen[f])
         s.check("f%d: the cave is lit blue-green" % f, g - r > 8 and b - r > 24, green_red=round(g - r, 1), blue_red=round(b - r, 1))
     n = {f: _sparks(seen[f]) for f in (665, 700, 725)}
-    s.check("f665-725: sparks float in the cave", sum(n.values()) >= 26, sparks=sum(n.values()), each=str(n), lp1=57)
+    s.check("f665-725: sparks float in the cave", sum(n.values()) >= 50, sparks=sum(n.values()), each=str(n), lp1=57)
