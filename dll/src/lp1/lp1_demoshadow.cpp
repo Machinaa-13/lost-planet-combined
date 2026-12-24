@@ -363,26 +363,24 @@ void STDMETHODCALLTYPE hkPsSet(ID3D11DeviceContext* c, ID3D11PixelShader* ps, ID
 
 // window.cpp, right after LP2's device exists (before it loads shaders)
 // Cut-out parts (hair, fur) lost their shadow in single frames. LP2's render workers keep the state of the job they did before.
-// When a worker draws a shadow right after a material job, the material's functions are still chosen; the cut-out shaders of the
-// two shadow passes exist only for the default ones, sShader2::findShader (0x00670A40) finds none and LP2 drops the draw. So both
-// passes start from LP2's defaults: ShadowCast 0x00557920, ShadowRecv 0x005584C0 (cDraw in esi).
-// 1 = the material functions a cut-out reads; 0 = LP2's own behaviour.
+// When a worker draws a shadow right after a material job, the material's way to read its picture is still chosen; the cut-out shaders of
+// the two shadow passes exist only for the default one, sShader2::findShader (0x00670A40) finds none and LP2 drops the draw. So both
+// passes start from LP2's default: ShadowCast 0x00557920, ShadowRecv 0x005584C0 (cDraw in esi).
+// [LP1Test] ShadowClean=0 = LP2's own behaviour.
 static volatile LONG g_shadowClean = 1, g_shadowCleaned = 0;
 int Lp1ShadowClean() { return g_shadowClean; }
 void Lp1SetShadowClean(int v) { g_shadowClean = v; }
 int Lp1ShadowCleaned() { return g_shadowCleaned; }
 static void *oShadowCast, *oShadowRecv;
 static void __stdcall ShadowClean(uint8_t* draw) {
-    static const int kFirst = 996;                                       // FMaterialAlbedo
-    static const int kMore[] = {1005, 1017, 1018, 1019, 1020, 1087, 1172};  // fresnel, four lights, parallax, legacy lighting
+    static const int kAlbedo = 996;   // FMaterialAlbedo: how a material reads its picture and so its cut-out
     if (!g_shadowClean) return;
     const uint64_t* def = *(const uint64_t**)(draw + 0x10);
     uint64_t* now = (uint64_t*)(draw + 0x1A4);
-    bool hit = false;
-    auto reset = [&](int i) { if (now[i] != def[i]) { now[i] = def[i]; hit = true; } };
-    if (g_shadowClean & 1) reset(kFirst);
-    if (g_shadowClean & 2) for (int i : kMore) reset(i);
-    if (hit) { *(uint32_t*)(draw + 0x124) |= 3; InterlockedIncrement(&g_shadowCleaned); }
+    if (now[kAlbedo] == def[kAlbedo]) return;
+    now[kAlbedo] = def[kAlbedo];
+    *(uint32_t*)(draw + 0x124) |= 3;   // look the shader up again
+    InterlockedIncrement(&g_shadowCleaned);
 }
 static __declspec(naked) void hkShadowCast() { __asm { pushad
     push esi

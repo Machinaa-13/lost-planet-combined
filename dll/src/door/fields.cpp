@@ -661,7 +661,7 @@ const Field kFields[] = {
     {"lp1.demoSkipTest", nullptr, 0, T::Fn, 0, 31, true, "lp1", "test input: skip keys held while set (1 Esc, 2 Enter, 4 Space, 8 pad Start, 16 pad B; 0 = the real keys / pad, which need focus)", GetLp1DemoSkipTest, SetLp1DemoSkipTest},
     {"lp1.demoShadowSoft", nullptr, 0, T::Fn, 0, 1, true, "lp1", "LP1 cut-scenes: 1 = the cast shadow also dims the soft light on people, as in LP1 ([LP1Test] DemoShadowSoft)", GetLp1DemoShadowSoft, SetLp1DemoShadowSoft},
     {"lp1.demoShadowTwins", nullptr, 0, T::Fn, 0, 0, false, "lp1", "shaders with an LP1 shadow twin (negative: so many got none)", GetLp1DemoShadowTwins, NoSet},
-    {"lp1.shadowClean", nullptr, 0, T::Fn, 0, 3, true, "lp1", "shadow passes start from LP2's default state, so hair and fur keep their shadow in every frame ([LP1Test] ShadowClean): 1 = the slot that matters, +2 = the other material functions (test), 0 = LP2", GetLp1ShadowClean, SetLp1ShadowClean},
+    {"lp1.shadowClean", nullptr, 0, T::Fn, 0, 1, true, "lp1", "shadow passes start from LP2's default state, so hair and fur keep their shadow in every frame ([LP1Test] ShadowClean; 0 = LP2)", GetLp1ShadowClean, SetLp1ShadowClean},
     {"lp1.shadowCleaned", nullptr, 0, T::Fn, 0, 0, false, "lp1", "shadow passes that had another job's leftover state so far", GetLp1ShadowCleaned, NoSet},
     {"lp1.demoSkips", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 cut-scenes skipped so far (any way)", GetLp1DemoSkips, NoSet},
     {"lp1.diffAimTable", nullptr, 0, T::Fn, 0, 0, false, "lp1", "aim threshold now (rand & 15 above it = miss): LP1 Easy 4, Normal 8, Hard 12, Extreme 16", GetLp1DiffAimTable, NoSet},
