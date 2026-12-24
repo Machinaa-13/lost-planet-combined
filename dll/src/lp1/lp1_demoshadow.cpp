@@ -10,7 +10,8 @@
 // CreatePixelShader and used only while an LP1 cut-scene plays: each fSHCoef term x (1 - mask x fEnvMapMask). fEnvMapMask is the
 // strength the scene's uAmbientLight sets from LP1's alpha, so the sum of all lights is LP1's formula. Shaders are recognised by
 // their own names and instructions, not by a hash; one that doesn't fit keeps LP2's (counted, door; 0 of the 27,751 in LP2's packages).
-// LPC.ini [LP1Test] DemoShadowSoft=1; door lp1.demoShadowSoft (live), lp1.demoShadowTwins (read only).
+// LPC.ini [LP1Test] DemoShadowSoft=1 (0 = no twins are made at all); door lp1.demoShadowSoft (live, only with 1 in the ini),
+// lp1.demoShadowTwins (read only).
 #include <windows.h>
 #include <d3d11.h>
 #include <cmath>
@@ -320,6 +321,7 @@ void Lp1DemoShadowAttachDevice(IDXGISwapChain* sc) {
     if (done || !sc) return;
     done = true;
     g_want = GetPrivateProfileIntW(L"LP1Test", L"DemoShadowSoft", 1, (g_gameDir + L"\\LPC.ini").c_str());
+    if (!g_want) { Log("lp1 demoshadow: off (DemoShadowSoft=0): no twins, LP2's own materials"); return; }
     ID3D11Device* dev = nullptr;
     if (FAILED(sc->GetDevice(__uuidof(ID3D11Device), (void**)&dev)) || !dev) return;
     dev->GetImmediateContext(&g_ctx);
