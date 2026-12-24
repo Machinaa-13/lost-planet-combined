@@ -73,11 +73,12 @@ FIELDS = {
 # The bloom only where LP1's makes the picture more like LP1's; elsewhere our cut-scenes are as bright as LP1's without it, and
 # LP2's bloom stays (d22x00 f6451 corridor floor 80 with it, LP1 65; d22x02 f126 monitor green 226, LP1 133: so not in d22x02).
 # Spans are LP1's own keys: the hall (f1041-5666) and its lamps again from f6559.
-GLARE = {"d22x00": ("star", "bloom")}
+GLARE = {"d22x00": ("star", "bloom"), "d70000": ("star",)}
 BLOOM_SPANS = {"d22x00": ((1041, 5667), (6559, 1 << 30))}
 GLARE_FIELDS = [("EnableStar", 0), ("mStarThreshold", 0.0), ("mStarOffset", 1.0), ("mStarColor", (1.0, 1.0, 1.0, 1.0)),
                 ("StarScale", 1.0), ("StarInclination", 0.0), ("EnableBloom", 0), ("mBloomThreshold", 0.0),
-                ("mBloomOffset", 1.0), ("mBloomColor", (1.0, 1.0, 1.0, 1.0)), ("BloomScale", 1.0)]
+                ("mBloomOffset", 1.0), ("mBloomColor", (1.0, 1.0, 1.0, 1.0)), ("BloomScale", 1.0),
+                ("mEnableStarHSV", 0), ("mStarHSV", (0.0, 0.0, 0.0, 0.0))]
 INDEXED = {"rb", "fb"}            # a demo may have several (d22x01: two feedback blurs)
 DEFAULT_PRIO = {"rb": 4100}       # d22x00's RadialBlur_efc keys no mPriority (the other demos' radial blurs: 4100 / 16)
 VEC = {"mAngle": 3, "mScale": 3, "mCenter": 2, "mDirection": 3, "mColor": 4, "mEaseCurve": 2}
@@ -98,7 +99,9 @@ def glare_keys(name, s, i):
             g["EnableBloom"] = 0
         vals = [float(bool(g["EnableStar"]) and "star" in use), g["mStarThreshold"], g["mStarOffset"], *g["mStarColor"][:3],
                 g["StarScale"], g["StarInclination"], float(bool(g["EnableBloom"]) and "bloom" in use), g["mBloomThreshold"],
-                g["mBloomOffset"], *g["mBloomColor"][:3], g["BloomScale"]]
+                g["mBloomOffset"], *g["mBloomColor"][:3], g["BloomScale"], g["mStarHSV"][1] if g["mEnableStarHSV"] else 0.0]
+        if g["mEnableStarHSV"] and (g["mStarHSV"][0] or g["mStarHSV"][2]):
+            print("WARNING: %s: star hue / value shift %s is not drawn" % (name, g["mStarHSV"]))
         if prev and not prev[0] and not lerp and prev[1] == vals:
             continue
         prev = (lerp, vals)
