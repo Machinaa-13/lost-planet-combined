@@ -6,14 +6,39 @@ rule's requests and asks again 1 s into the stage; the converter holds the one-s
 emitting) and puts them on LP1's joint.
 Checks: a fresh s104: kept requests asked and held, LP2's own lamp not made, the nobody sets on the post; capture the
 post: the taken set made, the nobody sets ended."""
+import os
+import struct
+import sys
 import time
 
-NAME = "s104 data post: LP1's lamp sets on the post after the load; taken swaps them"
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lp1-port"))
+import lp2_efl as L  # noqa: E402
+
+NAME = "s104 data post: LP1's lamp sets (cyan ring, core quads) on the post after the load; taken swaps them"
 NEEDS = None
 TAGS = ("lp1", "fx", "post", "break6")
 XFAIL = None
 
 POST = (-12346.3, -18335.3, -76.0)
+
+
+def twin_els(s, name):
+    f = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "game", s.copy, "nativePC", "lpc", "fx",
+                     "twin", name + ".efl")
+    return L.parse(open(f, "rb").read())[1] if os.path.exists(f) else []
+
+
+def files(s):
+    # Break7 2026-12-23: om710001's ring by LP1's colour keys (cyan, not its orange base colour); the taken set's core
+    # light = 8 LP1 type-2 quads as LP2 draw kind 2 (quad_exact), not camera-facing sprites
+    ring = twin_els(s, "om710001")
+    c = struct.unpack_from("<I", ring[0].blocks[1], 0x48)[0] if ring else 0
+    rgb = (c & 0xFF, c >> 8 & 0xFF, c >> 16 & 0xFF)
+    s.check("the ring round the cap is LP1's cyan (colour keys)", bool(ring) and rgb[2] > rgb[0] + 80 and rgb[1] > rgb[0] + 60,
+            rgb=rgb, alpha=c >> 24)
+    g0 = twin_els(s, "om710002_g0")
+    quads = sum(1 for e in g0 if e.kinds[1] == 2)
+    s.check("the taken set's core light: LP1's 8 quads laid as LP1 (draw kind 2)", quads == 8, quads=quads, elements=len(g0))
 
 
 def rule_counts(st):
@@ -28,6 +53,7 @@ def rule_counts(st):
 
 
 def run(s):
+    files(s)
     s.warp("lp1 104", fresh=True)
     s.call("cheat", "god", "on")
     s.cleanups.append(lambda: s.call("cheat", "god", "off"))
