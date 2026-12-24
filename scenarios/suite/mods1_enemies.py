@@ -4,6 +4,7 @@ NAME = "Modifiers: enemy senses, enemy speed, Akrid size on and off"
 NEEDS = "dev"
 TAGS = ("modifiers", "mods1", "enemies")
 XFAIL = None
+GAME_CLOCK = True
 
 import math
 import os
@@ -15,29 +16,35 @@ import _mods1 as M  # noqa: E402
 
 
 def motion_rate(s, a, sec=2.0):
-    """frames of its motion per game second (layer 0, uModel +0x2B8)"""
-    tot, p, g0 = 0.0, M.raw(s, a + 0x2B8, "f32"), s.gnow()
-    while s.gnow() - g0 < sec:
+    """frames of its motion per game second (layer 0, uModel +0x2B8). Turbo3 2026-12-23: with the game paused, 2 exact 60 fps
+    frames at a time, and the middle one of the steps: a sum over a running game said 28.4 against 29.7 on a busy PC, and a
+    motion that starts over or changes in a step cost a sum up to 1 more"""
+    d = []
+    s.pause()
+    p = M.raw(s, a + 0x2B8, "f32")
+    for _ in range(int(sec * 30)):
+        s.step(2)
         q = M.raw(s, a + 0x2B8, "f32")
-        if q >= p:
-            tot += q - p
+        if q > p:
+            d.append(q - p)
         p = q
-        time.sleep(0.01)
-    return round(tot / (s.gnow() - g0), 1)
+    s.ok("time", "resume")
+    return round(sorted(d)[len(d) // 2] * 30, 1) if d else 0.0
 
 
 def fall(s, a):
-    """lifts it 15 m: seconds until it has fallen 12 m, enemy updates left alone meanwhile. Turbo3 2026-12-23: a height in
-    the air, not the landing: it walks while it falls and may land on something higher or sink into its landing pose
-    (3.25 s against 1.27 in train 26: it never came within 5 cm of its old height)"""
-    y, n0 = M.raw(s, a + 0x34, "f32"), s.read("mods.speedOwn")
+    """lifts it 15 m: seconds until it has fallen 12 m (counted in frames, the game paused), enemy updates left alone
+    meanwhile. Turbo3 2026-12-23: a height in the air, not the landing: it walks while it falls and may land on something
+    higher or sink into its landing pose (3.25 s against 1.27 in train 26: it never came within 5 cm of its old height)"""
+    s.pause()
+    y, n0, n = M.raw(s, a + 0x34, "f32"), s.read("mods.speedOwn"), 0
     s.call("write", "@0x%X:f32" % (a + 0x34), y + 1500, unsafe=True)
-    g0 = s.gnow()
-    while s.gnow() - g0 < 5 and M.raw(s, a + 0x34, "f32") > y + 300:
-        time.sleep(0.005)
-    t = s.gnow() - g0
+    while n < 300 and M.raw(s, a + 0x34, "f32") > y + 300:
+        s.step(1)
+        n += 1
+    s.ok("time", "resume")
     s.sleep(1.0)   # down and standing before the next one
-    return round(t, 2), s.read("mods.speedOwn") - n0
+    return round(n / 60, 2), s.read("mods.speedOwn") - n0
 
 
 def seen(s, a, d, ang, secs=2.0):

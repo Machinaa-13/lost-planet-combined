@@ -329,7 +329,8 @@ def coverage(copy, agent, log0, seq0):
             seq = ev[-1]["seq"] + 1
     except Exception:  # noqa: BLE001
         pass
-    return dict(sorted(tags.items(), key=lambda kv: -kv[1])[:80]), kinds
+    # Turbo3 2026-12-23: all of them (the 80 most frequent hid every tag with one line: 'no hints line at all' was wrong)
+    return dict(sorted(tags.items(), key=lambda kv: -kv[1])), kinds
 
 
 def run_one(path, copy, agent, speed=1.0):

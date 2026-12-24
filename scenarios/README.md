@@ -36,6 +36,9 @@ python work\scenarios\run.py work\scenarios\suite\post_tap.py --copy LP2y     on
   `s.time("pause")`, then `s.step(n)` and read. Two values that belong together: read the one that changes last first.
 - *`unit_spawned` / `unit_removed` miss units* that get the address of one freed since the last scan (9 of 100 cases).
   For exact counts take a counter of our DLL.
+- *A stalled PC.* What waits N seconds of game time (hint pages: 3.0 s, dt capped at 0.1 s) takes longer in real time:
+  `s.wait(target, op, value, timeout=20)` for it, never a sleep a little over N. A page that is held back says why in
+  LPC.log (`hints: LP1 hint page 2 waits: <reason>`, after 2 s).
 
 **Opt-in scenarios** (Walker 2026-11-08): a scenario with `OPT_IN = True` (the long walking tests) runs only when
 `--tags` or `--only` picks it (`--tags walk`; the merge gate: `gate.py <Name> --scenarios walk`), never in a plain
