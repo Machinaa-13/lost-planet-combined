@@ -60,7 +60,7 @@ ALL = ["s" + s for s in ORDER]
 M0M1 = ["s104", "s111", "s223"]
 # per-stage extras the dev game has for Missions 0-3 only (doors, effects, LP1 look / interiors): the same set here
 MIS03 = ["s102", "s104", "s105", "s106", "s111", "s121", "s123", "s124", "s223"]   # = lp1_look_fit.json's stages
-DOOR_STAGES = ["s102", "s104", "s111", "s123", "s124", "s223"]
+DOOR_STAGES = ["s102", "s104", "s105", "s111", "s123", "s124", "s223"]
 # effects: Missions 2-3 first, then s223 s111 s104 (the order of the dev game's last runs: shared lists are last-wins)
 FX_STAGES = ["s102", "s105", "s106", "s121", "s123", "s124", "s223", "s111", "s104"]
 SQUAD = ["s223"]

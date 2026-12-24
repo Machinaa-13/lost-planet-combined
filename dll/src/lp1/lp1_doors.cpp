@@ -745,7 +745,7 @@ void OnFrame(const char* stage, double now, float dt) {
     g_frames++;
     g_now = now;
     for (auto& d : g_doors) {
-        if (d.unit && (g_frames & 31) == 0 && !OnLine(d.lit ? kLitLine : kScrLine, d.unit)) {
+        if (d.unit && ((g_frames + d.n) & 31) == 0 && !OnLine(d.lit ? kLitLine : kScrLine, d.unit)) {
             Event("door %d: our unit %p is gone (area reloaded?); placing it again", d.n, d.unit);
             d.unit = nullptr; d.hidden = false; d.shown = -1;   // Hive2: the flipbook frame goes on again
         }

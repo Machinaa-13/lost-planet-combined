@@ -191,12 +191,15 @@ float Shade(const Tab* t, uint32_t g, const float* p) {
 // Doors1 2026-12-23: the same for units our code makes and moves (lp1_doors.cpp's lit gate and canisters): LP2's centre
 // (unit +0x210) -> LP1's (the model's joint), written each mission frame.
 struct MovingPoint { volatile LONG on; float v[3], to[3]; };
-constexpr int kMovingPoints = 16;
+constexpr int kMovingPoints = 64;      // one per door slot (Mission 2's s102 has 37)
 MovingPoint g_moving[kMovingPoints];
+volatile int g_movingEnd;              // slots in use end here: every light asks for every unit, so no empty loops
 
 const float* LightPoint(const float* ball) {
-    for (const MovingPoint& m : g_moving)
+    for (int i = 0, n = g_movingEnd; i < n; i++) {
+        const MovingPoint& m = g_moving[i];
         if (m.on && fabsf(ball[0] - m.v[0]) < 3.f && fabsf(ball[2] - m.v[2]) < 3.f && fabsf(ball[1] - m.v[1]) < 40.f) return m.to;
+    }
     const Tab* t = g_tab;
     if (!t) return ball;
     for (int i = 0; i < t->no; i++) {
@@ -278,9 +281,15 @@ void InstallPerUnit() {
 void Lp1LightPointSet(int slot, const float* from, const float* to) {
     if (slot < 0 || slot >= kMovingPoints) return;
     MovingPoint& m = g_moving[slot];
-    if (!from) { m.on = 0; return; }
+    const bool same = from && fabsf(from[0] - to[0]) < 1.f && fabsf(from[1] - to[1]) < 1.f && fabsf(from[2] - to[2]) < 1.f;
+    if (!from || same) {   // LP2's own point is LP1's: nothing to swap
+        m.on = 0;
+        while (g_movingEnd > 0 && !g_moving[g_movingEnd - 1].on) g_movingEnd = g_movingEnd - 1;
+        return;
+    }
     memcpy(m.v, from, 12); memcpy(m.to, to, 12);
     m.on = 1;
+    if (g_movingEnd <= slot) g_movingEnd = slot + 1;
 }
 
 // Hive10 2026-12-23: watch the soft light at a place (centre, light group) -> slot, -1 = none free / hooks off
