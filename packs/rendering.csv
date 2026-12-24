@@ -224,7 +224,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x0066f7c0,sShader2::sShader2,339,2,4,high,class sShader2 (subsystem_classes.csv),
 0x0066f950,sShader2::dtorBody,464,2,5,high,class sShader2 (subsystem_classes.csv),
 0x0066fdd0,sShader2::recreateSamplerState,146,2,4,high,class sShader2 (subsystem_classes.csv),
-0x00670a40,sShader2::findShader,209,2,6,high,class sShader2 (subsystem_classes.csv),
+0x00670a40,sShader2::findShader,209,2,6,high,class sShader2 (subsystem_classes.csv),calls src/lp1/lp1_demoshadow.cpp
 0x00670cd0,sShader2::appendKeyParts,767,2,1,high,class sShader2 (subsystem_classes.csv),
 0x006716d0,sShader2::buildObjectTable,868,2,4,high,class sShader2 (subsystem_classes.csv),
 0x006722b0,sShader2::createInputLayout,255,2,1,high,class sShader2 (subsystem_classes.csv),
@@ -1554,8 +1554,8 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00f94a90,cSprAnm::createProperty,311,0,1,medium,job 02: string 'Texture',
 0x0059afb0,sScene::removeUnit,105,13,2,low,job 02: all 13 callers are Rendering,
 0x005a7cf0,FUN_005a7cf0,71,6,0,low,job 02: all 6 callers are Rendering,
-0x00557920,cShadow::drawShadowCast,398,5,6,low,job 02: all 5 callers are Rendering,
-0x005584c0,shadowReceivePass,102,5,3,low,job 02: all 5 callers are Rendering,
+0x00557920,cShadow::drawShadowCast,398,5,6,low,job 02: all 5 callers are Rendering,hooked src/lp1/lp1_demoshadow.cpp
+0x005584c0,shadowReceivePass,102,5,3,low,job 02: all 5 callers are Rendering,hooked src/lp1/lp1_demoshadow.cpp
 0x005ae5c0,FUN_005ae5c0,203,4,0,low,job 02: all 4 callers are Rendering,
 0x00775f50,compute_clearBindings,224,4,1,low,3 of 4 callers are Rendering,
 0x00464500,mt_gaussianKernel,366,3,1,low,job 02: all 3 callers are Rendering,
@@ -1574,7 +1574,6 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x0066fb40,FUN_0066fb40,82,2,1,low,job 02: all 2 callers are Rendering,
 0x0067e8a0,FUN_0067e8a0,85,2,0,low,job 02: all 2 callers are Rendering,
 0x0067fab0,FUN_0067fab0,242,2,0,low,job 02: all 2 callers are Rendering,
-0x006811b0,FUN_006811b0,41,2,0,low,job 02: all 2 callers are Rendering,
 0x0070dec0,FUN_0070dec0,36,2,1,low,job 02: all 2 callers are Rendering,
 0x0078e230,mt_iniReadBool,196,2,3,low,all 1 callers are Rendering,
 0x00871bd0,sSlipDamageManager::addUnit,160,2,4,low,job 02: all 2 callers are Rendering,

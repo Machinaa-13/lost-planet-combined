@@ -5,8 +5,8 @@ Full list: `weapons.csv`. Decompiles of these functions from the main Ghidra pro
 
 | | |
 |---|---|
-| Functions | 3457 (high 3179, medium 149, low 129) |
-| With a real name | 3135 |
+| Functions | 3458 (high 3179, medium 150, low 129) |
+| With a real name | 3137 |
 | Code size | 1010.7 KB |
 | Engine manual | `notes\engine\weapons.md` |
 | Our DLL touches | 58 functions (33 hooked) |

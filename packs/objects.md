@@ -6,7 +6,7 @@ Full list: `objects.csv`. Decompiles of these functions from the main Ghidra pro
 | | |
 |---|---|
 | Functions | 4424 (high 4352, medium 17, low 55) |
-| With a real name | 4296 |
+| With a real name | 4297 |
 | Code size | 933.7 KB |
 | Engine manual | `notes\engine\units-and-characters.md` |
 | Our DLL touches | 42 functions (10 hooked) |
@@ -22,7 +22,7 @@ Full list: `objects.csv`. Decompiles of these functions from the main Ghidra pro
 | `0x00f82970` | `cObjSetControl::spawnOm` | calls | src/dev/spawn.cpp, src/lp1/lp1_casings.cpp, src/lp1/lp1_match.cpp, src/lp1/lp1_objwake.cpp |
 | `0x00d0b7f0` | `uOm8201::loadResources` | calls | src/lp1/lp1_casings.cpp |
 | `0x00f82730` | `cObjSetControl::spawnAk` | calls | src/dev/spawn.cpp, src/lp1/lp1_audit.cpp, src/lp1/lp1_match.cpp |
-| `0x00f81550` | `cObjSetControl::createFromRecord` | calls | src/lp1/lp1_squad.cpp |
+| `0x00f81550` | `cObjSetControl::createFromRecord` | calls | src/lp1/lp1_chars.cpp, src/lp1/lp1_squad.cpp |
 | `0x00f83db0` | `cObjSetControl::spawnVs` | calls | src/dev/spawn.cpp, src/lp1/lp1_match.cpp |
 | `0x00f825c0` | `cObjSetControl::spawnHm` | calls | src/dev/spawn.cpp, src/lp1/lp1_match.cpp, src/lp1/lp1_squad.cpp |
 | `0x00f81980` | `cObjSetControl::createHmWithArms` | hooked | src/lp1/lp1_squadlook.cpp |
@@ -127,7 +127,7 @@ From `rebuild\hooks.csv`:
 | `0x00d68a90` | `uOm868a::vfunc_35` | 23 | 0 | class uOm868a (class rule) |
 | `0x00d239a0` | `uOm8345::vfunc_333` | 22 | 0 | class uOm8345 (class rule) |
 | `0x00dacd00` | `uOmc708::vfunc_52` | 22 | 0 | class uOmc708 (class rule) |
-| `0x00db0360` | `uOmEvRing::vfunc_336` | 22 | 0 | class uOmEvRing (class rule) |
+| `0x00cf5650` | `uOm::vfunc_96` | 21 | 0 | class uOm (class rule) |
 
 ## Open questions
 
