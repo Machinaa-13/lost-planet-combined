@@ -1988,6 +1988,7 @@ std::string Lp1MissionCoopLive() {
     std::string s;
     auto kv = [&](const char* k, const std::string& v) { s += std::string("s.") + k + "=" + v + "\n"; };
     kv("stage", g_st.name);
+    kv("age", std::to_string((int)(Now() - g_loadedAt)));   // seconds since the host's load (a late joiner replays nothing)
     kv("global", HexWords(g_flags.global, 8));
     kv("flags", HexWords(g_flags.mission, 16));
     std::string o;
@@ -2018,7 +2019,7 @@ int Lp1MissionCoopApplyLive(const std::map<std::string, std::string>& m, std::st
             g_zevStage = g_st.name + "@" + std::to_string(g_loadedAt);
             // both start together (LP2's area-start sync): what the host ran so far, run here too; a guest that comes in
             // later (rejoin) takes the host's flags / groups / checkpoint instead of replaying old messages
-            g_zevApplied = Now() - g_loadedAt < 15.0 ? 0 : zev;
+            g_zevApplied = Now() - g_loadedAt < 15.0 && atoi(get("age").c_str()) < 25 ? 0 : zev;
         }
         if (zev > g_zevApplied) {
             std::vector<std::string> list;

@@ -146,14 +146,16 @@ def main():
     ap.add_argument("--lp2", action="store_true", help="LP2's own campaign co-op (coop_pair up without --lp1): nothing of ours acts")
     ap.add_argument("--drop", action="store_true", help="after the run: the guest hangs (suspended) during the host's next "
                     "load: the host shows who it waits for and goes on after the life signs stop (ends the session)")
+    ap.add_argument("--drop-only", action="store_true", help="only the drop case, on the stage both are on now")
     a = ap.parse_args()
     H, G = lib.S(a.host, AGENT, log=say), lib.S(a.guest, AGENT, log=say)
     for s in (H, G):
         s.cleanups.append(lambda s=s: s.call("cheat", "notarget", "off"))
         s.cleanups.append(lambda s=s: s.call("cheat", "god", "off"))
     try:
-        (run_lp2 if a.lp2 else run)(H, G)
-        if a.drop:
+        if not a.drop_only:
+            (run_lp2 if a.lp2 else run)(H, G)
+        if a.drop or a.drop_only:
             run_drop(H, G, a.guest)
     except Exception as e:   # noqa: BLE001
         check("ran to the end", False, error=str(e))

@@ -323,6 +323,34 @@ void GuestFrame() {   // under g_lock, game thread
     }
 }
 
+// ---------------------------------------------------------------- late join (step 4)
+// LP2's host locks its session in some areas (cNetGameManager::stepLockSession 0x01006EB0: 1-08 among them, so every
+// LP1 stage), and nobody can join a running LP1 stage. [Coop] LateJoin=1: on an LP1 stage (tables loaded) the host's
+// session stays open instead; the joiner lands in the host's stage (its lobby tables are the host's) and takes the
+// host's full live state. LP2's own areas: the original decides, unchanged.
+using LockStep_t = char(__fastcall*)(BYTE*);
+LockStep_t oLockStep;
+int g_lateJoin;
+int g_lockKept;
+char __fastcall hkLockStep(BYTE* self) {
+    if (g_lateJoin > 0 && self[5] == 0 && g_role == Lp1CoopRole::Host && OnLp1StageNow()) {
+        __try {
+            BYTE* net = *g_ppNet;
+            if (!net) return oLockStep(self);
+            bool locked = ((char(__thiscall*)(BYTE*))0x007DDAE0)(net) != 0;   // sGameNetwork::isSessionLocked
+            if (!locked) return 1;
+            self[5]++;
+            ((void(__thiscall*)(BYTE*, int))0x007DDA60)(net, 0);              // sGameNetwork::requestLockSession(0), RET 4
+            g_lockKept++;
+            Log("coop sync: host: session left open on this LP1 stage ([Coop] LateJoin=1)");
+            int a = *(int*)(net + 0xA1F8), b = *(int*)(net + 0xCC90);
+            if (a == -1 || b == -1 || b == 1) { self[5] = 0; return 1; }
+            return 0;
+        } __except (EXCEPTION_EXECUTE_HANDLER) { return oLockStep(self); }
+    }
+    return oLockStep(self);
+}
+
 // ---------------------------------------------------------------- area-start sync limit
 using SyncStep_t = char(__fastcall*)(BYTE*);
 SyncStep_t oSyncStep;
@@ -611,7 +639,7 @@ std::string Lp1CoopStatusJson() {
     s += "\"last_wait_missing\":" + q(g_lastWaitMissing) + ",\"host_table\":" + q(g_hostTable) + ",\"text\":" + q(g_lastText) +
          ",\"current_table\":" + q(Lp1CurrentTable()) + ",\"silent_cuts\":" + std::to_string(g_silentCuts) + ",\"local_in\":" + (g_localIn ? "true" : "false") +
          ",\"fast\":" + std::to_string(g_fast.load()) + ",\"live_bytes\":" + std::to_string(g_role == Lp1CoopRole::Host ? g_livePublished.size() : g_liveIn.size()) +
-         ",\"live_applies\":" + std::to_string(g_liveApplies) + ",\"live_changes\":" + std::to_string(g_liveChanges) + ",\"live_last\":" + q(g_liveWhat) + ",\"post_follows\":" + std::to_string(g_postFollows) + ",\"cut_off\":" + (g_cutOff ? "true" : "false");
+         ",\"live_applies\":" + std::to_string(g_liveApplies) + ",\"live_changes\":" + std::to_string(g_liveChanges) + ",\"live_last\":" + q(g_liveWhat) + ",\"post_follows\":" + std::to_string(g_postFollows) + ",\"cut_off\":" + (g_cutOff ? "true" : "false") + ",\"late_join\":" + std::to_string(g_lateJoin) + ",\"lock_kept_open\":" + std::to_string(g_lockKept);
     s += ",\"net_members\":[";
     for (size_t i = 0; i < g_net.size(); i++) {
         const NetMember& m = g_net[i];
@@ -632,6 +660,9 @@ void Lp1CoopInstall() {
     if (s < 5) s = 5;
     if (s > 600) s = 600;
     g_waitLimit = (float)s;
+    g_lateJoin = GetPrivateProfileIntW(L"Coop", L"LateJoin", 0, p.c_str());
+    HookCode((void*)0x01006EB0, (void*)hkLockStep, (void**)&oLockStep,
+             "stepLockSession 0x01006EB0 (coop sync: [Coop] LateJoin=1 keeps LP1 stages open to late joiners)");
     HookCode((void*)kAddrAreaSyncStep, (void*)hkSyncStep, (void**)&oSyncStep,
              "area-start sync step 0x01007FD0 (coop sync: spawn wait limit, who it waited for)");
 }
