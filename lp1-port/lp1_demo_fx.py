@@ -31,9 +31,8 @@ HOLD_STATIC = os.environ.get("LP1FX_HOLD_STATIC", "1") == "1"
 # Room1 2026-12-23: the same for LP1 quads whose motion block is all zeros (the cockpits' monitor text, d22x00_03_v and
 # d22x02_vs00r2 / r3: it pulsed every 8 frames, LP1's is steady); 0 = only motion kind 0, as before
 HOLD_STILL_QUADS = os.environ.get("LP1FX_HOLD_STILL_QUADS", "1") == "1"
-# Room1 2026-12-23: and for LP1 point lights (type 15: d11x00_armlight00 7, d70000_02_w 4): LP1's light tick 0x004E9522 uses
-# the same fade; 0 = pulsing (LP2's envelope: 18 in, 1 hold, 2 out)
-HOLD_STILL_LIGHTS = os.environ.get("LP1FX_HOLD_STILL_LIGHTS", "1") == "1"
+# Room1 2026-12-24: not for LP1's point lights with the same envelope (d11x00_armlight00 7, d70000_02_w 4): they have a looping
+# colour curve (alpha 255 / 50 / 255 at ticks 0 / 10 / 20) and do pulse in LP1 (read live: 1.06 .. 0.22, 20 frames).
 # Lumen10 2026-12-02: glare halo for LP1 type-13 elements in the glare pass (see the element loop)
 GLARE_HALO = os.environ.get("LP1FX_GLARE_HALO", "1") == "1"
 GLARE_K = float(os.environ.get("LP1FX_GLARE_K", "0.04"))   # head width (cm) -> sprite size (m) x 4: f1331 checked
@@ -126,16 +125,18 @@ COCKPIT_QUADS = "d22x00_03_v,d22x02_011_v,d22x02_081_v,d22x02_181_v,d22x02_vs00r
 # Room1 2026-12-23 (d22x00 f899, the goggles' star twice LP1's): the NEVEC visor lamps are LP1 quads of plane 4 (facing out of the
 # lens), 2.4 x 0.8 cm. Planes 4-6 took neither quad rule and became square sprites: a thick soft band over the lens.
 VISOR_QUADS = "d22x00_07_h,d22x06_01_h,d22x01_00_h"
+# Room1 2026-12-24: d11x00's window light: six quads 67 x 245 / 36 x 219 cm in the high windows and one by the table. As squares
+# the glow under the windows was gone (distance to LP1 square -> exact: f350 13.4 -> 10.4, f1734 20.0 -> 16.3, f1806 15.2 -> 10.0).
+WINDOW_QUADS = "d11x00_s700,d11x00_05_s"
 EXACT_QUADS = [x for x in os.environ.get("LP1FX_EXACT_QUADS",
-               "d22x06_3,d22x06_5,d22x01_03_s," + COCKPIT_QUADS + "," + VISOR_QUADS).lower().split(",") if x]
+               "d22x06_3,d22x06_5,d22x01_03_s," + COCKPIT_QUADS + "," + VISOR_QUADS + "," + WINDOW_QUADS).lower().split(",") if x]
 
 
 def still_quad(lel):
-    """Room1 2026-12-23: LP1 quad (type 2 / 14) or point light (15) with a motion kind 1..4 that moves nothing: speeds, gravity and friction
+    """Room1 2026-12-23: LP1 quad (type 2 / 14) with a motion kind 1..4 that moves nothing: speeds, gravity and friction
     are all 0. LP1's fade (0x004EC690) holds it at full while the element runs (+0x18 bit 0x10, cleared by stopEmit
     0x004D6880 only), so an endless one is as steady as a particle without motion."""
-    types = ((2, 14) if HOLD_STILL_QUADS else ()) + ((15,) if HOLD_STILL_LIGHTS else ())
-    if lel.type not in types or lel.mk not in (1, 2, 3, 4) or lel.motion is None:
+    if not HOLD_STILL_QUADS or lel.type not in (2, 14) or lel.mk not in (1, 2, 3, 4) or lel.motion is None:
         return False
     mo = lel.motion
     return not any(struct.unpack_from("<3f", lel.b, mo)) and not any(struct.unpack_from("<8f", lel.b, mo + 0x10))
