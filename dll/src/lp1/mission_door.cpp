@@ -31,6 +31,8 @@
 #include "lp1_ledge.h"   // Ledge 2026-11-24: mission ledge
 #include "lp1_move.h"    // Ledge 2026-11-24: mission move
 
+door::Json Lp1BodiesJson();   // Pirate1 2026-12-23: mission bodies (lp1_chars.cpp)
+
 namespace door {
 
 Json DemoCommand(const std::vector<std::string>& args, const std::string& agent);   // Cine 2026-11-03 (lp1_demo.cpp)
@@ -56,6 +58,7 @@ Json MissionCommand(const std::vector<std::string>& args, const std::string& age
     if (sub == "lost") return LostCommand(args, agent);     // Crumble6 2026-11-30: LP1 lost-target rule (lp1_lost.cpp)
     if (sub == "knock") return KnockCommand(args, agent);   // Hybrid1 2026-12-08: knock-down rule + counts (lp1_knock.cpp)
     if (sub == "hitside") return HitSideCommand(args, agent);   // Roof105 2026-12-06: LP1 same-side contacts (lp1_hitside.cpp)
+    if (sub == "bodies") return Lp1BodiesJson();   // Pirate1 2026-12-23: enemy humans with / without a body (lp1_chars.cpp)
     if (sub == "odds") return Lp1OddsCommand(args);              // Odds 2026-11-08: rotors, damage gates, deaths (lp1_odds.cpp)
     if (sub == "ledge") {   // Ledge 2026-11-24: ledge rappel rim status (lp1_ledge.cpp)
         Json r = Json::Object();
