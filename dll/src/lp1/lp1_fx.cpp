@@ -1788,14 +1788,14 @@ void Lp1FxInstall() {
         GetPrivateProfileStringW(L"LP1Test", L"FxFlareRefHeight", L"1440", w, 32, ini.c_str()); g_flareRefH = (float)_wtof(w);
         if (!(g_flareRefH >= 240.f && g_flareRefH <= 8640.f)) g_flareRefH = 1440.f;
     }
-    g_tlsPrim = TlsAlloc();
-    Lp1MissionAddHook(&kHook);
-    HookCode((void*)0x00712560, (void*)PrimChunkDetour, (void**)&oPrimChunk, "lp1 fx: prim chunk counter");
-    HookCode((void*)0x005F7840, (void*)ElemUpdateDetour, (void**)&oElemUpdate, "lp1 fx probe: type-0 element update (EAX = instance)");
     g_ribbonTail = GetPrivateProfileIntW(L"LP1Test", L"FxRibbonTail", 1, (g_gameDir + L"\\LPC.ini").c_str());   // Cine14 2026-12-24
     g_latePass = GetPrivateProfileIntW(L"LP1Test", L"FxLatePass", 1, (g_gameDir + L"\\LPC.ini").c_str());   // Cine14 2026-12-24
     HookCode((void*)0x005CDD90, (void*)RibbonInitDetour, (void**)&oRibbonInit, "lp1 fx: mode-2 ribbon end point (LP1 leaves the element's own offset out)");
     HookCode((void*)0x005B4EA0, (void*)InitStateDetour, (void**)&oInitState, "lp1 fx: element init (LP1 layer 1 = after the grade)");
+    g_tlsPrim = TlsAlloc();
+    Lp1MissionAddHook(&kHook);
+    HookCode((void*)0x00712560, (void*)PrimChunkDetour, (void**)&oPrimChunk, "lp1 fx: prim chunk counter");
+    HookCode((void*)0x005F7840, (void*)ElemUpdateDetour, (void**)&oElemUpdate, "lp1 fx probe: type-0 element update (EAX = instance)");
     HookCode((void*)0x004A68B0, (void*)SubmitDetour, (void**)&oSubmit, "lp1 fx probe: draw record submit (sort keys)");
     Log("lp1 fx: %s ([LP1Test] Effects=%d; door 'fx')", g_enabled ? "on" : "off", g_enabled);
 }
