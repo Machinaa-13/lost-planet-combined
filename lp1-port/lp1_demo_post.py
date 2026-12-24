@@ -75,10 +75,11 @@ FIELDS = {
 # The bloom only where LP1's makes the picture more like LP1's; elsewhere our cut-scenes are as bright as LP1's without it, and
 # LP2's bloom stays (d22x00 f6451 corridor floor 80 with it, LP1 65; d22x02 f126 monitor green 226, LP1 133: so not in d22x02).
 # Spans are LP1's own keys: the hall (f1041-5666) and its lamps again from f6559.
-GLARE = {"d22x00": ("star", "bloom"), "d70000": ("star", "bloom")}
+GLARE = {"d22x00": ("star", "bloom"), "d70000": ("star", "bloom"), "d22x02": ("bloom",)}
 # d70000 (Room1 2026-12-24): the lantern room only (f0-2032, LP1's own star key): red bars and an orange rim round the glass as in LP1;
 # and the cup on the table (f5056-5115, one shot: distance to LP1 f5086 27.7 -> 19.6). Farther from LP1 in the other shots.
-BLOOM_SPANS = {"d22x00": ((1041, 5667), (6559, 1 << 30)), "d70000": ((0, 2033), (5056, 5116))}
+# d22x02 (Cine14 2026-12-24, m01-CS09): outside in the storm only, from the cut at 1895 (the cockpit before is right without)
+BLOOM_SPANS = {"d22x02": ((1895, 1 << 30),), "d22x00": ((1041, 5667), (6559, 1 << 30)), "d70000": ((0, 2033), (5056, 5116))}
 # LP1 keys the star on in f3528-3571 too (Gale at the open capsule, threshold 1.2). Our sky is brighter than LP1's there and passes the threshold:
 # thin white crosses beside his coat and a yellow capsule, both not in LP1's f3549 / f3564. Off until the sky is LP1's.
 STAR_OFF = {"d70000": ((3528, 3572),)}
@@ -100,7 +101,14 @@ def glare_keys(name, s, i):
     use = GLARE.get(name, ())
     tr = {n: lp1_demo_fog.track(s, i, n) for n, _ in GLARE_FIELDS}
     out, prev = [], None
-    for f, lerp, v in lp1_demo_fog.merge(tr, s.frames):
+    keys = list(lp1_demo_fog.merge(tr, s.frames))
+    for e in sorted({x for span in BLOOM_SPANS.get(name, ()) for x in span if 0 < x < s.frames}):   # Cine14: a span may start between LP1's keys
+        at = max(k for k in range(len(keys)) if keys[k][0] <= e)
+        if keys[at][0] != e:
+            if keys[at][1]:
+                raise ValueError("%s: bloom span edge %d inside a sliding key" % (name, e))
+            keys.insert(at + 1, (e, keys[at][1], keys[at][2]))
+    for f, lerp, v in keys:
         g = {n: v.get(n, d) for n, d in GLARE_FIELDS}
         if not any(a <= f < b for a, b in BLOOM_SPANS.get(name, ((0, 1 << 30),))):
             g["EnableBloom"] = 0
