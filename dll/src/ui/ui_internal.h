@@ -294,6 +294,10 @@ bool Lp1ContinueDoorGet(const char* what, double* v);                           
 bool Lp1ContinueDoorSet(const char* what, double v);
 namespace ui {
 ::ID3D11ShaderResourceView* UiPicture(const std::string& rel);  // Atrium 2026-11-02: lpc\ui\<rel>.png, cached (ui_pictures.cpp)
+// PostArrow 2026-12-23 (ui_postarrow.cpp): LP1's arrow to the next data post. Once per HUD frame with your position (cm);
+// true while visible: the target's world yaw (atan2(x, z)) and the alpha (0..0.88, fades by time).
+bool PostArrowUpdate(const float me[3], bool on, float* targetYaw, float* alpha);
+const char* PostArrowPicture();   // lpc\ui\ relative path of LP1's arrow sprite
 int ConfirmBox(ImDrawList* dl, float W, float H, float a, float t, const std::string& text, int type, int* sel,
                const InputFrame& in, unsigned nav);  // Atrium 2026-11-02: the shared quit / alert box (ui_ingame.cpp)
 // Forge9 2026-12-22: the name box (ui_namebox.cpp): typing, our on-screen keys (controller / mouse), suggested names.
