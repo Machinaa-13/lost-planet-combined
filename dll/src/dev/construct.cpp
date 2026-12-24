@@ -1175,7 +1175,7 @@ void UpdateCursor() {
 std::string FriendlyName(const std::string& cls) {
     static const struct { const char* cls; const char* name; } k[] = {
         {"uWp30", "Machine gun"}, {"uWp31", "Shotgun"}, {"uWp32", "Rifle"}, {"uWp33", "Rocket launcher"},
-        {"uWp34", "Plasma gun"}, {"uWp03", "Energy gun"}, {"uWp08", "Grenades"}, {"uWp0A", "T-ENG supplier"},
+        {"uWp34", "Shield"}, {"uWp03", "Energy gun"}, {"uWp08", "Grenades"}, {"uWp0A", "T-ENG supplier"},
         {"uWp15", "Hand grenade"}, {"uWp41", "VS gatling gun"}, {"uWp01", "Machine gun (LP1)"},
         {"bandero", "Bandero's pistol (LP1)"}, {"uWp0C", "Handgun"},   // Bandero 2026-12-10 (uWp0C variant 0x0B)
         // Forge3: Akrid (notes\engine\units-and-characters.md, lp1.md; LP1's names)

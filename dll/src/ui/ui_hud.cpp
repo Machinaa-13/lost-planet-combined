@@ -359,18 +359,19 @@ const GetLife_t GetLife = (GetLife_t)0x009B6F80;
 bool IsUnit(BYTE* u) { return u && ((*(uint32_t*)(u + 4) & 7) == 1 || (*(uint32_t*)(u + 4) & 7) == 2); }
 
 // display names LP2 itself used: learned from its "Equipped / <name>" notices (model byte -> name)
-char g_learned[256][32];
+char g_learned[256][16][32];   // [model][variant]: uWp32 is the rifle, its variant 2 the plasma gun (EnemyGuns 2026-12-24)
 const char* WeaponName(BYTE* w) {
     if (!w) return "";
     if (w[0x1E] == 0x0C && Lp1BanderoIs(w)) return "BANDERO'S PISTOL";   // before the learned name (LP2 calls it Handgun)
-    if (g_learned[w[0x1E]][0]) return g_learned[w[0x1E]];
+    if (g_learned[w[0x1E]][w[0x1C] & 15][0]) return g_learned[w[0x1E]][w[0x1C] & 15];
     switch (w[0x1E]) {
         case 0x41: return "VS GATLING GUN";
         case 0x10: case 0x30: case 0x01: return "MACHINE GUN";
         case 0x11: case 0x31: return "SHOTGUN";
-        case 0x12: case 0x32: return "RIFLE";
+        case 0x12: case 0x32: return w[0x1C] == 2 ? "PLASMA GUN" : "RIFLE";
         case 0x13: case 0x33: return "ROCKET LAUNCHER";
-        case 0x14: case 0x34: return "PLASMA GUN";
+        case 0x34: if (w[0x1C] == 0) return "SHIELD";   // then as uWp14
+        case 0x14: return "PLASMA GUN";
         case 0x03: return "ENERGY GUN";   // Wp03 2026-12-02: LP1's energy gun (LP2's uWp03 on LP1 stages)
         case 0x0A: return "T-ENG";
         default: break;
@@ -662,7 +663,7 @@ void DrawVitals(const State& s, float dt) {
 }
 
 void LearnName(BYTE* unit) {  // plain C under __try
-    __try { strncpy_s(g_learned[unit[0x1E]], g_noticeName, _TRUNCATE); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    __try { strncpy_s(g_learned[unit[0x1E]][unit[0x1C] & 15], g_noticeName, _TRUNCATE); } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 
 void ArmAmmo(BYTE* w, int* count, bool* inf) {  // plain C under __try
