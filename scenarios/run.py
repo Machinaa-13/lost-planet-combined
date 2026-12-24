@@ -194,7 +194,14 @@ def reset_state(copy, agent):
     def call(*a):
         return door.call(*a, instance=copy, agent=agent)
     try:
-        for cheat in ("god", "notarget"):
+        # Turbo3 2026-12-23: the clock and infinite T-ENG too (construct_thermal once measured a full gauge that never drained)
+        r = call("read", "time")
+        v = r.get("value") if isinstance(r.get("value"), dict) else r
+        for k, off, cmd in (("paused", False, ("resume",)), ("speed", 0, ("speed", "off")), ("scale", 1, ("scale", "1"))):
+            if k in v and v[k] != off:
+                w = call("time", *cmd)
+                done.append("time %s (was %s %s)%s" % (" ".join(cmd), k, v[k], "" if w.get("ok") else " FAILED (%s)" % w.get("error")))
+        for cheat in ("god", "notarget", "energy"):
             r = call("read", "cheat." + cheat)
             if not r.get("ok"):
                 notes.append("cheat.%s unreadable (%s)" % (cheat, r.get("error")))
@@ -210,7 +217,7 @@ def reset_state(copy, agent):
             done.append("party on%s" % ("" if w.get("ok") else " FAILED (%s)" % w.get("error")))
     except ConnectionError as e:
         notes.append("door: %s" % e)
-    say("    reset: %s%s" % ("set " + ", ".join(done) if done else "clean (god off, notarget off, party on)",
+    say("    reset: %s%s" % ("set " + ", ".join(done) if done else "clean (god / notarget / infinite T-ENG off, party on, normal time)",
                              "; " + "; ".join(notes) if notes else ""))
     return {"changed": done, "notes": notes}
 
@@ -322,7 +329,8 @@ def coverage(copy, agent, log0, seq0):
             seq = ev[-1]["seq"] + 1
     except Exception:  # noqa: BLE001
         pass
-    return dict(sorted(tags.items(), key=lambda kv: -kv[1])[:80]), kinds
+    # Turbo3 2026-12-23: all of them (the 80 most frequent hid every tag with one line: 'no hints line at all' was wrong)
+    return dict(sorted(tags.items(), key=lambda kv: -kv[1])), kinds
 
 
 def run_one(path, copy, agent, speed=1.0):
@@ -354,11 +362,20 @@ def run_one(path, copy, agent, speed=1.0):
         if sp != 1.0:
             r = s.call("time", "speed", "%g" % sp)
             if r.get("ok"):
-                s.speed = sp
+                s.speed, s.fixed = sp, True
                 s.cleanups.insert(0, lambda: s.call("time", "speed", "off"))
                 say("    time speed %g (fixed step; SPEED_OK)" % sp)
             else:
                 say("    time speed %g refused (%s): at 1x" % (sp, r.get("error")))
+        # Turbo3 2026-12-23: GAME_CLOCK = True: normal speed, but every update is exactly one 60 fps step and the LP1
+        # mission clock, s.sleep, s.sample and the events' t follow it. For scenarios that measure times, speeds or
+        # distances: with 9 other copies running, frames of 0.1..0.3 s made them measure the PC instead of the game
+        if not s.fixed and getattr(m, "GAME_CLOCK", False):
+            r = s.call("time", "speed", "1", "step", "0.5")
+            if not r.get("ok"):
+                raise lib.ScenarioError("GAME_CLOCK: time speed 1 step 0.5: %s" % r.get("error"))
+            s.fixed = True
+            s.cleanups.insert(0, lambda: s.call("time", "speed", "off"))
         # MissionDiff 2026-12-02: the solo enemy-life factor unless the scenario says PARTNERS = True (lib.solo_factor)
         if not getattr(m, "PARTNERS", False):
             s.solo_factor()

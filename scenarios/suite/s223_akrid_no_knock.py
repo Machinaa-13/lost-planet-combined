@@ -23,13 +23,18 @@ def modes(s):
 
 def run(s):
     Q.start(s)
+    # Turbo3 2026-12-23: LP1's hint pages show once per game session: after another s223 scenario page 2 (the Dongo's
+    # T-ENG) was already seen, never came, and closing it was an error. Forget it, so it comes here every time
+    s.ok("mission", "flag", 1, 1, 0)
+    s.ok("mission", "flag", 2, 1, 0)
     fl = Q.Flags(s)
     Q.walk(s, Q.TO_S1, fl)
     s.sleep(3)
     s.ok("mission", "kill", "20")
-    s.sleep(4.5)   # the T-ENG hint page comes 3 s after the Dongo's death and pauses the game (as LP1): close it
-    s.write("lp1.hintClose", 1, undo=False)
-    s.sleep(1.0)
+    # the T-ENG hint page comes 3 s (game time) after the Dongo's death and pauses the game (as LP1): close it
+    s.check("the T-ENG hint page came", s.wait("lp1.hintState", "==", 2, timeout=20).get("ok"))
+    s.call("write", "lp1.hintClose", 1)
+    s.wait("lp1.hintState", "==", 0, timeout=5)
     s.teleport(16861.8, 40, -56208.5, settle=0.5)
     s.sleep(10)   # group 30's nests trickle (LP1: 23 by ~11 s)
     n = len(modes(s))
