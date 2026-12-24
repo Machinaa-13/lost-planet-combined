@@ -332,7 +332,7 @@ BLOOM_OFFSET_GAIN, BLOOM_OFFSET_T = [float(x) for x in os.environ.get("LP1DEMO_B
 # (nearly) clipped: demo: (threshold, gain). Off while LP1 keys a threshold of its own (d70000's snow). LP1DEMO_HOT_BLOOM="" = none.
 # Room1 2026-12-23: d22x00 is out. It stood in for the cockpit tubes' missing light; with LP1's own tube brightness (lp1_demo_fx
 # SET_BRIGHT 0.5) it made them a third too wide. f5851 tube LP1 (150, 137, 7), with it (194, 170, 13), without (154, 143, 9).
-# Room1 2026-12-24: d70000 is out too. It stood in for LP1's star (lp1_glare.cpp now draws it): with both, the lantern burnt out
+# Room1 2026-12-24: d70000 is out too. It stood in for LP1's star and bloom (lp1_glare.cpp draws both now, lp1_demo_post): with it the lantern burnt out
 # (f1000 glass (255, 254, 227), LP1 (247, 237, 138), without (241, 240, 126)); f1919's red strip (241, 109, 68) / (171, 79, 59) / (160, 81, 62).
 HOT_BLOOM = {k: tuple(float(x) for x in v.split("/")) for k, v in
              (e.split(":") for e in os.environ.get("LP1DEMO_HOT_BLOOM", "d11x00:0.9/1.0,d22x06:0.9/1.0").split(",") if e)}

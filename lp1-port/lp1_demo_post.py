@@ -35,9 +35,10 @@ Lines (a line holds from its frame; lerp 1 = toward the next line of its kind, L
   fb <index> <frame> <lerp> <on> start width cx cy alpha reset
   hz <frame> <lerp> <on> noiseTexScale hazeScale dirx diry dirz speed moveScale   (uHazeFilter, d22x00's film weave)
   vn <frame> <lerp> <on> r g b a texScale bias easeX easeY depthCenter dirx diry dirz speed moveScale   (d22x01)
-  gl <frame> <lerp> 1 star threshold offset rgb scale inclination bloom threshold offset rgb scale   (LP1's uToneMapFilter
+  gl <frame> <lerp> 1 star threshold offset rgb scale inclination bloom threshold offset rgb scale starSat   (LP1's uToneMapFilter
       glare, Room1 2026-12-23: the star filter and the soft bloom, drawn by src\\lp1\\lp1_glare.cpp before our grade;
-      star / bloom = 1 where LP1 has it on and GLARE below uses it)
+      star / bloom = 1 where LP1 has it on and GLARE below uses it;
+      starSat = mStarHSV's saturation shift, d70000 0.168)
   lcg <frame> <lerp> inBlack rgb inWhite rgb gamma rgb outBlack rgb outWhite rgb   (LP1 units; only in a demo with a
       pass before its level correct: the DLL then draws the level correct at Present, in LP1's order)
 """
@@ -73,8 +74,10 @@ FIELDS = {
 # The bloom only where LP1's makes the picture more like LP1's; elsewhere our cut-scenes are as bright as LP1's without it, and
 # LP2's bloom stays (d22x00 f6451 corridor floor 80 with it, LP1 65; d22x02 f126 monitor green 226, LP1 133: so not in d22x02).
 # Spans are LP1's own keys: the hall (f1041-5666) and its lamps again from f6559.
-GLARE = {"d22x00": ("star", "bloom"), "d70000": ("star",)}
-BLOOM_SPANS = {"d22x00": ((1041, 5667), (6559, 1 << 30))}
+GLARE = {"d22x00": ("star", "bloom"), "d70000": ("star", "bloom")}
+# d70000 (Room1 2026-12-24): the lantern room only (f0-2032, LP1's own star key): red bars and an orange rim round the glass as in LP1;
+# and the cup on the table (f5056-5115, one shot: distance to LP1 f5086 27.7 -> 19.6). Farther from LP1 in the other shots.
+BLOOM_SPANS = {"d22x00": ((1041, 5667), (6559, 1 << 30)), "d70000": ((0, 2033), (5056, 5116))}
 GLARE_FIELDS = [("EnableStar", 0), ("mStarThreshold", 0.0), ("mStarOffset", 1.0), ("mStarColor", (1.0, 1.0, 1.0, 1.0)),
                 ("StarScale", 1.0), ("StarInclination", 0.0), ("EnableBloom", 0), ("mBloomThreshold", 0.0),
                 ("mBloomOffset", 1.0), ("mBloomColor", (1.0, 1.0, 1.0, 1.0)), ("BloomScale", 1.0),

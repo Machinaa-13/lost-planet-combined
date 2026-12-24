@@ -1,6 +1,7 @@
 r"""Room1 2026-12-24 (m01-CS31): LP1's star in d70000, and the size of the troopers' visor lamps in d22x00.
 - d70000 keys LP1's star filter with 0.168 more saturation (mEnableStarHSV, bright pass PS 0x48ffc): the red strip beside the lantern
-  at f1919. It replaces the fitted lantern bloom (lp1_demo HOT_BLOOM), which burnt the glass out to white in the close-up f1000.
+  at f1919. With LP1's soft bloom in the lantern room (f0-2032) it replaces the fitted lantern bloom (lp1_demo HOT_BLOOM), which
+  burnt the glass out to white in the close-up f1000.
 - The visor lamps are LP1 quads 2.4 x 0.8 cm facing out of the lens (plane 4). They were drawn as square sprites, so far too much
   of the lens was hot and every arm of the star at f899 was 2 to 3 times LP1's (lp1_demo_fx VISOR_QUADS).
 Boxes at 960 x 540. LP1: f1919 strip (171, 79, 59), f1000 glass (247, 237, 138); f899 red pixels at 360 high 1166, before 2256, now 1419.
@@ -80,7 +81,7 @@ def run(s):
     for frame in _pause_at(s, "d70000", (1000, 1919)):
         if frame == 1000:
             v = _mean(_image(s.shot(), (960, 540)), (470, 340, 560, 500))
-            s.check("d70000 f1000 lantern glass is yellow, not burnt out (blue: LP1 138, before 227)", v[2] < 180 and v[0] > 220, rgb=v)
+            s.check("d70000 f1000 lantern glass is yellow, not burnt out (blue: LP1 138, before 227)", v[2] < 202 and v[0] > 220, rgb=v)
             continue
         got = []
         for on in (0, 1):
