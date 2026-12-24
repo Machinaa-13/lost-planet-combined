@@ -67,7 +67,8 @@ struct HudSettings {
     bool testBlack = false;   // HudTestBlack (tests only): black under our HUD, for pixel comparisons between builds
     bool edge = false;        // HudLayout=Edge (else Center: the middle 16:9)
     bool contrast = false;    // HudContrast: dark outlines behind everything
-    int reticle = 0;          // HudReticle: 0 Cross, 1 Dot, 2 Circle, 3 Off (LP2's own reticle kept), 4 LP1's (HudReticleLp1, LP1's classic look only)
+    int reticle = 0;          // HudReticle: 0 Cross, 1 Dot, 2 Circle, 3 Off (LP2's own reticle kept)
+    int reticleLp1 = 4;       // HudReticleLp1: the same in LP1's classic look, 4 = LP1's own (HudArt 2026-12-24)
     bool calm = false;        // HudReduceFlashing: no pulsing / blinking
     bool always = false;      // HudAlways: every element at full strength (no context fading)
     bool damage = true;       // HudDamage: hit direction arcs
@@ -2297,10 +2298,11 @@ void HudReloadSettings() {
     S.lp1Boss = IniInt(L"UI", L"Lp1BossBar", 0) != 0;       // HudFeel 2026-12-02; default 0 (Chris 2026-12-06)
     S.lp1BossName = IniInt(L"UI", L"Lp1BossName", 1) != 0;
     S.lp1NoMessage2 = IniInt(L"UI", L"Lp1HideMessage2", 1) != 0;
-    // HudArt 2026-12-24: LP1's classic look has its own key: its own reticle unless the player picks another one there
-    const bool lp1Look = g_lp1Look;            // what is really drawn: with its files missing the normal HUD needs its own reticle
-    std::string r = lp1Look ? IniStr(L"UI", L"HudReticleLp1", "LP1") : IniStr(L"UI", L"HudReticle", "Cross");
-    S.reticle = !_stricmp(r.c_str(), "Dot") ? 1 : !_stricmp(r.c_str(), "Circle") ? 2 : !_stricmp(r.c_str(), "Off") ? 3 : lp1Look && _stricmp(r.c_str(), "Cross") ? 4 : 0;
+    auto reticle = [](const std::string& r, int def) {
+        return !_stricmp(r.c_str(), "Cross") ? 0 : !_stricmp(r.c_str(), "Dot") ? 1 : !_stricmp(r.c_str(), "Circle") ? 2 : !_stricmp(r.c_str(), "Off") ? 3 : def;
+    };
+    S.reticle = reticle(IniStr(L"UI", L"HudReticle", "Cross"), 0);
+    S.reticleLp1 = reticle(IniStr(L"UI", L"HudReticleLp1", "LP1"), 4);   // LP1's classic look has its own key: LP1's reticle unless one is picked there
     S.calm = IniInt(L"UI", L"HudReduceFlashing", 0) != 0;
     S.always = IniInt(L"UI", L"HudAlways", 0) != 0;
     S.damage = IniInt(L"UI", L"HudDamage", 1) != 0;
@@ -2328,7 +2330,7 @@ void HudReloadSettings() {
             p = keep.find(kMovieName[i], p + 1);
         }
     }
-    if (S.reticle == 3) S.keep |= 1u << MTarget;  // no reticle of ours: keep LP2's
+    if ((g_lp1Look ? S.reticleLp1 : S.reticle) == 3) S.keep |= 1u << MTarget;  // no reticle of ours: keep LP2's
     if (S.keep & (1u << MRader)) S.keep |= 1u << MRaderTex;  // LP2's radar kept: with its map layer
     S.dropNotices = IniInt(L"UI", L"HudNotices", 0) == 0;
     S.subs = IniInt(L"UI", L"HudSubtitles", 1) != 0;
@@ -2877,7 +2879,7 @@ bool Lp1HudWanted() {
     bool on = want && Lp1HudReady();
     if (was && !on) Lp1HudReset();
     g_lp1Look = on;
-    if (was != on) HudReloadSettings();        // each look has its own reticle setting
+    if (was != on) HudReloadSettings();        // the reticle of the look that draws decides whether LP2's own one is kept
     was = on;
     return on;
 }
@@ -2916,11 +2918,14 @@ void Lp1Body(const State& s, float dt) {
     }
     // RETICLE STYLE: a picked cross, dot or circle is our own one; LP1's reload arc stays under it
     const bool sight = s.drawn[MTarget] && !scope && !(S.keep & (1u << MTarget)) && s.life > 0.f;
-    if (sight && S.reticle < 3) {
+    if (sight && S.reticleLp1 < 3) {
         Group(HgReticle);
         State r = s;
         r.magShown = false;
+        const int normal = S.reticle;
+        S.reticle = S.reticleLp1;
         DrawReticle(r, dt);
+        S.reticle = normal;
     }
     PieceClose();
     GroupClose();
@@ -2937,7 +2942,7 @@ void Lp1Body(const State& s, float dt) {
     move(LgLeft, PcWeapon, -1.f);              // the grenade panel mirrors the weapons
 
     Lp1HudValues v;
-    v.sample = g_sample; v.calm = S.calm; v.colorBlind = S.colorBlind; v.contrast = S.contrast; v.ownSight = S.reticle == 4;
+    v.sample = g_sample; v.calm = S.calm; v.colorBlind = S.colorBlind; v.contrast = S.contrast; v.ownSight = S.reticleLp1 == 4;
     // HUD OPACITY thins everything drawn (HudFrame): at its default 95 % the plates are LP1's exact 50 %, at 100 % 75 %
     v.plate = S.opacity >= 0.999f ? 1.5f : 1.f / 0.95f;
     v.showVitals = life; v.showWeapons = weapon;
