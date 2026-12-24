@@ -393,7 +393,8 @@ LM_SCALE_TOL = 0.03
 # (_OM: x0.5 on the town's walls, x1 on the roofs) and at a601's x1.2 instead of LP1's scale (1.0; the gate 1.5). These
 # demos get their own copies of the sets, baked by LP1's formula (demo_lightmaps); the stages keep theirs.
 # LP1DEMO_SCENERY_LM= (empty) = off.
-SCENERY_LM = set(filter(None, os.environ.get("LP1DEMO_SCENERY_LM", "d22x06").split(",")))
+# "demo:set" = only that scenery (Cine14 2026-12-24, m01-CS09: d22x02's snow outside was too white under LP1's bloom; inside no visible change).
+SCENERY_LM = set(filter(None, os.environ.get("LP1DEMO_SCENERY_LM", "d22x06,d22x02:s221").split(",")))
 SCENERY_LM_UNIT = float(os.environ.get("LP1DEMO_SCENERY_LM_UNIT", "1.0"))
 # Room1 2026-12-23 (d22x00 f3119, the hall's ceiling lamps without LP1's star glows): the stage bake is 8-bit and clips LP1's
 # light at 1 (x 1.2). s222's lamp material 64 (Light222) has gXfLightMapScale 10: its light peaks at 13.1, all others of the
@@ -1428,7 +1429,7 @@ def build(name, models_done):
             if not os.path.exists(mp):
                 return None
             moddata = open(mp, "rb").read()
-            if name in SCENERY_LM and "sky" not in path.lower():   # Cine9 2026-12-22
+            if (name in SCENERY_LM or name + ":" + path.lower().split("\\")[-1][:4] in SCENERY_LM) and "sky" not in path.lower():   # Cine9 2026-12-22
                 mrel = rel + "scr" + B + path.split(B)[-1]
                 vp = os.path.join(out_dir, "scr", path.split(B)[-1] + ".mod")
                 if vp not in files:

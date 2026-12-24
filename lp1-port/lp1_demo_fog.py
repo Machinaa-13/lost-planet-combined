@@ -97,6 +97,12 @@ def merge(tracks, frames_total):
     return out
 
 
+# FITTED (Cine14 2026-12-24, m01-CS09): the storm of d22x02 with LP1's own bloom. The DLL halves the fog colour (LP1 encodes x 0.5);
+# at that 0.5 sky and snow clouds are too dark, at 1.0 too white, 0.75 fits 10 of 12 cuts (mean 0..255, f2895: LP1 199, 153 / 193 / 225).
+# LP1DEMO_FOG_GAIN=1 = the plain colour.
+FOG_GAIN = {"d22x02": float(os.environ.get("LP1DEMO_FOG_GAIN", "1.5"))}
+
+
 def fog_keys(name):
     src = lp1_demo.Source(name)
     s = lp1_demo.Sdl9(src.get("event" + B + name + B + name, b"SDL\0"))
@@ -116,7 +122,8 @@ def fog_keys(name):
             c = v["color"]
             st = v.get("start", 1000.0)   # LP1 viewport defaults (sCamera::Viewport ctor) when not keyed
             en = v.get("end", 30000.0)
-            lines.append("mat %d %d %.6g %.6g %.6g %.6g %.6g %.6g" % (f, lerp, c[0], c[1], c[2], c[3], st, en))
+            k = FOG_GAIN.get(name, 1.0)
+            lines.append("mat %d %d %.6g %.6g %.6g %.6g %.6g %.6g" % (f, lerp, c[0] * k, c[1] * k, c[2] * k, c[3], st, en))
     for i in s.objects():
         if s.cls(i) != "uNoiseFogFilter":
             continue
