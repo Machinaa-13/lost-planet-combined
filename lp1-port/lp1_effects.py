@@ -520,8 +520,8 @@ BRIGHT_GAIN = {("s104", "s10400"): float(os.environ.get("LP1FX_LAMP_GAIN", "1"))
 # Lumen17 2026-12-04: s104's core00 GPU flakes (type 9) read fainter than LP1's at the same resolution and size (real LP1
 # LP1t 1600x900 at s1 / s4 / s2: flake top-hat height +42 / +40 / +33 levels over the snow, ours +32 / +33 / +30). Their
 # brightness (draw +0x18) x gain per stage (LP1FX_FLAKE_BRIGHT overrides; 1 = off). x1.4 gave +40 / +44 / +42 (mean 41.8
-# vs LP1 38.8, ours 33.0 at x1): 1.25, since Look9 2026-12-23 1 (as the lamps above). Size in LP1 mode already matches LP1 at 1600x900 (blob area p90 19-21 vs 22-35).
-FLAKE_BRIGHT = {"s104": float(os.environ.get("LP1FX_FLAKE_BRIGHT", "1"))}
+# vs LP1 38.8, ours 33.0 at x1): 1.25 (Look9 2026-12-23: still needed with LP1's own scenery light: s1 cover 1.1 % at x1, LP1 2.6-4.4). Size in LP1 mode already matches LP1 at 1600x900 (blob area p90 19-21 vs 22-35).
+FLAKE_BRIGHT = {"s104": float(os.environ.get("LP1FX_FLAKE_BRIGHT", "1.25"))}
 # Lumen17 2026-12-04: generator sets (ESL +0x0E != 0: the ScrList row makes a uPlanetEffectFieldGenerator, LP1
 # 0x00679A70 / 0x009023A0) have their instances at (0, 0, 0); LP1 spawns one uPlanetEffectField per emitter point. For
 # s10400 (the garage ceiling lamps' halo, streak sprites and the light cone under each lamp) the 13 fields read live in
