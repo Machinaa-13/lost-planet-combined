@@ -188,7 +188,15 @@ float Shade(const Tab* t, uint32_t g, const float* p) {
 // LP1's light point for the unit with this light sphere (LP2 unit +0x210; the door's radius there is the default 100),
 // kind 3 rows, else the sphere's centre. The door's centre doesn't move when it opens; people and VSs in the doorway
 // have theirs at another height (~95 / 190+ against 174.5).
+// Doors1 2026-12-23: the same for units our code makes and moves (lp1_doors.cpp's lit gate and canisters): LP2's centre
+// (unit +0x210) -> LP1's (the model's joint), written each mission frame.
+struct MovingPoint { volatile LONG on; float v[3], to[3]; };
+constexpr int kMovingPoints = 16;
+MovingPoint g_moving[kMovingPoints];
+
 const float* LightPoint(const float* ball) {
+    for (const MovingPoint& m : g_moving)
+        if (m.on && fabsf(ball[0] - m.v[0]) < 3.f && fabsf(ball[2] - m.v[2]) < 3.f && fabsf(ball[1] - m.v[1]) < 40.f) return m.to;
     const Tab* t = g_tab;
     if (!t) return ball;
     for (int i = 0; i < t->no; i++) {
@@ -265,6 +273,15 @@ void InstallPerUnit() {
 }
 
 }  // namespace
+
+// from == nullptr: slot off. Game thread; the draw threads read it.
+void Lp1LightPointSet(int slot, const float* from, const float* to) {
+    if (slot < 0 || slot >= kMovingPoints) return;
+    MovingPoint& m = g_moving[slot];
+    if (!from) { m.on = 0; return; }
+    memcpy(m.v, from, 12); memcpy(m.to, to, 12);
+    m.on = 1;
+}
 
 // Hive10 2026-12-23: watch the soft light at a place (centre, light group) -> slot, -1 = none free / hooks off
 int Lp1LightWatch(const float* c, uint32_t group) {

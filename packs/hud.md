@@ -5,15 +5,15 @@ Full list: `hud.csv`. Decompiles of these functions from the main Ghidra project
 
 | | |
 |---|---|
-| Functions | 445 (high 420, medium 16, low 9) |
-| With a real name | 427 |
-| Code size | 163.1 KB |
+| Functions | 447 (high 422, medium 16, low 9) |
+| With a real name | 429 |
+| Code size | 163.4 KB |
 | Engine manual | `notes\engine\hud-flash.md` |
 | Our DLL touches | 14 functions (5 hooked) |
 
 ## Classes (20)
 
-`uIdPdaGFx` (110), `uIdCockpitGFx` (97), `uIdRankingGFx` (63), `sPlanetGuide` (29), `uIdGetReadyGFx` (17), `uIdCockpitBench` (10), `aGuide` (9), `uIdCockpitFriendGrenade` (8), `uIdTrainRader` (8), `uIdCockpitDamage` (7), `uCtrlFlash` (7), `uIdRanking` (6), `sGuide` (5), `uIdCockpitSplitCampaign` (5), `uIdCockpitSplitArea3_1` (4), `uIdCockpitSplitGFx` (4), `uIdCockpitCampaign` (3), `uIdCockpitOnline` (3), `uIdCockpitArea3_1` (3), `uPlanetSplitFlash` (2)
+`uIdPdaGFx` (110), `uIdCockpitGFx` (98), `uIdRankingGFx` (64), `sPlanetGuide` (29), `uIdGetReadyGFx` (17), `uIdCockpitBench` (10), `aGuide` (9), `uIdCockpitFriendGrenade` (8), `uIdTrainRader` (8), `uIdCockpitDamage` (7), `uCtrlFlash` (7), `uIdRanking` (6), `sGuide` (5), `uIdCockpitSplitCampaign` (5), `uIdCockpitSplitArea3_1` (4), `uIdCockpitSplitGFx` (4), `uIdCockpitCampaign` (3), `uIdCockpitOnline` (3), `uIdCockpitArea3_1` (3), `uPlanetSplitFlash` (2)
 
 ## Singletons
 
@@ -65,6 +65,7 @@ From `rebuild\hooks.csv`:
 | `0x00f2a6e0` | `uIdPdaGFx::applyControlConfig` | 6 | 509 | high |
 | `0x00f2a8e0` | `uIdPdaGFx::applyScreenSoundConfig` | 6 | 145 | high |
 | `0x00f2d300` | `uIdPdaGFx::setKeyArrowState` | 6 | 119 | high |
+| `0x00f37fc0` | `uIdRankingGFx::blankInvalidPlaces` | 6 | 287 | high |
 | `0x00f31e90` | `uIdPdaGFx::changePage` | 5 | 613 | high |
 | `0x00804e60` | `sPlanetGuide::updateSigninState` | 4 | 105 | high |
 | `0x00edd1e0` | `uIdCockpitGFx::uIdCockpitGFx` | 4 | 198 | high |
@@ -80,7 +81,6 @@ From `rebuild\hooks.csv`:
 | `0x00ff8f10` | `sPlanetGuide::showGamerCard` | 4 | 77 | high |
 | `0x00f89000` | `playerEnergy` | 4 | 116 | medium |
 | `0x00ec7cb0` | `uIdCockpitFriendGrenade::uIdCockpitFriendGrenade` | 3 | 89 | high |
-| `0x00ec8530` | `uIdCockpitGFx::setMoviesDraw` | 3 | 127 | high |
 
 ## Biggest functions without a real name (start here)
 

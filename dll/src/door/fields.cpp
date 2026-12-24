@@ -273,6 +273,12 @@ bool GetLp1DemoSkipKeys(double* v) { *v = Lp1DemoSkipKeys(); return true; }
 bool SetLp1DemoSkipKeys(double v) { Lp1DemoSetSkipKeys((int)v); return true; }
 bool GetLp1DemoSkipTest(double* v) { *v = Lp1DemoSkipTest(); return true; }
 bool SetLp1DemoSkipTest(double v) { Lp1DemoSetSkipTest((int)v); return true; }
+bool GetLp1DemoShadowSoft(double* v) { *v = Lp1DemoShadowSoft(); return true; }
+bool SetLp1DemoShadowSoft(double v) { Lp1DemoSetShadowSoft(v != 0); return true; }
+bool GetLp1DemoShadowTwins(double* v) { *v = Lp1DemoShadowTwins(); return true; }
+bool GetLp1ShadowClean(double* v) { *v = Lp1ShadowClean(); return true; }
+bool SetLp1ShadowClean(double v) { Lp1SetShadowClean((int)v); return true; }
+bool GetLp1ShadowCleaned(double* v) { *v = Lp1ShadowCleaned(); return true; }
 bool GetLp1DemoSkips(double* v) { *v = Lp1DemoSkipCount(); return true; }
 bool GetLp1DiffAimLp1(double* v) { return Lp1DifficultyDoorGet("aimLp1", v); }
 bool GetLp1DiffAimTable(double* v) { return Lp1DifficultyDoorGet("aimTable", v); }
@@ -717,6 +723,10 @@ const Field kFields[] = {
     {"lp1.diffAimLp1", nullptr, 0, T::Fn, 0, 0, false, "lp1", "1 = the aim tables hold LP1's per-level values (an LP1 stage is up)", GetLp1DiffAimLp1, NoSet},
     {"lp1.demoSkipKeys", nullptr, 0, T::Fn, 0, 1, true, "lp1", "cut-scene skip keys: 0 = LP1's Esc / pad Start (real LP1 skips on nothing else), 1 = also Enter / Space / pad B ([LP1Test] DemoSkipKeys)", GetLp1DemoSkipKeys, SetLp1DemoSkipKeys},
     {"lp1.demoSkipTest", nullptr, 0, T::Fn, 0, 31, true, "lp1", "test input: skip keys held while set (1 Esc, 2 Enter, 4 Space, 8 pad Start, 16 pad B; 0 = the real keys / pad, which need focus)", GetLp1DemoSkipTest, SetLp1DemoSkipTest},
+    {"lp1.demoShadowSoft", nullptr, 0, T::Fn, 0, 1, true, "lp1", "LP1 cut-scenes: 1 = the cast shadow also dims the soft light on people, as in LP1 ([LP1Test] DemoShadowSoft)", GetLp1DemoShadowSoft, SetLp1DemoShadowSoft},
+    {"lp1.demoShadowTwins", nullptr, 0, T::Fn, 0, 0, false, "lp1", "shaders with an LP1 shadow twin (negative: so many got none)", GetLp1DemoShadowTwins, NoSet},
+    {"lp1.shadowClean", nullptr, 0, T::Fn, 0, 1, true, "lp1", "shadow passes start from LP2's default state, so hair and fur keep their shadow in every frame ([LP1Test] ShadowClean; 0 = LP2)", GetLp1ShadowClean, SetLp1ShadowClean},
+    {"lp1.shadowCleaned", nullptr, 0, T::Fn, 0, 0, false, "lp1", "shadow passes that had another job's leftover state so far", GetLp1ShadowCleaned, NoSet},
     {"lp1.demoSkips", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 cut-scenes skipped so far (any way)", GetLp1DemoSkips, NoSet},
     {"lp1.diffAimTable", nullptr, 0, T::Fn, 0, 0, false, "lp1", "aim threshold now (rand & 15 above it = miss): LP1 Easy 4, Normal 8, Hard 12, Extreme 16", GetLp1DiffAimTable, NoSet},
     // Hint 2026-11-24: LP1's hint screens

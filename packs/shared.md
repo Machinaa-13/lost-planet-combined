@@ -5,11 +5,11 @@ Full list: `shared.csv`. Decompiles of these functions from the main Ghidra proj
 
 | | |
 |---|---|
-| Functions | 713 (high 0, medium 0, low 0, shared 713) |
-| With a real name | 462 |
-| Code size | 245.1 KB |
+| Functions | 676 (high 0, medium 0, low 0, shared 676) |
+| With a real name | 474 |
+| Code size | 209.3 KB |
 | Engine manual | (none yet) |
-| Our DLL touches | 51 functions (12 hooked) |
+| Our DLL touches | 53 functions (12 hooked) |
 
 ## Already hooked / called by our DLL
 
@@ -28,6 +28,7 @@ Full list: `shared.csv`. Decompiles of these functions from the main Ghidra proj
 | `0x007dd700` | `gameRandom` | calls | src/door/clock.cpp |
 | `0x007f3060` | `sGameManager::requestGameOver` | hooked | src/dev/construct_profile.cpp, src/lp1/lp1_lp2clear.cpp, src/lp1/mission.cpp, src/ui/ui_ingame.cpp |
 | `0x0080eae0` | `sInfoManager::raiseAlert` | calls | src/dev/warp.cpp, src/ui/ui_ingame.cpp |
+| `0x007e80e0` | `sGameManager::getSoloAssistRule` | calls | src/fpssafe.cpp |
 | `0x009ab870` | `createUnitById` | calls | src/dev/spawn.cpp, src/lp1/lp1_bandero.cpp, src/lp1/lp1_loadout.cpp, src/lp1/lp1_squaddrop.cpp, src/teng_supplier.cpp, src/ui/ui_loadout.cpp |
 | `0x0053c410` | `uBaseModel::get_mpMaterials` | calls | src/lp1/lp1_snowfeel.cpp |
 | `0x006e8440` | `uModel::jointGetWorldPos` | calls | src/lp1/lp1_ak10.cpp |
@@ -35,7 +36,7 @@ Full list: `shared.csv`. Decompiles of these functions from the main Ghidra proj
 | `0x009d70a0` | `uCharacterBase::vfunc_71_hitReceive` | calls | src/feel/reloadcancel.cpp, src/lp1/lp1_hitside.cpp, src/mods.cpp |
 | `0x009c3ac0` | `uCharacterBase::addEnergy` | hooked | src/lp1/lp1_teng.cpp |
 | `0x009b6060` | `uCharacterBase::getAnchor` | calls | src/lp1/lp1_squadlook.cpp |
-| `0x007e8080` | `sGameManager::isSoloAssistOn` | calls | src/lp1/lp1_akteng.cpp |
+| `0x007e8080` | `sGameManager::isSoloAssistOn` | calls | src/fpssafe.cpp, src/lp1/lp1_akteng.cpp |
 | `0x009007f0` | `uCharacterBase::setTargetPos` | calls | src/lp1/lp1_squad.cpp |
 | `0x00ce3fe0` | `spawnTEngPickups` | hooked | src/lp1/lp1_akteng.cpp, src/lp1/lp1_greeneye.cpp |
 | `0x00ce1ec0` | `spawnItemBoxes` | hooked | src/lp1/lp1_akteng.cpp |
@@ -65,6 +66,7 @@ Full list: `shared.csv`. Decompiles of these functions from the main Ghidra proj
 | `0x00f73f80` | `cInfoGame::scaleViewAngle` | hooked | src/lp1/lp1_difficulty.cpp |
 | `0x004e9d80` | `uModel::vfunc_17_setModel` | calls | src/lp1/lp1_squadlook.cpp |
 | `0x008652c0` | `validateCustomPresets` | calls | src/dev/warp.cpp |
+| `0x00900930` | `uCharacterBase::setPathGoal` | calls | src/lp1/lp1_akai.cpp |
 | `0x009d4210` | `uCharacterBase::vfunc_151_damageStateCore` | hooked | src/feel/reloadcancel.cpp, src/lp1/lp1_odds.cpp, src/lp1/lp1_tough.cpp, src/mods.cpp |
 
 From `rebuild\hooks.csv`:
@@ -113,26 +115,26 @@ From `rebuild\hooks.csv`:
 
 | address | name | size | callers | evidence |
 |---|---|---|---|---|
-| `0x00c7d4a0` | `FUN_00c7d4a0` | 12925 | 2 | called from 2 systems |
-| `0x00a79650` | `FUN_00a79650` | 7448 | 2 | called from 2 systems |
-| `0x009c8930` | `FUN_009c8930` | 5113 | 12 | called from 3 systems |
-| `0x00de0ed0` | `FUN_00de0ed0` | 3920 | 2 | called from 2 systems |
 | `0x0079c540` | `FUN_0079c540` | 3382 | 7 | called from 2 systems |
 | `0x008656f0` | `FUN_008656f0` | 2407 | 2 | called from 2 systems |
-| `0x00599b00` | `FUN_00599b00` | 1657 | 7 | called from 3 systems |
 | `0x00801490` | `FUN_00801490` | 1587 | 68 | called from 11 systems |
 | `0x00ff4190` | `FUN_00ff4190` | 1515 | 29 | called from 5 systems |
 | `0x008384f0` | `FUN_008384f0` | 1366 | 42 | called from 4 systems |
 | `0x00921990` | `FUN_00921990` | 1160 | 2 | called from 2 systems |
 | `0x009af7d0` | `FUN_009af7d0` | 1018 | 3 | called from 2 systems |
 | `0x009d2480` | `uCharacterBase::vfunc_70` | 979 | 10 | called from 3 systems |
-| `0x00d2a920` | `FUN_00d2a920` | 915 | 2 | called from 2 systems |
-| `0x00c6c410` | `FUN_00c6c410` | 882 | 2 | called from 2 systems |
 | `0x009bda50` | `uCharacterBase::vfunc_05` | 836 | 35 | called from 5 systems |
-| `0x007e77c0` | `FUN_007e77c0` | 794 | 3 | called from 2 systems |
 | `0x00878ae0` | `FUN_00878ae0` | 649 | 4 | called from 3 systems |
-| `0x009b83b0` | `FUN_009b83b0` | 552 | 23 | called from 3 systems |
-| `0x0083fb30` | `FUN_0083fb30` | 508 | 4 | called from 3 systems |
+| `0x00845720` | `FUN_00845720` | 498 | 19 | called from 4 systems |
+| `0x007ff430` | `FUN_007ff430` | 498 | 4 | called from 3 systems |
+| `0x00723f70` | `FUN_00723f70` | 498 | 2 | called from 2 systems |
+| `0x0059a6f0` | `FUN_0059a6f0` | 405 | 3 | called from 2 systems |
+| `0x00c6e9e0` | `FUN_00c6e9e0` | 342 | 2 | called from 2 systems |
+| `0x00ae5970` | `FUN_00ae5970` | 335 | 2 | called from 2 systems |
+| `0x0059a300` | `FUN_0059a300` | 303 | 11 | called from 3 systems |
+| `0x009217d0` | `FUN_009217d0` | 292 | 2 | called from 2 systems |
+| `0x00864250` | `FUN_00864250` | 274 | 3 | called from 3 systems |
+| `0x008338e0` | `FUN_008338e0` | 262 | 3 | called from 2 systems |
 
 ## Open questions
 

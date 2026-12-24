@@ -67,6 +67,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x008e5df0,uCtrlCamera::IsModelGroup20,61,2,0,high,class uCtrlCamera (class rule),hooked src/game/ctrl_camera.cpp
 0x008e6a00,uCtrlCamera::applyBlowBack,666,2,2,high,class uCtrlCamera (class rule),
 0x008e8640,uCtrlCamera::limitYaw,499,2,3,high,class uCtrlCamera (class rule),
+0x008e88a0,uCtrlCamera::applyCameraOptionChange,340,2,5,high,class uCtrlCamera (class rule),
 0x008e8a60,uCtrlCamera::applyViewParams,840,2,4,high,class uCtrlCamera (class rule),calls src/feel/firstperson.cpp;src/feel/lp1camera.cpp;src/feel/mouse.cpp;src/hooks.cpp
 0x008ea270,uCtrlCamera::rotateByShoulderAngle,953,2,4,high,class uCtrlCamera (class rule),
 0x008eac90,uCtrlCamera::moveBy,304,2,2,high,class uCtrlCamera (class rule),
@@ -294,10 +295,11 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x010313f0,cFSMOrder::CameraVibSetParameter::createProperty,455,0,1,high,class cFSMOrder::CameraVibSetParameter (class rule),
 0x01031610,cFSMOrder::CameraMotionSetParameter::MyDTI::newInstance,54,0,1,high,class cFSMOrder::CameraMotionSetParameter::MyDTI (class rule),
 0x01031650,cFSMOrder::CameraMotionSetParameter::createProperty,455,0,1,high,class cFSMOrder::CameraMotionSetParameter (class rule),
+0x009bc3e0,uCharacterBase::requestCameraShakeAt,471,29,0,medium,name requestCameraShakeAt,
 0x007ddd10,uControl::getCameraPos,88,21,0,medium,name getCameraPos,
 0x008e7720,uControl::getCameraWorldMatrix,3502,18,0,medium,name getCameraWorldMatrix,
+0x00ff7f20,getCameraParam,395,10,3,medium,name getCameraParam,
 0x009ccfa0,uCharacterBase::createProperty,20550,9,9,medium,job 02: string 'Camera',
-0x004c48b0,FUN_004c48b0,28,5,1,medium,all 5 callers are Camera,
 0x009cb420,uCharacterBase::requestCameraShakeLocal,97,5,2,medium,name requestCameraShakeLocal,
 0x009bc2a0,uCharacterBase::requestCameraShake,217,4,0,medium,name requestCameraShake,
 0x009cac50,uCharacterBase::updateNearCameraFade,1245,4,4,medium,name updateNearCameraFade,
@@ -326,7 +328,6 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x0082d1b0,sInfoManager::isConfigChanged,87,3,0,low,job 02: all 3 callers are Camera,
 0x008ddab0,FUN_008ddab0,987,2,2,low,job 02: all 2 callers are Camera,
 0x008de380,Unit::IsHumanGroup3Special,45,2,0,low,job 02: all 2 callers are Camera,hooked src/game/ctrl_camera.cpp
-0x008e88a0,FUN_008e88a0,340,2,5,low,job 02: all 2 callers are Camera,
 0x0059a190,FUN_0059a190,362,1,2,low,job 02: all 1 callers are Camera,
 0x006abf10,FUN_006abf10,23,1,0,low,job 02: all 1 callers are Camera,
 0x007e18b0,sGameManager::getWaterHeightAt,80,1,2,low,job 02: all 1 callers are Camera,

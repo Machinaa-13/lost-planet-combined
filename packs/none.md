@@ -5,11 +5,11 @@ Full list: `none.csv`. Decompiles of these functions from the main Ghidra projec
 
 | | |
 |---|---|
-| Functions | 4166 (high 0, medium 0, low 0) |
-| With a real name | 2172 |
-| Code size | 1020.3 KB |
+| Functions | 4149 (high 0, medium 0, low 0) |
+| With a real name | 2175 |
+| Code size | 1016.8 KB |
 | Engine manual | (none yet) |
-| Our DLL touches | 36 functions (11 hooked) |
+| Our DLL touches | 35 functions (10 hooked) |
 
 ## Already hooked / called by our DLL
 
@@ -17,7 +17,6 @@ Full list: `none.csv`. Decompiles of these functions from the main Ghidra projec
 |---|---|---|---|
 | `0x007e7ea0` | `sInfoManager::isEpisodeClearedAllDifficulties` | calls | src/ui/ui_map.cpp |
 | `0x0099e480` | `cThinkActionTable::setPickCount` | calls | src/lp1/lp1_teng.cpp |
-| `0x009a8640` | `FUN_009a8640` | hooked | src/mods.cpp |
 | `0x009bb350` | `uCharacterBase::checkAbyss` | hooked | src/dev.cpp |
 | `0x009bbbd0` | `uCharacterBase::stepFadeOut` | calls | src/lp1/lp1_tough.cpp, src/lp1/mission.cpp |
 | `0x00f5a420` | `cCharParam::inViewRange` | hooked | src/lp1/lp1_difficulty.cpp, src/ui/ui_hud.cpp |
@@ -57,7 +56,6 @@ From `rebuild\hooks.csv`:
 - `0x009bb350` uCharacterBase::checkAbyss(floorAttr): __thiscall, 1 arg, RET 4, AL (dll/src/dev.cpp, patch): [Dev] Enabled=1 only: while dev fly is on, answers no for the flying character (no abyss / fall-insurance death); otherwise the original
 - `0x00f73f90` cInfoGame::scaleEnemyDamage: thiscall (int dmg, attacker) RET 8 (dll/src/lp1/lp1_difficulty.cpp, patch): LP1 stages: LP1's damage per level instead of LP2's. [LP1Test] DifficultyDamage (Vs9 2026-12-22)
 - `0x009b7a60` Akrid weak-spot damage ratio: thiscall (float) RET 4; only caller uCharacterBase::vfunc_151 (dll/src/mods.cpp, patch): WEAK SPOTS (Akrid). [Rules] WeakSpots (Mods1 2026-12-23)
-- `0x009a8640` unit update top: fastcall (unit), plain RET (dll/src/mods.cpp, patch): ENEMY SPEED: scales the unit's own time step +0x14. [Rules] EnemySpeed (Mods1 2026-12-23)
 
 ## Most-called named functions
 
@@ -68,6 +66,7 @@ From `rebuild\hooks.csv`:
 | `0x00436e00` | `PatInterface::pushStack` | 19 | 275 |  |
 | `0x004423a0` | `PatInterface::getItemAny` | 17 | 229 |  |
 | `0x00442910` | `PatInterface::readIdValueList` | 17 | 226 |  |
+| `0x007de870` | `sGameManager::getNicknameState` | 14 | 34 |  |
 | `0x00442510` | `PatInterface::readLong` | 8 | 83 |  |
 | `0x00f6acb0` | `initFixedString128` | 7 | 77 |  |
 | `0x00402cb0` | `NetworkSessionManager::release` | 6 | 64 |  |
@@ -88,7 +87,6 @@ From `rebuild\hooks.csv`:
 | `0x009e8680` | `rGlobalProperty::addS16` | 4 | 164 |  |
 | `0x009e8940` | `rGlobalProperty::addU16` | 4 | 164 |  |
 | `0x00f48190` | `sprMap::init` | 4 | 176 |  |
-| `0x00f5cd30` | `cCustomParts::getPartIndex` | 4 | 91 |  |
 | `0x00fe0390` | `rSceneBox2::CONTENTS_DATA_FIELD::dtorBody` | 4 | 117 |  |
 | `0x0041d3a0` | `NetworkRanking::dtorBody` | 3 | 116 |  |
 | `0x004424b0` | `PatInterface::getItemWord` | 3 | 85 |  |
