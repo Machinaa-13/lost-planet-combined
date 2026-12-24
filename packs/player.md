@@ -5,15 +5,15 @@ Full list: `player.csv`. Decompiles of these functions from the main Ghidra proj
 
 | | |
 |---|---|
-| Functions | 641 (high 565, medium 2, low 74) |
-| With a real name | 562 |
-| Code size | 248.1 KB |
+| Functions | 633 (high 586, medium 2, low 45) |
+| With a real name | 633 |
+| Code size | 247.8 KB |
 | Engine manual | `notes\engine\units-and-characters.md` |
 | Our DLL touches | 41 functions (22 hooked) |
 
 ## Classes (9)
 
-`uHuman` (478), `cPlayer` (44), `uHmEb` (8), `cPlayer::PlInfo` (8), `cPlayer::PlPad` (5), `uHmf8` (4), `cPlayerCommandPC` (4), `uHmf9` (3), `uHmfa` (3)
+`uHuman` (497), `cPlayer` (45), `uHmEb` (8), `cPlayer::PlInfo` (8), `cPlayer::PlPad` (5), `cPlayerCommandPC` (5), `uHmf8` (4), `uHmf9` (3), `uHmfa` (3)
 
 ## Already hooked / called by our DLL
 
@@ -86,6 +86,7 @@ From `rebuild\hooks.csv`:
 | `0x007e14d0` | `sGameManager::getDifficultyLevel` | 13 | 48 | low |
 | `0x00f5de10` | `cCustomParts::resetChains` | 11 | 56 | medium |
 | `0x00c70660` | `uHuman::vfunc_53_update` | 7 | 4869 | high |
+| `0x00c3fbb0` | `uHuman::isFlightMotionNo` | 6 | 34 | high |
 | `0x00c54d00` | `uHuman::setHitNodeActive` | 6 | 141 | high |
 | `0x00c56b60` | `uHuman::vibrate` | 6 | 128 | high |
 | `0x00c76ee0` | `uHuman::vfunc_52_setup` | 6 | 2384 | high |
@@ -101,44 +102,18 @@ From `rebuild\hooks.csv`:
 | `0x00f89d30` | `cPlayer::PlInfo::captureUnit` | 4 | 1839 | high |
 | `0x00c21ab0` | `uHuman::playActMotionOnce` | 3 | 140 | high |
 | `0x00c41c80` | `uHuman::resetChains` | 3 | 53 | high |
+| `0x00c42900` | `uHuman::isArmLayerAllowed` | 3 | 152 | high |
 | `0x00c52f30` | `uHuman::payEnergyWithAmmo` | 3 | 241 | high |
 | `0x00c55420` | `uHuman::isPartOfSuit29Or2D` | 3 | 53 | high |
 | `0x00c56770` | `uHuman::playWeaponSe` | 3 | 61 | high |
 | `0x00c56a00` | `uHuman::playDamageSeByWater` | 3 | 266 | high |
 | `0x00c56b10` | `uHuman::playMashObjectSe` | 3 | 75 | high |
 | `0x00c575f0` | `uHuman::setChainsLocal` | 3 | 58 | high |
-| `0x00c6fcc0` | `uHuman::vibrateOnMeleeHit` | 3 | 246 | high |
-| `0x00c870a0` | `uHuman::playGrappleAbilitySe` | 3 | 134 | high |
-
-## Biggest functions without a real name (start here)
-
-| address | name | size | callers | evidence |
-|---|---|---|---|---|
-| `0x00c6cd30` | `FUN_00c6cd30` | 371 | 2 | job 02: all 2 callers are Player |
-| `0x00c4aa70` | `uHuman::vfunc_553` | 217 | 0 | class uHuman (subsystem_classes.csv) |
-| `0x00c4ab50` | `uHuman::vfunc_554` | 217 | 0 | class uHuman (subsystem_classes.csv) |
-| `0x00c459f0` | `uHuman::vfunc_447` | 216 | 0 | class uHuman (subsystem_classes.csv) |
-| `0x00c45830` | `uHuman::vfunc_445` | 209 | 0 | class uHuman (subsystem_classes.csv) |
-| `0x00c45910` | `uHuman::vfunc_446` | 209 | 0 | class uHuman (subsystem_classes.csv) |
-| `0x00c4e5f0` | `uHuman::vfunc_605` | 185 | 0 | class uHuman (subsystem_classes.csv) |
-| `0x00c4fa80` | `uHuman::vfunc_477` | 185 | 0 | class uHuman (subsystem_classes.csv) |
-| `0x00c44bb0` | `uHuman::vfunc_437` | 179 | 0 | class uHuman (subsystem_classes.csv) |
-| `0x00c52d90` | `uHuman::vfunc_641` | 170 | 0 | class uHuman (subsystem_classes.csv) |
-| `0x007df4a0` | `FUN_007df4a0` | 167 | 3 | job 02: all 3 callers are Player |
-| `0x00f5dd70` | `FUN_00f5dd70` | 153 | 2 | job 02: all 2 callers are Player |
-| `0x00c42900` | `FUN_00c42900` | 152 | 3 | job 02: all 3 callers are Player |
-| `0x008f9190` | `FUN_008f9190` | 151 | 1 | job 02: all 1 callers are Player |
-| `0x00c6f440` | `uHuman::vfunc_423` | 95 | 0 | class uHuman (subsystem_classes.csv) |
-| `0x009a97c0` | `FUN_009a97c0` | 94 | 1 | job 02: all 1 callers are Player |
-| `0x00c54df0` | `uHuman::vfunc_80` | 88 | 0 | class uHuman (subsystem_classes.csv) |
-| `0x008f9e10` | `FUN_008f9e10` | 83 | 1 | job 02: all 1 callers are Player |
-| `0x00c57a40` | `FUN_00c57a40` | 82 | 1 | job 02: all 1 callers are Player |
-| `0x00b230b0` | `FUN_00b230b0` | 78 | 1 | job 02: all 1 callers are Player |
 
 ## Open questions
 
 - (units-and-characters.md) Which flag says "AI partner" vs "remote human" on a party character (no AI flag found on `uCtrlPlayer` yet).
 - (units-and-characters.md) Many hundreds of uHuman / uVitalSuit step functions are only known by slot.
 - (units-and-characters.md) Motion events groups 1–3; the 0x40/0x20/0x10000000 cancel meanings.
-- 74 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 45 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.

@@ -5,9 +5,9 @@ Full list: `shared.csv`. Decompiles of these functions from the main Ghidra proj
 
 | | |
 |---|---|
-| Functions | 636 (high 0, medium 0, low 0, shared 636) |
-| With a real name | 503 |
-| Code size | 197.3 KB |
+| Functions | 562 (high 0, medium 0, low 0, shared 562) |
+| With a real name | 559 |
+| Code size | 194.0 KB |
 | Engine manual | (none yet) |
 | Our DLL touches | 54 functions (12 hooked) |
 
@@ -96,6 +96,8 @@ From `rebuild\hooks.csv`:
 | `0x0059d110` | `uCoord::getWorldPos` | 146 | 41 | shared |
 | `0x00677b00` | `uCoord::setEuler` | 139 | 2737 | shared |
 | `0x009b6f80` | `uCharacterBase::getLife` | 132 | 26 | shared |
+| `0x00444a80` | `PatInterface::callEventCallbacks` | 124 | 104 | shared |
+| `0x0045edf0` | `vectorDestructorIterator` | 123 | 50 | shared |
 | `0x007e7580` | `sGameManager::checkAllCollected` | 122 | 306 | shared |
 | `0x00f87df0` | `getLocalPlayerRecord` | 122 | 115 | shared |
 | `0x007e7460` | `sGameManager::checkHundredNicknames` | 118 | 284 | shared |
@@ -109,33 +111,14 @@ From `rebuild\hooks.csv`:
 | `0x0049d2e0` | `mt_addRefResource` | 74 | 15 | shared |
 | `0x007fce10` | `sGameManager::isDeepUnderWater` | 74 | 109 | shared |
 | `0x009bf5d0` | `uCharacterBase::yawToPos` | 74 | 225 | shared |
-| `0x007fff70` | `sGameManager::checkWaterCross` | 70 | 176 | shared |
-| `0x00801490` | `cEGJob::countEvent` | 68 | 1587 | shared |
 
 ## Biggest functions without a real name (start here)
 
 | address | name | size | callers | evidence |
 |---|---|---|---|---|
-| `0x00ae5970` | `FUN_00ae5970` | 335 | 2 | called from 2 systems |
-| `0x0059a300` | `FUN_0059a300` | 303 | 11 | called from 3 systems |
 | `0x004065e0` | `FUN_004065e0` | 214 | 4 | called from 2 systems |
-| `0x0041ef70` | `FUN_0041ef70` | 190 | 19 | called from 2 systems |
-| `0x00fde880` | `FUN_00fde880` | 177 | 3 | called from 2 systems |
-| `0x00c4a340` | `FUN_00c4a340` | 171 | 2 | called from 2 systems |
-| `0x007e8130` | `FUN_007e8130` | 155 | 6 | called from 3 systems |
-| `0x007313a0` | `FUN_007313a0` | 144 | 3 | called from 2 systems |
-| `0x0081cd40` | `FUN_0081cd40` | 134 | 9 | called from 4 systems |
-| `0x00820dd0` | `FUN_00820dd0` | 127 | 7 | called from 3 systems |
-| `0x00912390` | `FUN_00912390` | 119 | 2 | called from 2 systems |
-| `0x00912410` | `FUN_00912410` | 119 | 2 | called from 2 systems |
-| `0x005ac840` | `FUN_005ac840` | 118 | 31 | called from 4 systems |
-| `0x008999c0` | `FUN_008999c0` | 113 | 11 | called from 3 systems |
-| `0x008721a0` | `FUN_008721a0` | 105 | 3 | called from 2 systems |
-| `0x00444a80` | `FUN_00444a80` | 104 | 124 | called from 2 systems |
-| `0x008215d0` | `FUN_008215d0` | 103 | 3 | called from 3 systems |
-| `0x00859870` | `FUN_00859870` | 101 | 18 | called from 4 systems |
-| `0x00902dd0` | `FUN_00902dd0` | 98 | 3 | called from 2 systems |
 | `0x00403a80` | `FUN_00403a80` | 95 | 5 | called from 2 systems |
+| `0x0113fb3a` | `thunk_FUN_0113f86c` | 6 | 3 | called from 3 systems |
 
 ## Open questions
 

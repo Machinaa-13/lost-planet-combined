@@ -5,15 +5,15 @@ Full list: `network.csv`. Decompiles of these functions from the main Ghidra pro
 
 | | |
 |---|---|
-| Functions | 1997 (high 1066, medium 502, low 429) |
-| With a real name | 1816 |
-| Code size | 480.7 KB |
+| Functions | 2026 (high 1112, medium 512, low 402) |
+| With a real name | 1975 |
+| Code size | 481.9 KB |
 | Engine manual | `notes\engine\network.md` |
 | Our DLL touches | 11 functions (0 hooked) |
 
 ## Classes (185)
 
-`sPlanetNetwork` (125), `sNetRuleMediator` (93), `sGameNetwork` (55), `cNetAct` (51), `cNetRule` (44), `cNetConnect` (38), `sNetworkLibraryXbox` (37), `cNetItem` (35), `cNetActVs` (31), `cNetGameManager` (29), `cThinkNetPuppet` (28), `cNetActHm` (22), `cNetWep` (15), `sNetwork` (13), `aBattle` (7), `aBattleInfluenceMatch` (7), `aBattlePlayerLobby` (7), `cNetBase` (7), `cNetCtrl` (7), `aBattlePlayerList` (6), `aBattleRankLobby` (6), `aBattleRankMatch` (6), `aBattleRankResult` (6), `aLobby` (6), `cThinkNetPuppetAKC7` (6), `cNetActAk` (6), `aBattleInfluenceLobby` (5), `aBattlePlayerCreate` (5), `aBattlePlayerMatch` (5), `aCampaignLobby` (5), `aCampaignLobbySplit` (5), `cThinkNetPuppetAK67` (5), `aRecordOnline` (4), `cThinkNetPuppetHM` (4), `cAIPlanMoveHm40VoiceReq` (4), `aRanking` (4), `cThinkNetPuppetAK02` (3), `cAIPlanFilterNetRecieveDataPost` (3), `cThinkNetPuppetHM00` (1), `cThinkNetPuppetHM01` (1), `cThinkNetPuppetHM02` (1), `cThinkNetPuppetHM03` (1), `cThinkNetPuppetHM04` (1), `cThinkNetPuppetHM1a` (1), `cThinkNetPuppetHM1b` (1), `cThinkNetPuppetHM20` (1), `cThinkNetPuppetHM21` (1), `cThinkNetPuppetHM22` (1), `cThinkNetPuppetHM23` (1), `cThinkNetPuppetHM24` (1), `cThinkNetPuppetHM25` (1), `cThinkNetPuppetHM26` (1), `cThinkNetPuppetHM27` (1), `cThinkNetPuppetHM28` (1), `cThinkNetPuppetHM29` (1), `cThinkNetPuppetHM30` (1), `cThinkNetPuppetHM31` (1), `cThinkNetPuppetHM32` (1), `cThinkNetPuppetHM33` (1), `cThinkNetPuppetHM3a` (1), `cThinkNetPuppetHM3b` (1), `cThinkNetPuppetHM40` (1), `cThinkNetPuppetHM42` (1), `cThinkNetPuppetHM43` (1), `cThinkNetPuppetHM44` (1), `cThinkNetPuppetHM45` (1), `cThinkNetPuppetHM46` (1), `cThinkNetPuppetHM47` (1), `cThinkNetPuppetHM60` (1), `cThinkNetPuppetHM61` (1), `cThinkNetPuppetHM62` (1), `cThinkNetPuppetHM63` (1), `cThinkNetPuppetHM64` (1), `cThinkNetPuppetHM65` (1), `cThinkNetPuppetHM66` (1), `cThinkNetPuppetHM67` (1), `cThinkNetPuppetHM68` (1), `cThinkNetPuppetHM69` (1), `cThinkNetPuppetHM6A` (1), `cThinkNetPuppetHM70` (1), `cThinkNetPuppetHM71` (1), `cThinkNetPuppetHM72` (1), `cThinkNetPuppetHM73` (1), `cThinkNetPuppetHM74` (1), `cThinkNetPuppetHM75` (1), `cThinkNetPuppetHM76` (1), `cThinkNetPuppetHM7a` (1), `cThinkNetPuppetHM7b` (1), `cThinkNetPuppetHM80` (1), `cThinkNetPuppetHM8a` (1), `cThinkNetPuppetHMA0` (1), `cThinkNetPuppetHMA1` (1), `cThinkNetPuppetHMA2` (1), `cThinkNetPuppetHMA3` (1), `cThinkNetPuppetHMAa` (1), `cThinkNetPuppetHMAb` (1), `cThinkNetPuppetHMAc` (1), `cThinkNetPuppetHMB0` (1), `cThinkNetPuppetHMB1` (1), `cThinkNetPuppetHMB2` (1), `cThinkNetPuppetHMB3` (1), `cThinkNetPuppetHMB4` (1), `cThinkNetPuppetHMBa` (1), `cThinkNetPuppetHMBb` (1), `cThinkNetPuppetHMBc` (1), `cThinkNetPuppetHMD0` (1), `cThinkNetPuppetHMD1` (1), `cThinkNetPuppetHMD2` (1), `cThinkNetPuppetHMDa` (1), `cThinkNetPuppetHMDb` (1), `cThinkNetPuppetHME1` (1), `cThinkNetPuppetHME2` (1), `cThinkNetPuppetHME3` (1), `cThinkNetPuppetHME4` (1), `cThinkNetPuppetHME5` (1), `cThinkNetPuppetHME6` (1), `cThinkNetPuppetHMEb` (1), `cThinkNetPuppetAK00` (1), `cThinkNetPuppetAK01` (1), `cThinkNetPuppetAK04` (1), `cThinkNetPuppetAK05` (1), `cThinkNetPuppetAK08` (1), `cThinkNetPuppetAK09` (1), `cThinkNetPuppetAK0A` (1), `cThinkNetPuppetAK0B` (1), `cThinkNetPuppetAK0D` (1), `cThinkNetPuppetAK0E` (1), `cThinkNetPuppetAK0F` (1), `cThinkNetPuppetAK10` (1), `cThinkNetPuppetAK11` (1), `cThinkNetPuppetAK12` (1), `cThinkNetPuppetAK13` (1), `cThinkNetPuppetAK14` (1), `cThinkNetPuppetAK15` (1), `cThinkNetPuppetAK16` (1), `cThinkNetPuppetAK17` (1), `cThinkNetPuppetAK18` (1), `cThinkNetPuppetAK1A` (1), `cThinkNetPuppetAK1B` (1), `cThinkNetPuppetAK1C` (1), `cThinkNetPuppetAK1D` (1), `cThinkNetPuppetAK1E` (1), `cThinkNetPuppetAK20` (1), `cThinkNetPuppetAK21` (1), `cThinkNetPuppetAK22` (1), `cThinkNetPuppetAK23` (1), `cThinkNetPuppetAK24` (1), `cThinkNetPuppetAK25` (1), `cThinkNetPuppetAK26` (1), `cThinkNetPuppetAK27` (1) ... and 35 more
+`sPlanetNetwork` (142), `sNetRuleMediator` (101), `sGameNetwork` (68), `cNetAct` (51), `cNetRule` (44), `sNetworkLibraryXbox` (38), `cNetConnect` (38), `cNetItem` (35), `cNetActVs` (31), `cNetGameManager` (31), `cThinkNetPuppet` (29), `cNetActHm` (22), `sNetwork` (15), `cNetWep` (15), `aBattle` (7), `aBattleInfluenceMatch` (7), `aBattlePlayerLobby` (7), `cNetBase` (7), `cNetCtrl` (7), `aBattlePlayerList` (6), `aBattlePlayerMatch` (6), `aBattleRankLobby` (6), `aBattleRankMatch` (6), `aBattleRankResult` (6), `aLobby` (6), `cThinkNetPuppetAK67` (6), `cThinkNetPuppetAKC7` (6), `cNetActAk` (6), `aBattleInfluenceLobby` (5), `aBattlePlayerCreate` (5), `aCampaignLobby` (5), `aCampaignLobbySplit` (5), `aRecordOnline` (4), `cThinkNetPuppetHM` (4), `cAIPlanMoveHm40VoiceReq` (4), `aRanking` (4), `cThinkNetPuppetAK02` (3), `cAIPlanFilterNetRecieveDataPost` (3), `cThinkNetPuppetHM00` (1), `cThinkNetPuppetHM01` (1), `cThinkNetPuppetHM02` (1), `cThinkNetPuppetHM03` (1), `cThinkNetPuppetHM04` (1), `cThinkNetPuppetHM1a` (1), `cThinkNetPuppetHM1b` (1), `cThinkNetPuppetHM20` (1), `cThinkNetPuppetHM21` (1), `cThinkNetPuppetHM22` (1), `cThinkNetPuppetHM23` (1), `cThinkNetPuppetHM24` (1), `cThinkNetPuppetHM25` (1), `cThinkNetPuppetHM26` (1), `cThinkNetPuppetHM27` (1), `cThinkNetPuppetHM28` (1), `cThinkNetPuppetHM29` (1), `cThinkNetPuppetHM30` (1), `cThinkNetPuppetHM31` (1), `cThinkNetPuppetHM32` (1), `cThinkNetPuppetHM33` (1), `cThinkNetPuppetHM3a` (1), `cThinkNetPuppetHM3b` (1), `cThinkNetPuppetHM40` (1), `cThinkNetPuppetHM42` (1), `cThinkNetPuppetHM43` (1), `cThinkNetPuppetHM44` (1), `cThinkNetPuppetHM45` (1), `cThinkNetPuppetHM46` (1), `cThinkNetPuppetHM47` (1), `cThinkNetPuppetHM60` (1), `cThinkNetPuppetHM61` (1), `cThinkNetPuppetHM62` (1), `cThinkNetPuppetHM63` (1), `cThinkNetPuppetHM64` (1), `cThinkNetPuppetHM65` (1), `cThinkNetPuppetHM66` (1), `cThinkNetPuppetHM67` (1), `cThinkNetPuppetHM68` (1), `cThinkNetPuppetHM69` (1), `cThinkNetPuppetHM6A` (1), `cThinkNetPuppetHM70` (1), `cThinkNetPuppetHM71` (1), `cThinkNetPuppetHM72` (1), `cThinkNetPuppetHM73` (1), `cThinkNetPuppetHM74` (1), `cThinkNetPuppetHM75` (1), `cThinkNetPuppetHM76` (1), `cThinkNetPuppetHM7a` (1), `cThinkNetPuppetHM7b` (1), `cThinkNetPuppetHM80` (1), `cThinkNetPuppetHM8a` (1), `cThinkNetPuppetHMA0` (1), `cThinkNetPuppetHMA1` (1), `cThinkNetPuppetHMA2` (1), `cThinkNetPuppetHMA3` (1), `cThinkNetPuppetHMAa` (1), `cThinkNetPuppetHMAb` (1), `cThinkNetPuppetHMAc` (1), `cThinkNetPuppetHMB0` (1), `cThinkNetPuppetHMB1` (1), `cThinkNetPuppetHMB2` (1), `cThinkNetPuppetHMB3` (1), `cThinkNetPuppetHMB4` (1), `cThinkNetPuppetHMBa` (1), `cThinkNetPuppetHMBb` (1), `cThinkNetPuppetHMBc` (1), `cThinkNetPuppetHMD0` (1), `cThinkNetPuppetHMD1` (1), `cThinkNetPuppetHMD2` (1), `cThinkNetPuppetHMDa` (1), `cThinkNetPuppetHMDb` (1), `cThinkNetPuppetHME1` (1), `cThinkNetPuppetHME2` (1), `cThinkNetPuppetHME3` (1), `cThinkNetPuppetHME4` (1), `cThinkNetPuppetHME5` (1), `cThinkNetPuppetHME6` (1), `cThinkNetPuppetHMEb` (1), `cThinkNetPuppetAK00` (1), `cThinkNetPuppetAK01` (1), `cThinkNetPuppetAK04` (1), `cThinkNetPuppetAK05` (1), `cThinkNetPuppetAK08` (1), `cThinkNetPuppetAK09` (1), `cThinkNetPuppetAK0A` (1), `cThinkNetPuppetAK0B` (1), `cThinkNetPuppetAK0D` (1), `cThinkNetPuppetAK0E` (1), `cThinkNetPuppetAK0F` (1), `cThinkNetPuppetAK10` (1), `cThinkNetPuppetAK11` (1), `cThinkNetPuppetAK12` (1), `cThinkNetPuppetAK13` (1), `cThinkNetPuppetAK14` (1), `cThinkNetPuppetAK15` (1), `cThinkNetPuppetAK16` (1), `cThinkNetPuppetAK17` (1), `cThinkNetPuppetAK18` (1), `cThinkNetPuppetAK1A` (1), `cThinkNetPuppetAK1B` (1), `cThinkNetPuppetAK1C` (1), `cThinkNetPuppetAK1D` (1), `cThinkNetPuppetAK1E` (1), `cThinkNetPuppetAK20` (1), `cThinkNetPuppetAK21` (1), `cThinkNetPuppetAK22` (1), `cThinkNetPuppetAK23` (1), `cThinkNetPuppetAK24` (1), `cThinkNetPuppetAK25` (1), `cThinkNetPuppetAK26` (1), `cThinkNetPuppetAK27` (1) ... and 35 more
 
 ## Singletons
 
@@ -50,10 +50,12 @@ Full list: `network.csv`. Decompiles of these functions from the main Ghidra pro
 | `0x01002d70` | `cNetBase::create` | 99 | 97 | high |
 | `0x00821020` | `sNetRuleMediator::getMemberTeam` | 72 | 18 | high |
 | `0x004020c0` | `getSessionManager` | 60 | 20 | medium |
+| `0x00418980` | `NetworkRequest::copyResult` | 57 | 61 | low |
 | `0x007e27e0` | `sPlanetNetwork::getLocalMemberSlotThunk` | 55 | 11 | high |
 | `0x0041cf30` | `NetworkStream::writeU8` | 55 | 29 | low |
 | `0x0044fc70` | `PatConnection::beginCommand` | 54 | 250 | low |
 | `0x0044fd70` | `PatConnection::endCommand` | 54 | 285 | low |
+| `0x0041ce60` | `NetworkStream::writeU32` | 45 | 49 | low |
 | `0x0041cea0` | `NetworkStream::writeU16` | 43 | 53 | low |
 | `0x0041d140` | `NetworkStream::readU8` | 43 | 46 | low |
 | `0x00416650` | `NetworkRequest::setResult` | 40 | 52 | medium |
@@ -71,8 +73,6 @@ Full list: `network.csv`. Decompiles of these functions from the main Ghidra pro
 | `0x01011df0` | `cNetRule::sendRuleEvent` | 21 | 2259 | high |
 | `0x0041d050` | `NetworkBuffer::readFloat` | 20 | 93 | low |
 | `0x004507e0` | `NetworkUnitPacket::writeHeader` | 20 | 345 | low |
-| `0x01003200` | `cNetConnect::init` | 19 | 154 | high |
-| `0x004325e0` | `PatConnection::failRequest` | 19 | 164 | low |
 
 ## Biggest functions without a real name (start here)
 
@@ -81,28 +81,28 @@ Full list: `network.csv`. Decompiles of these functions from the main Ghidra pro
 | `0x00422540` | `FUN_00422540` | 670 | 1 | all 1 callers are Network |
 | `0x00422970` | `FUN_00422970` | 661 | 1 | job 02: all 1 callers are Network |
 | `0x00416760` | `FUN_00416760` | 646 | 1 | job 02: all 1 callers are Network |
-| `0x00418d80` | `FUN_00418d80` | 558 | 0 | job 02: string 'Network' |
 | `0x00406140` | `FUN_00406140` | 453 | 1 | job 02: all 1 callers are Network |
-| `0x0092aa30` | `FUN_0092aa30` | 344 | 4 | job 02: all 4 callers are Network |
-| `0x00459220` | `FUN_00459220` | 270 | 1 | job 02: all 1 callers are Network |
-| `0x00459000` | `FUN_00459000` | 235 | 1 | all 1 callers are Network |
-| `0x00441660` | `FUN_00441660` | 219 | 4 | 3 known callers are Network |
-| `0x004395f0` | `FUN_004395f0` | 199 | 1 | job 02: all 1 callers are Network |
 | `0x00422280` | `FUN_00422280` | 181 | 2 | job 02: all 2 callers are Network |
-| `0x0044c8f0` | `FUN_0044c8f0` | 178 | 1 | job 02: all 1 callers are Network |
 | `0x00416490` | `FUN_00416490` | 177 | 1 | job 02: all 1 callers are Network |
 | `0x00405fb0` | `FUN_00405fb0` | 172 | 1 | job 02: all 1 callers are Network |
-| `0x00438e60` | `FUN_00438e60` | 170 | 1 | job 02: all 1 callers are Network |
 | `0x004221d0` | `FUN_004221d0` | 165 | 2 | job 02: all 2 callers are Network |
-| `0x004536d0` | `FUN_004536d0` | 163 | 3 | job 02: all 3 callers are Network |
 | `0x00422830` | `FUN_00422830` | 160 | 1 | job 02: all 1 callers are Network |
 | `0x00422400` | `FUN_00422400` | 155 | 2 | job 02: all 2 callers are Network |
-| `0x01000e60` | `cNetActHm::vfunc_56` | 147 | 0 | class cNetActHm (subsystem_classes.csv) |
+| `0x004224b0` | `FUN_004224b0` | 137 | 1 | job 02: all 1 callers are Network |
+| `0x004166d0` | `FUN_004166d0` | 134 | 1 | job 02: all 1 callers are Network |
+| `0x00416a30` | `FUN_00416a30` | 112 | 1 | job 02: all 1 callers are Network |
+| `0x00422900` | `FUN_00422900` | 106 | 3 | all 3 callers are Network |
+| `0x00422340` | `FUN_00422340` | 94 | 3 | job 02: all 3 callers are Network |
+| `0x00422d00` | `FUN_00422d00` | 93 | 1 | all 1 callers are Network |
+| `0x00416550` | `FUN_00416550` | 92 | 1 | job 02: all 1 callers are Network |
+| `0x00423020` | `FUN_00423020` | 89 | 1 | all 1 callers are Network |
+| `0x00416b80` | `FUN_00416b80` | 88 | 1 | job 02: all 1 callers are Network |
+| `0x004066f0` | `FUN_004066f0` | 87 | 1 | job 02: all 1 callers are Network |
 
 ## Open questions
 
 - (network.md) Real Steam run with a friend; invite path in game; host leaving mid-mission. In-mission sync of LP1 missions:
 - (network.md) Whether grenades are simulated per client.
 - (network.md) Where the campaign menu caps players at 4.
-- 429 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 402 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.

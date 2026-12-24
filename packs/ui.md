@@ -5,15 +5,15 @@ Full list: `ui.csv`. Decompiles of these functions from the main Ghidra project:
 
 | | |
 |---|---|
-| Functions | 2837 (high 2483, medium 73, low 281) |
-| With a real name | 2693 |
-| Code size | 785.1 KB |
+| Functions | 2941 (high 2669, medium 44, low 228) |
+| With a real name | 2936 |
+| Code size | 787.7 KB |
 | Engine manual | `notes\engine\hud-flash.md` |
 | Our DLL touches | 58 functions (12 hooked) |
 
 ## Classes (112)
 
-`uIdCustomize` (169), `uIdOption` (89), `uIdBattlePlayerLobby` (73), `uIdCutIn` (70), `uIdBattleRankLobby` (62), `uIdBattleInfluenceMatch` (61), `uIdBattleInfluenceLobby` (60), `uIdBattleRankResult` (60), `uPlanetFlash` (57), `uIdCampaign` (55), `uIdCampaignLobby` (55), `cGFxRender` (54), `uIdKeyboardConfig` (50), `sPlanetFlash` (46), `uIdCampaignList` (46), `uIdMainMenu` (44), `uIdTrainingTop` (44), `uIdBattlePlayerCreate` (41), `uIdBattlePlayerList` (37), `uIdCampaignLobbySplit` (37), `uIdBattlePlayerMatch` (36), `uIdShortCutIcon` (35), `uBattleMessage` (32), `uIdChapterResult` (32), `uIdGachaGacha` (32), `uIdAreaResult` (31), `uFlash` (29), `uMessage2` (29), `uIdBattle` (29), `uIdBattleRankMatch` (29), `uIdMyListItem` (29), `uIdCall` (28), `uIdInfluenceSelect` (23), `sMessage2` (22), `uIdNowLoading01` (22), `cVirtualCursor` (22), `rFlash` (21), `uIdAlert00` (21), `uIdMyListGj` (20), `sFlash` (19), `uIdMyPage` (19), `uIdTrainingClear` (19), `uIdTrainingRetry` (18), `cGFxDataManager` (16), `uIdBenchmarkResult` (16), `uIdRecordCampaign` (16), `uIdRecordOnline` (16), `cGFxPlayer` (14), `uEventPad` (14), `uIdNewsPack` (14), `uIdMemberList` (13), `uIdSignBoard` (13), `cMenuCommand` (13), `uIdBattleResult` (12), `uIdCinesco601` (12), `uIdGameClose` (12), `uIdGameOver` (12), `uIdCinesco` (11), `uIdBriefing` (10), `uIdTitle` (10), `uIdTrainScope` (10), `rFlashFontConfig` (9), `rFlashDef` (9), `cAIBlackBoardMessageLP2Standerd` (9), `uIdMissionComplete` (9), `uIdEpisodeClear` (9), `uIdEventEp` (9), `uIdPcSetting` (9), `uIdDownload` (8), `uIdEventOp` (8), `uIdReadyGo` (8), `uIdGoal` (8), `uIdSoundMenu` (8), `uIdSurroundSideBack` (8), `uIdWinLose00` (8), `rFlashMessage` (7), `rFlashBase` (7), `cGFxPlayer::FrameHandler` (6), `cGFxRenderTexture` (6), `sCursor` (6), `cPlanetGFxPad` (6), `aMainMenu` (6), `cGFxPadBase` (5), `cGFxPlayer::CounterHandler` (5), `cGFxPlayer::FunctionHandler` (5), `rFlashFontConfig::FontMap` (5), `cGFxFontCacheManager` (5), `aMenu` (5), `cAIPlanMoveSendMessage` (5), `cAIPlanMoveSetCursorMode` (5), `uIdCallSplit` (5), `uIdStoreFrame` (5), `rFlashFontLib` (4), `cGFxFont` (4), `cAIPlanFilterMessagePickUp` (4), `cAIPlanEvaluateMessagePickUp` (4), `cAIPlanEvaluateCursorThrough` (4), `cAIPlanMovePickMessage` (4), `uIdBenchScore` (4), `rMessage` (4), `cAIBlackBoardMessage` (3), `cGFxPad` (3), `cGFxFontCacheConfig` (3), `uIdCommonLoad` (3), `rFlashFontConfig::FontData` (2), `sMessage` (2), `cPlanetGFxPad::PadInfo` (2), `sPlanetFlash::InputIcon` (2), `cPositionEvaluationDangerMessageRange` (2), `cAIBlackBoardMessage::ShortString` (1), `cGFxPlayer::Handler` (1), `cMenuCommand::cMenuCommandInputInfo` (1)
+`uIdCustomize` (180), `uIdCutIn` (96), `uIdOption` (92), `uIdBattlePlayerLobby` (76), `cGFxRender` (64), `uIdBattleInfluenceMatch` (63), `uIdBattleRankLobby` (62), `uIdBattleRankResult` (61), `uIdBattleInfluenceLobby` (60), `uIdCampaign` (59), `uPlanetFlash` (59), `uIdCampaignLobby` (55), `uIdCampaignList` (52), `uIdKeyboardConfig` (50), `sPlanetFlash` (49), `uIdMainMenu` (44), `uIdTrainingTop` (44), `uFlash` (43), `uIdBattlePlayerCreate` (43), `uIdShortCutIcon` (43), `uIdBattlePlayerList` (38), `uIdCampaignLobbySplit` (37), `uBattleMessage` (36), `uIdBattlePlayerMatch` (36), `uIdMyListItem` (34), `rFlash` (33), `uIdChapterResult` (33), `uIdBattleRankMatch` (32), `uIdGachaGacha` (32), `uMessage2` (31), `uIdAreaResult` (31), `uIdCall` (31), `uIdBattle` (30), `cGFxFontCacheManager` (25), `cVirtualCursor` (25), `uIdInfluenceSelect` (23), `sFlash` (22), `sMessage2` (22), `uIdNowLoading01` (22), `uIdAlert00` (21), `cGFxDataManager` (20), `uIdMyListGj` (20), `rFlashDef` (19), `uIdMyPage` (19), `uIdTrainingClear` (19), `uIdTrainingRetry` (18), `cGFxPlayer` (17), `uIdBenchmarkResult` (16), `uIdRecordCampaign` (16), `uIdRecordOnline` (16), `uEventPad` (14), `uIdNewsPack` (14), `uIdCinesco601` (13), `uIdMemberList` (13), `uIdSignBoard` (13), `cMenuCommand` (13), `uIdBattleResult` (12), `uIdBriefing` (12), `uIdCinesco` (12), `uIdGameClose` (12), `uIdGameOver` (12), `rFlashFontConfig` (10), `uIdTitle` (10), `uIdTrainScope` (10), `cAIBlackBoardMessageLP2Standerd` (9), `uIdMissionComplete` (9), `uIdEpisodeClear` (9), `uIdEventEp` (9), `uIdPcSetting` (9), `rFlashMessage` (8), `uIdDownload` (8), `uIdEventOp` (8), `uIdReadyGo` (8), `uIdGoal` (8), `uIdSoundMenu` (8), `uIdSurroundSideBack` (8), `uIdWinLose00` (8), `rFlashBase` (7), `cGFxPlayer::FrameHandler` (6), `cGFxRenderTexture` (6), `sCursor` (6), `cPlanetGFxPad` (6), `aMainMenu` (6), `cGFxPadBase` (5), `cGFxPlayer::CounterHandler` (5), `cGFxPlayer::FunctionHandler` (5), `rFlashFontConfig::FontMap` (5), `aMenu` (5), `cAIPlanMoveSendMessage` (5), `cAIPlanMoveSetCursorMode` (5), `uIdCallSplit` (5), `uIdStoreFrame` (5), `cAIBlackBoardMessage` (4), `rFlashFontLib` (4), `cGFxFont` (4), `cAIPlanFilterMessagePickUp` (4), `cAIPlanEvaluateMessagePickUp` (4), `cAIPlanEvaluateCursorThrough` (4), `cAIPlanMovePickMessage` (4), `uIdBenchScore` (4), `rMessage` (4), `cGFxPad` (3), `cGFxFontCacheConfig` (3), `uIdCommonLoad` (3), `rFlashFontConfig::FontData` (2), `sMessage` (2), `cPlanetGFxPad::PadInfo` (2), `sPlanetFlash::InputIcon` (2), `cPositionEvaluationDangerMessageRange` (2), `cAIBlackBoardMessage::ShortString` (1), `cGFxPlayer::Handler` (1), `cMenuCommand::cMenuCommandInputInfo` (1)
 
 ## Singletons
 
@@ -112,12 +112,14 @@ From `rebuild\hooks.csv`:
 | `0x0077d360` | `uFlash::callbackArgType` | 75 | 51 | high |
 | `0x00f4ab40` | `uPlanetFlash::dtorBody` | 68 | 48 | high |
 | `0x0077cc00` | `uFlash::setDrawPriority` | 64 | 24 | high |
+| `0x00f4a570` | `uPlanetFlash::getVariable` | 61 | 17 | high |
 | `0x00f4bf40` | `uPlanetFlash::vfunc_06_update` | 57 | 441 | high |
 | `0x00f49ea0` | `uPlanetFlash::vfunc_05_setup` | 56 | 33 | high |
 | `0x00f4a350` | `uPlanetFlash::setDataText` | 50 | 28 | high |
 | `0x00efa8e0` | `flash_messageWindow` | 49 | 2482 | medium |
 | `0x0077d3b0` | `uFlash::callbackArgInt` | 38 | 24 | high |
 | `0x008299c0` | `sNvStereo::getNvSeparation` | 30 | 34 | low |
+| `0x00899b00` | `sGameManager::setMenuCursor` | 28 | 67 | medium |
 | `0x00f5cc70` | `cCustomParts::isCostumeUnlocked` | 28 | 158 | medium |
 | `0x00f4a310` | `uPlanetFlash::setDataFlag` | 27 | 28 | high |
 | `0x0077cc20` | `uFlash::set_WorldDepth` | 26 | 21 | high |
@@ -130,33 +132,16 @@ From `rebuild\hooks.csv`:
 | `0x0077bb70` | `uFlash::vfunc_12_kill` | 14 | 102 | high |
 | `0x00f5c860` | `modelCodeToPartId` | 14 | 252 | medium |
 | `0x00f3cc20` | `uIdShortCutIcon::getState` | 13 | 12 | high |
-| `0x00f3d5f0` | `uIdShortCutIcon::clearIcons` | 13 | 137 | high |
-| `0x00c3ba80` | `uHmCustom::construct` | 13 | 222 | medium |
 
 ## Biggest functions without a real name (start here)
 
 | address | name | size | callers | evidence |
 |---|---|---|---|---|
-| `0x00785d00` | `FUN_00785d00` | 242 | 2 | all 1 callers are UI/Flash (menus) |
-| `0x00fbe680` | `FUN_00fbe680` | 224 | 1 | job 02: all 1 callers are UI/Flash |
-| `0x00ef4d20` | `FUN_00ef4d20` | 185 | 1 | string MsgMenu | _root.setMessageWindow | MsgOn |
-| `0x008bec10` | `FUN_008bec10` | 169 | 1 | job 02: all 1 callers are UI/Flash |
-| `0x00f35400` | `FUN_00f35400` | 147 | 1 | job 02: all 1 callers are UI/Flash |
-| `0x00ef4370` | `FUN_00ef4370` | 141 | 1 | string _root.selectItem | setCutIn04 |
-| `0x00ef4470` | `FUN_00ef4470` | 141 | 1 | string _root.setCutIn09 | _root.selectItem |
-| `0x00787350` | `FUN_00787350` | 138 | 3 | 2 known callers are UI/Flash (menus) |
-| `0x00f80900` | `FUN_00f80900` | 129 | 1 | all 1 callers are UI/Flash (menus) |
-| `0x00ef4bc0` | `FUN_00ef4bc0` | 124 | 1 | string _root.setCutIn25 |
-| `0x00ef4c40` | `FUN_00ef4c40` | 124 | 1 | string _root.setCutIn26 |
-| `0x00ef4a70` | `FUN_00ef4a70` | 123 | 1 | string _root.setCutIn22 |
-| `0x00ef4af0` | `FUN_00ef4af0` | 123 | 1 | string _root.setCutIn23 |
-| `0x00fbe760` | `FUN_00fbe760` | 114 | 1 | job 02: all 1 callers are UI/Flash |
-| `0x008cbbf0` | `FUN_008cbbf0` | 112 | 18 | all 18 callers are UI/Flash (menus) |
-| `0x00ef4400` | `FUN_00ef4400` | 104 | 1 | string setCutIn05 | _root.selectItem |
 | `0x00788c80` | `FUN_00788c80` | 102 | 3 | 2 known callers are UI/Flash (menus) |
-| `0x00e94b40` | `FUN_00e94b40` | 101 | 1 | all 1 callers are UI/Flash (menus) |
-| `0x00414e40` | `FUN_00414e40` | 91 | 1 | job 02: all 1 callers are UI/Flash |
-| `0x00ef4170` | `FUN_00ef4170` | 86 | 1 | string _root.setCutIn00 |
+| `0x00788a20` | `FUN_00788a20` | 88 | 2 | all 2 callers are UI/Flash (menus) |
+| `0x00785020` | `FUN_00785020` | 77 | 1 | all 1 callers are UI/Flash (menus) |
+| `0x00787f70` | `FUN_00787f70` | 67 | 4 | 3 known callers are UI/Flash (menus) |
+| `0x00785070` | `FUN_00785070` | 51 | 1 | all 1 callers are UI/Flash (menus) |
 
 ## Open questions
 
@@ -164,5 +149,5 @@ From `rebuild\hooks.csv`:
 - (hud-flash.md) World → radar-map transform (needed for LP1 radar maps).
 - (hud-flash.md) Which `uIdCockpitGFx` variables drive which HUD element (needed for our own HUD).
 - (hud-flash.md) Where the campaign's 4-entry table at 0x017EA72C is used.
-- 281 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 228 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.

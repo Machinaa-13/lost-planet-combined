@@ -5,15 +5,15 @@ Full list: `input.csv`. Decompiles of these functions from the main Ghidra proje
 
 | | |
 |---|---|
-| Functions | 245 (high 215, medium 14, low 16) |
-| With a real name | 229 |
-| Code size | 74.0 KB |
+| Functions | 280 (high 257, medium 12, low 11) |
+| With a real name | 278 |
+| Code size | 76.3 KB |
 | Engine manual | `notes\engine\input.md` |
 | Our DLL touches | 11 functions (1 hooked) |
 
 ## Classes (15)
 
-`cKeyCommand::CmdWork` (33), `sVibration` (26), `sPad::Pad` (24), `sVibMgr` (23), `sPlanetPad` (19), `cKeyCommand` (13), `sPad` (12), `sKeyboard` (10), `sMouse` (8), `rVibration` (8), `rPlanetVibration::VibrationInfo` (8), `rPlanetVibration` (6), `sPlanetKeyboard` (4), `sPlanetMouse` (4), `sPad::Map` (2)
+`sVibration` (39), `sPad::Pad` (34), `cKeyCommand::CmdWork` (33), `sVibMgr` (25), `sPlanetPad` (21), `sPad` (17), `cKeyCommand` (13), `sKeyboard` (12), `rPlanetVibration::VibrationInfo` (10), `sMouse` (8), `rVibration` (8), `sPad::Map` (6), `rPlanetVibration` (6), `sPlanetKeyboard` (5), `sPlanetMouse` (5)
 
 ## Singletons
 
@@ -48,9 +48,11 @@ Full list: `input.csv`. Decompiles of these functions from the main Ghidra proje
 | `0x0085f090` | `sPlanetPad::trackInputSource` | 55 | 259 | high |
 | `0x009cb3c0` | `uCharacterBase::requestPadVibrationLocal` | 51 | 81 | medium |
 | `0x009bc0d0` | `uCharacterBase::requestPadVibrationAt` | 37 | 453 | medium |
+| `0x00ff6dc0` | `cKeyCommand::CmdWork::vfunc_07_get_0x30` | 26 | 4 | high |
 | `0x00861100` | `sPlanetPad::isKeyTrg` | 11 | 37 | high |
 | `0x008756b0` | `sVibMgr::requestQuake` | 9 | 254 | high |
 | `0x009cb360` | `requestPadVibrationTo` | 9 | 91 | medium |
+| `0x00f7c7f0` | `getVec3At0x420` | 7 | 41 | low |
 | `0x00860f70` | `sPlanetPad::isMouseButton` | 6 | 260 | high |
 | `0x00fde790` | `rPlanetVibration::findById` | 6 | 55 | high |
 | `0x0056aac0` | `sPad::Pad::releaseDevice` | 5 | 130 | high |
@@ -58,6 +60,7 @@ Full list: `input.csv`. Decompiles of these functions from the main Ghidra proje
 | `0x00875070` | `sVibMgr::requestPadVib` | 5 | 184 | high |
 | `0x009bc070` | `uCharacterBase::requestPadVibration` | 5 | 96 | medium |
 | `0x0056bdf0` | `sPad::connectPad` | 4 | 445 | high |
+| `0x00fde740` | `rPlanetVibration::VibrationInfo::clear` | 4 | 75 | high |
 | `0x00fde7d0` | `rPlanetVibration::VibrationInfo::VibrationInfo` | 4 | 91 | high |
 | `0x00fde840` | `rPlanetVibration::VibrationInfo::dtorBody` | 4 | 52 | high |
 | `0x0056c3b0` | `sPad::addVibration` | 3 | 214 | high |
@@ -67,40 +70,23 @@ Full list: `input.csv`. Decompiles of these functions from the main Ghidra proje
 | `0x006dba80` | `sVibration::allocEntry` | 3 | 138 | high |
 | `0x006dc2d0` | `sVibration::updateUnitVolume` | 3 | 1076 | high |
 | `0x00860860` | `sPlanetPad::keyboardToPad` | 3 | 968 | high |
+| `0x008754b0` | `sVibMgr::clearPadOutputs` | 3 | 342 | high |
 | `0x00875c70` | `sVibMgr::clearPads` | 3 | 146 | high |
+| `0x00fde880` | `rPlanetVibration::VibrationInfo::copyFrom` | 3 | 177 | high |
 | `0x00569aa0` | `sPad::Pad::Pad` | 2 | 195 | high |
-| `0x0056a9e0` | `sPad::Pad::clearVibrationSlots` | 2 | 76 | high |
-| `0x0056aa40` | `sPad::Pad::updateButtonRepeat` | 2 | 113 | high |
-| `0x0056b910` | `sPad::sPad` | 2 | 918 | high |
-| `0x0056bce0` | `sPad::dtorBody` | 2 | 204 | high |
-| `0x0056c200` | `sPad::Pad::stopVibration` | 2 | 70 | high |
-| `0x00692fd0` | `sMouse::dtorBody` | 2 | 99 | high |
+| `0x0056a910` | `sPad::Pad::addVibrationRight` | 2 | 34 | high |
 
 ## Biggest functions without a real name (start here)
 
 | address | name | size | callers | evidence |
 |---|---|---|---|---|
 | `0x01169950` | `FUN_01169950` | 578 | 1 | job 02: string 'mouse' |
-| `0x008754b0` | `FUN_008754b0` | 342 | 3 | all 3 callers are Input |
 | `0x01164aa0` | `FUN_01164aa0` | 247 | 1 | job 02: all 1 callers are Input |
-| `0x006dba10` | `FUN_006dba10` | 108 | 1 | all 1 callers are Input |
-| `0x00fde740` | `FUN_00fde740` | 75 | 4 | all 4 callers are Input |
-| `0x00f7c7f0` | `FUN_00f7c7f0` | 41 | 7 | job 02: all 7 callers are Input |
-| `0x0056a940` | `FUN_0056a940` | 31 | 1 | all 1 callers are Input |
-| `0x0056c390` | `FUN_0056c390` | 22 | 1 | all 1 callers are Input |
-| `0x00f7c840` | `cKeyCommand::CmdWork::vfunc_26` | 18 | 0 | class cKeyCommand::CmdWork (subsystem_classes.csv) |
-| `0x00f7dc90` | `cKeyCommand::vfunc_07` | 18 | 0 | class cKeyCommand (subsystem_classes.csv) |
-| `0x00f7dd10` | `cKeyCommand::vfunc_11` | 18 | 0 | class cKeyCommand (subsystem_classes.csv) |
-| `0x00f8e230` | `FUN_00f8e230` | 14 | 1 | job 02: all 1 callers are Input |
-| `0x00f7dc80` | `cKeyCommand::vfunc_06` | 10 | 0 | class cKeyCommand (subsystem_classes.csv) |
-| `0x0056aa30` | `FUN_0056aa30` | 8 | 1 | all 1 callers are Input |
-| `0x00ff6dc0` | `cKeyCommand::CmdWork::vfunc_07` | 4 | 26 | class cKeyCommand::CmdWork (subsystem_classes.csv) |
-| `0x00f7c830` | `cKeyCommand::CmdWork::vfunc_05` | 4 | 0 | class cKeyCommand::CmdWork (subsystem_classes.csv) |
 
 ## Open questions
 
 - (input.md) `0x0085F250` (5.5 KB helper), the full key-config action id table, `cKeyCommand` layout (needed for key remap in our UI).
 - (input.md) Where the AI partner's "pad" comes from (AI commands 4–7) and an AI flag on `uCtrlPlayer`.
 - (input.md) Rumble timing at high fps.
-- 16 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 11 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.

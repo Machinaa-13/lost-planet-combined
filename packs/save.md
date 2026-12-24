@@ -5,15 +5,15 @@ Full list: `save.csv`. Decompiles of these functions from the main Ghidra projec
 
 | | |
 |---|---|
-| Functions | 134 (high 69, medium 23, low 42) |
-| With a real name | 118 |
-| Code size | 37.8 KB |
+| Functions | 143 (high 82, medium 23, low 38) |
+| With a real name | 141 |
+| Code size | 38.1 KB |
 | Engine manual | `notes\engine\save.md` |
 | Our DLL touches | 5 functions (2 hooked) |
 
 ## Classes (5)
 
-`sStorage` (24), `sPlanetStorage` (18), `sSaveLoadManager` (12), `rSaveData` (5), `cNetStorage` (5)
+`sStorage` (29), `sPlanetStorage` (25), `sSaveLoadManager` (13), `rSaveData` (5), `cNetStorage` (5)
 
 ## Singletons
 
@@ -42,60 +42,46 @@ From `rebuild\hooks.csv`:
 |---|---|---|---|---|
 | `0x008646c0` | `sPlanetStorage::request` | 23 | 270 | high |
 | `0x0084acb0` | `sSaveLoadManager::requestLoad` | 7 | 90 | high |
+| `0x008652b0` | `sPlanetStorage::isRequest4Flag0x8db6Set` | 6 | 7 | high |
 | `0x00868370` | `sSaveLoadManager::packOnlineData` | 6 | 403 | high |
 | `0x00871fa0` | `sStorage::closeFile` | 6 | 79 | high |
 | `0x00864dc0` | `sPlanetStorage::resetSaveData` | 5 | 93 | high |
+| `0x00865290` | `sPlanetStorage::isSaveAfterQuitPending` | 5 | 7 | high |
 | `0x008654a0` | `sPlanetStorage::getContentPartName` | 4 | 132 | high |
 | `0x00872580` | `sStorage::getSaveFolder` | 4 | 286 | high |
 | `0x004046b0` | `NetworkXboxMediator::updatePrivilegeProfileViewing` | 4 | 264 | medium |
+| `0x008721a0` | `sStorage::updateProtectFlagFromSignin` | 3 | 105 | high |
+| `0x0045cb10` | `mt_swprintf` | 3 | 24 | medium |
 | `0x007b3730` | `saveCipherFree` | 3 | 79 | medium |
 | `0x00812d60` | `copyCheckpointData` | 3 | 82 | medium |
+| `0x007dea30` | `sStorage::setField0x4c8ToFFFF` | 2 | 67 | high |
 | `0x00864e20` | `sPlanetStorage::calcConfigChecksum` | 2 | 77 | high |
+| `0x00865280` | `sPlanetStorage::setSaveAfterQuit` | 2 | 13 | high |
 | `0x008656f0` | `sPlanetStorage::reloadSaveKeepSettings` | 2 | 2407 | high |
 | `0x00867170` | `sPlanetStorage::sPlanetStorage` | 2 | 318 | high |
+| `0x00867c80` | `sSaveLoadManager::setNetDataSaveRequested` | 2 | 67 | high |
 | `0x00867e10` | `sSaveLoadManager::sSaveLoadManager` | 2 | 209 | high |
 | `0x00867f00` | `sSaveLoadManager::buildSave` | 2 | 515 | high |
 | `0x00868160` | `sPlanetStorage::readSaveData` | 2 | 477 | high |
 | `0x00871e10` | `sStorage::dtorBody` | 2 | 91 | high |
 | `0x00871ed0` | `sStorage::closeAllContent` | 2 | 155 | high |
+| `0x00871f70` | `sStorage::getContentPath` | 2 | 20 | high |
 | `0x00871ff0` | `sStorage::getIoResult` | 2 | 72 | high |
+| `0x00872040` | `sStorage::getContentIndex2D` | 2 | 22 | high |
 | `0x008726a0` | `sStorage::sStorage` | 2 | 182 | high |
 | `0x00872850` | `sStorage::openFile` | 2 | 103 | high |
-| `0x008728c0` | `sStorage::beginIo` | 2 | 140 | high |
-| `0x00872a10` | `sStorage::unprotectSave` | 2 | 184 | high |
-| `0x01016660` | `cNetStorage::beginMessage` | 2 | 42 | high |
-| `0x007b35c0` | `saveCipherInit` | 2 | 334 | medium |
-| `0x007b3780` | `saveCipherSetKey` | 2 | 29 | medium |
-| `0x007b37a0` | `saveHashSha1` | 2 | 348 | medium |
-| `0x007b3cd0` | `saveCipher` | 2 | 69 | medium |
-| `0x007c9950` | `mt_bigIntIsZero` | 2 | 47 | medium |
-| `0x007deaf0` | `sInfoManager::clearSavedPlayerNetRecord` | 2 | 77 | medium |
 
 ## Biggest functions without a real name (start here)
 
 | address | name | size | callers | evidence |
 |---|---|---|---|---|
-| `0x00865220` | `FUN_00865220` | 81 | 1 | job 02: all 1 callers are Save |
-| `0x00810280` | `FUN_00810280` | 69 | 1 | job 02: all 1 callers are Save |
-| `0x00810330` | `FUN_00810330` | 69 | 1 | job 02: all 1 callers are Save |
 | `0x008645c0` | `FUN_008645c0` | 66 | 1 | all 1 callers are Save |
 | `0x00864610` | `FUN_00864610` | 63 | 1 | all 1 callers are Save |
-| `0x00810150` | `FUN_00810150` | 52 | 1 | job 02: all 1 callers are Save |
-| `0x008101e0` | `FUN_008101e0` | 52 | 1 | job 02: all 1 callers are Save |
-| `0x0045cb10` | `FUN_0045cb10` | 24 | 3 | all 2 callers are Save |
-| `0x007e6f00` | `FUN_007e6f00` | 23 | 1 | all 1 callers are Save |
-| `0x007e6f70` | `FUN_007e6f70` | 23 | 1 | all 1 callers are Save |
-| `0x007e6fe0` | `FUN_007e6fe0` | 23 | 1 | all 1 callers are Save |
-| `0x007e7050` | `FUN_007e7050` | 23 | 1 | all 1 callers are Save |
-| `0x007e6e90` | `FUN_007e6e90` | 18 | 1 | all 1 callers are Save |
-| `0x00f727d0` | `FUN_00f727d0` | 16 | 1 | all 1 callers are Save |
-| `0x008405a0` | `FUN_008405a0` | 14 | 2 | all 2 callers are Save |
-| `0x0084cd80` | `FUN_0084cd80` | 8 | 2 | all 2 callers are Save |
 
 ## Open questions
 
 - (save.md) The layout of the 10 sections (needed to read/write old saves, for "shared progress for guests" and rolling backups with meaning).
 - (save.md) Whether any section writer memcpys a struct with pointers (64-bit concern).
 - (save.md) The profile settings files (`ProflieSetting\title_specific{0}.bin`, written by the dummy).
-- 42 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 38 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.

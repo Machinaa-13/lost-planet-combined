@@ -5,15 +5,15 @@ Full list: `vs.csv`. Decompiles of these functions from the main Ghidra project:
 
 | | |
 |---|---|
-| Functions | 4034 (high 3883, medium 45, low 106) |
-| With a real name | 3648 |
-| Code size | 1191.4 KB |
+| Functions | 4080 (high 4011, medium 31, low 38) |
+| With a real name | 4076 |
+| Code size | 1195.2 KB |
 | Engine manual | `notes\engine\vital-suits.md` |
 | Our DLL touches | 36 functions (16 hooked) |
 
 ## Classes (453)
 
-`uVitalSuit` (378), `uVs03` (185), `uVsCE` (141), `uVs06` (99), `uVsCB` (93), `uVs42` (92), `uVs00` (89), `uVsC6` (85), `uVs41` (77), `uVs32` (66), `uVs04` (63), `uVsD0` (62), `uVsB9` (60), `uVs01` (59), `uVsC3` (55), `uVs34` (52), `uVs07` (47), `uVsF0` (47), `uVs40` (40), `uVsCd` (39), `uVs1a` (38), `uVs33` (37), `uVsC7` (35), `uVsE0` (35), `uVsCF` (29), `uVsBA` (28), `cThinkPlVs` (26), `uVs1c` (24), `uVsD5` (22), `uVs05` (21), `uVsC1` (21), `uVsD4` (19), `uVsC2` (18), `uVsCC` (17), `uVsD6` (17), `cThinkPlVs03` (15), `uVsD7` (15), `uVsC9` (14), `uVsFa` (14), `uVs22` (12), `uVsRiderEmplacement` (12), `uVs31` (11), `uVsD1` (11), `uVsE3` (11), `uVs30` (10), `uVsC4` (10), `uVsF7` (10), `cThinkPlVs06` (9), `uVs80` (9), `uVsC8` (9), `uVsC5` (9), `uVsE2` (9), `uVsF3` (9), `uOmVsPartsPublic` (9), `cThinkPlVs32` (8), `cThinkPlVsCE` (8), `uVsA6` (8), `uVsE1` (8), `uVsF5` (8), `cThinkPlVs1a` (7), `cThinkPlVsCB` (7), `cThinkPlVsCF` (7), `uVs13` (7), `uVs2d` (7), `uVs7d` (7), `uVs9d` (7), `uVsAd` (7), `uVsF4` (7), `uOmVsParts` (7), `uOmVsParts39` (7), `uVsA5` (6), `uVsBF` (6), `uVsA9` (6), `uVsA3` (6), `uVs55` (6), `uVs81` (6), `uVsAb` (6), `uVsAc` (6), `uVsCA` (6), `uVs26` (6), `uVs76` (6), `uVs96` (6), `uVs2e` (6), `uVs7e` (6), `uVs9e` (6), `uVsAe` (6), `uVs2f` (6), `uVs7f` (6), `uVs9f` (6), `uVsAf` (6), `uVs28` (6), `uVs78` (6), `uVs98` (6), `uVsA8` (6), `uVsD9` (6), `uVsDA` (6), `uVsDB` (6), `uVsDC` (6), `uVs2a` (6), `uVs7a` (6), `uVs9a` (6), `uVsAa` (6), `uVsE4` (6), `uVsE7` (6), `uVsE8` (6), `uVsEf` (6), `uVsFB` (6), `uOmVsParts3d` (6), `uOmVsParts3e` (6), `cThinkPlVs00` (5), `cThinkPlVs41` (5), `uVs25` (5), `uVs75` (5), `uVs95` (5), `uVs50` (5), `uVsA4` (5), `uVs29` (5), `uVs79` (5), `uVs99` (5), `uVs53` (5), `uVs23` (5), `uVs73` (5), `uVs93` (5), `uVs54` (5), `uVsf0` (5), `uVs72` (5), `uVs92` (5), `uVsA2` (5), `uVs2b` (5), `uVs7b` (5), `uVs9b` (5), `uVs82` (5), `uVs2c` (5), `uVs7c` (5), `uVs9c` (5), `uVs84` (5), `uVs27` (5), `uVs77` (5), `uVs97` (5), `uVsA7` (5), `uVs38` (5), `uVs39` (5), `uVs3a` (5), `uVs3b` (5), `cVsSetData` (5), `cThinkNetPuppetVS` (4), `cThinkNetPuppetVSSaddle` (4), `cThinkPlVs04` (4), `cThinkPlVs33` (4), `cThinkPlVsc7` (4) ... and 303 more
+`uVitalSuit` (412), `uVs03` (187), `uVsCE` (152), `uVs42` (114), `uVs06` (103), `uVsCB` (99), `uVs00` (91), `uVsC6` (91), `uVs41` (87), `uVs32` (69), `uVs04` (66), `uVsD0` (65), `uVsB9` (61), `uVs01` (59), `uVsC3` (55), `uVs34` (52), `uVsF0` (52), `uVs07` (48), `uVs40` (42), `uVs1a` (41), `uVsCd` (41), `uVs33` (38), `uVsC7` (36), `uVsE0` (35), `uVsCF` (29), `uVsBA` (28), `cThinkPlVs` (26), `uVs1c` (24), `uVsC1` (23), `uVsD5` (22), `uVs05` (21), `uVsD4` (19), `uVsC2` (18), `uVsCC` (17), `uVsD6` (17), `uVsFa` (16), `cThinkPlVs03` (15), `uVsD7` (15), `uVsC9` (14), `uVs22` (12), `uVsRiderEmplacement` (12), `uVs31` (11), `uVsD1` (11), `uVsE3` (11), `uVs30` (10), `uVsC4` (10), `uVsF7` (10), `cThinkPlVs06` (9), `uVs80` (9), `uVsC8` (9), `uVsC5` (9), `uVsE2` (9), `uVsF3` (9), `uOmVsPartsPublic` (9), `cThinkPlVs32` (8), `cThinkPlVsCB` (8), `cThinkPlVsCE` (8), `uVsA6` (8), `uVsE1` (8), `uVsF5` (8), `cThinkPlVs1a` (7), `cThinkPlVsCF` (7), `uVs13` (7), `uVs2d` (7), `uVs7d` (7), `uVs9d` (7), `uVsAd` (7), `uVsF4` (7), `uOmVsParts` (7), `uOmVsParts39` (7), `uVsA5` (6), `uVsBF` (6), `uVsA9` (6), `uVsA3` (6), `uVs55` (6), `uVs81` (6), `uVsAb` (6), `uVsAc` (6), `uVsCA` (6), `uVs26` (6), `uVs76` (6), `uVs96` (6), `uVs2e` (6), `uVs7e` (6), `uVs9e` (6), `uVsAe` (6), `uVs2f` (6), `uVs7f` (6), `uVs9f` (6), `uVsAf` (6), `uVs28` (6), `uVs78` (6), `uVs98` (6), `uVsA8` (6), `uVsD9` (6), `uVsDA` (6), `uVsDB` (6), `uVsDC` (6), `uVs2a` (6), `uVs7a` (6), `uVs9a` (6), `uVsAa` (6), `uVsE4` (6), `uVsE7` (6), `uVsE8` (6), `uVsEf` (6), `uVsFB` (6), `uOmVsParts3d` (6), `uOmVsParts3e` (6), `cVsSetData` (6), `cThinkPlVs00` (5), `cThinkPlVs41` (5), `uVs25` (5), `uVs75` (5), `uVs95` (5), `uVs50` (5), `uVsA4` (5), `uVs29` (5), `uVs79` (5), `uVs99` (5), `uVs53` (5), `uVs23` (5), `uVs73` (5), `uVs93` (5), `uVs54` (5), `uVsf0` (5), `uVs72` (5), `uVs92` (5), `uVsA2` (5), `uVs2b` (5), `uVs7b` (5), `uVs9b` (5), `uVs82` (5), `uVs2c` (5), `uVs7c` (5), `uVs9c` (5), `uVs84` (5), `uVs27` (5), `uVs77` (5), `uVs97` (5), `uVsA7` (5), `uVs38` (5), `uVs39` (5), `uVs3a` (5), `uVs3b` (5), `cThinkNetPuppetVS` (4), `cThinkNetPuppetVSSaddle` (4), `cThinkPlVs04` (4), `cThinkPlVs33` (4), `cThinkPlVsc7` (4) ... and 303 more
 
 ## Already hooked / called by our DLL
 
@@ -88,6 +88,7 @@ From `rebuild\hooks.csv`:
 | `0x00b3d680` | `uVitalSuit::vfunc_52_setup` | 27 | 685 | high |
 | `0x00b25e20` | `uVitalSuit::uVitalSuit` | 25 | 1611 | high |
 | `0x00b26cb0` | `uVitalSuit::createProperty` | 23 | 6828 | high |
+| `0x00b241b0` | `uVitalSuit::getFarPointAhead` | 21 | 312 | high |
 | `0x00b3d980` | `uVitalSuit::vfunc_53_update` | 21 | 4187 | high |
 | `0x00b22fb0` | `uVitalSuit::playLoopSeKeep` | 17 | 75 | high |
 | `0x00dce990` | `uOmVsParts::uOmVsParts` | 17 | 98 | high |
@@ -102,34 +103,17 @@ From `rebuild\hooks.csv`:
 | `0x00b81490` | `uVs06::uVs06` | 12 | 599 | high |
 | `0x00b26b10` | `uVitalSuit::vfunc_13_clearDeadRefs` | 11 | 108 | high |
 | `0x00b7bfe0` | `uVs06::createProperty` | 11 | 2549 | high |
+| `0x009ef510` | `uFighter::getLavaPos` | 11 | 41 | medium |
 | `0x00b6e440` | `uVs04::uVs04` | 10 | 359 | high |
-| `0x009d7ed0` | `uFighter::vfunc_92_actMode0` | 10 | 604 | medium |
-| `0x0094aa00` | `uVitalSuit::isModel32Family` | 9 | 34 | high |
 
 ## Biggest functions without a real name (start here)
 
 | address | name | size | callers | evidence |
 |---|---|---|---|---|
-| `0x00ba0460` | `FUN_00ba0460` | 412 | 1 | all 1 callers are Vital Suits |
-| `0x00b66af0` | `FUN_00b66af0` | 398 | 1 | all 1 callers are Vital Suits |
-| `0x00bddf40` | `FUN_00bddf40` | 393 | 1 | all 1 callers are Vital Suits |
-| `0x00bc8e20` | `FUN_00bc8e20` | 372 | 1 | all 1 callers are Vital Suits |
-| `0x00b8bce0` | `FUN_00b8bce0` | 335 | 1 | all 1 callers are Vital Suits |
-| `0x00b45070` | `FUN_00b45070` | 311 | 1 | all 1 callers are Vital Suits |
-| `0x00b66ef0` | `FUN_00b66ef0` | 291 | 1 | all 1 callers are Vital Suits |
-| `0x00bda6c0` | `FUN_00bda6c0` | 257 | 2 | all 2 callers are Vital Suits |
-| `0x00ba4560` | `FUN_00ba4560` | 245 | 1 | all 1 callers are Vital Suits |
-| `0x00ba49c0` | `FUN_00ba49c0` | 241 | 1 | all 1 callers are Vital Suits |
-| `0x00b72170` | `FUN_00b72170` | 234 | 1 | all 1 callers are Vital Suits |
-| `0x00ba4770` | `FUN_00ba4770` | 227 | 1 | all 1 callers are Vital Suits |
-| `0x00ba4860` | `FUN_00ba4860` | 223 | 1 | all 1 callers are Vital Suits |
-| `0x00ba4e40` | `FUN_00ba4e40` | 223 | 1 | all 1 callers are Vital Suits |
-| `0x00ba4c80` | `FUN_00ba4c80` | 218 | 1 | all 1 callers are Vital Suits |
-| `0x00ba4d60` | `FUN_00ba4d60` | 215 | 1 | all 1 callers are Vital Suits |
-| `0x00bad830` | `FUN_00bad830` | 215 | 1 | all 1 callers are Vital Suits |
-| `0x00bb9440` | `FUN_00bb9440` | 214 | 1 | all 1 callers are Vital Suits |
-| `0x00bb9910` | `FUN_00bb9910` | 206 | 1 | all 1 callers are Vital Suits |
-| `0x00bb9a80` | `FUN_00bb9a80` | 206 | 1 | all 1 callers are Vital Suits |
+| `0x0094d880` | `cThinkPlVs06::vfunc_194` | 177 | 0 | class cThinkPlVs06 (class rule) |
+| `0x0094fea0` | `cThinkPlVs33::vfunc_194` | 160 | 0 | class cThinkPlVs33 (class rule) |
+| `0x0094abb0` | `cThinkPlVs03::vfunc_194` | 28 | 0 | class cThinkPlVs03 (class rule) |
+| `0x00bc0af0` | `uVsC7::vfunc_475` | 22 | 0 | class uVsC7 (class rule) |
 
 ## Open questions
 
@@ -137,5 +121,5 @@ From `rebuild\hooks.csv`:
 - (vital-suits.md) Mouse sensitivity in VS (`VSSensitivity`) and gunner seats (camera mode 0x0B) not play-tested.
 - (vital-suits.md) Partners in a VS: do they move to the PL_PILOT line? (catch-up doesn't handle it).
 - (vital-suits.md) `riderParam` codes ≥ 1000.
-- 106 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 38 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.

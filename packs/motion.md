@@ -5,15 +5,15 @@ Full list: `motion.csv`. Decompiles of these functions from the main Ghidra proj
 
 | | |
 |---|---|
-| Functions | 488 (high 371, medium 83, low 34) |
-| With a real name | 477 |
-| Code size | 316.9 KB |
+| Functions | 551 (high 416, medium 107, low 28) |
+| With a real name | 550 |
+| Code size | 321.6 KB |
 | Engine manual | `notes\engine\units-and-characters.md`, `notes\motion.md` |
 | Our DLL touches | 5 functions (1 hooked) |
 
 ## Classes (46)
 
-`uChain` (32), `uAdhesion` (19), `uCnsIK` (18), `uConstraint` (16), `uSwingModel` (15), `uScr` (13), `cChain` (13), `uFacial` (12), `rDeformWeightMap` (11), `uJointAnimator` (11), `uModel::Joint` (10), `uSwingSkinModel` (10), `rFacialAnimation` (9), `cChain::Joint` (8), `cFSMCharacterBase::MotionParameter` (8), `rCnsIK` (7), `uPlanetCnsIK` (7), `rSwingModel` (6), `uChainEx` (6), `uScrC09Base` (6), `uSwingSkinModel::MultipleConstraint` (5), `uSynchroModel` (5), `rFacialPattern` (5), `uCnsIK::JointInfo` (5), `rChain` (5), `cChain2` (5), `uModel::Motion` (4), `uSwingSkinModel::InterpolatedConstraint` (4), `rMotionList` (4), `uSynchroAdhesion` (4), `rChainCol` (4), `rMotion` (4), `uSwingSkinModel::Constraint` (3), `uCnsIK::uCnsJoint` (3), `uActorModel::Constraint` (3), `uChain::JointWork` (3), `uConstraint::cConstraint` (3), `rConstraint` (3), `uChainFlagControl` (3), `uPlanetAdhesion` (3), `sprMot` (3), `cFSMCharacterBase::BlendMotionParameter` (3), `cFSMCharacterBase::WepMotionParameter` (3), `rCnsIK::JointInfo` (2), `cChain2::Joint` (2), `uModel::Constraint`
+`uChain` (39), `uAdhesion` (21), `uCnsIK` (20), `uModel::Joint` (19), `uFacial` (17), `uSwingModel` (16), `uConstraint` (16), `rDeformWeightMap` (13), `uScr` (13), `cChain` (13), `uJointAnimator` (11), `uSwingSkinModel` (10), `rFacialAnimation` (9), `cChain::Joint` (9), `uPlanetCnsIK` (8), `uScrC09Base` (8), `cFSMCharacterBase::MotionParameter` (8), `uModel::Motion` (7), `rCnsIK` (7), `rSwingModel` (6), `rChain` (6), `uChainEx` (6), `cChain2` (6), `uSwingSkinModel::MultipleConstraint` (5), `uSynchroModel` (5), `rFacialPattern` (5), `uCnsIK::JointInfo` (5), `uActorModel::Constraint` (5), `rChainCol` (5), `uChainFlagControl` (5), `uSwingSkinModel::Constraint` (4), `uSwingSkinModel::InterpolatedConstraint` (4), `rMotionList` (4), `uSynchroAdhesion` (4), `rMotion` (4), `sprMot` (4), `uCnsIK::uCnsJoint` (3), `uChain::JointWork` (3), `uConstraint::cConstraint` (3), `rCnsIK::JointInfo` (3), `rConstraint` (3), `uPlanetAdhesion` (3), `cFSMCharacterBase::BlendMotionParameter` (3), `cFSMCharacterBase::WepMotionParameter` (3), `cChain2::Joint` (2), `uModel::Constraint`
 
 ## Already hooked / called by our DLL
 
@@ -53,37 +53,27 @@ From `rebuild\hooks.csv`:
 | `0x00c39c60` | `uHmCustom::resetBlendWeights` | 11 | 140 | medium |
 | `0x00522330` | `uModel::getMotionListForNo` | 10 | 57 | medium |
 | `0x0080a290` | `uPlanetModel::getJointById` | 10 | 46 | medium |
+| `0x004e84a0` | `uModel::Motion::getFrame` | 9 | 4 | high |
 | `0x006e9be0` | `uChain::reset` | 8 | 622 | high |
 | `0x009d9040` | `uFighter::vfunc_112_updateMotionTriggers` | 8 | 241 | medium |
 | `0x009d8af0` | `uCharacterBase::actPlayMotionOnce` | 7 | 270 | medium |
+| `0x006ebc80` | `uChain::setWarmUpFrames` | 6 | 13 | high |
 | `0x00f584c0` | `cChain2::createFromJoints` | 6 | 45 | high |
 | `0x0053ad10` | `uBaseModel::uBaseModel` | 6 | 919 | low |
 | `0x004e9990` | `uModel::Joint::setPosSafe` | 5 | 235 | high |
 | `0x00522370` | `uModel::setMotionList` | 5 | 110 | medium |
 | `0x009bd250` | `uModel::getJointWorldMat` | 5 | 383 | medium |
-| `0x00f94190` | `cUnitSeBanks::setMotionSeResource` | 5 | 42 | medium |
-| `0x0053b0e0` | `uBaseModel::dtorBody` | 5 | 221 | low |
 
 ## Biggest functions without a real name (start here)
 
 | address | name | size | callers | evidence |
 |---|---|---|---|---|
-| `0x006e19e0` | `FUN_006e19e0` | 170 | 1 | all 1 callers are Motion/Animation |
-| `0x006e1a90` | `FUN_006e1a90` | 90 | 1 | all 1 callers are Motion/Animation |
-| `0x00717230` | `FUN_00717230` | 22 | 1 | all 1 callers are Motion/Animation |
-| `0x00776090` | `rConstraint::vfunc_14` | 19 | 0 | class rConstraint (class rule) |
-| `0x004a0b00` | `FUN_004a0b00` | 18 | 1 | all 1 callers are Motion/Animation |
-| `0x006f8aa0` | `uConstraint::vfunc_16` | 17 | 0 | class uConstraint (class rule) |
 | `0x00dd2900` | `uScr::vfunc_21` | 14 | 0 | class uScr (parent uSwingModel) |
-| `0x00834e50` | `FUN_00834e50` | 14 | 3 | 2 known callers are Motion/Animation |
-| `0x006ebc80` | `FUN_006ebc80` | 13 | 6 | 2 known callers are Motion/Animation |
-| `0x006f8bd0` | `uConstraint::vfunc_05` | 8 | 0 | class uConstraint (class rule) |
-| `0x0069c240` | `uConstraint::vfunc_22` | 4 | 2 | class uConstraint (class rule) |
 
 ## Open questions
 
 - (units-and-characters.md) Which flag says "AI partner" vs "remote human" on a party character (no AI flag found on `uCtrlPlayer` yet).
 - (units-and-characters.md) Many hundreds of uHuman / uVitalSuit step functions are only known by slot.
 - (units-and-characters.md) Motion events groups 1–3; the 0x40/0x20/0x10000000 cancel meanings.
-- 34 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 28 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.

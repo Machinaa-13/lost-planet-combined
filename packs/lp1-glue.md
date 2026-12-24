@@ -5,11 +5,11 @@ Full list: `lp1-glue.csv`. Decompiles of these functions from the main Ghidra pr
 
 | | |
 |---|---|
-| Functions | 502 (high 379, medium 31, low 27, shared 37) |
-| With a real name | 493 |
-| Code size | 396.2 KB |
+| Functions | 507 (high 381, medium 31, low 28, shared 37) |
+| With a real name | 507 |
+| Code size | 395.9 KB |
 | Engine manual | `notes\engine\lp1.md` |
-| Our DLL touches | 502 functions (195 hooked) |
+| Our DLL touches | 507 functions (195 hooked) |
 
 Secondary pack: game functions that our LP1 port code (`dll\src\lp1\`, `lp1_*.cpp`, the resource redirect) hooks or calls. Each one also stays in its own system's pack.
 
@@ -213,20 +213,6 @@ From `rebuild\hooks.csv`:
 | `0x004a68b0` | `cPrim::addRecords` | 67 | 177 | high |
 | `0x0084dbc0` | `clearArea` | 66 | 110 | medium |
 
-## Biggest functions without a real name (start here)
-
-| address | name | size | callers | evidence |
-|---|---|---|---|---|
-| `0x00a836c0` | `uAk20::vfunc_26` | 21 | 0 | class uAk20 (subsystem_classes.csv) |
-| `0x008d7fd0` | `FUN_008d7fd0` | 21 | 1 |  |
-| `0x00a830e0` | `uAk20::vfunc_96` | 16 | 0 | class uAk20 (subsystem_classes.csv) |
-| `0x0095b880` | `cThinkEmAk6B::vfunc_78` | 13 | 0 | class cThinkEmAk6B (subsystem_classes.csv) |
-| `0x00cbf530` | `FUN_00cbf530` | 10 | 0 |  |
-| `0x00cbf540` | `FUN_00cbf540` | 10 | 0 |  |
-| `0x00cbf550` | `FUN_00cbf550` | 8 | 0 |  |
-| `0x00776430` | `rAIConditionTree::OperationNode::vfunc_15` | 6 | 0 | class rAIConditionTree::OperationNode (subsystem_classes.csv |
-| `0x008a1bd0` | `aEpisode_TEST::vfunc_06` | 5 | 0 | class aEpisode_TEST (subsystem_classes.csv) |
-
 ## Open questions
 
 - (lp1.md) ~~LP1 mission flow~~ mapped (Quill, 2026-11-02): see "Mission logic" below and [lp1-missions.md](../lp1-missions.md). Still open there: real-time event commands, LP2 respawn setter, MSG1 layout.
@@ -237,5 +223,5 @@ From `rebuild\hooks.csv`:
 - (lp1.md) ~~The "Q Dig" snow mound class~~ solved (Drift, 2026-11-02): it is LP2's **uOm8100** burial mound. LP2 spawns one on the spot of any **Wp record with userData[2]/[3] set** (LP2's own: uWp30/31/32 [2,3] = 1..2 / 8..20; uWp33/41/44 [3] 4..5 with [5] 13..25) or **Vs record with userData[3] set** (LP2's uVsA5 [3] = 6); "Q Dig" digs the item out. uOm8100 is never in an ObjSet (code-spawned). **Correction (Cache, 2026-11-02): LP1 has the same digging** (LP1 `uWeapon` set-up 0x00842D80 / VS set-up 0x007BC880: `mItemDigCnt` +0xEBA = userData[3] +0xBB0, mound 6/0x81), so LP1's 15 buried pickups (11 weapons, 4 VS) are dig piles again: `lp1_osf.py --dig-piles on` (default) keeps them; see [weapons.md](weapons.md) "Buried pickups / dig piles" and `lp1-enemies.md` "Dig piles (Cache, 2026-11-02)".
 - (lp1.md) ~~LP1 friendly NPCs (`uCtrlNpc`, s223's uHm41 squad, think 0x19014100 not in LP2) crash LP2 at spawn with the controller off (`uTeamAI::vfunc_15+0x1C6`, null read); `lp1_osf.py` skips them. A partner-AI think for them would bring them back.~~ Solved (Squad1, 2026-11-02): LP2 asks for 0x19014100 itself (uCtrlNpc + uHm41) and its uTeamAI crashes on the null brain; our think-factory hook gives them LP2's soldier brain on the players' team, behind `[LP1Test] Squad=1` with `lp1_squad.py`'s separate files ([lp1-missions.md](../lp1-missions.md) "Wayne's squad").
 - (lp1.md) Akrid nest uOm8613 (LP1-only placement): userData[1] = 1 makes it spawn kind-1 uAk0B (`030B0001`), whose corpse renders flat white in LP2; `lp1_osf.py` clears it (Drift, 2026-11-02).
-- 27 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 28 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.

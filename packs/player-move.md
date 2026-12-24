@@ -5,15 +5,15 @@ Full list: `player-move.csv`. Decompiles of these functions from the main Ghidra
 
 | | |
 |---|---|
-| Functions | 438 (high 412, medium 19, low 7) |
-| With a real name | 381 |
-| Code size | 98.3 KB |
+| Functions | 443 (high 415, medium 25, low 3) |
+| With a real name | 443 |
+| Code size | 98.5 KB |
 | Engine manual | `notes\engine\units-and-characters.md`, `notes\sprint.md` |
 | Our DLL touches | 26 functions (16 hooked) |
 
 ## Classes (63)
 
-`cThinkPlayer` (116), `uCtrlPlayer` (64), `cBtnAct` (21), `cThinkPlHm` (17), `cBtnActTree::Node` (9), `cCommandCk` (7), `cJump` (6), `cBtnActGetParam` (6), `rBtnAct` (6), `cFlightWork` (4), `rBtnAct::Node` (4), `rBtnActXml` (4), `cThinkPlHm60` (3), `cBtnActSetParam` (3), `cThinkPlHm00` (2), `cThinkPlHm01` (2), `cThinkPlHm02` (2), `cThinkPlHm03` (2), `cThinkPlHm04` (2), `cThinkPlHm05` (2), `cThinkPlHm06` (2), `cThinkPlHm08` (2), `cThinkPlHm09` (2), `cThinkPlHm40` (2), `cThinkPlHm41` (2), `cThinkPlHm42` (2), `cThinkPlHm61` (2), `cThinkPlHm62` (2), `cThinkPlHm63` (2), `cThinkPlHm64` (2), `cThinkPlHm65` (2), `cThinkPlHm66` (2), `cThinkPlHm67` (2), `cThinkPlHm68` (2), `cThinkPlHm69` (2), `cThinkPlHm6a` (2), `cThinkPlHm6b` (2), `cThinkPlHm6c` (2), `cThinkPlHm6d` (2), `cThinkPlHm6e` (2), `cThinkPlHm70` (2), `cThinkPlHm71` (2), `cThinkPlHm72` (2), `cCommandCk::cCommandCkWork` (2), `cBtnActParam` (2), `cBtnActTree` (2), `cThinkPlHm20` (1), `cThinkPlHm21` (1), `cThinkPlHm22` (1), `cThinkPlHm23` (1), `cThinkPlHm24` (1), `cThinkPlHm25` (1), `cThinkPlHm26` (1), `cThinkPlHm27` (1), `cThinkPlHm28` (1), `cThinkPlHm29` (1), `cThinkPlHm80` (1), `cThinkPlHmEb` (1), `cThinkPlHmf8` (1), `cThinkPlHmf9` (1), `cThinkPlHmfa` (1), `cBtnActUniqueID` (1), `cBtnActGetParam::HitUnit` (1)
+`cThinkPlayer` (116), `uCtrlPlayer` (65), `cBtnAct` (22), `cThinkPlHm` (17), `cBtnActTree::Node` (9), `cCommandCk` (7), `cJump` (6), `cBtnActGetParam` (6), `rBtnAct` (6), `cFlightWork` (5), `rBtnAct::Node` (4), `rBtnActXml` (4), `cThinkPlHm60` (3), `cBtnActSetParam` (3), `cThinkPlHm00` (2), `cThinkPlHm01` (2), `cThinkPlHm02` (2), `cThinkPlHm03` (2), `cThinkPlHm04` (2), `cThinkPlHm05` (2), `cThinkPlHm06` (2), `cThinkPlHm08` (2), `cThinkPlHm09` (2), `cThinkPlHm40` (2), `cThinkPlHm41` (2), `cThinkPlHm42` (2), `cThinkPlHm61` (2), `cThinkPlHm62` (2), `cThinkPlHm63` (2), `cThinkPlHm64` (2), `cThinkPlHm65` (2), `cThinkPlHm66` (2), `cThinkPlHm67` (2), `cThinkPlHm68` (2), `cThinkPlHm69` (2), `cThinkPlHm6a` (2), `cThinkPlHm6b` (2), `cThinkPlHm6c` (2), `cThinkPlHm6d` (2), `cThinkPlHm6e` (2), `cThinkPlHm70` (2), `cThinkPlHm71` (2), `cThinkPlHm72` (2), `cCommandCk::cCommandCkWork` (2), `cBtnActParam` (2), `cBtnActTree` (2), `cThinkPlHm20` (1), `cThinkPlHm21` (1), `cThinkPlHm22` (1), `cThinkPlHm23` (1), `cThinkPlHm24` (1), `cThinkPlHm25` (1), `cThinkPlHm26` (1), `cThinkPlHm27` (1), `cThinkPlHm28` (1), `cThinkPlHm29` (1), `cThinkPlHm80` (1), `cThinkPlHmEb` (1), `cThinkPlHmf8` (1), `cThinkPlHmf9` (1), `cThinkPlHmfa` (1), `cBtnActUniqueID` (1), `cBtnActGetParam::HitUnit` (1)
 
 ## Already hooked / called by our DLL
 
@@ -71,6 +71,7 @@ From `rebuild\hooks.csv`:
 | `0x007d6910` | `uCtrlPlayer::getThink` | 22 | 29 | high |
 | `0x00936490` | `cThinkPlayer::cThinkPlayer` | 17 | 168 | high |
 | `0x009365f0` | `cThinkPlayer::dtorBody` | 4 | 11 | high |
+| `0x00bc5900` | `cFlightWork::resetSpeeds` | 4 | 102 | high |
 | `0x00f8bfb0` | `uCtrlPlayer::placePlayers` | 4 | 1739 | high |
 | `0x00f969f0` | `cBtnAct::clearNodes` | 4 | 155 | high |
 | `0x0081aa70` | `sItemManager::getDataPostTeam` | 4 | 46 | medium |
@@ -92,37 +93,11 @@ From `rebuild\hooks.csv`:
 | `0x0093b830` | `cThinkPlayer::vfunc_07_update` | 2 | 2988 | high |
 | `0x00f5bed0` | `cCommandCk::cCommandCk` | 2 | 116 | high |
 | `0x00f97e70` | `cBtnActGetParam::getHitUnit` | 2 | 27 | high |
-| `0x00f97f40` | `cBtnActGetParam::cBtnActGetParam` | 2 | 833 | high |
-
-## Biggest functions without a real name (start here)
-
-| address | name | size | callers | evidence |
-|---|---|---|---|---|
-| `0x009384c0` | `cThinkPlayer::vfunc_122` | 190 | 0 | class cThinkPlayer (class rule) |
-| `0x00939b70` | `cThinkPlayer::vfunc_69` | 134 | 0 | class cThinkPlayer (class rule) |
-| `0x00939dc0` | `cThinkPlayer::vfunc_163` | 64 | 0 | class cThinkPlayer (class rule) |
-| `0x00938b80` | `cThinkPlayer::vfunc_58` | 58 | 0 | class cThinkPlayer (class rule) |
-| `0x008f9dd0` | `uCtrlPlayer::vfunc_40` | 54 | 0 | class uCtrlPlayer (class rule) |
-| `0x00939c00` | `cThinkPlayer::vfunc_70` | 52 | 0 | class cThinkPlayer (class rule) |
-| `0x00888960` | `FUN_00888960` | 52 | 3 | 2 known callers are Player movement |
-| `0x00939750` | `cThinkPlayer::vfunc_160` | 47 | 0 | class cThinkPlayer (class rule) |
-| `0x00939720` | `cThinkPlayer::vfunc_75` | 45 | 0 | class cThinkPlayer (class rule) |
-| `0x00939cc0` | `cThinkPlayer::vfunc_162` | 45 | 0 | class cThinkPlayer (class rule) |
-| `0x00937aa0` | `cThinkPlayer::vfunc_153` | 43 | 0 | class cThinkPlayer (class rule) |
-| `0x009375e0` | `cThinkPlayer::vfunc_131` | 40 | 0 | class cThinkPlayer (class rule) |
-| `0x00937610` | `cThinkPlayer::vfunc_132` | 40 | 0 | class cThinkPlayer (class rule) |
-| `0x009376d0` | `cThinkPlayer::vfunc_134` | 40 | 0 | class cThinkPlayer (class rule) |
-| `0x00937730` | `cThinkPlayer::vfunc_136` | 40 | 0 | class cThinkPlayer (class rule) |
-| `0x00937790` | `cThinkPlayer::vfunc_138` | 40 | 0 | class cThinkPlayer (class rule) |
-| `0x00937850` | `cThinkPlayer::vfunc_142` | 40 | 0 | class cThinkPlayer (class rule) |
-| `0x00937a40` | `cThinkPlayer::vfunc_151` | 40 | 0 | class cThinkPlayer (class rule) |
-| `0x00937a70` | `cThinkPlayer::vfunc_152` | 40 | 0 | class cThinkPlayer (class rule) |
-| `0x0093b180` | `cThinkPlayer::vfunc_184` | 36 | 0 | class cThinkPlayer (class rule) |
 
 ## Open questions
 
 - (units-and-characters.md) Which flag says "AI partner" vs "remote human" on a party character (no AI flag found on `uCtrlPlayer` yet).
 - (units-and-characters.md) Many hundreds of uHuman / uVitalSuit step functions are only known by slot.
 - (units-and-characters.md) Motion events groups 1–3; the 0x40/0x20/0x10000000 cancel meanings.
-- 7 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 3 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.

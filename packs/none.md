@@ -5,11 +5,11 @@ Full list: `none.csv`. Decompiles of these functions from the main Ghidra projec
 
 | | |
 |---|---|
-| Functions | 4079 (high 0, medium 0, low 0) |
-| With a real name | 2347 |
-| Code size | 998.6 KB |
+| Functions | 4430 (high 0, medium 0, low 0) |
+| With a real name | 3165 |
+| Code size | 990.5 KB |
 | Engine manual | (none yet) |
-| Our DLL touches | 35 functions (9 hooked) |
+| Our DLL touches | 38 functions (8 hooked) |
 
 ## Already hooked / called by our DLL
 
@@ -22,7 +22,7 @@ Full list: `none.csv`. Decompiles of these functions from the main Ghidra projec
 | `0x00f5a420` | `cCharParam::inViewRange` | hooked | src/lp1/lp1_difficulty.cpp, src/ui/ui_hud.cpp |
 | `0x00ff9c60` | `netIsMemberPhaseDone` | calls | src/lp1/lp1_coop.cpp |
 | `0x008cc550` | `uEventModel::vfunc_343_setupPlayerParts` | calls | src/lp1/lp1_chars.cpp |
-| `0x008d7fd0` | `FUN_008d7fd0` | calls | src/lp1/lp1_vsonly.cpp |
+| `0x008d7fd0` | `uControl::returnFalse_8d7fd0` | calls | src/lp1/lp1_vsonly.cpp |
 | `0x008d8f30` | `uControl::vsOnlyLifeRule` | calls | src/lp1/lp1_vsonly.cpp |
 | `0x009b6930` | `uCharacterBase::onHitLanded` | calls | src/lp1/lp1_unitsfx.cpp |
 | `0x009b7a60` | `uCharacterBase::scaleCoreDamage` | hooked | src/mods.cpp |
@@ -31,7 +31,11 @@ Full list: `none.csv`. Decompiles of these functions from the main Ghidra projec
 | `0x00f595c0` | `cCharParam::scaleCoreDamage` | calls | src/mods.cpp |
 | `0x00f5a780` | `isInSenseRange` | hooked | src/lp1/lp1_difficulty.cpp |
 | `0x00f73f90` | `cInfoGame::scaleEnemyDamage` | hooked | src/lp1/lp1_difficulty.cpp, src/lp1/lp1_tough.cpp |
+| `0x0053ab30` | `uBaseModel::get_mpModel` | calls | src/lp1_scenery.cpp |
+| `0x005538f0` | `uMovie::event_Seek` | calls | src/ui/ui_titlevideo.cpp |
+| `0x005ad4d0` | `shared_5ad4d0_get_0xf0` | calls | src/lp1/lp1_fx.cpp |
 | `0x00754840` | `rVertices::vfunc_09_load` | calls | src/lp1/lp1_fxtwin.cpp |
+| `0x007ba8e0` | `xfs_xmlDepthRowCtor` | calls | src/lp1/lp1_fxtwin.cpp |
 | `0x007cb0e0` | `cGlobalProperty::getDTI` | calls | src/lp1/lp1_unitsfx.cpp |
 | `0x007e1750` | `sGameManager::evSetGravity` | calls | src/dev/construct.cpp |
 | `0x00871d90` | `sSlipDamageManager::MyDTI::newInstance` | calls | src/lp1/lp1_tengland.cpp |
@@ -45,11 +49,10 @@ Full list: `none.csv`. Decompiles of these functions from the main Ghidra projec
 | `0x009d2fd0` | `uCharacterBase::vfunc_236_footContacts` | hooked | src/lp1/lp1_fxtwin.cpp |
 | `0x009d3970` | `uCharacterBase::vfunc_49_adjustPosition` | calls | src/lp1/lp1_move.cpp, src/mods.cpp |
 | `0x00a63590` | `uCharacterBase::vfunc_174_damageCalc` | hooked | src/lp1/lp1_tough.cpp |
-| `0x00cbf530` | `FUN_00cbf530` | calls | src/lp1/lp1_attackwin.cpp |
-| `0x00cbf540` | `FUN_00cbf540` | calls | src/lp1/lp1_attackwin.cpp |
-| `0x00cbf550` | `FUN_00cbf550` | calls | src/lp1/lp1_attackwin.cpp |
+| `0x00cbf530` | `fwd_setVibration_1877ba4` | calls | src/lp1/lp1_attackwin.cpp |
+| `0x00cbf540` | `fwd_getVibration_1877ba4` | calls | src/lp1/lp1_attackwin.cpp |
+| `0x00cbf550` | `set_0x2208_1` | calls | src/lp1/lp1_attackwin.cpp |
 | `0x00f5d250` | `cCustomParts::uCustomModel::vfunc_09_draw` | calls | src/feel/firstperson.cpp |
-| `0x00f5d440` | `cCustomParts::uCustomModel::vfunc_24_setupMaterial` | hooked | src/lp1/lp1_chars.cpp |
 
 From `rebuild\hooks.csv`:
 
@@ -63,12 +66,15 @@ From `rebuild\hooks.csv`:
 |---|---|---|---|---|
 | `0x0044fb30` | `PatInterface::readString` | 56 | 162 |  |
 | `0x0044fbe0` | `PatInterface::readBinary` | 20 | 134 |  |
+| `0x004349d0` | `NetworkBuffer::dtorBody` | 19 | 7 |  |
 | `0x00436e00` | `PatInterface::pushStack` | 19 | 275 |  |
+| `0x0077cfe0` | `gfxNewRefCounted` | 19 | 29 |  |
 | `0x004423a0` | `PatInterface::getItemAny` | 17 | 229 |  |
 | `0x00442910` | `PatInterface::readIdValueList` | 17 | 226 |  |
 | `0x007de870` | `sGameManager::getNicknameState` | 14 | 34 |  |
 | `0x00442510` | `PatInterface::readLong` | 8 | 83 |  |
 | `0x00443070` | `PatInterface::readLayerInfo` | 8 | 630 |  |
+| `0x00416460` | `freeTwoBuffers_416460` | 7 | 47 |  |
 | `0x00443c00` | `PatInterface::readMessageInfo` | 7 | 330 |  |
 | `0x00f6acb0` | `initFixedString128` | 7 | 77 |  |
 | `0x00402cb0` | `NetworkSessionManager::release` | 6 | 64 |  |
@@ -76,21 +82,18 @@ From `rebuild\hooks.csv`:
 | `0x004435d0` | `PatInterface::readLayerPath` | 6 | 208 |  |
 | `0x004437d0` | `PatInterface::readCircleInfo` | 6 | 575 |  |
 | `0x007c34c0` | `mt_cacheLocalTime` | 6 | 99 |  |
+| `0x00402c30` | `NetworkSessionManager::dtorBody` | 5 | 11 |  |
 | `0x0041d440` | `NetworkRanking::clear` | 5 | 103 |  |
-| `0x00553370` | `isEqualGuid` | 5 | 100 |  |
 | `0x00555330` | `uMovie::PlayerThread::close` | 5 | 203 |  |
 | `0x008c4860` | `uPlanetModel::updateDirtyMaterials` | 5 | 82 |  |
 | `0x004426c0` | `PatInterface::getFo` | 4 | 546 |  |
 | `0x00443d70` | `PatInterface::readSenderInfo` | 4 | 248 |  |
-| `0x00554860` | `uMovie::releasePlayer` | 4 | 157 |  |
+| `0x0044b030` | `NetworkCommunity::dtorBody` | 4 | 32 |  |
+| `0x00554860` | `uMovie::releasePlayer` | 4 | 381 |  |
 | `0x007905b0` | `mt_matLookAt` | 4 | 742 |  |
 | `0x007974a0` | `mt_testAABBAABB` | 4 | 78 |  |
 | `0x007ca460` | `mt_xmlWriteEscaped` | 4 | 838 |  |
-| `0x0080f320` | `sInfoManager::checkTotalCountAward` | 4 | 106 |  |
-| `0x009e8680` | `rGlobalProperty::addS16` | 4 | 164 |  |
-| `0x009e8940` | `rGlobalProperty::addU16` | 4 | 164 |  |
-| `0x00f48190` | `sprMap::init` | 4 | 176 |  |
-| `0x00fe0390` | `rSceneBox2::CONTENTS_DATA_FIELD::dtorBody` | 4 | 117 |  |
+| `0x007ce7c0` | `sGameManager::getInstance` | 4 | 6 |  |
 
 ## Biggest functions without a real name (start here)
 
@@ -100,7 +103,6 @@ From `rebuild\hooks.csv`:
 | `0x012f1a90` | `FUN_012f1a90` | 6264 | 1 |  |
 | `0x011d2140` | `FUN_011d2140` | 5143 | 1 |  |
 | `0x01168420` | `FUN_01168420` | 4776 | 0 |  |
-| `0x00650064` | `FUN_00650064` | 3942 | 0 |  |
 | `0x011670c0` | `FUN_011670c0` | 3854 | 0 |  |
 | `0x012150b0` | `FUN_012150b0` | 2914 | 2 |  |
 | `0x012f4fe0` | `FUN_012f4fe0` | 2908 | 0 |  |
@@ -116,6 +118,7 @@ From `rebuild\hooks.csv`:
 | `0x0120ec20` | `FUN_0120ec20` | 2032 | 2 |  |
 | `0x011d3720` | `FUN_011d3720` | 2032 | 0 |  |
 | `0x011dc250` | `FUN_011dc250` | 1947 | 0 |  |
+| `0x0120c900` | `FUN_0120c900` | 1780 | 1 |  |
 
 ## Open questions
 

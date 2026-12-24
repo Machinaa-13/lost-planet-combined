@@ -5,15 +5,15 @@ Full list: `objects.csv`. Decompiles of these functions from the main Ghidra pro
 
 | | |
 |---|---|
-| Functions | 4486 (high 4425, medium 13, low 48) |
-| With a real name | 4413 |
-| Code size | 933.7 KB |
+| Functions | 4497 (high 4450, medium 8, low 39) |
+| With a real name | 4497 |
+| Code size | 933.8 KB |
 | Engine manual | `notes\engine\units-and-characters.md` |
 | Our DLL touches | 43 functions (11 hooked) |
 
 ## Classes (684)
 
-`uOm` (48), `uOm7100` (38), `uOm7000` (30), `uOm7107` (27), `uOm86b8` (24), `uOmTrainBase` (24), `cObjSetControl` (23), `uOm8654` (21), `uOmGroundShipParts` (21), `uOm8655` (20), `uOm8699` (20), `uOm8694` (19), `uOm86c6` (19), `uOmEvRing` (19), `uOm4012` (18), `uOm7120` (18), `uOm86a7` (18), `uOm866b` (17), `uOm8688` (17), `uOm868a` (17), `uOm86e0` (17), `uOm7004` (16), `uOm710c` (16), `uOm8100` (16), `uOm862e` (16), `uOm868c` (16), `uOm86a1` (16), `uOmShieldPlate` (16), `rObjSetXml` (16), `uOm710b` (15), `uOm710d` (15), `uOm710f` (15), `uOm8373` (15), `uOm860e` (15), `uOm8682` (15), `uOm86ad` (15), `uOm869a` (15), `uOm86ea` (15), `uOm7109` (14), `uOm7112` (14), `uOm8349` (14), `uOm868d` (14), `uOm86e9` (14), `uOm8320` (14), `uOmTree` (14), `uOmKamaBreakParts` (13), `uOm710a` (13), `uOm7117` (13), `uOm8322` (13), `uOm8602` (13), `uOm8695` (13), `uOm0002` (12), `uOm4019` (12), `uOm4024` (12), `uOm7114` (12), `uOm8201` (12), `uOm86d6` (12), `uOm86da` (12), `uOm8335` (12), `uOm834b` (12), `uOm8639` (12), `uOm86d5` (12), `uOm868e` (12), `uOm8693` (12), `uOm8689` (12), `uOm8358` (12), `uOm86ec` (12), `uOm8696` (12), `uOm86af` (12), `cPickUpPointManager` (12), `uOm4006` (11), `uOm4013` (11), `uOm8353` (11), `uOm004d` (11), `uOm832a` (11), `uOm8607` (11), `uOm7003` (11), `uOm8657` (11), `uOm8691` (11), `uOm8663` (11), `uOm86c1` (11), `uOm86d3` (11), `uOmfef4` (11), `uOm003f` (11), `uOm0047` (11), `uOmMovementFloor` (11), `uOmMovePillar` (11), `uOmB4` (11), `uOmbc` (11), `uOm401A` (10), `uOm4020` (10), `uOm7113` (10), `uOm8332` (10), `uOm8352` (10), `uOm8354` (10), `uOm8345` (10), `uOm835d` (10), `uOm8649` (10), `uOm860f` (10), `uOm863c` (10), `uOm86xx` (10), `uOm86a2` (10), `uOm86a3` (10), `uOm86d7` (10), `uOm86db` (10), `uOm86de` (10), `uOm86eb` (10), `uOmCater` (10), `uOmfef3` (10), `uOm0041` (10), `uOmGroundShipShadow` (10), `uOm868b` (10), `uOm8331` (9), `uOmKamaIceBreak` (9), `uOm4022` (9), `uOm4023` (9), `uOm4025` (9), `uOm402F` (9), `uOm004C` (9), `uOm8235` (9), `uOm86d2` (9), `uOm8239` (9), `uOm86c7` (9), `uOm8247` (9), `uOm8324` (9), `uOm832b` (9), `uOm834a` (9), `uOm8342` (9), `uOm834c` (9), `uOm8601` (9), `uOm8614` (9), `uOm8636` (9), `uOm8645` (9), `uOm863d` (9), `uOm8646` (9), `uOm8698` (9), `uOm8697` (9), `uOm869b` (9), `uOm86c8` (9), `uOm86cb` (9), `uOm86d4` (9), `uOm86dd` (9), `uOmEvWall` (9), `uOmfef2` (9), `uOmfef5` (9), `uOm0040` (9), `uOm0042` (9), `uOm0043` (9), `uOm0044` (9), `uOmB0` (9) ... and 534 more
+`uOm` (48), `uOm7100` (39), `uOm7000` (30), `uOm7107` (27), `uOm86b8` (24), `uOmTrainBase` (24), `cObjSetControl` (23), `uOm8654` (21), `uOmGroundShipParts` (21), `uOm8655` (20), `uOm868a` (20), `uOm8699` (20), `uOm8694` (19), `uOm86c6` (19), `uOmEvRing` (19), `uOm4012` (18), `uOm7120` (18), `uOm86a7` (18), `uOm7004` (17), `uOm866b` (17), `uOm8688` (17), `uOm86e0` (17), `uOmShieldPlate` (17), `uOm710c` (16), `uOm8100` (16), `uOm862e` (16), `uOm868c` (16), `uOm86a1` (16), `rObjSetXml` (16), `uOm710b` (15), `uOm710d` (15), `uOm710f` (15), `uOm8373` (15), `uOm860e` (15), `uOm8682` (15), `uOm86ad` (15), `uOm869a` (15), `uOm86ea` (15), `uOmTree` (15), `uOm7109` (14), `uOm7112` (14), `uOm8349` (14), `uOm868d` (14), `uOm86e9` (14), `uOm8320` (14), `uOmKamaBreakParts` (13), `uOm710a` (13), `uOm7117` (13), `uOm8322` (13), `uOm8602` (13), `uOm8695` (13), `uOm0002` (12), `uOm4019` (12), `uOm4024` (12), `uOm7114` (12), `uOm8201` (12), `uOm86d6` (12), `uOm86da` (12), `uOm8335` (12), `uOm834b` (12), `uOm8639` (12), `uOm86d5` (12), `uOm868e` (12), `uOm8693` (12), `uOm8689` (12), `uOm8358` (12), `uOm86ec` (12), `uOm8696` (12), `uOm86af` (12), `cPickUpPointManager` (12), `uOm4006` (11), `uOm4013` (11), `uOm4022` (11), `uOm4023` (11), `uOm4025` (11), `uOm8353` (11), `uOm004d` (11), `uOm832a` (11), `uOm8607` (11), `uOm7003` (11), `uOm8657` (11), `uOm8691` (11), `uOm8663` (11), `uOm86c1` (11), `uOm86d3` (11), `uOmCater` (11), `uOmfef4` (11), `uOm003f` (11), `uOm0047` (11), `uOmMovementFloor` (11), `uOmMovePillar` (11), `uOmB4` (11), `uOmbc` (11), `uOm401A` (10), `uOm4020` (10), `uOm7113` (10), `uOm8332` (10), `uOm8352` (10), `uOm8354` (10), `uOm8345` (10), `uOm835d` (10), `uOm8649` (10), `uOm860f` (10), `uOm863c` (10), `uOm86xx` (10), `uOm86a2` (10), `uOm86a3` (10), `uOm86d7` (10), `uOm86db` (10), `uOm86de` (10), `uOm86eb` (10), `uOmfef3` (10), `uOm0041` (10), `uOmGroundShipShadow` (10), `uOm868b` (10), `uOm8331` (9), `uOmKamaIceBreak` (9), `uOmBossDieIce` (9), `uOm4009` (9), `uOm402F` (9), `uOm004C` (9), `uOm8235` (9), `uOm86d2` (9), `uOm8239` (9), `uOm86c7` (9), `uOm8247` (9), `uOm8324` (9), `uOm832b` (9), `uOm834a` (9), `uOm8342` (9), `uOm834c` (9), `uOm8601` (9), `uOm8614` (9), `uOm8636` (9), `uOm8645` (9), `uOm863d` (9), `uOm8646` (9), `uOm8698` (9), `uOm8697` (9), `uOm869b` (9), `uOm86c8` (9), `uOm86cb` (9), `uOm86d4` (9), `uOm86dd` (9), `uOmEvWall` (9), `uOmfef2` (9), `uOmfef5` (9), `uOm0040` (9), `uOm0042` (9), `uOm0043` (9) ... and 534 more
 
 ## Already hooked / called by our DLL
 
@@ -105,35 +105,10 @@ From `rebuild\hooks.csv`:
 | `0x00dc9c90` | `uOmTree::dtorBody` | 10 | 69 | high |
 | `0x00cdf830` | `uOm::shakeByLevel` | 9 | 372 | high |
 
-## Biggest functions without a real name (start here)
-
-| address | name | size | callers | evidence |
-|---|---|---|---|---|
-| `0x009a9ed0` | `FUN_009a9ed0` | 155 | 4 | all 4 callers are Stage objects (uOm) |
-| `0x00daab30` | `FUN_00daab30` | 138 | 1 | all 1 callers are Stage objects (uOm) |
-| `0x00bed4d0` | `FUN_00bed4d0` | 95 | 2 | all 2 callers are Stage objects (uOm) |
-| `0x0082c870` | `FUN_0082c870` | 94 | 9 | 7 of 9 callers are Stage objects (uOm) |
-| `0x00dc9e40` | `uOm8678::vfunc_336` | 38 | 0 | class uOm8678 (class rule) |
-| `0x00dc9fe0` | `uOm8679::vfunc_336` | 38 | 0 | class uOm8679 (class rule) |
-| `0x00dca180` | `uOm867a::vfunc_336` | 38 | 0 | class uOm867a (class rule) |
-| `0x00dca320` | `uOm867b::vfunc_336` | 38 | 0 | class uOm867b (class rule) |
-| `0x00dca750` | `uOm867f::vfunc_336` | 38 | 0 | class uOm867f (class rule) |
-| `0x00f94570` | `FUN_00f94570` | 30 | 1 | all 1 callers are Stage objects (uOm) |
-| `0x0058b220` | `FUN_0058b220` | 27 | 1 | all 1 callers are Stage objects (uOm) |
-| `0x007203d0` | `FUN_007203d0` | 26 | 19 | 18 of 19 callers are Stage objects (uOm) |
-| `0x00d16a00` | `uOm8322::vfunc_337` | 25 | 0 | class uOm8322 (class rule) |
-| `0x00d16a20` | `uOm8322::vfunc_338` | 25 | 0 | class uOm8322 (class rule) |
-| `0x00d29890` | `uOm8349::vfunc_336` | 25 | 0 | class uOm8349 (class rule) |
-| `0x00d239a0` | `uOm8345::vfunc_333` | 22 | 0 | class uOm8345 (class rule) |
-| `0x00cf5650` | `uOm::vfunc_96` | 21 | 0 | class uOm (class rule) |
-| `0x00873270` | `FUN_00873270` | 21 | 1 | all 1 callers are Stage objects (uOm) |
-| `0x008738b0` | `FUN_008738b0` | 21 | 1 | all 1 callers are Stage objects (uOm) |
-| `0x00d74460` | `cThinkOm8692::vfunc_07` | 20 | 0 | class cThinkOm8692 (class rule) |
-
 ## Open questions
 
 - (units-and-characters.md) Which flag says "AI partner" vs "remote human" on a party character (no AI flag found on `uCtrlPlayer` yet).
 - (units-and-characters.md) Many hundreds of uHuman / uVitalSuit step functions are only known by slot.
 - (units-and-characters.md) Motion events groups 1–3; the 0x40/0x20/0x10000000 cancel meanings.
-- 48 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 39 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.

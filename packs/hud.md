@@ -5,15 +5,15 @@ Full list: `hud.csv`. Decompiles of these functions from the main Ghidra project
 
 | | |
 |---|---|
-| Functions | 450 (high 425, medium 16, low 9) |
-| With a real name | 439 |
-| Code size | 166.1 KB |
+| Functions | 459 (high 435, medium 16, low 8) |
+| With a real name | 459 |
+| Code size | 166.5 KB |
 | Engine manual | `notes\engine\hud-flash.md` |
 | Our DLL touches | 14 functions (5 hooked) |
 
 ## Classes (20)
 
-`uIdPdaGFx` (113), `uIdCockpitGFx` (98), `uIdRankingGFx` (64), `sPlanetGuide` (29), `uIdGetReadyGFx` (17), `uIdCockpitBench` (10), `aGuide` (9), `uIdCockpitFriendGrenade` (8), `uIdTrainRader` (8), `uIdCockpitDamage` (7), `uCtrlFlash` (7), `uIdRanking` (6), `sGuide` (5), `uIdCockpitSplitCampaign` (5), `uIdCockpitSplitArea3_1` (4), `uIdCockpitSplitGFx` (4), `uIdCockpitCampaign` (3), `uIdCockpitOnline` (3), `uIdCockpitArea3_1` (3), `uPlanetSplitFlash` (2)
+`uIdPdaGFx` (117), `uIdCockpitGFx` (98), `uIdRankingGFx` (64), `sPlanetGuide` (33), `uIdGetReadyGFx` (17), `uIdCockpitBench` (10), `aGuide` (9), `uIdCockpitFriendGrenade` (8), `uIdTrainRader` (8), `uCtrlFlash` (8), `uIdCockpitDamage` (7), `uIdRanking` (7), `sGuide` (5), `uIdCockpitSplitCampaign` (5), `uIdCockpitSplitArea3_1` (4), `uIdCockpitSplitGFx` (4), `uIdCockpitCampaign` (3), `uIdCockpitOnline` (3), `uIdCockpitArea3_1` (3), `uPlanetSplitFlash` (2)
 
 ## Singletons
 
@@ -62,6 +62,7 @@ From `rebuild\hooks.csv`:
 | `0x00f31030` | `uIdPdaGFx::refreshKeyList` | 9 | 45 | high |
 | `0x00f2d240` | `uIdPdaGFx::selectKeyRow` | 8 | 61 | high |
 | `0x00f2f740` | `uIdPdaGFx::resetKeyList` | 8 | 45 | high |
+| `0x00804e20` | `sPlanetGuide::setByte0x2dLocked` | 7 | 64 | high |
 | `0x00f2a6e0` | `uIdPdaGFx::applyControlConfig` | 6 | 509 | high |
 | `0x00f2a8e0` | `uIdPdaGFx::applyScreenSoundConfig` | 6 | 145 | high |
 | `0x00f2d300` | `uIdPdaGFx::setKeyArrowState` | 6 | 119 | high |
@@ -79,24 +80,7 @@ From `rebuild\hooks.csv`:
 | `0x00f37a40` | `uIdRankingGFx::resetPage` | 4 | 781 | high |
 | `0x00f49ca0` | `uCtrlFlash::uCtrlFlash` | 4 | 18 | high |
 | `0x00ff8f10` | `sPlanetGuide::showGamerCard` | 4 | 77 | high |
-| `0x00f89000` | `playerEnergy` | 4 | 116 | medium |
-| `0x00ec7cb0` | `uIdCockpitFriendGrenade::uIdCockpitFriendGrenade` | 3 | 89 | high |
-
-## Biggest functions without a real name (start here)
-
-| address | name | size | callers | evidence |
-|---|---|---|---|---|
-| `0x0081cd10` | `FUN_0081cd10` | 23 | 4 | all 3 callers are HUD |
-| `0x00edd340` | `uCtrlFlash::vfunc_31` | 20 | 0 | class uCtrlFlash (class rule) |
-| `0x007e4150` | `FUN_007e4150` | 17 | 1 | all 1 callers are HUD |
-| `0x00ed4410` | `uIdCockpitGFx::vfunc_08` | 15 | 0 | class uIdCockpitGFx (class rule) |
-| `0x00f47910` | `uIdTrainRader::vfunc_05` | 11 | 0 | class uIdTrainRader (class rule) |
-| `0x004014d0` | `FUN_004014d0` | 11 | 1 | all 1 callers are HUD |
-| `0x004014e0` | `FUN_004014e0` | 7 | 1 | all 1 callers are HUD |
-| `0x004014f0` | `FUN_004014f0` | 7 | 1 | all 1 callers are HUD |
-| `0x00805de0` | `sGuide::vfunc_08` | 5 | 0 | class sGuide (class rule) |
-| `0x00f29f00` | `uIdPdaGFx::vfunc_08` | 5 | 0 | class uIdPdaGFx (class rule) |
-| `0x00f354c0` | `uIdRanking::vfunc_05` | 5 | 0 | class uIdRanking (class rule) |
+| `0x0081cd10` | `gfxValueToNumber` | 4 | 23 | medium |
 
 ## Open questions
 
@@ -104,5 +88,5 @@ From `rebuild\hooks.csv`:
 - (hud-flash.md) World → radar-map transform (needed for LP1 radar maps).
 - (hud-flash.md) Which `uIdCockpitGFx` variables drive which HUD element (needed for our own HUD).
 - (hud-flash.md) Where the campaign's 4-entry table at 0x017EA72C is used.
-- 9 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 8 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.
