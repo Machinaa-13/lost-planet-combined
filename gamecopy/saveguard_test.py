@@ -148,15 +148,18 @@ def dll_guard(copy):
                 saveguard.ini_set(net, "Net", k, "")
         say("LPCNet.ini SaveRoot / ProfileName taken out for this test; xlive.dll: %s" % (
             saveguard.xlive_features(os.path.join(g, "xlive.dll")) or "older, no feature tag"))
-        o = len(log_text(copy))
+        old = log_text(copy)
+        def new_text():   # LPC.log starts afresh with every game start: then all of it is new
+            t = log_text(copy)
+            return t[len(old):] if old and t.startswith(old[:200]) and len(t) >= len(old) else t
         env = dict(os.environ, LPC_SAVEGUARD_SELFTEST="1")
         if start(copy, env) != 0:
             say("FAIL: the copy didn't start")
             return 1
-        line = wait(lambda: next((l for l in log_text(copy)[o:].splitlines() if "savebak: test copy" in l
+        line = wait(lambda: next((l for l in new_text().splitlines() if "savebak: test copy" in l
                                   or "refuses to start" in l), None), 120)
-        prof = wait(lambda: next((l for l in log_text(copy)[o:].splitlines() if "warp: profile loaded" in l), None), 180)
-        for l in log_text(copy)[o:].splitlines():
+        prof = wait(lambda: next((l for l in new_text().splitlines() if "warp: profile loaded" in l), None), 180)
+        for l in new_text().splitlines():
             if "savebak: selftest" in l:
                 say("  " + l.split("] ", 1)[-1])
         say("LPC.log: %s" % (line.split("] ", 1)[-1] if line else "no savebak line"))

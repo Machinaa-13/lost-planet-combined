@@ -58,13 +58,26 @@ def wait(pred, secs, step=2.0):
     return None
 
 
-def tail(path, off):
+def mark(path):
+    """Where a log stands now: (size, its first bytes)."""
     try:
         with open(path, "rb") as f:
-            f.seek(off)
-            return f.read().decode("utf-8", "replace")
+            data = f.read()
+    except OSError:
+        return (0, b"")
+    return (len(data), data[:256])
+
+
+def tail(path, m):
+    """What the log got since mark m. LPC.log starts afresh with every game start: then all of it is new."""
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
     except OSError:
         return ""
+    off, head = m
+    same = off and len(data) >= off and data[:len(head)] == head
+    return (data[off:] if same else data).decode("utf-8", "replace")
 
 
 def size(path):
@@ -93,7 +106,7 @@ def run_case(copy, name):
         if drop_api and os.path.exists(api):
             os.remove(api)      # only the copy's own name for the file; game\LP2's stays
             say("%s: the copy's steam_api.dll link removed for this case" % name)
-        o1, o2 = size(lpc_log), size(xl_log)
+        o1, o2 = mark(lpc_log), mark(xl_log)
         t0 = time.time()
         r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                             os.path.join(WORK, "gamecopy", "start_copy.ps1"), "-Copy", copy, "-Guard"],
