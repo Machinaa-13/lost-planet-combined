@@ -40,6 +40,7 @@ bool GetLm7_on(double* v) { return Lp1Lm7DoorGet("on", v); }
 bool SetLm7_on(double v) { return Lp1Lm7DoorSet(v); }
 bool GetLm7_hits(double* v) { return Lp1Lm7DoorGet("hits", v); }
 bool GetLm7_lines(double* v) { return Lp1Lm7DoorGet("lines", v); }
+bool GetLm7_failed(double* v) { return Lp1Lm7DoorGet("failed", v); }
 bool Lp1SeaDoorGet(const char* name, double* v);     // Look7 2026-12-22 (lp1_sea.cpp: sea.*)
 bool Lp1SeaDoorSet(double v);
 bool GetSea_on(double* v) { return Lp1SeaDoorGet("on", v); }
@@ -826,6 +827,7 @@ const Field kFields[] = {
     {"lm7.on", nullptr, 0, T::Fn, 0, 1, true, "lp1", "Look7 2026-12-22: 1 = LP1 stages load their lightmaps as BC7 (lp1_lm7.cpp, [LP1Look] SmoothLightmaps); write 0 / 1, counts from the next stage load on", GetLm7_on, SetLm7_on},
     {"lm7.hits", nullptr, 0, T::Fn, 0, 0, false, "lp1", "Look7 2026-12-22: lightmap requests sent to their BC7 twin", GetLm7_hits, NoSet},
     {"lm7.lines", nullptr, 0, T::Fn, 0, 0, false, "lp1", "Look7 2026-12-22: lightmaps with a BC7 twin (lpc\\lm7\\*.txt)", GetLm7_lines, NoSet},
+    {"lm7.failed", nullptr, 0, T::Fn, 0, 0, false, "lp1", "Look9 2026-12-23: light maps whose table line or BC7 file was missing since the start (each also in LPC.log)", GetLm7_failed, NoSet},
     {"sea.on", nullptr, 0, T::Fn, 0, 1, true, "lp1", "Look7 2026-12-22: 1 = LP1's water shader draws this stage's sea (lp1_sea.cpp, [LP1Look] SeaShader); write 0 / 1 (live; also reads env\\sea.txt again)", GetSea_on, SetSea_on},
     {"sea.draws", nullptr, 0, T::Fn, 0, 0, false, "lp1", "Look7 2026-12-22: sea draws done with LP1's water shader", GetSea_draws, NoSet},
     {"locks.healed", nullptr, 0, T::Fn, 0, 0, false, "locks", "Hang 2026-11-25: LP2 sound / resource locks a faulting guarded call left held and we gave back (each one would have frozen the game)", GetLk_healed, NoSet},

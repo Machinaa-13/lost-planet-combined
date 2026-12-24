@@ -2,6 +2,7 @@
 lpc\\lm7\\*.txt written by stage_mod.py), notes\\engine\\rendering.md "Lightmaps as BC7".
   - the table is loaded and the GPU has BC7 (lm7.on 1, lm7.lines > 0);
   - loading s104 sends its lightmap requests to the twins (lm7.hits rises);
+  - every light map has its table line and BC7 file (lm7.failed 0; else a WARNING in LPC.log, Look9 2026-12-23);
   - the picture at a snow view has less colour blotch than with the BC1 bakes: the blotch is the sd of (G - (R + B) / 2)
     after an 8 x 8 mean (one BC1 block is wider than that on the near snow), same view, same paused moment rule;
   - lm7.on 0 and a reload: no twin requested."""
@@ -52,6 +53,7 @@ def run(s):
     s.warp("lp1 223"); h0 = s.read("lm7.hits")
     s.warp("lp1 104"); h1 = s.read("lm7.hits")
     s.check("s104 asks for its BC7 lightmaps", h1 - h0 >= 20, hits=h1 - h0)
+    s.check("every light map listed and there", s.read("lm7.failed") == 0, failed=s.read("lm7.failed"))   # Look9: black scenery
     on = shoot(s)
     s.write("lm7.on", 0)
     s.warp("lp1 223"); s.warp("lp1 104")

@@ -10,7 +10,7 @@
 // and lpc\lm7\*.txt (rTexture lines) sends the stage's lightmap requests to the twins.
 //
 // [LP1Look] SmoothLightmaps=1 (default; 0 = the BC1 bakes). Door: lm7.on (live, from the next stage load on), lm7.hits,
-// lm7.lines. A GPU without BC7 (below feature level 11) keeps BC1.
+// lm7.lines, lm7.failed (light maps a table or a file was missing for). A GPU without BC7 (below feature level 11) keeps BC1.
 #include "../lpc.h"
 #include <cctype>
 #include <d3d11.h>
@@ -21,7 +21,7 @@ namespace {
 constexpr uintptr_t kDxgiTable = 0x016DE488;
 constexpr int kFmtWord = 27;
 std::unordered_map<std::string, std::string> g_twin;   // lower-case path -> twin; fixed after install
-volatile LONG g_on, g_hits;
+volatile LONG g_on, g_hits, g_failed;
 bool g_patched;
 
 std::string Low(const char* s) {
@@ -47,6 +47,14 @@ void LoadTables() {
         fclose(f);
     } while (FindNextFileW(h, &fd));
     FindClose(h);
+}
+bool HasFile(const char* path) {
+    return GetFileAttributesW((g_gameDir + L"\\nativePC\\" + std::wstring(path, path + strlen(path)) + L".tex").c_str()) !=
+           INVALID_FILE_ATTRIBUTES;
+}
+
+void Warn(const char* what, const char* path) {
+    if (InterlockedIncrement(&g_failed) <= 40) Log((std::string("WARNING: ") + what).c_str(), path);
 }
 }  // namespace
 
@@ -89,8 +97,23 @@ const char* Lp1Lm7Twin(const char* cls, const char* path) {
     if (!g_on || !cls || !path || strcmp(cls, "rTexture")) return nullptr;
     auto it = g_twin.find(Low(path));
     if (it == g_twin.end()) return nullptr;
+    if (!HasFile(it->second.c_str())) {   // Look9: LP2 quits with "Failed open file" on a missing one
+        Warn("light map %s: no BC7 file, the BC1 one is used", path);
+        return nullptr;
+    }
     InterlockedIncrement(&g_hits);
     return it->second.c_str();
+}
+
+// lp1_redirect.cpp: a light map under lpc\ that no table lists and that isn't loaded yet. True = its file is there, load it.
+// Always said in LPC.log: without it the scenery is black (Look9 2026-12-23).
+bool Lp1LightmapUnlisted(const char* cls, const char* path) {
+    if (strcmp(cls, "rTexture") || _strnicmp(path, "lpc\\", 4) || Low(path).find("_lm") == std::string::npos) return false;
+    bool there = HasFile(path);
+    Warn(there ? "light map not in the redirect table, loaded anyway: %s. The lpc tables and models are from different "
+                 "versions (a test copy: gamecopy\\relink.py, then restart)"
+               : "light map not loaded, its scenery will be black: %s", path);
+    return there;
 }
 
 // door fields lm7.* (fields.cpp)
@@ -99,6 +122,7 @@ bool Lp1Lm7DoorGet(const char* name, double* v) {
     if (n == "on") *v = g_on;
     else if (n == "hits") *v = g_hits;
     else if (n == "lines") *v = (double)g_twin.size();
+    else if (n == "failed") *v = g_failed;
     else return false;
     return true;
 }
