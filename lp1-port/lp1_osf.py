@@ -457,6 +457,17 @@ def lp1_model_bboxes():
     return _bbox
 
 
+# Squad7 2026-12-23 (job "routemarks"): the soldier / pirate classes on uHm40 keep LP1's unit.kind. It is no look: LP2's
+# cThinkEmHm40 reads it exactly as LP1's cThinkEmHm43 / 42 / 40 do (unit +0x1C, LP1 +0xB88): start vfunc_134 0x0096C3C0
+# (0x10 act (0, 4), 0x20 / 0x30 / 0x40 / 0x70 think scripts 0x01785370 / 0x01785458 / 0x017854D0 / 0x017854F8; 0x30's
+# is LP1's 0x00C83198 byte for byte), 0x50 act 0xD, 0x60 act (2, 0xC9), else the default; idle
+# vfunc_135 / 136 / 137 (3 / 4: the stand-still idles, no 0x7200 patrol), think mode vfunc_05 0x0096BED0 (< 0x10 0x86,
+# else 0x81), uHm40::vfunc_52 (9 asleep). Before, uHm43's 0x3 / 0x4 / 0x10 / 0x20 / 0x30 / 0x40 became LP2's common 5
+# (default start, patrol idle) and uHm40 / uHm42's >= 0x10 lost their high nibble: no pirate or soldier ran its LP1
+# start (0x30 = the run to the route node marked 0x200000, lp1_routenodes.py). LP1 kinds seen: 0, 3, 4, 5, 0x10..0x50.
+HM40_KINDS_KEPT = {"uHm40", "uHm42", "uHm43"}
+
+
 def lp2_fixups(stage, j, log):
     """Fields whose meaning differs between LP1 and LP2 although the class name is the same.
       userData[15]: LP2 reads it as 'appear later' for data posts (uOm7100::vfunc_52 0x00CFFF50: mUserWork_15 != 0
@@ -466,7 +477,8 @@ def lp2_fixups(stage, j, log):
       uOm7100 (data post): userData[1] post number, [2] respawn index (mRespornIdx, indexes the respawn table via
         0x007E2130), [7] = [2] in LP2's sets; numbered 0..n-1 per stage (LP1 has e.g. 34 there). userPos[0] =
         where players respawn after taking the post: the nearest LP1 continue point (AreaHit 0x200) or start.
-      unit.kind: kept when LP2 uses that kind for the class; else LP2's most common kind for the class. Classes LP2
+      unit.kind: uHm40 / 42 / 43 keep LP1's (HM40_KINDS_KEPT, their start / idle). Others: kept when LP2 uses that
+        kind for the class; else LP2's most common kind for the class. Classes LP2
         never places keep LP1's kind (no LP2 reference), except Hm kinds >= 16 (LP1 bit flags) -> kind & 0x0F."""
     out = collections.Counter()
     kinds = lp2_kinds()
@@ -524,7 +536,9 @@ def lp2_fixups(stage, j, log):
                     out["Vs userData[3] cleared (no LP2 burial mound)"] += 1
             kd = r["unit"]["kind"]
             lk = kinds.get(cid)
-            if lk:
+            if name in HM40_KINDS_KEPT:   # Squad7 2026-12-23: LP1's start / idle kind, LP2's cThinkEmHm40 reads it the same
+                out["%s kind %d kept (start / idle)" % (name, kd)] += 1
+            elif lk:
                 if kd not in lk:
                     new = lk.most_common(1)[0][0]
                     out["%s kind %d -> %d" % (name, kd, new)] += 1

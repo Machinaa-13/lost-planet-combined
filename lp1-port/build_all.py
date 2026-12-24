@@ -154,6 +154,7 @@ STEPS = [
     ("postfx", "once", "lp1-port/lp1_postfx.py", [], None, "LP1 data post idle glow (lpc\\fx\\unit)"),
     ("ak0b_ai", "once", "lp1-port/lp1_ak0b_ai.py", [], None, "LP1 Akrid AI incl. uAk0b (akrid_think.bin)"),
     ("akrid_ai", "once", "lp1-port/lp1_akrid_ai.py", [], None, "LP1 Akrid AI scripts (akrid_think.bin)"),
+    ("routenodes", "once", "lp1-port/lp1_routenodes.py", [], None, "LP1 marked route nodes (route_nodes.bin, Squad7)"),
     ("snowmound", "once", "lp1-port/snow_mound.py", [], None, "snow-coloured dig mounds"),
     ("objfmt", "once", "lp1-port/qa_objfmt.py", [], None, "unit textures LP2's object shader can draw"),
     ("objmask", "once", "lp1-port/qa_objmask.py", [], None, "LP1's real object mask textures"),
