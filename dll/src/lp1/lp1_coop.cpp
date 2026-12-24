@@ -24,6 +24,7 @@
 #include "../lpc.h"
 #include "../dev/warp.h"
 #include "../ui/ui.h"
+#include "../ui/ui_ingame.h"   // ReportLp1CloseForHost
 #include "mission.h"
 #include "lp1_coop.h"
 #include <windows.h>
@@ -196,8 +197,20 @@ std::string Header(unsigned seq, const WarpLevel& l) {
 
 bool IsLp1(const WarpLevel& l) { return !l.table.empty(); }
 
+// on an LP1 stage now: LP2's area 1-08 (sGameManager +0x257 episode, +0x25A area) with LP1 tables loaded
+bool OnLp1StageNow() {
+    __try {
+        BYTE* gm = *(BYTE**)0x018520C0;
+        if (!gm || gm[0x257] != 1 || gm[0x25A] != 8) return false;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+    return Lp1TablesLoaded();
+}
+
 void HostIdle() {   // under g_lock: the current stage as an order ("kind=stage") when it changed without a warp (lobby, session start)
-    std::string t = Lp1CurrentTable();
+    // in a level that isn't an LP1 stage (LP2's own co-op) the order names no tables: the redirect tables of the last
+    // LP1 stage stay set after it ([LP1Test] Redirect), and a guest must never warp to them (seen 2026-12-23: the host
+    // in aArea_OP_1 published s102's). In the lobby / menus they are what the host's Start will load on 1-08.
+    std::string t = Lp1CoopInCampaign() && !OnLp1StageNow() ? std::string() : Lp1CurrentTable();
     if (!g_lastOrder.empty() && WarpSameTables(t, g_curTable)) { Publish(g_lastOrder); return; }
     if (!g_published.empty() && WarpSameTables(t, g_curTable)) return;
     g_curTable = t;
@@ -266,12 +279,17 @@ void GuestFrame() {   // under g_lock, game thread
         Log("coop sync: guest: order %u: %s", g_hostSeq, g_lastText.c_str());
         return;
     }
+    if (m["kind"] == "stage" && WarpSameTables(Lp1CurrentTable(), g_hostTable)) {   // the host's idle publish of where we are already
+        g_appliedSeq = g_hostSeq;
+        return;
+    }
     if (!WarpCanStart(&why)) return;         // a load or a menu step in progress: next frame
     if (m["kind"] == "warp") Lp1MissionCoopApply(m, l.label.c_str());
     t_fromHost = true;
     bool ok = WarpTo(l, &why);
     t_fromHost = false;
     if (ok) {
+        ReportLp1CloseForHost();
         g_appliedSeq = g_hostSeq;
         g_localIn = false;
         g_followed++;
@@ -330,8 +348,18 @@ bool HostWaitTick() {
     return false;
 }
 
+volatile DWORD g_frameThread;   // the thread Lp1CoopFrame runs on (warp's per-frame tick = the game's main loop)
+void NoteThreads() {   // once: the step's thread vs the frame's (NamesM3: LP2's network timer thread updates the mediator every 21 ms)
+    static volatile LONG once;
+    if (InterlockedExchange(&once, 1)) return;
+    DWORD me = GetCurrentThreadId();
+    Log("coop sync: area-start sync step runs on thread %lu; the co-op frame on thread %lu (%s)", me, g_frameThread,
+        me == g_frameThread ? "the same: no cross-thread state" : "different: shared state under g_lock");
+}
+
 char __fastcall hkSyncStep(BYTE* self) {
     BYTE st = 0, after = 0, timedOut = 0;
+    if (g_role != Lp1CoopRole::None && g_frameThread) NoteThreads();
     bool track = false;
     __try { st = self[5]; } __except (EXCEPTION_EXECUTE_HANDLER) { st = 0xFF; }
     if (st == 3 && g_role != Lp1CoopRole::None) {
@@ -440,6 +468,7 @@ void GuestState() {   // under g_lock
 }
 
 void Lp1CoopFrame() {
+    g_frameThread = GetCurrentThreadId();
     int mission = -1;
     std::string stage;
     bool cleared = false;

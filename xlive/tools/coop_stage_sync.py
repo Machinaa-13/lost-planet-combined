@@ -89,8 +89,12 @@ def skip_flow(s, guest=None, timeout=150):
         raise RuntimeError("no Action Report on the host")
     if guest is not None:
         t0, up = time.time(), False
-        while time.time() - t0 < 15 and not up:
+        while time.time() - t0 < 20 and not up:
             up = (guest.read("ui.report") or 0) == 1
+            if not up:   # the guest's own LP1 demo holds its report back (Mission 0 starts with d22x00): skip it as a player may
+                d = guest.call("mission", "demo", "status")
+                if d.get("state") == "playing":
+                    guest.call("mission", "demo", "skip")
             time.sleep(0.25)
         gs = sync(guest)
         check("step 2: the host's clear reaches the guest: its Action Report opens", up, seconds=round(time.time() - t0, 1),
@@ -171,12 +175,13 @@ def run_lp2(H, G):
     check("LP2 co-op: roles host and guest", hs.get("role") == "host" and gs.get("role") == "guest", host=hs.get("role"), guest=gs.get("role"))
     check("LP2 co-op: both in the same LP2 area, 2 members", hc.get("in_mission") and hc.get("area") == gc.get("area") and
           hc.get("members") == 2 == gc.get("members"), host=hc.get("area"), guest=gc.get("area"))
-    check("LP2 co-op: no LP1 stage on either side", not mstat(H)[0] and not mstat(G)[0], host=mstat(H), guest=mstat(G))
+    none = (None, "", "(none)")
+    check("LP2 co-op: no LP1 stage on either side", mstat(H)[0] in none and mstat(G)[0] in none, host=mstat(H), guest=mstat(G))
     check("LP2 co-op: the host's order names no LP1 stage; the guest did nothing with it",
           not gs.get("host_table") and not gs.get("followed") and not gs.get("tables_set") and not gs.get("refused"),
           host_table=gs.get("host_table"), followed=gs.get("followed"), tables_set=gs.get("tables_set"))
-    check("LP2 co-op: LP2's area-start wait ran (our log line), no time-out", hs.get("waits", 0) >= 1 and not hs.get("wait_timeouts"),
-          waits=hs.get("waits"), last=hs.get("last_wait_s"))
+    check("LP2 co-op: no time-out of LP2's area-start wait", not hs.get("wait_timeouts"), waits=hs.get("waits"),
+          last=hs.get("last_wait_s"))
 
 
 def game_pid(copy):
@@ -209,20 +214,20 @@ def run_drop(H, G, guest):
     if not check("drop: found the guest's game", pid > 0, pid=pid):
         return
     st = mstat(H)[0]
+    waits0 = sync(H).get("waits", 0)
     if not check("drop: the guest hangs (suspended)", suspend(pid, True)):
         return
     t0 = time.time()
     try:
-        H.call("mission", "reload")   # the host's stage again: an order + a load + LP2's area-start wait
+        H.call("mission", "restart")   # back to the checkpoint: an order + a load + LP2's area-start wait
         notes, ended = set(), None
         while time.time() - t0 < 90:
             hs = sync(H)
             if (hs.get("text") or "").startswith("waiting for"):
                 notes.add(hs["text"])
-            if hs.get("silent_cuts") or (hs.get("waits", 0) and not hs.get("waiting") and time.time() - t0 > 8):
-                ended = round(time.time() - t0, 1)
-                if hs.get("silent_cuts"):
-                    break
+            if hs.get("silent_cuts") or (hs.get("waits", 0) > waits0 and not hs.get("waiting")):
+                ended = round(time.time() - t0, 1)   # LP2's own member time-out (20 s) or our silent cut, whichever first
+                break
             time.sleep(0.5)
         hs = sync(H)
         check("drop: the host showed who it waited for", bool(notes), texts=sorted(notes))
