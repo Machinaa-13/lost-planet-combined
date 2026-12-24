@@ -65,7 +65,7 @@ struct HudSettings {
     bool testBlack = false;   // HudTestBlack (tests only): black under our HUD, for pixel comparisons between builds
     bool edge = false;        // HudLayout=Edge (else Center: the middle 16:9)
     bool contrast = false;    // HudContrast: dark outlines behind everything
-    int reticle = 0;          // HudReticle: 0 Cross, 1 Dot, 2 Circle, 3 Off (LP2's own reticle kept)
+    int reticle = 0;          // HudReticle: 0 Cross, 1 Dot, 2 Circle, 3 Off (LP2's own reticle kept), 4 LP1's (HudReticleLp1, LP1's classic look only)
     bool calm = false;        // HudReduceFlashing: no pulsing / blinking
     bool always = false;      // HudAlways: every element at full strength (no context fading)
     bool damage = true;       // HudDamage: hit direction arcs
@@ -1774,6 +1774,12 @@ ImU32 MixCol(ImU32 a, ImU32 b, float k) {
     return ch(0) | ch(8) | ch(16) | ch(24);
 }
 
+void DrawPostNotice(float cx, float y) {   // HudArt 2026-12-24: out of DrawCompass, LP1's classic look uses it too
+    if (!S.postNotice || !g_postCaptureTick || Now() - g_postCaptureTick >= 2000 || EnemyNamesLp1Context()) return;
+    float t = (Now() - g_postCaptureTick) / 1000.f;
+    float na = t < 0.2f ? t / 0.2f : t > 1.5f ? (2.f - t) / 0.5f : 1.f;
+    HText(Font::Small, ImVec2(cx, y), Alpha(IM_COL32(150, 205, 255, 255), na * 0.9f), "DATA POST SECURED", Px(1.f), 0.5f);
+}
 float DrawCompass(const State& s) {
     float camYaw = 0.f;
     if (!g_sample && !CamYaw(&camYaw)) return 0.f;   // HudScale2: the preview faces north-west-ish (g_northYaw set by it)
@@ -1915,11 +1921,7 @@ float DrawCompass(const State& s) {
         HudDrawnClasses(cls, sizeof(cls), 300);
         Log("hud: data post captured: Flash drawn now: %s", cls[0] ? cls : "(none)");
     }
-    if (S.postNotice && g_postCaptureTick && Now() - g_postCaptureTick < 2000 && !EnemyNamesLp1Context()) {
-        float t = (Now() - g_postCaptureTick) / 1000.f;
-        float na = t < 0.2f ? t / 0.2f : t > 1.5f ? (2.f - t) / 0.5f : 1.f;
-        HText(Font::Small, ImVec2(cx, y + Px(50)), Alpha(IM_COL32(150, 205, 255, 255), na * 0.9f), "DATA POST SECURED", Px(1.f), 0.5f);
-    }
+    DrawPostNotice(cx, y + Px(50));
     Pip en[48];
     int ne = ScanEnemies(s, en, 48);
     for (int i = 0; i < ne; i++) {
@@ -2250,6 +2252,7 @@ int HudDrawnClasses(char* out, int n, unsigned long long within) {   // "cls cls
 // ---------------------------------------------------------------- entry points
 // Keys 2026-11-02: the [UI] Hud* options, also re-read live by the settings pages (HUD page); NewHud / HudDebug
 // stay start-up switches (HudInstall)
+std::atomic<bool> g_lp1Look;   // HudArt 2026-12-24: LP1's classic look draws now (Lp1HudWanted)
 void HudReloadSettings() {
     S.scale = (float)atof(IniStr(L"UI", L"HudScale", "1.0").c_str());
     if (S.scale < 0.5f || S.scale > 2.5f) S.scale = 1.f;
@@ -2268,8 +2271,10 @@ void HudReloadSettings() {
     S.lp1Boss = IniInt(L"UI", L"Lp1BossBar", 0) != 0;       // HudFeel 2026-12-02; default 0 (Chris 2026-12-06)
     S.lp1BossName = IniInt(L"UI", L"Lp1BossName", 1) != 0;
     S.lp1NoMessage2 = IniInt(L"UI", L"Lp1HideMessage2", 1) != 0;
-    std::string r = IniStr(L"UI", L"HudReticle", "Cross");
-    S.reticle = !_stricmp(r.c_str(), "Dot") ? 1 : !_stricmp(r.c_str(), "Circle") ? 2 : !_stricmp(r.c_str(), "Off") ? 3 : 0;
+    // HudArt 2026-12-24: LP1's classic look has its own key: its own reticle unless the player picks another one there
+    const bool lp1Look = g_lp1Look;            // what is really drawn: with its files missing the normal HUD needs its own reticle
+    std::string r = lp1Look ? IniStr(L"UI", L"HudReticleLp1", "LP1") : IniStr(L"UI", L"HudReticle", "Cross");
+    S.reticle = !_stricmp(r.c_str(), "Dot") ? 1 : !_stricmp(r.c_str(), "Circle") ? 2 : !_stricmp(r.c_str(), "Off") ? 3 : lp1Look && _stricmp(r.c_str(), "Cross") ? 4 : 0;
     S.calm = IniInt(L"UI", L"HudReduceFlashing", 0) != 0;
     S.always = IniInt(L"UI", L"HudAlways", 0) != 0;
     S.damage = IniInt(L"UI", L"HudDamage", 1) != 0;
@@ -2297,7 +2302,7 @@ void HudReloadSettings() {
             p = keep.find(kMovieName[i], p + 1);
         }
     }
-    if (S.reticle >= 3) S.keep |= 1u << MTarget;  // no reticle of ours: keep LP2's
+    if (S.reticle == 3) S.keep |= 1u << MTarget;  // no reticle of ours: keep LP2's
     if (S.keep & (1u << MRader)) S.keep |= 1u << MRaderTex;  // LP2's radar kept: with its map layer
     S.dropNotices = IniInt(L"UI", L"HudNotices", 0) == 0;
     S.subs = IniInt(L"UI", L"HudSubtitles", 1) != 0;
@@ -2358,7 +2363,6 @@ void HudLifeChanged(BYTE* u, float before, float after) {
     ReleaseSRWLockExclusive(&g_dmgLock);
 }
 
-std::atomic<bool> g_lp1Look;   // HudArt 2026-12-24: LP1's classic look draws now (Lp1HudWanted)
 bool HudFlashDraw(void* movie) {  // ui_game.cpp's Flash draw hook: true = skip this movie's draw
     int i = MovieIndex(movie);
     if (i < 0) {  // another movie: note it (class, last draw); hide the ones our HUD replaces ([UI] HudHide)
@@ -2803,14 +2807,17 @@ bool Lp1HudWanted() {
     static bool was;
     bool on = want && Lp1HudReady();
     if (was && !on) Lp1HudReset();
-    was = on;
     g_lp1Look = on;
+    if (was != on) HudReloadSettings();        // each look has its own reticle setting
+    was = on;
     return on;
 }
 
 void Lp1Body(const State& s, float dt) {
     const bool life = s.drawn[MLife], weapon = s.drawn[MWeapon], camp = s.drawn[MCampaign];
     const bool scope = s.drawn[MScope] || s.drawn[MScope2] || s.drawn[MTrainScope];
+    Group(HgVitals, false);
+    if (life && !g_sample) DrawVignette(s);    // LOW HEALTH VIGNETTE: the same in both looks
     // what LP1 has no piece for keeps our look: names over partners, damage numbers, notices
     Group(HgNames);
     if (life && !g_sample) DrawNameplates(s, dt); else g_platesDrawn = 0, g_platesBehind = 0;
@@ -2822,22 +2829,36 @@ void Lp1Body(const State& s, float dt) {
         if (postsBottom > 0.f) { g_bossBottom = postsBottom; g_bossTick = Now(); }
         DrawToast();
         g_bossBottom = keepB; g_bossTick = keepT;
+        DrawPostNotice((F.x0 + F.x1) * 0.5f, fmaxf(F.y0 + F.m + Px(40), postsBottom + Px(10)));
     }
-    GroupClose();
+    // RETICLE STYLE: a picked cross, dot or circle is our own one; LP1's reload arc stays under it
+    const bool sight = s.drawn[MTarget] && !scope && !(S.keep & (1u << MTarget)) && s.life > 0.f;
+    if (sight && S.reticle < 3) {
+        Group(HgReticle);
+        State r = s;
+        r.magShown = false;
+        DrawReticle(r, dt);
+    }
     PieceClose();
+    GroupClose();
     g_track.cur = -1;
 
     float gs[HgCount];
     for (int g = 0; g < HgCount; g++) gs[g] = HudGroupScale(g);
     Lp1HudPlace place[LgCount];
     Lp1HudDefaultPlaces(F.W, F.H, gs, S.scale, S.edge, place);
+    auto move = [&](int g, int piece, float mirror) { place[g].dx = mirror * S.pos[piece][0] * F.H / 1000.f; place[g].dy = S.pos[piece][1] * F.H / 1000.f; };
+    move(LgVitals, PcVitals, 1.f);             // the player's positions; life carries the gauge and the partner rows
+    move(LgRadar, PcCompass, 1.f);
+    move(LgRight, PcWeapon, 1.f);
+    move(LgLeft, PcWeapon, -1.f);              // the grenade panel mirrors the weapons
 
     Lp1HudValues v;
-    v.sample = g_sample; v.calm = S.calm;
+    v.sample = g_sample; v.calm = S.calm; v.colorBlind = S.colorBlind; v.contrast = S.contrast; v.ownSight = S.reticle == 4;
     // HUD OPACITY thins everything drawn (HudFrame): at its default 95 % the plates are LP1's exact 50 %, at 100 % 75 %
     v.plate = S.opacity >= 0.999f ? 1.5f : 1.f / 0.95f;
     v.showVitals = life; v.showWeapons = weapon;
-    v.showReticle = s.drawn[MTarget] && !scope && !(S.keep & (1u << MTarget)) && s.life > 0.f;
+    v.showReticle = sight;
     v.scope = (s.drawn[MScope] || s.drawn[MScope2]) && !s.drawn[MTrainScope];   // the training scope stays LP2's own
     v.showRadar = (life || camp) && !(S.keep & (1u << MRader));
     v.showPrompts = S.prompts && s.drawn[MOther] && !(S.keep & (1u << MOther)) && !g_sample;
@@ -2907,7 +2928,11 @@ void Lp1Body(const State& s, float dt) {
     };
     if (v.showRadar) {
         Post posts[16];
-        for (int i = 0, n = ReadPosts(s, posts, 16); i < n; i++) mark(posts[i].yaw, posts[i].dist, Lp1Mark::Post, 0.f);
+        const bool campaign = GameModeCampaign();
+        for (int i = 0, n = ReadPosts(s, posts, 16); i < n; i++) {
+            mark(posts[i].yaw, posts[i].dist, Lp1Mark::Post, 0.f);
+            if (!g_sample) PostGlow(posts[i].unit, posts[i].group >= 0 && (campaign || posts[i].group == 1));   // notes a capture (DATA POST NOTICE), as DrawCompass does
+        }
         Pip pips[64];
         for (int i = 0, n = ScanEnemies(s, pips, 64); i < n; i++) mark(pips[i].yaw, pips[i].dist, Lp1Mark::Enemy, 0.f);
     }
@@ -3009,6 +3034,9 @@ void Lp1Body(const State& s, float dt) {
             g_track.hi[g].x = fmaxf(g_track.hi[g].x, box[i].hi.x); g_track.hi[g].y = fmaxf(g_track.hi[g].y, box[i].hi.y);
         }
     FitResolve();                              // the radio line's own piece
+    static const int of[3][2] = {{PcVitals, LgVitals}, {PcCompass, LgRadar}, {PcWeapon, LgRight}};   // for the layout screen
+    for (auto& o : of)
+        if (box[o[1]].has) HudPieceSetBox(o[0], g_sample, box[o[1]].lo, box[o[1]].hi);
 }
 
 }  // namespace ui

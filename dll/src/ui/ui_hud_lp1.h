@@ -18,7 +18,11 @@ enum Lp1Group {
     LgMiddle,       // the aim point: reticle, reload arc, DANGER, scope
     LgCount
 };
-struct Lp1HudPlace { float ox = 0, oy = 0, k = 1; int group = 0; };   // group: whose size it follows (HudGroup)
+struct Lp1HudPlace {
+    float ox = 0, oy = 0, k = 1;
+    int group = 0;              // whose size it follows (HudGroup)
+    float dx = 0, dy = 0;       // the player's own position: pixels away from there, cut at the screen's edges
+};
 struct Lp1HudBox { ImVec2 lo, hi; bool has = false; };                 // what a place drew this frame, pixels
 
 struct Lp1Gun {                 // one weapon place
@@ -56,6 +60,9 @@ struct Lp1HudValues {
     bool showVitals = false, showWeapons = false, showReticle = false, showRadar = false, showPrompts = false, scope = false;
     bool sample = false;        // the settings preview: own memory, nothing slides or blinks
     bool calm = false;          // Reduce flashing: nothing pulses or blinks
+    bool colorBlind = false;    // our normal HUD's colours for enemies, partners, life and warnings, and marks at the sight
+    bool contrast = false;      // dark outlines, darker plates
+    bool ownSight = true;       // LP1's reticle; false = the caller drew the one the player picked (the reload arc stays)
 
     float plate = 1.f;          // strength of the panels' dark plates: 1 = LP1's (black, 50 %), 1.5 = 75 %
 

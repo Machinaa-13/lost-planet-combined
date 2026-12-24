@@ -142,9 +142,26 @@ struct Additive {
     ~Additive() { G.dl->AddCallback(ImDrawCallback_ResetRenderState, nullptr); }
 };
 
+bool g_contrast, g_edge;                       // Lp1HudValues::contrast; what is drawn now gets an outline
+struct Edged { Edged() { g_edge = g_contrast; } ~Edged() { g_edge = false; } };   // never around Additive: black adds nothing
+float EdgeW() { return fmaxf(2.f, floorf(G.p.k * 1.2f + 0.5f)); }   // 2 pixels as in our normal HUD, more at 4K
+
 // one sprite with its origin at (x, y); turn = degrees clockwise on the screen
 void Spr(const Set& s, int n, float x, float y, ImU32 col, float sx = 1, float sy = 1, float turn = 0) {
     if (!s.tex || n < 0 || n >= (int)s.spr.size() || !(col & IM_COL32_A_MASK)) return;
+    if (g_edge) {                              // its own shape in black, one step to every side
+        g_edge = false;
+        const Lp1HudPlace keep = G.p;
+        ImU32 black = IM_COL32(0, 0, 0, (int)(150 * (col >> IM_COL32_A_SHIFT) / 255));
+        for (int i = -1; i <= 1; i++)
+            for (int j = -1; j <= 1; j++) {
+                if (!i && !j) continue;
+                G.p.ox = keep.ox + i * EdgeW(); G.p.oy = keep.oy + j * EdgeW();
+                Spr(s, n, x, y, black, sx, sy, turn);
+            }
+        G.p = keep;
+        g_edge = true;
+    }
     float in = G.p.k > 1.01f ? 0.5f : 0.f;     // half a texel in when enlarged: the neighbour on the sheet never shows
     float a = turn * 0.01745329f, c = cosf(a), si = sinf(a);
     ImTextureID tex = (ImTextureID)(uintptr_t)s.tex;
@@ -182,6 +199,10 @@ void Plate(const char* name, Opt o = Opt()) {  // a panel's dark plate
     o.col = WithA(c, a > 255 ? 255 : a);
     Put(name, o);
 }
+void Under(float x0, float y0, float w, float h) {   // high contrast: black behind a whole bar
+    float e = EdgeW();
+    if (g_contrast) G.dl->AddRectFilled(ImVec2(Rnd(X(x0)) - e, Rnd(Y(y0)) - e), ImVec2(Rnd(X(x0 + w)) + e, Rnd(Y(y0 + h)) + e), IM_COL32(0, 0, 0, 200));
+}
 void Bar(float x0, float y0, float w, float h, ImU32 top, ImU32 bot) {
     if (w <= 0.f) return;
     ImVec2 a(Rnd(X(x0)), Rnd(Y(y0))), b(Rnd(X(x0 + w)), Rnd(Y(y0 + h)));
@@ -205,17 +226,46 @@ void Txt(float x, float y, float size, float align, ImU32 col, const char* s, fl
     ImVec2 t = f->CalcTextSizeA(px, FLT_MAX, 0.f, s);
     if (maxW > 0 && t.x > maxW * G.p.k) { px *= maxW * G.p.k / t.x; t = f->CalcTextSizeA(px, FLT_MAX, 0.f, s); }
     ImVec2 q(Rnd(X(x) - t.x * align), Rnd(Y(y) - t.y * 0.5f));
-    G.dl->AddText(f, px, ImVec2(q.x + 1, q.y + 1), Alpha(IM_COL32(0, 0, 0, 200), (col >> IM_COL32_A_SHIFT) / 255.f), s);
+    ImU32 shade = Alpha(IM_COL32(0, 0, 0, 200), (col >> IM_COL32_A_SHIFT) / 255.f);
+    if (g_contrast)
+        for (int i = 0; i < 4; i++) G.dl->AddText(f, px, ImVec2(q.x + (i < 2 ? i * 4 - 2 : 0), q.y + (i < 2 ? 0 : i * 4 - 10)), shade, s);
+    G.dl->AddText(f, px, ImVec2(q.x + 1, q.y + 1), shade, s);
     G.dl->AddText(f, px, q, col, s);
 }
 
 // ---------------------------------------------------------------- colours and clocks
-constexpr ImU32 kRed = IM_COL32(255, 0, 0, 255), kOrange = IM_COL32(250, 190, 18, 255), kYellow = IM_COL32(255, 255, 0, 255);
-constexpr ImU32 kWhite = IM_COL32(255, 255, 255, 255), kReload = IM_COL32(252, 212, 6, 255), kText = IM_COL32(235, 235, 235, 255);
-constexpr ImU32 kAimRed = IM_COL32(249, 46, 37, 255), kAimBlue = IM_COL32(60, 120, 255, 255), kAimGreen = IM_COL32(45, 255, 36, 255);
-constexpr ImU32 kSquad = IM_COL32(70, 255, 70, 255), kBarRed = IM_COL32(230, 30, 30, 255);
-constexpr ImU32 kLifeTop = IM_COL32(213, 255, 22, 255), kLifeBot = IM_COL32(121, 155, 10, 255);
-constexpr ImU32 kTrailTop = IM_COL32(224, 40, 50, 230), kTrailBot = IM_COL32(150, 0, 10, 230);
+constexpr ImU32 kYellow = IM_COL32(255, 255, 0, 255), kWhite = IM_COL32(255, 255, 255, 255);
+constexpr ImU32 kReload = IM_COL32(252, 212, 6, 255), kText = IM_COL32(235, 235, 235, 255);
+struct Colours {
+    ImU32 warn;                                // digits: nothing left, T-ENG low; an overheated arm
+    ImU32 flow, aimEnemy, aimFriend, aimUse, aimTeng;
+    ImU32 lifeTop, lifeBot, lowTop, lowBot;    // the life bar, and what it blinks to when low
+    ImU32 trailTop, trailBot;                  // the part just lost
+    ImU32 low, team;                           // the team gauge
+    ImU32 mate, mateLow, mateMark, help;       // partner rows
+    ImU32 enemy, squad, squadHelp, hit;        // the radar
+    ImU32 postOurs, postTheirs, danger;
+};
+const Colours kLp1 = {
+    IM_COL32(255, 0, 0, 255), IM_COL32(250, 190, 18, 255), IM_COL32(249, 46, 37, 255), IM_COL32(60, 120, 255, 255), IM_COL32(45, 255, 36, 255), IM_COL32(250, 190, 18, 255),
+    IM_COL32(213, 255, 22, 255), IM_COL32(121, 155, 10, 255), IM_COL32(255, 229, 21, 255), IM_COL32(214, 140, 10, 255),
+    IM_COL32(224, 40, 50, 230), IM_COL32(150, 0, 10, 230),
+    IM_COL32(230, 30, 30, 255), IM_COL32(255, 150, 30, 255),
+    IM_COL32(120, 200, 20, 255), IM_COL32(230, 30, 30, 255), IM_COL32(120, 200, 255, 255), IM_COL32(255, 40, 30, 255),
+    IM_COL32(254, 47, 16, 255), IM_COL32(70, 255, 70, 255), IM_COL32(255, 40, 30, 255), IM_COL32(224, 24, 0, 255),
+    IM_COL32(255, 150, 30, 255), IM_COL32(224, 64, 64, 255), IM_COL32(233, 30, 44, 240)};
+// Colour-blind mode: the colours of our normal HUD (ui_hud.cpp: the colour-blind row of kAimCol for enemy / friend /
+// use, colHud, kRed; keep them the same). Life is white and turns red, what was lost is orange: no red against green.
+constexpr ImU32 kCbEnemy = IM_COL32(230, 159, 0, 255), kCbFriend = IM_COL32(86, 180, 233, 255), kCbRed = IM_COL32(255, 74, 58, 255);
+const Colours kBlind = {
+    kCbRed, colHud::Orange, kCbEnemy, kCbFriend, IM_COL32(240, 228, 66, 255), colHud::Orange,
+    colHud::Ice, IM_COL32(158, 170, 182, 255), kCbRed, IM_COL32(190, 40, 28, 255),
+    colHud::Orange, IM_COL32(176, 78, 10, 255),
+    kCbRed, colHud::Orange,
+    colHud::Ice, kCbRed, kCbFriend, colHud::Orange,
+    kCbEnemy, kCbFriend, colHud::Orange, kCbRed,
+    kCbFriend, kCbEnemy, kCbRed};
+const Colours* C = &kLp1;
 
 struct Side {                                  // one weapon place that slides
     const void* id = nullptr; const void* stow = nullptr; const void* offer = nullptr;
@@ -229,6 +279,7 @@ struct Memory {
     float t = 0;                               // ticks
     float trail = 0, lastLife = 1, danger = -1;
     float bossTrail[8] = {};
+    ImVec2 moved[LgCount];                     // how far each place was really moved
     Side side[2];                              // 0 left, 1 right
 };
 Memory g_mem[2];                               // [1] = the preview
@@ -246,24 +297,28 @@ void Vitals(const Lp1HudValues& v, float ticks) {
     float full = v.vs ? 399.f : 168.f, life = Clamp1(v.life), w = full * life;
     M->trail = v.sample ? w : fmaxf(w, M->trail - ticks);
     Plate(v.vs ? "life_waku_vs" : "life_waku_hm");
-    if (M->trail > w) Bar(114 + w, 52, M->trail - w, 16, kTrailTop, kTrailBot);
+    Under(114, 52, full, 16);
+    if (M->trail > w) Bar(114 + w, 52, M->trail - w, 16, C->trailTop, C->trailBot);
     bool low = life < (v.vs ? 0.2f : 0.3f), hot = low && (g_still || fmodf(M->t, 10) >= 6);
-    if (life > 0) Bar(114, 52, w, 16, hot ? IM_COL32(255, 229, 21, 255) : kLifeTop, hot ? IM_COL32(214, 140, 10, 255) : kLifeBot);
+    if (life > 0) Bar(114, 52, w, 16, hot ? C->lowTop : C->lifeTop, hot ? C->lowBot : C->lifeBot);
     Put(v.vs ? "129_life_waku_vs_1" : "130_life_waku_hm_1");
     int e = v.energy < 0 ? 0 : v.energy > 9999 ? 9999 : (int)v.energy;
     Opt plate;
     if (e == 0) plate.col = IM_COL32((int)(240 * (g_still ? 0.5f : Tri(32))), 0, 0, 128);
     Plate("t-eng_waku", plate);
     Put("126_t-eng_waku2");
-    ImU32 c = v.energyState == 2 ? kOrange : e <= (v.vs ? 500 : 100) ? kRed : kWhite;
+    ImU32 c = v.energyState == 2 ? C->flow : e <= (v.vs ? 500 : 100) ? C->warn : kWhite;
     const char* const place[4] = {"t-eng_suuji_4", "t-eng_suuji_3", "t-eng_suuji_2", "t-eng_suuji_1"};
-    for (int i = 0, d = 1000; i < 4; i++, d /= 10) { Opt o; o.spr = 50 + e / d % 10; o.col = c; Put(place[i], o); }
+    {
+        Edged edge;
+        for (int i = 0, d = 1000; i < 4; i++, d /= 10) { Opt o; o.spr = 50 + e / d % 10; o.col = c; Put(place[i], o); }
+    }
 
     float y = 0;
     if (v.teamShown) {                         // respawns left: LP1's team gauge
         float f = Clamp1(v.team);
         Plate("139_waku_team_0"); Put("157_gage_team_1");
-        Opt o; o.sx = f; o.col = f <= 0.25f ? kBarRed : IM_COL32(255, 150, 30, 255);
+        Opt o; o.sx = f; o.col = f <= 0.25f ? C->low : C->team;
         if (f > 0) Put("142_gage_team", o);
         Put("140_waku_team_1"); Put("141_mark_team");
         char t[16];
@@ -276,11 +331,11 @@ void Vitals(const Lp1HudValues& v, float ticks) {
         if (i >= 6 && f >= 0.99f && !p.help) { y -= 22; continue; }   // a big squad: after six rows only who is hurt
         Opt a; a.dy = y + 4;                   // rows from 172, 22 apart
         Plate("144_waku_tanin_0", a);
-        Opt b = a; b.sx = f; b.col = f < 0.3f ? kBarRed : IM_COL32(120, 200, 20, 255);
+        Opt b = a; b.sx = f; b.col = f < 0.3f ? C->mateLow : C->mate;
         if (f > 0) Put("147_gage_tanin", b);
         Put("145_waku_tanin_1", a);
-        Opt m = a; m.col = p.help ? IM_COL32(255, 40, 30, 255) : p.vs ? kSquad : IM_COL32(120, 200, 255, 255);
-        Put("146_mark_tanin", m);
+        Opt m = a; m.col = p.help ? C->help : p.vs ? C->squad : C->mateMark;
+        { Edged edge; Put("146_mark_tanin", m); }
         Txt(94, 180 + y, 13, 0, kWhite, p.name, p.help ? 145.f : 185.f);
         if (p.help) Txt(284, 180 + y, 12, 1, IM_COL32(255, 220, 60, 255), "HELP");
     }
@@ -315,9 +370,10 @@ void PanelOf(const PanelNames& n, const Lp1Gun& g, bool left, float dx, float dy
         Txt(e.x + dx, e.y + dy, 14 * e.sx, 0.5f, kText, l && !l->name.empty() ? l->name.c_str() : g.name, n.nameW);
     }
     if (g.noCount) return;
-    if (g.inf) { Put(n.inf, o); return; }
+    if (g.inf) { Edged edge; Put(n.inf, o); return; }
     int c = g.count < 0 ? 0 : g.count > 999 ? 999 : g.count;
-    o.col = c == 0 ? kRed : g.full ? kYellow : kWhite;
+    Edged edge;
+    o.col = c == 0 ? C->warn : g.full ? kYellow : kWhite;
     o.spr = 40 + c / 100; Put(n.d3, o);
     o.spr = 40 + c / 10 % 10; Put(n.d2, o);
     o.spr = 40 + c % 10; Put(n.d1, o);
@@ -367,20 +423,47 @@ void Ticks(const Lp1Arm& a, float cx, float cy, const char* first) {   // the ar
     if (n == 0 && a.mag > 0) n = 1;            // at least one while a round is left
     if (n > 10) n = 10;
     const Elem& e = El(first);
-    ImU32 col = a.hot ? kRed : a.reloading ? kReload : e.col;
+    ImU32 col = a.hot ? C->warn : a.reloading ? kReload : e.col;
+    Edged edge;
     for (int i = 10 - n; i < 10; i++) Spr(g_ck, e.spr + i, cx, cy, col);
+}
+
+// Colour-blind mode: what the sight is on, as a shape too, the same ones as at our normal reticle: enemy = four corners,
+// friend = a bar under the sight, something to use or hook onto = a hook to the lower right. r = just outside the ring.
+void AimMark(int aim, float x, float y, ImU32 col, float r) {
+    if (aim != LaEnemy && aim != LaFriend && aim != LaUse) return;
+    float t = fmaxf(1.f, Rnd(1.8f * G.p.k)), e = g_contrast ? EdgeW() : 1.f;
+    for (int pass = 0; pass < 2; pass++) {
+        float g = pass ? 0.f : e;
+        ImU32 c = pass ? col : IM_COL32(0, 0, 0, 200);
+        auto box = [&](float ax, float ay, float w, float h) {   // from (ax, ay) in units, w x h in pixels (- = the other way)
+            float px = Rnd(X(ax)), py = Rnd(Y(ay));
+            ImVec2 a(fminf(px, px + w), fminf(py, py + h)), b(fmaxf(px, px + w), fmaxf(py, py + h));
+            G.dl->AddRectFilled(ImVec2(a.x - g, a.y - g), ImVec2(b.x + g, b.y + g), c);
+        };
+        float n = Rnd(9 * G.p.k);
+        if (aim == LaEnemy)
+            for (int i = -1; i <= 1; i += 2)
+                for (int j = -1; j <= 1; j += 2) { box(x + i * r, y + j * r, -i * n, -j * t); box(x + i * r, y + j * r, -i * t, -j * n); }
+        else if (aim == LaFriend) box(x - 14, y + r, 28 * G.p.k, t);
+        else { box(x + r * 0.8f, y + r * 0.8f, t, 14 * G.p.k); box(x + r * 0.8f, y + r * 0.8f + 14, -n, t); box(x + r * 0.8f - 9, y + r * 0.8f + 14, t, -n * 0.7f); }
+    }
 }
 
 void Reticle(const Lp1HudValues& v) {
     float x = v.aimX, y = v.aimY;
     const Lp1Arm &r = v.arm[1], &l = v.arm[0];
-    ImU32 aim = v.aim == LaEnemy ? kAimRed : v.aim == LaFriend ? kAimBlue : v.aim == LaUse && !v.vs ? kAimGreen : v.aim == LaTeng ? kOrange : 0;
+    ImU32 aim = v.aim == LaEnemy ? C->aimEnemy : v.aim == LaFriend ? C->aimFriend : v.aim == LaUse && !v.vs ? C->aimUse : v.aim == LaTeng ? C->aimTeng : 0;
     auto at = [&](const char* n, float dx, ImU32 col = 0) { const Elem& e = El(n); Spr(g_ck, e.spr, x + dx, y, col ? col : e.col); };
+    // high contrast: the thin ring of light first as a solid one with a dark edge
+    auto solid = [&](const char* n, float dx, ImU32 col = 0) { if (g_contrast) { Edged edge; at(n, dx, col); } };
+    if (v.colorBlind && v.ownSight) AimMark(v.aim, x, y, aim, v.vs ? 68.f : 40.f);
     if (!v.vs) {
-        if (r.shown) at(r.energy ? "137_hm_laser_0" : "074_target_hm_1", 0);
+        if (r.shown && (v.ownSight || r.energy)) at(r.energy ? "137_hm_laser_0" : "074_target_hm_1", 0);
+        if (v.ownSight) solid("target_hm", 0, aim);
         {
             Additive add;
-            at("target_hm", 0, aim);
+            if (v.ownSight) at("target_hm", 0, aim);
             if (r.shown) at(r.energy ? "138_hm_laser_1" : "108_hm_reloadguide", 0);
         }
         if (r.shown && !r.energy) Ticks(r, x, y + 26, "075_hm_reload_0");
@@ -391,12 +474,13 @@ void Reticle(const Lp1HudValues& v) {
         for (int s = 0; s < 2; s++) {
             const Lp1Arm& a = v.arm[s];
             float dx = s ? 16.f : -16.f;       // the halves stand 16 apart from the middle
-            at(a.energy ? ls[s] : shade[s], dx);
-            {
+            if (v.ownSight || a.energy) {
+                at(a.energy ? ls[s] : shade[s], dx);
+                solid(a.energy ? lr[s] : ring[s], dx);
                 Additive add;
                 at(a.energy ? lr[s] : ring[s], dx);
             }
-            at(mark[s], dx, aim);
+            if (v.ownSight) { Edged edge; at(mark[s], dx, aim); }
             if (a.shown && !a.energy) Ticks(a, x + (s ? 56 : -56), y, s ? "064_r_reload_0" : "054_l_reload_0");
         }
     }
@@ -414,7 +498,8 @@ void Danger(const Lp1HudValues& v, float ticks) {
     float p = v.calm ? M->danger : fmodf(M->danger, 35);   // fade in 8, hold 19, out 8; three times (calm: one long one)
     float end = v.calm ? 105.f : 35.f;
     float a = p < 8 ? p / 8 : p < end - 8 ? 1.f : (end - p) / 8;
-    Spr(g_ck, El("121_danger").spr, 640, 360, Alpha(IM_COL32(233, 30, 44, 240), a));
+    Edged edge;
+    Spr(g_ck, El("121_danger").spr, 640, 360, Alpha(C->danger, a));
     M->danger += ticks;
     if (M->danger >= 105) M->danger = -1;
 }
@@ -437,24 +522,30 @@ void Radar(const Lp1HudValues& v) {
         else a *= h <= h0 ? 1.f : h >= h1 ? 0.f : (h1 - h) / (h1 - h0);
         int spr = 16;
         float z = 1;
-        ImU32 c = El("enemy_mark").col;
+        ImU32 c = C->enemy;
         switch (m.kind) {
             case Lp1Mark::BigEnemy: z = 1.8f; break;
-            case Lp1Mark::Friend: spr = 225; c = kSquad; break;
-            case Lp1Mark::FriendVs: spr = 226; z = 1.3f; c = kSquad; break;
-            case Lp1Mark::FriendHelp: spr = 225; c = g_still || fmodf(M->t, 16) < 8 ? IM_COL32(255, 40, 30, 255) : kWhite; break;
+            case Lp1Mark::Friend: spr = 225; c = C->squad; break;
+            case Lp1Mark::FriendVs: spr = 226; z = 1.3f; c = C->squad; break;
+            case Lp1Mark::FriendHelp: spr = 225; c = g_still || fmodf(M->t, 16) < 8 ? C->squadHelp : kWhite; break;
             case Lp1Mark::Post: spr = 227; c = kYellow; break;
             default: break;
         }
+        Edged edge;
         Spr(g_ck, spr, kRx + m.right * kUnit * in, kRy - m.ahead * kUnit * in, Alpha(c, a), z, z);
     }
     if (v.arrowAlpha > 0)
         Spr(g_ck, El("109_mokutekichi").spr, kRx, kRy, Alpha(El("109_mokutekichi").col, v.arrowAlpha), 1, 1, v.arrowAngle * deg + 0.001f);
+    if (g_contrast)                            // the added light needs something dark behind it
+        for (int i = 0; i < v.hitCount; i++) {
+            float a = 1 - v.hits[i].age / 1.5f;
+            if (a > 0) Spr(g_ck, El("125_hitmark").spr, kRx, kRy, IM_COL32(0, 0, 0, (int)(230 * a)), 1.2f, 1.05f, v.hits[i].angle * deg + 0.001f);
+        }
     if (v.hitCount > 0) {
         Additive add;
         for (int i = 0; i < v.hitCount; i++) {
             float a = 1 - v.hits[i].age / 1.5f;    // LP1: 180 of 255, 1 less per frame at its 120 fps
-            if (a > 0) Spr(g_ck, El("125_hitmark").spr, kRx, kRy, IM_COL32(224, 24, 0, (int)(180 * a)), 1, 1, v.hits[i].angle * deg + 0.001f);
+            if (a > 0) Spr(g_ck, El("125_hitmark").spr, kRx, kRy, WithA(C->hit, (int)(180 * a)), 1, 1, v.hits[i].angle * deg + 0.001f);
         }
     }
 }
@@ -466,7 +557,7 @@ void Posts(const Lp1HudValues& v, const Lp1HudPlace& vit) {
         float x = 640 - v.postCount * 14.f + i * 28.f;
         int st = v.posts[i].state;
         Spr(g_ck, El("148_datapost_0").spr, x, 48, El("148_datapost_0").col);
-        Spr(g_ck, El("149_datapost_1").spr, x, 48, st == 1 ? IM_COL32(255, 150, 30, 255) : st == 2 ? IM_COL32(224, 64, 64, 255) : El("149_datapost_1").col);
+        Spr(g_ck, El("149_datapost_1").spr, x, 48, st == 1 ? C->postOurs : st == 2 ? C->postTheirs : El("149_datapost_1").col);
         char t[8];
         sprintf_s(t, "%d", v.posts[i].no);
         Txt(x + 12, 86, 11, 0.5f, kText, t);
@@ -520,8 +611,9 @@ void Centre(const Lp1HudValues& v, const Lp1HudPlace* place, float ticks) {
         M->bossTrail[i] = v.sample ? w / full : fmaxf(w / full, M->bossTrail[i] - ticks / full);
         Opt o; o.dy = y; o.sx = wide;
         Put("122_bosslife_waku", o);
-        Bar(x0 + w, 656 + y, M->bossTrail[i] * full - w, 16, kTrailTop, kTrailBot);
-        Bar(x0, 656 + y, w, 16, kLifeTop, kLifeBot);
+        Under(x0, 656 + y, full, 16);
+        Bar(x0 + w, 656 + y, M->bossTrail[i] * full - w, 16, C->trailTop, C->trailBot);
+        Bar(x0, 656 + y, w, 16, C->lifeTop, C->lifeBot);
         Txt(x0, 640 + y, 15, 0, kWhite, v.bosses[i].name);   // LP1 shows none; Chris wants to keep it
     }
     G.p = keep;
@@ -606,7 +698,9 @@ void Lp1HudDraw(ImDrawList* dl, float W, float H, float dt, const Lp1HudValues& 
     if (!dl || !Lp1HudReady()) return;
     M = &g_mem[v.sample ? 1 : 0];
     g_still = v.calm || v.sample;
-    g_plate = v.plate;
+    g_contrast = v.contrast; g_edge = false;
+    g_plate = v.contrast ? fmaxf(v.plate, 1.6f) : v.plate;   // high contrast: 80 % black behind every panel
+    C = v.colorBlind ? &kBlind : &kLp1;
     float ticks = v.sample ? 0.f : fminf(dt, 0.25f) * 30;
     M->t = fmodf(M->t + ticks, 4800);
     if (M->unit != v.unit) {                   // into or out of a suit: nothing slides or trails over
@@ -618,8 +712,7 @@ void Lp1HudDraw(ImDrawList* dl, float W, float H, float dt, const Lp1HudValues& 
     }
     auto begin = [&](int g) { G.dl = dl; G.p = place[g]; G.v0 = dl->VtxBuffer.Size; };
     auto end = [&](int g) {
-        if (!box) return;
-        Lp1HudBox& b = box[g];
+        Lp1HudBox b;
         for (int i = G.v0; i < dl->VtxBuffer.Size; i++) {
             const ImDrawVert& q = dl->VtxBuffer[i];
             if (!(q.col & IM_COL32_A_MASK)) continue;
@@ -627,6 +720,20 @@ void Lp1HudDraw(ImDrawList* dl, float W, float H, float dt, const Lp1HudValues& 
             b.lo.x = fminf(b.lo.x, q.pos.x); b.lo.y = fminf(b.lo.y, q.pos.y);
             b.hi.x = fmaxf(b.hi.x, q.pos.x); b.hi.y = fmaxf(b.hi.y, q.pos.y);
         }
+        float dx = Rnd(place[g].dx), dy = Rnd(place[g].dy);
+        if (b.has && (dx != 0.f || dy != 0.f)) {   // the player's own position: moved as one, never off the screen
+            ImVec2 lo = b.lo, hi = b.hi, &m = M->moved[g];
+            if (g == LgRadar) { lo = ImVec2(X(kRx - 86), Y(kRy - 86)); hi = ImVec2(X(kRx + 86), Y(kRy + 86)); }   // the ring, not its marks
+            const Side* s = g == LgLeft ? &M->side[0] : g == LgRight ? &M->side[1] : nullptr;
+            if (!s || (s->dx == 0.f && s->dy == 0.f && s->smallDx == 0.f)) {   // a panel sliding in from the edge: as before
+                float e = H * 0.004f;
+                m.x = fmaxf(fminf(0.f, e - lo.x), fminf(fmaxf(0.f, W - e - hi.x), dx));
+                m.y = fmaxf(fminf(0.f, e - lo.y), fminf(fmaxf(0.f, H - e - hi.y), dy));
+            }
+            for (int i = G.v0; i < dl->VtxBuffer.Size; i++) { dl->VtxBuffer[i].pos.x += m.x; dl->VtxBuffer[i].pos.y += m.y; }
+            b.lo.x += m.x; b.hi.x += m.x; b.lo.y += m.y; b.hi.y += m.y;
+        }
+        if (box) box[g] = b;
     };
     begin(LgMiddle);                           // first: the scope's black lies under everything else
     if (v.scope) { g_lp1Solid[0] = dl->VtxBuffer.Size; Scope(v, W, H); G.v0 = g_lp1Solid[1] = dl->VtxBuffer.Size; }   // a full-screen scope is no box to keep clear of
