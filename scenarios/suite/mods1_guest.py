@@ -17,7 +17,7 @@ HOST = {"EnemySenses": ("Sharp", 2), "EnemySpeed": ("Slow", 1), "EnemyDamage": (
         "Ammo": ("Bottomless", 1), "FireRate": ("Fast", 1), "BlastSize": ("Huge", 2), "VsArmor": ("Sturdy", 1), "Gravity": ("Low", 1),
         "LifeSteal": ("On", 1), "RespawnTime": ("Fast", 1),
         "EnemyAggression": ("Calm", 1), "VsEnergy": ("Free", 2), "HoverTime": ("Very long", 2),
-        "EnemyAim": ("Stormtrooper", 2), "EnemyDodge": ("Off", 1), "FreeHealing": ("On", 1)}
+        "EnemyAim": ("Stormtrooper", 2), "FreeHealing": ("On", 1)}
 
 
 def now(s):

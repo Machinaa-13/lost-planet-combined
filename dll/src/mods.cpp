@@ -21,7 +21,6 @@
 //   VsEnergy     Normal | Half | Free         what a Vital Suit of yours spends (detour in lp1\lp1_teng.cpp)
 //   HoverTime    Normal | Long | Very long    x2 / x4 on the time a Vital Suit of yours can hover
 //   EnemyAim     Normal | Poor | Stormtrooper  x7 / x16 on the spread enemy soldiers aim with (called from fpssafe.cpp's aim detour)
-//   EnemyDodge   Normal | Off                  enemy soldiers on the move don't leave your line of fire
 //   FreeHealing  Off | On                      healing costs no thermal energy (lp1\lp1_teng.cpp has both detours)
 #include "lpc.h"
 #include "mods.h"
@@ -44,7 +43,7 @@ template <class T> bool Wr(void* p, T v) {
 }
 
 // ---------------------------------------------------------------- the rules
-enum { rSenses, rSpeed, rDamage, rSize, rWeak, rAmmo, rRate, rBlast, rArmor, rGravity, rSteal, rRespawn, rAggro, rVsEnergy, rHover, rAim, rDodge, rHeal, rN };
+enum { rSenses, rSpeed, rDamage, rSize, rWeak, rAmmo, rRate, rBlast, rArmor, rGravity, rSteal, rRespawn, rAggro, rVsEnergy, rHover, rAim, rHeal, rN };
 struct Rule { const char* key; const char* names[3]; float f[3]; };
 const Rule kRule[rN] = {
     {"EnemySenses", {"Normal", "Dull", "Sharp"}, {1.f, 0.5f, 2.f}},
@@ -63,7 +62,6 @@ const Rule kRule[rN] = {
     {"VsEnergy", {"Normal", "Half", "Free"}, {1.f, 0.5f, 0.f}},
     {"HoverTime", {"Normal", "Long", "Very long"}, {1.f, 2.f, 4.f}},
     {"EnemyAim", {"Normal", "Poor", "Stormtrooper"}, {1.f, 7.f, 16.f}},
-    {"EnemyDodge", {"Normal", "Off", nullptr}, {0.f, 1.f, 0.f}},
     {"FreeHealing", {"Off", "On", nullptr}, {0.f, 1.f, 0.f}},
 };
 std::atomic<float> g_f[rN];
@@ -210,7 +208,7 @@ void __fastcall hkDmgDone(u8* victim, void* edx, u8* hit, u8* attacker, float dm
 // 0x009A8640 (fastcall unit), called near the top of uCharacterBase / uCharacter vfunc_06 (a unit's update).
 using UnitTop_t = void(__fastcall*)(u8*);
 UnitTop_t oUnitTop;
-long g_slowed, g_ownSpeed, g_cannon;
+long g_slowed, g_ownSpeed;
 // States that keep LP2's own speed (lead 2026-12-23): a unit an event script drives (mIsFSM +0x1D0D: its moves are timed
 // against the script), one in the air (cJump +0x17BC state +4: 2 rising, 3 falling; cJump runs on the game's step, so
 // the motion must too), a dead or dying one, and a frozen one (+0x1D94, the ice look). Cut-scenes: g_demo.
@@ -228,12 +226,6 @@ void __fastcall hkUnitTop(u8* u) {
             if (OwnSpeed(u)) InterlockedIncrement(&g_ownSpeed);
             else { *(float*)(u + kDt) *= f; InterlockedIncrement(&g_slowed); }
         }
-    }
-    // AMMO Bottomless: the cannon built into uVs03 / uVs13 counts its own rounds (+0x26B0, 30 at setup), not through
-    // uWeapon::spendShot like every other gun
-    if (F(rAmmo) > 0.f && u[kCat] == 2 && u[kSide] == 1 && (u[kModel] == 0x03 || u[kModel] == 0x13) && *(short*)(u + 0x26B0) < 30) {
-        *(short*)(u + 0x26B0) = 30;
-        InterlockedIncrement(&g_cannon);
     }
     oUnitTop(u);
 }
@@ -443,7 +435,7 @@ float HoverFor(u8* u, float t) {
 float __fastcall hkHover(u8* u) { return HoverFor(u, oHover(u)); }
 float __fastcall hkHovering(u8* u) { return HoverFor(u, oHovering(u)); }
 
-// ---------------------------------------------------------------- enemy soldiers: aim, dodging
+// ---------------------------------------------------------------- enemy soldiers: aim
 // The spread an AI soldier aims with (cVirtualCursor, cm at 20 m): (1 - how long it has been on target / 10 s) x +0x08, at
 // least +0x0C. (A smaller spread, x0.2, made no difference you would notice: their guns' own spread is left, 2026-12-23.) 0x00FC05F0 writes both from a table before every 0x00FBF460 moveCursor, so they are changed for that call.
 long g_aims;
@@ -459,19 +451,6 @@ void AimSpread(u8* cur, u8* unit) {
     *(float*)(cur + 0xC) = m;
     g_aimNow = m;
     InterlockedIncrement(&g_aims);
-}
-// cAIPlanMoveTrace::vfunc_06 start 0x009933E0 (thiscall, 3 arguments, RET 0xC) sets +0x14 = 1: "break off this walk when a
-// player aims at me" (read by vfunc_07 0x009988A0).
-using WalkStart_t = DWORD(__fastcall*)(u8*, void*, u8*, void*, void*);
-WalkStart_t oWalkStart;
-long g_walks, g_dodges;
-DWORD __fastcall hkWalkStart(u8* p, void* edx, u8* unit, void* b, void* c) {
-    uintptr_t from = (uintptr_t)_ReturnAddress();
-    DWORD r = oWalkStart(p, edx, unit, b, c);
-    if (Side(unit) != 3) return r;
-    if (from >= 0x00999DE0 && from < 0x0099A010) InterlockedIncrement(&g_dodges);   // cAIPlanMoveAvoidLOF's start: it steps aside
-    if (F(rDodge) > 0.f) { p[0x14] = 0; InterlockedIncrement(&g_walks); }
-    return r;
 }
 
 // ---------------------------------------------------------------- respawn time
@@ -518,7 +497,6 @@ void ModsInstall() {
     HookCode((void*)0x00E2B110, (void*)hkBlastInit, (void**)&oBlastInit, "uShellA3::init 0x00E2B110 (BLAST SIZE)");
     HookCode((void*)0x00F7BED0, (void*)hkJump, (void**)&oJump, "cJump::update 0x00F7BED0 (GRAVITY)");
     HookCode((void*)0x008FF650, (void*)hkReborn, (void**)&oReborn, "uCtrlPlayer death / respawn 0x008FF650 (RESPAWN TIME)");
-    HookCode((void*)0x009933E0, (void*)hkWalkStart, (void**)&oWalkStart, "cAIPlanMoveTrace start 0x009933E0 (ENEMY DODGING)");
     HookCode((void*)0x00B23280, (void*)hkHover, (void**)&oHover, "uVitalSuit hover time 0x00B23280 (HOVER TIME)");
     HookCode((void*)0x00B23100, (void*)hkHovering, (void**)&oHovering, "uVitalSuit hovering time 0x00B23100 (HOVER TIME)");
     g_installed = true;
@@ -535,7 +513,7 @@ bool ModsFreeHealing() { return g_installed && F(rHeal) > 0.f; }
 bool ModsDoorGet(const char* n, double* v) {
     if (strncmp(n, "mods.", 5)) return false;
     n += 5;
-    static const char* const kOpt[rN] = {"senses", "speed", "damage", "size", "weak", "ammo", "rate", "blast", "armor", "gravity", "steal", "respawn", "aggro", "vsEnergy", "hover", "aim", "dodge", "heal"};
+    static const char* const kOpt[rN] = {"senses", "speed", "damage", "size", "weak", "ammo", "rate", "blast", "armor", "gravity", "steal", "respawn", "aggro", "vsEnergy", "hover", "aim", "heal"};
     for (int r = 0; r < rN; r++) if (!strcmp(n, kOpt[r])) { *v = g_opt[r]; return true; }
     if (!strcmp(n, "hitsEnemy")) { *v = g_dmgEnemy; return true; }
     if (!strcmp(n, "hitsArmor")) { *v = g_dmgArmor; return true; }
@@ -557,9 +535,6 @@ bool ModsDoorGet(const char* n, double* v) {
     if (!strcmp(n, "aims")) { *v = g_aims; return true; }
     if (!strcmp(n, "aimWas")) { *v = g_aimWas; return true; }
     if (!strcmp(n, "aimNow")) { *v = g_aimNow; return true; }
-    if (!strcmp(n, "walks")) { *v = g_walks; return true; }
-    if (!strcmp(n, "dodges")) { *v = g_dodges; return true; }
-    if (!strcmp(n, "cannon")) { *v = g_cannon; return true; }
     if (!strcmp(n, "asks")) { *v = g_asks; return true; }
     if (!strcmp(n, "asksYes")) { *v = g_asksYes; return true; }
     if (!strcmp(n, "respawns")) { *v = g_reborns; return true; }

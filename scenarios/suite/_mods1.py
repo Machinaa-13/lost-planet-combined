@@ -11,11 +11,11 @@ import _aim  # noqa: E402
 RULES = {"EnemySenses": "Normal", "EnemySpeed": "Normal", "EnemyDamage": "Normal", "AkridSize": "Normal", "WeakSpots": "Normal",
          "Ammo": "Normal", "FireRate": "Normal", "BlastSize": "Normal", "VsArmor": "Normal", "Gravity": "Normal", "LifeSteal": "Off",
          "RespawnTime": "Normal", "EnemyAggression": "Normal", "VsEnergy": "Normal", "HoverTime": "Normal", "EnemyAim": "Normal",
-         "EnemyDodge": "Normal", "FreeHealing": "Off"}
+         "FreeHealing": "Off"}
 SHORT = {"EnemySenses": "senses", "EnemySpeed": "speed", "EnemyDamage": "damage", "AkridSize": "size", "WeakSpots": "weak",
          "Ammo": "ammo", "FireRate": "rate", "BlastSize": "blast", "VsArmor": "armor", "Gravity": "gravity", "LifeSteal": "steal",
          "RespawnTime": "respawn", "EnemyAggression": "aggro", "VsEnergy": "vsEnergy", "HoverTime": "hover", "EnemyAim": "aim",
-         "EnemyDodge": "dodge", "FreeHealing": "heal"}
+         "FreeHealing": "heal"}
 
 
 def setup(s, god=True):

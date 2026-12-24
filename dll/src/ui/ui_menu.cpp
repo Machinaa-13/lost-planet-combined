@@ -255,9 +255,6 @@ const RuleDef kRules[] = {
     {L"EnemyAim", "ENEMY AIM", {"Normal", "Poor", "Stormtrooper"}, 3, true,
      "How well enemy soldiers shoot. Poor: fewer of their shots hit you. Stormtrooper: most go past you. Akrid are not "
      "affected. Both campaigns; can be changed during the game."},
-    {L"EnemyDodge", "ENEMY DODGING", {"Normal", "Off"}, 2, true,
-     "Off: enemy soldiers walk on when you aim at them instead of stepping out of your line of fire. Both campaigns; can be "
-     "changed during the game."},
     {L"FreeHealing", "FREE HEALING", {"Off", "On"}, 2, true,
      "Healing yourself uses up no thermal energy; you still need a little to start. Both campaigns; can be changed during the "
      "game."},
@@ -675,7 +672,7 @@ constexpr RuleCat kCats[] = {
                  L"SwapWhileMoving", L"WeakSpots", L"Ammo", L"FireRate", L"BlastSize"}},   // Mods1 2026-12-23
     {"THERMAL ENERGY", {L"ThermalEnergy", L"TEngSupplier", L"LifeSteal", L"FreeHealing"}},
     {"ENEMIES", {L"EnemyScaling", L"CoopHealthPerPlayer", L"CoopBotWeight", L"EnemyHitReactions", L"EnemySenses", L"EnemySpeed",
-                 L"EnemyDamage", L"AkridSize", L"EnemyAggression", L"EnemyAim", L"EnemyDodge"}},
+                 L"EnemyDamage", L"AkridSize", L"EnemyAggression", L"EnemyAim"}},
     {"MOVEMENT", {L"Movement", L"Knockdowns", L"DoubleRoll", L"Gravity"}},
     {"VITAL SUITS", {L"VsMovement", L"VsArmor", L"VsEnergy", L"HoverTime"}},   // Mods1 2026-12-23
     {"SPRINT", {L"Sprint", L"SprintOmni", L"SprintSwap", L"SprintTeng", L"LP2Dash"}},

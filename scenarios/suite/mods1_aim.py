@@ -84,7 +84,7 @@ def run(s):
     a, b, c, d = place(s, "LP1 s105", "uHm43")
     s.check("LP1 s105: Poor hits less often than Normal, Stormtrooper even less, Normal again as before",
             b < 0.85 * min(a, d) and c < 0.7 * min(a, d) and c < b and abs(a - d) < 0.2, share=[a, b, c, d])
-    s.warp("lp2 1 3", fresh=True)
+    s.warp("lp2 1 3", timeout=150, fresh=True)   # its opening cut-scene counts as loading
     s.party(False)
     time.sleep(2)
     s.ok("cheat", "god", "off")

@@ -360,7 +360,7 @@ MODSF(senses) MODSF(speed) MODSF(damage) MODSF(size) MODSF(weak) MODSF(ammo) MOD
 MODSF(armor) MODSF(gravity) MODSF(steal) MODSF(hitsEnemy) MODSF(hitsArmor) MODSF(hitsWeak) MODSF(lastFactor) MODSF(lastShape)
 MODSF(stolen) MODSF(speedUnits) MODSF(speedOwn) MODSF(rateTicks) MODSF(blasts) MODSF(blastWas) MODSF(blastNow) MODSF(gravityCalls) MODSF(sized)
 MODSF(respawn) MODSF(respawns) MODSF(respawnWas) MODSF(respawnNow) MODSF(aggro) MODSF(asks) MODSF(asksYes)
-MODSF(vsEnergy) MODSF(vsSpends) MODSF(vsSaved) MODSF(hover) MODSF(hoverWas) MODSF(hoverNow) MODSF(aim) MODSF(dodge) MODSF(heal) MODSF(aims) MODSF(aimWas) MODSF(aimNow) MODSF(walks) MODSF(dodges) MODSF(cannon)
+MODSF(vsEnergy) MODSF(vsSpends) MODSF(vsSaved) MODSF(hover) MODSF(hoverWas) MODSF(hoverNow) MODSF(aim) MODSF(heal) MODSF(aims) MODSF(aimWas) MODSF(aimNow)
 #undef MODSF
 #define MCF(n) bool GetMc_##n(double* v) { return MouseClipDoorGet(#n, v); }
 MCF(confine) MCF(simulateActive) MCF(simulateLoss) MCF(clipTest) MCF(clipMode) MCF(clipHeld) MCF(clipOurs) MCF(clipBy)
@@ -589,14 +589,10 @@ const Field kFields[] = {
     {"mods.hoverWas", nullptr, 0, T::Fn, 0, 0, false, "player", "your suit's last hover: LP2's time, ticks of 1/29.97 s", GetMods_hoverWas, NoSet},
     {"mods.hoverNow", nullptr, 0, T::Fn, 0, 0, false, "player", "the time in force", GetMods_hoverNow, NoSet},
     {"mods.aim", nullptr, 0, T::Fn, 0, 0, false, "player", "ENEMY AIM in force: 0 Normal 1 Poor 2 Stormtrooper", GetMods_aim, NoSet},
-    {"mods.dodge", nullptr, 0, T::Fn, 0, 0, false, "player", "ENEMY DODGING: 0 Normal 1 Off", GetMods_dodge, NoSet},
     {"mods.heal", nullptr, 0, T::Fn, 0, 0, false, "player", "FREE HEALING: 1 = on", GetMods_heal, NoSet},
     {"mods.aims", nullptr, 0, T::Fn, 0, 0, false, "player", "enemy aim updates ENEMY AIM changed", GetMods_aims, NoSet},
     {"mods.aimWas", nullptr, 0, T::Fn, 0, 0, false, "player", "the last one: LP2's smallest spread, cm at 20 m", GetMods_aimWas, NoSet},
     {"mods.aimNow", nullptr, 0, T::Fn, 0, 0, false, "player", "the spread in force", GetMods_aimNow, NoSet},
-    {"mods.walks", nullptr, 0, T::Fn, 0, 0, false, "player", "enemy walks started without LP2's dodge check", GetMods_walks, NoSet},
-    {"mods.dodges", nullptr, 0, T::Fn, 0, 0, false, "player", "times an enemy soldier stepped out of a player's line of fire", GetMods_dodges, NoSet},
-    {"mods.cannon", nullptr, 0, T::Fn, 0, 0, false, "player", "rounds put back into a uVs03 cannon by AMMO Bottomless", GetMods_cannon, NoSet},
     {"feel.mashPresses", "feel", FEEL(mashPresses), T::U32, 0, 0, false, "player", "presses HoldToMash gave so far"},
     {"teng.mode", nullptr, 0, T::Fn, 0, 0, false, "player", "THERMAL ENERGY rule in force: 0 Normal (LP2), 1 LP1 drain, 2 Infinite ([Rules] ThermalEnergy; a co-op guest: the host's)", GetTeng_mode, NoSet},  // Thermal 2026-11-24
     {"teng.fromHost", nullptr, 0, T::Fn, 0, 0, false, "player", "1 = the rule came from the session host (co-op guest)", GetTeng_fromHost, NoSet},  // Thermal 2026-11-24
