@@ -26,6 +26,7 @@
 #include "ui_internal.h"
 #include "ui_keys.h"     // Keys 2026-11-02: key icon frame names (KeyFor)
 #include "ui_setpages.h" // Keys 2026-11-02: HudReloadSettings
+#include "ui_hud_lp1.h"  // HudArt 2026-12-24: LP1's classic HUD (drawing)
 #include "../rebuild/rebuild.h"
 #include "../feel/feel.h"
 #include "../lp1/mission.h"  // Lp1MissionBosses (LP1 boss bars)
@@ -2592,6 +2593,8 @@ void HudPreview(ImDrawList* dl, ImVec2 a, ImVec2 b, float W, float H, float dt, 
     g_hudSubsEnd = keepSubsEnd;
 }
 
+bool Lp1HudWanted();
+void Lp1Body(const State& s, float dt);
 void HudFrame(ImDrawList* dl, float W, float H, float dt) {
     if (!HudWantsFrame()) return;
     F.dl = dl;
@@ -2687,10 +2690,202 @@ void HudFrame(ImDrawList* dl, float W, float H, float dt) {
         bool ok = Project(w, &px, &py);
         fprintf(g_tapLog, "%llu PROJ you (1 m up) -> %d %.0f,%.0f  act %d %s\n", Now(), ok, px, py, s.hasAct, s.actKind);
     }
-    DrawBody(s, dt);
+    if (Lp1HudWanted()) Lp1Body(s, dt); else DrawBody(s, dt);   // HudArt 2026-12-24: LP1's classic look (end of this file)
 }
 
 float HudGroupScale(int g) { return S.scale * (g >= 0 && g < HgCount ? S.size[g] : 1.f); }   // HudScale2 2026-12-24
+
+// ---------------------------------------------------------------- LP1's classic look (HudArt 2026-12-24)
+// The seam (notes\hud-lp1-classic.md 2.5): this block turns State and the readers above into Lp1HudValues; the drawing
+// is ui_hud_lp1.cpp, which reads nothing of the game. [Dev] HudLp1=1 until the HUD STYLE setting exists.
+bool Lp1HudWanted() {
+    static ULONGLONG next;
+    static bool want;
+    if (Now() >= next) { next = Now() + 1000; want = IniInt(L"Dev", L"HudLp1", 0) != 0; }
+    static bool was;
+    bool on = want && Lp1HudReady();
+    if (was && !on) Lp1HudReset();
+    was = on;
+    return on;
+}
+
+void Lp1Body(const State& s, float dt) {
+    const bool life = s.drawn[MLife], weapon = s.drawn[MWeapon], camp = s.drawn[MCampaign];
+    const bool scope = s.drawn[MScope] || s.drawn[MScope2] || s.drawn[MTrainScope];
+    // what LP1 has no piece for keeps our look: names over partners, damage numbers, notices
+    Group(HgNames);
+    if (life && !g_sample) DrawNameplates(s, dt); else g_platesDrawn = 0, g_platesBehind = 0;
+    if (S.dmgNums && life && !g_sample) DrawDamageNumbers();
+    Group(HgRadio);
+    if ((life || s.life <= 0.f) && !g_sample) DrawToast();
+    GroupClose();
+    PieceClose();
+    g_track.cur = -1;
+
+    float gs[HgCount];
+    for (int g = 0; g < HgCount; g++) gs[g] = HudGroupScale(g);
+    Lp1HudPlace place[LgCount];
+    Lp1HudDefaultPlaces(F.W, F.H, gs, S.scale, S.edge, place);
+
+    Lp1HudValues v;
+    v.sample = g_sample; v.calm = S.calm;
+    v.showVitals = life; v.showWeapons = weapon;
+    v.showReticle = s.drawn[MTarget] && !scope && !(S.keep & (1u << MTarget)) && s.life > 0.f;
+    v.showRadar = (life || camp) && !(S.keep & (1u << MRader));
+    v.showPrompts = S.prompts && s.drawn[MOther] && !(S.keep & (1u << MOther)) && !g_sample;
+    v.unit = s.ch; v.vs = s.vs;
+    v.life = s.life / s.lifeMax; v.energy = s.energy; v.energyState = s.energyState;
+
+    auto gun = [&](const Slot& sl) {
+        Lp1Gun g;
+        g.has = sl.has; g.id = sl.unit ? (const void*)sl.unit : (const void*)(size_t)(sl.icon + 1);
+        g.icon = sl.icon; g.cls = sl.unit ? sl.unit[0x1E] : 0;
+        g.count = sl.count; g.inf = sl.color == 6 || sl.count < 0; g.full = sl.color == 1;
+        g.noCount = sl.icon == 0x2C || g.cls == 0x0A;   // the T-ENG Supplier
+        strncpy_s(g.name, sl.name, _TRUNCATE);
+        return g;
+    };
+    v.right = gun(s.right[0]); v.left = gun(s.left[0]);
+    v.offerRight = gun(s.right[2]); v.offerLeft = gun(s.left[2]);
+    if (s.vs) {
+        const Slot* arms[2] = {&s.left[0], &s.right[0]};
+        Lp1Gun* out[2] = {&v.left, &v.right};
+        const char* const gaugeKey[2] = {"mc_Target.setMagazineValueVSL", "mc_Target.setMagazineValueVSR"};
+        const char* const colorKey[2] = {"mc_Target.setMagazineColorVSL", "mc_Target.setMagazineColorVSR"};
+        for (int i = 0; i < 2; i++) {
+            if (!arms[i]->unit) { out[i]->has = false; continue; }
+            bool inf = false;
+            ArmAmmo(arms[i]->unit, &out[i]->count, &inf);
+            out[i]->inf = inf || arms[i]->color == 6;
+            Lp1Arm& a = v.arm[i];
+            Tap g, c;
+            a.shown = true;
+            a.mag = TapGet(gaugeKey[i], &g) && g.n ? g.num[0] / 100.f : 1.f;
+            a.hot = TapGet(colorKey[i], &c) && c.n && (((int)c.num[0] >> 16) & 0xFF) > 200 && (((int)c.num[0] >> 8) & 0xFF) < 120;
+            a.empty = !out[i]->inf && out[i]->count == 0;
+        }
+    } else {
+        v.stowed = gun(s.right[1]); v.left2 = gun(s.left[1]);
+        Lp1Arm& a = v.arm[1];
+        a.shown = s.right[0].has && s.aim != 5 && (s.magShown || v.right.count == 0);
+        a.mag = s.magPct / 100.f;
+        a.hot = s.magColor >= 2 && s.magPct > 0;
+        a.empty = v.right.has && !v.right.inf && v.right.count == 0;
+        if (a.empty) a.mag = 0.f;
+    }
+
+    v.aim = s.aim;
+    if (!feel::g_set.lockedReticle && s.sightX > 0 && s.sightY > 0 && s.sightX < F.W && s.sightY < F.H) {
+        v.aimX = (s.sightX - place[LgMiddle].ox) / place[LgMiddle].k;
+        v.aimY = (s.sightY - place[LgMiddle].oy) / place[LgMiddle].k;
+    }
+
+    // radar: bearings are camera yaw - world yaw, + = to your right
+    float cam = 0.f;
+    if (!g_sample && !CamYaw(&cam)) v.showRadar = false;
+    Tap t;
+    if (!g_sample && TapGet("mcRader.mc_NWSE.gotoAndStop", &t) && t.n) {   // as in DrawCompass
+        static float lastFrame = -1.f;
+        if (t.num[0] != lastFrame) { g_northYaw = fmodf(361.f - t.num[0] + 720.f, 360.f) * 3.14159265f / 180.f + cam; lastFrame = t.num[0]; }
+    }
+    v.north = cam - g_northYaw;
+    Lp1Mark marks[128];
+    int nm = 0;
+    auto mark = [&](float yaw, float dist, Lp1Mark::Kind k, float up) {
+        if (nm >= 128) return;
+        marks[nm].kind = k; marks[nm].right = dist * sinf(cam - yaw); marks[nm].ahead = dist * cosf(cam - yaw); marks[nm].up = up;
+        nm++;
+    };
+    if (v.showRadar) {
+        Post posts[16];
+        for (int i = 0, n = ReadPosts(s, posts, 16); i < n; i++) mark(posts[i].yaw, posts[i].dist, Lp1Mark::Post, 0.f);
+        Pip pips[64];
+        for (int i = 0, n = ScanEnemies(s, pips, 64); i < n; i++) mark(pips[i].yaw, pips[i].dist, Lp1Mark::Enemy, 0.f);
+    }
+    Partner ps[15];
+    Lp1Partner rows[15];
+    int np = life || camp ? ReadPartners(s, ps, 15) : 0;
+    for (int i = 0; i < np; i++) {
+        strncpy_s(rows[i].name, ps[i].name, _TRUNCATE);
+        rows[i].life = ps[i].lifeMax > 0.f ? ps[i].life / ps[i].lifeMax : 0.f;
+        rows[i].vs = ps[i].vs; rows[i].help = ps[i].help;
+        if (ps[i].hasPos) mark(ps[i].yaw, ps[i].dist, ps[i].help ? Lp1Mark::FriendHelp : ps[i].vs ? Lp1Mark::FriendVs : Lp1Mark::Friend, 0.f);
+    }
+    v.partners = rows; v.partnerCount = np;
+    v.marks = marks; v.markCount = nm;
+    Lp1HudValues::Hit hits[8];
+    int nh = 0;
+    if (S.damage && !g_sample)
+        for (auto& h : g_hits) {
+            if (!h.tick || Now() - h.tick > 1500) continue;
+            hits[nh].angle = cam - atan2f(h.pos[0] - s.pos[0], h.pos[2] - s.pos[2]);
+            hits[nh++].age = (Now() - h.tick) / 1000.f;
+        }
+    v.hits = hits; v.hitCount = nh;
+    float ty = 0.f, pa = 0.f;
+    if (v.showRadar && !g_sample && PostArrowUpdate(s.pos, S.postArrow, &ty, &pa)) { v.arrowAngle = cam - ty; v.arrowAlpha = pa; }
+
+    v.teamShown = s.teamShown; v.team = s.teamPct / 100.f; v.teamValue = s.team;
+    Lp1Post posts[16];
+    int npo = 0;
+    if (v.showPrompts && TapNum("mc_Data.visiblePostAll", 0, 0.f) >= 0.5f)
+        for (int i = 0; i < 16; i++) {
+            char k[48];
+            Tap q;
+            sprintf_s(k, "mc_Data.visiblePost#%d", i);
+            if (!TapGet(k, &q) || q.n < 2 || q.num[1] < 0.5f) continue;
+            sprintf_s(k, "mc_Data.setPostState#%d", i);
+            posts[npo].state = (int)TapNum(k, 1, 0.f);
+            sprintf_s(k, "mc_Data.setPostNo#%d", i);
+            posts[npo++].no = (int)TapNum(k, 1, (float)(i + 1));
+        }
+    v.posts = posts; v.postCount = npo;
+    Lp1Prompt prompts[3];
+    int npr = 0;
+    if (v.showPrompts && TapGet("mc_actText.visibleActTextAll", &t) && t.n && t.num[0] > 0.5f)
+        for (int i = 0; i < 3; i++) {
+            char k[48];
+            Tap q;
+            sprintf_s(k, "mc_actText.visibleActText#%d", i);
+            if (!TapGet(k, &q) || q.n < 2 || q.num[1] < 0.5f) continue;
+            sprintf_s(k, "mc_actText.setActText#%d", i);
+            if (!TapGet(k, &q)) continue;
+            PromptText p = ParsePrompt(q.str, q.str2);
+            if (p.label.empty() && p.key.empty()) continue;
+            strncpy_s(prompts[npr].key, p.key.c_str(), _TRUNCATE);
+            strncpy_s(prompts[npr].label, p.label.c_str(), _TRUNCATE);
+            prompts[npr].pad = p.pad; prompts[npr++].hold = p.hold;
+        }
+    v.prompts = prompts; v.promptCount = npr;
+    if (TapNum("mc_actEVENT.visibleActRepairGauge", 0, 0.f) > 0.5f) v.hold = TapNum("mc_actEVENT.setActRepairGauge", 0, 0.f) / 100.f;
+    v.enterNoTeng = s.hasB && !strcmp(s.actKind, "ride") && s.energy <= 0.f;
+
+    // boss gauges: the same picks as DrawBoss, all as LP1's bar
+    Lp1Boss bosses[6];
+    int nb = 0;
+    auto boss = [&](float cur, float max) { if (nb < 6 && max > 0.f) { bosses[nb].name[0] = 0; bosses[nb++].life = cur / max; } };
+    float cur, max;
+    if ((camp || life) && !g_sample) {
+        BYTE* b = CockpitBoss();
+        bool lp2Gauge = TapNum("mc_BOSS.visibleBossGauge", 0, 0.f) > 0.5f, lp1Stage = EnemyNamesLp1Context();
+        if (!lp1Stage) {
+            if (lp2Gauge && b && BossLife(b, &cur, &max)) boss(cur, max);
+            else if (lp2Gauge) boss(TapNum("mc_BOSS.setBossGauge", 0, 100.f), 100.f);
+            if (TapNum("mc_LastBoss.visibleLastBossGauge", 0, 0.f) > 0.5f) boss(TapNum("mc_LastBoss.setLastBossGauge", 0, 100.f), 100.f);
+            if (TapNum("mc_SHIP.visibleShipGauge", 0, 0.f) > 0.5f) boss(TapNum("mc_SHIP.setShipGauge", 0, 100.f), 100.f);
+        }
+        void* units[3];
+        const char* names[3];
+        int n = Lp1MissionBosses(units, names, 3);
+        for (int i = 0; i < n; i++)
+            if (!(!lp1Stage && lp2Gauge && units[i] == b) && BossLife((BYTE*)units[i], &cur, &max) && cur > 0.f) boss(cur, max);
+        g_bossBottom = 0.f;                    // LP1's bar is at the bottom: the toasts stay at the top
+    }
+    v.bosses = bosses; v.bossCount = nb;
+    Lp1HudBox box[LgCount];
+    Lp1HudDraw(F.dl, F.W, F.H, dt, v, place, box);
+    FitResolve();                              // the radio line's own piece
+}
 
 }  // namespace ui
 
