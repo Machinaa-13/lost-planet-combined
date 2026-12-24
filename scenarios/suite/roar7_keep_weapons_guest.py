@@ -19,8 +19,8 @@ import _roar7_guest as G  # noqa: E402
 
 def run(s):
     G.setup(s)
-    keep, secs = G.host_rule(s, own="Off", host="On")
-    s.check("guest: the rules come from the host", s.read("teng.fromHost") == 1)
+    keep, secs, guest = G.host_rule(s, own="Off", host="On")
+    s.check("guest: the rules come from the host", guest == 1)
     s.check("guest: KEEP WEAPONS reads the host's On (within 2 s)", keep == 1 and secs <= 2.0, read=keep, seconds=secs)
     G.start_s111(s)
     s.check("On: you hold the energy gun in s111", K.take_gun(s) != 0)

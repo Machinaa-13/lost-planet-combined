@@ -60,6 +60,9 @@ public:
     virtual uint64_t LobbyOwner(uint64_t lobby) = 0;
     virtual bool LobbySetOwner(uint64_t lobby, uint64_t user) = 0;
     virtual void LobbySetJoinable(uint64_t lobby, bool joinable) = 0;
+    // CoopSync 2026-12-23: per-member data (each member writes its own, everyone reads; Steam lobby member data)
+    virtual void LobbySetMemberData(uint64_t lobby, const char* key, const std::string& value) = 0;
+    virtual std::string LobbyGetMemberData(uint64_t lobby, uint64_t user, const char* key) = 0;
 
     // social
     virtual bool IsFriend(uint64_t id) = 0;
