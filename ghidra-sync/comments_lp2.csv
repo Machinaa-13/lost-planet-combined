@@ -1578,7 +1578,7 @@ address,type,text,origin
 0x009b5c10,plate,"this in ecx, (angle in 4096 units): turns the quaternion +0x40 about Y  (read from the code, not checked in the game)",names
 0x009b5c30,plate,"this in ecx, (angle speed): as rotateYaw, times mDeltaTime +0x14  (read from the code, not checked in the game)",names
 0x009b5c60,plate,"this in ecx, (angle offset): turns to face against the last hit / contact vector (record +0x10DC, valid byte +0x55)  (read from the code, not checked in the game)",names
-0x009b5cd0,plate,"this in ecx, (dir): signed heading difference between +0x40 and the direction, 4096 units  (read from the code, not checked in the game)",names
+0x009b5cd0,plate,"this in ecx, (dir): signed heading difference between +0x40 and the REVERSED direction, 4096 units; a small angle means hit from the front  (read from the code, not checked in the game)",names
 0x009b5e20,plate,"this in ecx, (distance): mPos +0x30 += distance along the unit's Z axis (matrix slot 16)  (read from the code, not checked in the game)",names
 0x009b6020,plate,"(slot, weapon): false when the slot already has this weapon and it needs no ammo  (read from the code, not checked in the game)",names
 0x009b60b0,plate,"this in ecx: has an anchor weapon and its flag 0x800000 (+0xCC0) is set  (read from the code, not checked in the game)",names
@@ -16378,7 +16378,7 @@ address,type,text,origin
 0x00e96fa0,plate,"Locks the session, asks message 0x150 (yes / no); yes = step 4 (start), no unlocks it again  (read from the code, not checked in the game)",names
 0x00e97b30,plate,"Fills the 24 member rows by team rule (names, level, voice icon, team colour) and dresses the member figures  (read from the code, not checked in the game)",names
 0x00e98c80,plate,"Phase 3 (entered from short cut icon 6): sends rule event 0xE to the chosen member (the receiver sets network error 0x17 and leaves), then shows message 0x14C with the name  (read from the code, not checked in the game)",names
-0x00e99110,plate,"Draws the expected number of members and the held influence areas in percent, then the movie  (read from the code, not checked in the game)",names
+0x00e99110,plate,"draws the expected number of members and the leave rate in percent (matches left early of the last ten), then the movie  (read from the code, not checked in the game)",names
 0x00e99400,plate,"makes the figures of the 16 members, in a circle  (read from the code, not checked in the game)",names
 0x00e9a100,plate,"false (with an alert) when the session is lost, the host has another game version or a map that is not open here  (read from the code, not checked in the game)",names
 0x00e9a730,plate,"Opening phase: member list and cursor, unlocks the session after a match, waits for it, then the main phase  (read from the code, not checked in the game)",names
