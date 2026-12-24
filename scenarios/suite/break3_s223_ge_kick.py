@@ -20,6 +20,7 @@ NAME = "Green Eye's kick: LP1's keyframed Havok spheres fly in and throw the gro
 NEEDS = None
 TAGS = ("lp1", "mission", "s223", "crumble", "break3")
 XFAIL = None
+GAME_CLOCK = True   # Turbo3 2026-12-23: exact 60 fps steps, see the samples below
 
 
 def run(s):
@@ -45,32 +46,46 @@ def run(s):
     prev = {}
     samples = []   # (t after the break, speed cm/s, vz cm/s)
     track = {}     # (door, piece) -> [(t, velocity)] (Break4: the early check's two-sample rule)
-    end = time.time() + 12.0
+    raw = {}       # the same with the host's frame numbers (for the report)
+    paused = False
+    s.cleanups.append(lambda: s.call("time", "resume"))
+    end = time.time() + 60.0
     while time.time() < end:
-        now = time.time()
         for h in (C.crumble(s).get("live") or {}).get("hosts", []):
             if h.get("n") not in (5, 14) or not h.get("pieces"):
                 continue
-            brk.setdefault(h["n"], now - h["t"])
+            brk[h["n"]] = float(h["t"])
             cur = {p[0]: p[1:4] for p in h["pieces"]}
             # Break4 2026-12-22: time the samples by the host's own clock (h["t"], seconds since the break, from the
             # same frame as the piece positions), not the wall clock when the door answered: under PC load a late
             # answer made the pieces "fly" 300..415 m/s at +0.6 / +1.45 s (over Havok's 200 cap: train 12-22 LP2t)
+            # Turbo3 2026-12-23: the door reads while the game runs: some reads came in the middle of a frame's update
+            # (pieces half moved: 30..160 m/s before the kick, 473 of them in one run), and h["t"] is the clock of the
+            # last mission frame, so one slow frame doubled a speed (449 m/s; two trains). Now fixed steps of 1/60 s
+            # (GAME_CLOCK), and from the break on the game stands still for each read: 5 frames, read, 5 frames, ...
             th = float(h["t"])
+            fr = h["frames"]
             if h["n"] in prev:
-                tp, pp = prev[h["n"]]
-                if th - tp < 0.08:
+                tp, fp, pp = prev[h["n"]]
+                if fr - fp < 5:   # 0.083 s
                     continue
                 for k, v in cur.items():
                     if k in pp:
-                        dt = th - tp
+                        dt = (fr - fp) / 60.0
                         vel = [(v[i] - pp[k][i]) / dt for i in range(3)]
                         samples.append((tp, math.dist(v, pp[k]) / dt, vel[2]))
                         track.setdefault((h["n"], k), []).append((tp, vel))
-            prev[h["n"]] = (th, cur)
-        if brk and now - min(brk.values()) > 5.0:
+                        raw.setdefault((h["n"], k), []).append((tp, (fp, fr), vel))
+            prev[h["n"]] = (th, fr, cur)
+        if not brk:
+            time.sleep(0.02)
+            continue
+        if max(brk.values()) > 5.0:
             break
-        s.sleep(0.05)
+        s.time("pause") if not paused else s.step(5)
+        paused = True
+        s.wait("time.stepLeft", "==", 0, timeout=10, every=0.01)
+    s.resume()
     ak = s.call("mission", "ak10")
     sp = ak.get("spheres") or {}
     s.check("1. doors 5 / 14 broke live (group 10's lunge)", set(brk) == {5, 14}, doors=sorted(brk))
@@ -102,7 +117,8 @@ def run(s):
     kick = [x for x in samples if 2.5 <= x[0] < 3.5 and x[1] > 3000]
     first = min((x[0] for x in samples if x[1] > 3000), default=-1)
     # Break4: the cap check uses the same rule (one train run read 429 m/s from such a single-sample spike)
-    top = max((math.hypot(*v) for dp, seq in track.items() for t, v in seq if keeps_going(dp, t)), default=0)
+    top, at = max(((math.hypot(*v), (dp, round(t, 2))) for dp, seq in track.items() for t, v in seq if keeps_going(dp, t)),
+                  default=(0, None))
     s.number("first_kick_s", first, " s")
     s.number("kick_samples", len(kick))
     s.number("max_speed_ms", top / 100.0, " m/s")
@@ -110,7 +126,8 @@ def run(s):
             first=early[:3])
     s.check("3. the kick: >= 40 samples over 30 m/s in +2.5..3.5 s (LP1: 97..103 at +3.0 alone)", len(kick) >= 40, kick=len(kick),
             first=round(first, 2))
-    s.check("3. kick speeds stay under 250 m/s (LP1 max 186; Havok's cap 200)", top < 25000, max_cms=round(top))
+    s.check("3. kick speeds stay under 250 m/s (LP1 max 186; Havok's cap 200)", top < 25000, max_cms=round(top), at=at,
+            around=[(round(t, 3), fr, round(math.hypot(*v))) for t, fr, v in raw.get(at and at[0], []) if abs(t - at[1]) < 0.3])
     vz = sum(x[2] for x in kick) / len(kick) if kick else 0
     s.check("3. kicked mostly towards -z (LP1: -z and away from x 14446)", vz < 0, mean_vz=round(vz))
     # Break4 2026-12-22: LP1 keeps drawing the pieces through d22x01's fade-out / load: they stop 4.29 s after the

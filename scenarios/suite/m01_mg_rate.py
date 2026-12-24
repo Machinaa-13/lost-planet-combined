@@ -7,6 +7,7 @@ interval of every uWp30 on an LP1 stage by [LP1Test] MgRateScale 0.818. Check: 3
 NAME = "LP1 machine-gun rate on LP1 stages: 3 s = ~28 rounds / cases, 0.109 s apart (LP2: 23, 0.133 s)"
 NEEDS = None
 TAGS = ("lp1", "mission", "s104", "tough", "weapons")
+GAME_CLOCK = True
 XFAIL = None
 
 
@@ -37,18 +38,22 @@ def run(s):
     s.ok("write", "dev.fire", "0")
     s.sleep(1.0)
     st = s.call("mission", "tough", "throw")
+    # Turbo3 2026-12-23: the DLL's own count of the cases it made. The door's unit_spawned events miss a case that gets the
+    # address of one freed since the door's last scan (91 events for 100 cases and 100 shots; 25 of 28 here, 3 trains), so
+    # the events only give the times: first to last case, over the shots between them
     ev = [e for e in s.events(seq, "unit_spawned") if e.get("class") == "uOm8201"]
     t = [e.get("gt", e["t"]) for e in ev]
-    g = [b - a for a, b in zip(t, t[1:])]
-    mean = sum(g) / len(g) if g else -1
+    n = int((st.get("cases_made") or 0) - (st0.get("cases_made") or 0))
+    mean = (t[-1] - t[0]) / (n - 1) if len(t) > 1 and n > 1 else -1
     units = st.get("mg_gap_units") or 0
     shots = (st.get("mg_shots") or 0) - (st0.get("mg_shots") or 0)
-    s.number("cases_3s", len(t))
+    s.number("cases_3s", n)
+    s.number("case_events", len(t))
     s.number("shots", shots)
     s.number("mean_gap_s", mean, "s")
     s.number("gap_units", units)
-    s.check("3 s of fire: >= 20 cases (LP1 28 in 3.00 s held)", len(t) >= 20, n=len(t))
-    s.check("one case per shot (LP1)", shots > 0 and abs(len(t) - shots) <= 2, cases=len(t), shots=shots)
+    s.check("3 s of fire: >= 20 cases (LP1 28 in 3.00 s held)", n >= 20, n=n)
+    s.check("one case per shot (LP1)", shots > 0 and abs(n - shots) <= 2, cases=n, shots=shots)
     s.check("the gun's gap: 3.1..3.45 time units (LP1 3.27 = 0.109 s; LP2 4.0 = 0.133 s)", 3.1 <= units <= 3.45,
             units=round(units, 3), s=round(units / 30.0, 4))
     s.check("cases 0.10..0.12 game s apart (LP1 0.109; LP2 0.133)", 0.10 <= mean <= 0.12, mean=round(mean, 4))

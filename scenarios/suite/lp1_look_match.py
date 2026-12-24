@@ -11,6 +11,12 @@ the fit's matched free-camera views (HUD and partners off), screenshot, masked m
   limits the run to those stages):
   - per view: the same share against the half-filter prediction; per zone: mean luma within 5 % of the full filter's
     (brightness kept).
+  Turbo3 2026-12-24: the fits of 2026-11-07 (s102, s105, s106, s121, s123, s124) predict the picture at a FIXED exposure and
+  without our weather around the player (11-24). Since 11-29 these stages also run LP1's auto exposure at half strength
+  (lp1_look.py ADAPT_STRENGTH_DEFAULT), which darkens bright views and brightens dark ones: 24 of s102's 33 views "missed" a
+  prediction that never described them. Under its own conditions (door `interior adapt off`, `fx off`) s102's town
+  start is within 5 levels of it (48 / 47, 46 / 44, 64 / 64). The predictions are checked that way, with the same limits;
+  the zone means against LP1 use the picture the player sees.
 And [LP1Look] LP1Filter=0 gives back the exposure and curves of the 2026-11-06 look (status: look_active 0)."""
 import json, os, sys
 NAME = "LP1 look matches real LP1 (matched views, s223 / s104 / s111 ...)"
@@ -103,12 +109,19 @@ def run(s):
                 s.call("mission", "kill", g, "hard")
             s.sleep(4.0)
         full = shoot(s, I, ref)
+        fixed = not own and "fixed exposure" in fit.get("note", "") and bool(stt.get("adapt"))
+        seen = full
+        if fixed:   # the prediction's own exposure, for the predictions and the half filter below
+            s.ok("interior", "adapt", "off"); s.cleanups.append(lambda: s.call("interior", "adapt", "ini"))
+            s.ok("fx", "off"); s.cleanups.append(lambda: s.call("fx", "on")); s.sleep(2.0)
+            full = shoot(s, I, ref)
         zone = {}
         bad, off1 = [], []
         for v, r in sorted(ref.items()):
             m = full[v]
             if abs(m["luma"] - r["pred_luma"]) > max(PV_ABS, PV_REL * r["pred_luma"]):
                 bad.append("%s %.0f/%.0f" % (v, m["luma"], r["pred_luma"]))
+            m = seen[v]
             if own:
                 d1 = m["luma"] - r["luma"]
                 lim, row = KNOWN_OFF.get(st, {}).get(v, (max(PV_ABS, PV_REL * r["luma"]), None))
@@ -156,6 +169,8 @@ def run(s):
             hm, fm = sum(h) / len(h), sum(f) / len(f)
             s.check("%s %s half: brightness kept (%.1f vs full %.1f)" % (st, zn, hm, fm), abs(hm - fm) <= 0.05 * fm,
                     half=round(hm, 1), full=round(fm, 1))
+        if fixed:
+            s.ok("interior", "adapt", "ini"); s.ok("fx", "on")
     # the switch
     s.ini("LP1Look.LP1Filter", 0); s.ok("interior", "reload"); s.sleep(1.0)
     off = s.ok("interior")
