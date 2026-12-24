@@ -129,7 +129,7 @@ void DrawLp1Window(const std::string& text, int speaker, const std::string& key)
     float W = io.DisplaySize.x, H = io.DisplaySize.y;
     float cw = H * 16.f / 9.f;
     if (cw > W) cw = W;
-    float k0 = cw / 1280.f, z = RadioScale(), ox = (W - cw) * 0.5f, oy = (H - cw * 9.f / 16.f) * 0.5f;
+    float k0 = cw / 1280.f, z = RadioScale() * ui::HudGroupScale(ui::HgRadio), ox = (W - cw) * 0.5f, oy = (H - cw * 9.f / 16.f) * 0.5f;
     float k = k0 * z, ay = 676.f;   // sizes; the point (640, ay) stays where LP1 has it: the window's bottom edge
     auto P = [&](float x, float y) {
         return ImVec2(floorf(ox + 640.f * k0 + (x - 640.f) * k + 0.5f), floorf(oy + ay * k0 + (y - ay) * k + 0.5f));
@@ -184,12 +184,15 @@ void DrawLp1Window(const std::string& text, int speaker, const std::string& key)
 
 void Lp1RadioDraw(const std::string& text, int speaker, const std::string& key) {
     if (text.empty()) return;
+    // HudScale2 2026-12-24: the radio follows the HUD size (HudScale x Radio and messages; 100 % = as before), its text
+    // from the built font nearest above the size
+    ui::TextScaleScope textScale(ui::HudGroupScale(ui::HgRadio));
     if (Lp1Look()) { DrawLp1Window(text, speaker, key); return; }
     ImGuiIO& io = ImGui::GetIO();
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     ImFont* font = ImGui::GetFont();
     float W = io.DisplaySize.x, H = io.DisplaySize.y;
-    float scale = H / 1080.f;
+    float scale = H / 1080.f * ui::HudGroupScale(ui::HgRadio);
     const ImU32 orange = ui::col::Orange, ice = ui::col::RadioIce, steel = ui::col::RadioSteel;  // theme tokens (MenuTheme2)
     ImFont* body = ui::GetFont(ui::Font::Body);
     ImFont* small = ui::GetFont(ui::Font::Small);

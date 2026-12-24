@@ -98,6 +98,22 @@ float FontSize(Font f);
 // text helpers on a draw list; return the advance width
 float Text(ImDrawList* dl, Font f, ImVec2 pos, ImU32 c, const char* s, float tracking = 0.f);
 float TextWidth(Font f, const char* s, float tracking = 0.f);
+// HudScale2 2026-12-24: text size factor for the HUD (1 = the fonts as built). FontSize / GetFont / Text / TextWidth
+// follow it; GetFont then hands out the built font nearest above the size, so scaled text stays sharp.
+void SetTextScale(float k);
+float TextScale();
+struct TextScaleScope {
+    float old;
+    explicit TextScaleScope(float k) : old(TextScale()) { SetTextScale(k); }
+    ~TextScaleScope() { SetTextScale(old); }
+};
+// HUD groups: each has its own size ([UI] HudSize<Name>, percent, 100 = today) on top of [UI] HudScale.
+enum HudGroup { HgVitals, HgWeapon, HgRadar, HgReticle, HgRadio, HgNames, HgCount };
+float HudGroupScale(int g);        // HudScale x the group's size
+const wchar_t* HudGroupKey(int g); // its LPC.ini key: [UI] HudSizeVitals / Weapon / Radar / Reticle / Radio / Names
+// the HUD drawn with sample values at screen size W x H, shrunk into a..b; hl = a group to frame (-1 none) (ui_hud.cpp)
+void HudPreview(ImDrawList* dl, ImVec2 a, ImVec2 b, float W, float H, float dt, int hl);
+void SetHudText(bool on);          // the HUD draws now (its text keeps Bahnschrift, also in a menu's preview)
 void Panel(ImDrawList* dl, ImVec2 a, ImVec2 b, float alpha);           // floating steel panel
 void AccentLine(ImDrawList* dl, ImVec2 a, float w, float alpha);        // orange line under headings
 float Approach(float cur, float target, float speed, float dt);         // exponential ease for transitions

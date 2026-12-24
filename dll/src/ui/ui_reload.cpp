@@ -18,7 +18,8 @@ void ReloadBarFrame(ImDrawList* dl, float W, float H, float dt) {
     bool show = s.activeReload && s.arShow;
     alpha = Approach(alpha, show ? 1.f : 0.f, show ? 18.f : 8.f, dt);
     if (alpha < 0.01f) return;
-    float u = H / 1080.f;
+    float u = H / 1080.f * HudGroupScale(HgReticle);   // HudScale2 2026-12-24: with the reticle's size
+    TextScaleScope textScale(HudGroupScale(HgReticle));
     float w = floorf(150.f * u), h = floorf(7.f * u);
     if (h < 4.f) h = 4.f;
     float x0 = floorf(W * 0.5f - w * 0.5f), y0 = floorf(H * 0.5f + 58.f * u);

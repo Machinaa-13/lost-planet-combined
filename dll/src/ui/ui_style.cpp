@@ -8,6 +8,28 @@ namespace ui {
 
 static ImFont* g_fonts[4];
 static float g_sizes[4];
+// HudScale2 2026-12-24: extra Bahnschrift sizes for scaled HUD text (built with the others, at start) and the factor
+static ImFont* g_big[3];
+static float g_bigSize[3];
+static float g_textScale = 1.f;
+void SetTextScale(float k) { g_textScale = k > 0.f ? k : 1.f; }
+float TextScale() { return g_textScale; }
+// the built font for drawing f at the current text scale: the smallest one at least that size (drawn smaller: sharp),
+// else the biggest; 1 = f's own font, untouched
+static ImFont* Scaled(Font f, ImFont* own) {
+    if (g_textScale == 1.f || !g_fonts[(int)f]) return own;
+    float want = g_sizes[(int)f] * g_textScale - 0.5f;
+    ImFont* best = nullptr; float bestSize = 0.f;
+    ImFont* biggest = nullptr; float bigSize = 0.f;
+    auto see = [&](ImFont* fo, float sz) {
+        if (!fo) return;
+        if (sz >= want && (!best || sz < bestSize)) best = fo, bestSize = sz;
+        if (sz > bigSize) biggest = fo, bigSize = sz;
+    };
+    for (int i = 0; i < 4; i++) see(g_fonts[i], g_sizes[i]);
+    for (int i = 0; i < 3; i++) see(g_big[i], g_bigSize[i]);
+    return best ? best : biggest ? biggest : own;
+}
 
 ImU32 Alpha(ImU32 c, float a) {
     if (a >= 1.f) return c;
@@ -16,15 +38,17 @@ ImU32 Alpha(ImU32 c, float a) {
     return (c & ~IM_COL32_A_MASK) | (al << IM_COL32_A_SHIFT);
 }
 
-ImFont* GetFont(Font f) { return g_fonts[(int)f] ? g_fonts[(int)f] : ImGui::GetFont(); }
+ImFont* GetFont(Font f) { return Scaled(f, g_fonts[(int)f] ? g_fonts[(int)f] : ImGui::GetFont()); }
 // MenuTheme2: Text / TextWidth draw titles and big items in the Lost Planet theme's display faces (menus only, never
 // the HUD). Those glyphs live in their own texture: Text pushes it around the draw. Direct AddText users keep Bahnschrift.
+static bool g_hudText;   // HudScale2: the HUD draws (also its preview inside a menu): never the menu display faces
+void SetHudText(bool on) { g_hudText = on; }
 static ImFont* DrawFont(Font f) {
-    if (ThemeLp())
+    if (ThemeLp() && !g_hudText)
         if (ImFont* d = LpDisplayFont(f)) return d;
     return GetFont(f);
 }
-float FontSize(Font f) { return g_sizes[(int)f] > 0.f ? g_sizes[(int)f] : ImGui::GetFontSize(); }
+float FontSize(Font f) { return (g_sizes[(int)f] > 0.f ? g_sizes[(int)f] : ImGui::GetFontSize()) * g_textScale; }
 
 float TextWidth(Font f, const char* s, float tracking) {
     ImFont* font = DrawFont(f);
@@ -168,6 +192,19 @@ void UiAddFonts(float screenH) {
             g_fonts[i] = io.Fonts->AddFontDefault(&fc);
         }
     }
-    Log("ui: fonts %s at %.0f / %.0f / %.0f / %.0f px", face.empty() ? "(built-in)" : face.c_str(), g_sizes[0],
-        g_sizes[1], g_sizes[2], g_sizes[3]);
+    // HudScale2 2026-12-24: three bigger sizes for scaled HUD text (HUD size up to 2.5 x 2 per group): 1.5 / 2.2 / 3.2 x
+    // the title, at most 160 px, no oversampling (the atlas stays small)
+    if (!face.empty()) {
+        const float k[3] = {1.5f, 2.2f, 3.2f};
+        for (int i = 0; i < 3; i++) {
+            g_bigSize[i] = floorf(fminf(160.f, g_sizes[0] * k[i]));
+            if (i && g_bigSize[i] <= g_bigSize[i - 1]) { g_bigSize[i] = 0.f; continue; }
+            ImFontConfig fc;
+            fc.OversampleH = 1;
+            fc.PixelSnapH = true;
+            g_big[i] = io.Fonts->AddFontFromFileTTF(face.c_str(), g_bigSize[i], &fc, io.Fonts->GetGlyphRangesDefault());
+        }
+    }
+    Log("ui: fonts %s at %.0f / %.0f / %.0f / %.0f px (HUD sizes %.0f / %.0f / %.0f)", face.empty() ? "(built-in)" : face.c_str(),
+        g_sizes[0], g_sizes[1], g_sizes[2], g_sizes[3], g_bigSize[0], g_bigSize[1], g_bigSize[2]);
 }

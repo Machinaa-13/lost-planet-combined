@@ -1401,10 +1401,13 @@ void IngameHintFrame(ImDrawList* dl, float W, float H, float dt) {
     { std::lock_guard<std::mutex> l(g_hintLock); h = g_hintCur; }
     float a = fminf(1.f, shown * 4.f) * fminf(1.f, g_hintT * 2.f);
     if (a <= 0.f) return;
-    float band = (W - H * 16.f / 9.f) * 0.5f, cw = H * 0.5f;
+    // HudScale2 2026-12-24: the card follows the HUD size (HudScale x Radio and messages): its width, padding and text
+    float k = HudGroupScale(HgRadio);
+    TextScaleScope textScale(k);
+    float band = (W - H * 16.f / 9.f) * 0.5f, cw = H * 0.5f * k;
     float x = band >= cw + H * 0.08f ? band - cw - H * 0.04f : H * 0.05f;  // 32:9: in the left band, near the middle
     x -= (1.f - fminf(1.f, shown * 5.f)) * H * 0.03f;
-    float y = H * 0.30f, pad = H * 0.02f, w = cw - pad * 2.f;
+    float y = H * 0.30f, pad = H * 0.02f * k, w = cw - pad * 2.f;
     bool kb = KeyboardGlyphs();
     // measure: header + title + up to 3 body lines + footer
     float th = FontSize(Font::Small) * 1.6f + FontSize(Font::Body) * 1.35f;
