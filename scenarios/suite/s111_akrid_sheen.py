@@ -4,13 +4,19 @@ r"""Lumen12 2026-12-02 (s111-VI23): our Akrid on LP1 stages lit like LP1's, not 
   env 0.4: no specular, no reflection) is left in memory (2; 4 without the table; read-only scans of the copy's
   process) and LPC.log shows the units' ak01 redirected to lpc\akrid\spec\ak01. (LP1's neutral cube: a number only;
   LP2 doesn't bind it for these materials, Lumen18 2026-12-04.)
-- env_mod's lights: a specular-only 0x2000 sun (uLight +0x2C = -1: b 0) with LP1's s111 attr-8 sun colour x 0.5 / 2
-  (1.25, 0.99, 0.75) (by ratio: lp1_shadowlights dims it near the shadow lights), OBJ_Light diffuse only (+0x2C = 1: b 2), and no light left in LP2's human rig group 0x12000.
+- env_mod's lights: LP1's s111 attr-8 sun as a per-pixel 0x2000 sun, mostly specular (uLight +0x24 bit 8, +0x2C about
+  -0.9), in LP1's colour (by ratio: lp1_shadowlights dims it near the shadow lights); OBJ_Light soft only (+0x24 bit 2
+  without bit 8, so no gloss); no light left in LP2's human rig group 0x12000. (Doors1 2026-12-22: LP1's own values;
+  before, the same two lights were written as +0x2C = -1 with colour x 0.25 and +0x2C = 1.)
 Data: lp1_akspec.py (train --data), env_mod.py --stage s111 --area aArea_1_08 (manual)."""
 import ctypes
 import ctypes.wintypes as W
 import os
 import struct
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _akmask  # noqa: E402
 
 NAME = "s111 Akrid with LP1's sheen (LP1 material words + specular sun)"
 NEEDS = "lp1 111"
@@ -61,6 +67,8 @@ def _f(s, addr):
 
 
 def run(s):
+    bad, mean = _akmask.bad_masks(_akmask.lpc_of(s))     # Hive10 2026-12-23: the light checks below pass without the masks
+    s.check("LP1's specular masks are on the %d Akrid models where LP2's are white" % len(_akmask.MASKED), not bad, bad=bad, mean=mean)
     s.call("cheat", "god", "on")
     s.call("cheat", "notarget", "on")
     s.cleanups.append(lambda: s.call("cheat", "god", "off"))
@@ -120,13 +128,14 @@ def run(s):
         c = [_f(s, a + 0x40 + 4 * i) for i in range(3)]
         if g == 0x12000:
             rig += 1
-        # colour: LP1's (5.0, 3.96, 3.0) x 0.5 / 2 = (1.25, 0.99, 0.75), x lp1_shadowlights' dim at run time: by ratio
-        if g == 0x2000 and b is not None and abs(b + 1.0) < 1e-3 and None not in c and c[2] > 0.05 and \
+        at = s.read("@0x%08X:u32" % (a + 0x24)) or 0
+        # colour: LP1's (5.0, 3.96, 3.0), x lp1_shadowlights' dim at run time: by ratio
+        if g == 0x2000 and at & 8 and b is not None and b < -0.85 and None not in c and c[2] > 0.05 and \
                 c[0] > 0.3 and abs(c[0] / c[2] - 5.0 / 3.0) < 0.1:
             spec += 1
-        if g == 0x2000 and b is not None and abs(b - 1.0) < 1e-3:
+        if g == 0x2000 and at & 0xA == 2:
             diff += 1
     s.number("spec_suns", spec)
-    s.check("a specular-only 0x2000 sun with LP1's attr-8 colour (OBJ_LightSpec)", spec >= 1, lights=len(us))
-    s.check("OBJ_Light is diffuse only (b 2)", diff >= 1)
+    s.check("a mostly specular 0x2000 sun with LP1's attr-8 colour (OBJ_LightSpec)", spec >= 1, lights=len(us))
+    s.check("OBJ_Light is soft only (mAttr 2, no gloss)", diff >= 1)
     s.check("no light left in LP2's human rig group 0x12000 (moved to 0x10000)", rig == 0, rig=rig)

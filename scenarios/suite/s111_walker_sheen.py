@@ -2,11 +2,16 @@ r"""Hive8 2026-12-22 (s111-VI23): the hive's walkers (uAk0B) are not chrome. LP2
 LP1's is 76 of 255; lp1_akspec.py gave it LP1's sheen words over the white mask, so the sheen was ~3x LP1's.
 Measured on live walkers, each in one paused frame: as it is, with its sheen off (fresnel bias 1 on its own materials) and
 not drawn at all (env power 0), which shows which pixels are the walker. Number: the share of its brightness that is sheen.
+The picture alone doesn't notice a missing mask (0.60 without it, Doors1 2026-12-22): _akmask looks at the files (Hive10).
 Data: python lp1-port/lp1_akspec.py."""
 import os
+import sys
 import time
 
 import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _akmask  # noqa: E402
 
 NAME = "s111 live walkers: grey-brown shells, not chrome"
 NEEDS = "lp1 111"
@@ -24,7 +29,7 @@ def _grey(s):
             im = Image.open(a["file"])
             im.load()
             break
-        except (OSError, KeyError):
+        except (OSError, KeyError, SyntaxError):     # SyntaxError: PIL on a half-written PNG
             continue
     else:
         return None
@@ -38,6 +43,8 @@ def _grey(s):
 
 
 def run(s):
+    bad, mean = _akmask.bad_masks(_akmask.lpc_of(s), ("ak0b",))
+    s.check("the walkers' model has LP1's specular mask, not LP2's white one", not bad, bad=bad, mean=mean)
     for k in ("god", "notarget"):
         s.call("cheat", k, "on")
         s.cleanups.append(lambda k=k: s.call("cheat", k, "off"))
@@ -53,6 +60,12 @@ def run(s):
         s.sleep(2.0)
     s.number("live_walkers", len(alive))
     s.check("live walkers on the bridge", len(alive) > 0)
+    paths = set()
+    for u in alive:      # mpModel +0xE0, the resource's path at +4
+        r = s.read("@0x%08X:u32" % (int(u["addr"], 16) + 0xE0)) or 0
+        t = b"".join(int(s.read("@0x%08X:u32" % (r + 4 + 4 * k)) or 0).to_bytes(4, "little") for k in range(8)) if r else b""
+        paths.add(t.split(b"\0")[0].decode("latin1").lower())
+    s.check("they are drawn from that model", bool(paths) and all("ak0b" in p and "spec" in p for p in paths), paths=sorted(paths))
     s.call("write", "shot.hideHud", "1"); s.call("write", "shot.hideParty", "1")
     s.call("freecam", "on")
     shares = []
