@@ -37,7 +37,8 @@ bool Lp1MissionFireNow(const std::string& zone, std::string* what, std::string* 
 bool Lp1MissionFlagNow(int kind, int no, int ctrl, unsigned* oldWord, unsigned* newWord, std::string* why);
 bool Lp1MissionWordNow(int kind, unsigned value, unsigned* oldWord, std::string* why);   // whole word
 bool Lp1MissionReloadNow(std::string* what, std::string* why);   // re-read mission.json (flags kept)
-bool Lp1MissionDieNow(std::string* why);                    // your character's life to 0 (test deaths)
+bool Lp1MissionDieNow(std::string* why);
+int Lp1MissionRespawns();                                    // Roar7: LP2 respawns seen (dead -> alive on the same load; lp1_loadout.cpp)                    // your character's life to 0 (test deaths)
 bool Lp1MissionRestartNow(std::string* why);                // back to the last checkpoint (flag snapshot + warp)
 double Lp1MissionLoadedAt();                                 // Continue 2026-11-25: when the current stage loaded (0 = none): a new load = a new value
 int Lp1MissionLoadKind();        // Loadout1 2026-12-08: the current stage's load: 1 mission start, 2 arrival from another stage of the mission, 3 retry (checkpoint restart / reload), 4 other; 0 none
@@ -76,4 +77,5 @@ float Lp1RadioPageScale();                                   // Sound 2026-11-24
 bool Lp1PostAsleep(const void* unit);                         // Doors 2026-11-25 (lp1_postgate.cpp): an object of an unwoken group (LP1 hasn't made it)
 std::string Lp1MissionStage();                               // "s223" while a stage's mission data is loaded, else ""
 int Lp1MissionNumber();                                      // LP1 mission number of the loaded stage (-1 = none)
+std::string Lp1MissionNextStage();                           // Roar6 2026-12-23: the next mission's first stage when this is its mission's last stage, else ""
 void* Lp1MissionPlayer();                                    // the unit the camera follows (your character), or nullptr

@@ -39,6 +39,7 @@
 #include <cstring>
 #include <mutex>
 #include <atomic>
+#include "../dev/construct_profile.h"   // Forge9m 2026-12-22: no LP1 drain in Construct's EMPTY profile
 
 #pragma intrinsic(_ReturnAddress)
 
@@ -85,6 +86,10 @@ DWORD g_rulesPoll;
 std::string g_pushed = "-";   // what we last gave xlive to publish ("-" = nothing yet)
 std::string g_hostText;          // the host's rules (guest only)
 bool g_guest;
+// Roar7 2026-12-23: +1 whenever what HostRule() answers can have changed (the host's rules, guest or not, our own
+// [Rules]); readers that cache a rule (lp1_loadout.cpp ReadRule) re-read on a new number instead of waiting out their own timer
+std::atomic<unsigned> g_rulesGen{1};
+std::string g_genMine = "-";
 TengMode g_mode = TengMode::Normal;
 bool g_modeHost;
 TengMode g_logged = (TengMode)-1;
@@ -129,7 +134,27 @@ void PollRules() {   // at most once a second; game thread or UI thread
     static char in[16384];
     DWORD n = GetEnvironmentVariableA("LPC_HOST_RULES_IN", in, sizeof(in));
     if (n >= 3 && n < sizeof(in) && !strncmp(in, "v1\n", 3)) { guest = true; text.assign(in + 3, n - 3); }
-    if (guest != g_guest) Log("teng: host rules %s", guest ? "from the session host (co-op guest)" : "from LPC.ini (offline / host)");
+    // Roar7 2026-12-23, test only: [LP1Test] GuestRules = the "host's" rules as "Key=Value|Key=Value": this copy reads
+    // HostRule() as a co-op guest would (its own [Rules] ignored), for one-copy tests of what a guest gets. Empty = off.
+    // A real session's rules (above) win.
+    static bool fakeGuest;
+    bool fake = false;
+    if (!guest) {
+        wchar_t fw[4096];
+        GetPrivateProfileStringW(L"LP1Test", L"GuestRules", L"", fw, 4096, g_ini.c_str());
+        if (fw[0]) {
+            guest = fake = true;
+            text = Narrow(fw);
+            for (char& c : text) if (c == '|') c = '\n';
+            text += "\n";
+        }
+    }
+    if (guest != g_guest || fake != fakeGuest)
+        Log("teng: host rules %s", fake ? "from [LP1Test] GuestRules (test: read as a co-op guest)"
+                                   : guest ? "from the session host (co-op guest)" : "from LPC.ini (offline / host)");
+    if (guest != g_guest || text != g_hostText || mine != g_genMine) g_rulesGen++;   // Roar7 2026-12-23
+    g_genMine = mine;
+    fakeGuest = fake;
     g_guest = guest;
     g_hostText = text;
     // the mode
@@ -382,12 +407,17 @@ const char* TengModeName(TengMode m) {
 }
 TengMode TengModeNow() {
     PollRules();
+    if (g_mode == TengMode::Lp1Drain && CProfileEmptyNow()) return TengMode::Normal;   // Forge9m 2026-12-22: Construct EMPTY: LP1 drain held
     return g_mode;
 }
 bool TengModeFromHost() { PollRules(); return g_modeHost; }
+unsigned HostRulesGen() { PollRules(); return g_rulesGen; }   // Roar7 2026-12-23
 
 std::string HostRule(const char* key, bool* fromHost) {
     std::lock_guard<std::recursive_mutex> l(g_rulesLock);
+    // Roar7 2026-12-23: the channel polled here too (at most once a second), not only by the T-ENG code: a guest's
+    // copy of the host's rules was as fresh as the last energy update or door read that happened to poll it
+    PollRules();
     if (fromHost) *fromHost = g_guest;
     if (!g_guest) return LocalRule(key);
     size_t kl = strlen(key), pos = 0;   // the host's "Key=Value\n" lines; a key the host lacks = its default ("")

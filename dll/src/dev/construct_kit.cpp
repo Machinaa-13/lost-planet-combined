@@ -11,6 +11,15 @@
 //   = vtable +0x30. A scenery uScr draws only at the origin: the model is written in world space per placed piece.
 //   getResource 0x0049FE10 (g_sPlanetResource 0x018D0CCC; rModel DTI 0x018E16D0, rTexture DTI 0x018E16B0),
 //   releaseResource 0x0049E4A0. Textures first: the model asks for them cache-only.
+// Forge10 (2026-12-23), the solid look ([Construct] KitLook=1, default): that scenery copy is NOT in the depth buffer
+// (effects, characters, other scenery and the post fog draw over it: the pale, see-through walls in s104's haze) and
+// stage lights don't reach it (lightmap only), nor does it cast a shadow (trans mode 0x08 and mesh mask 0x0008 tried
+// on uScr and on uActorModel: nothing). So each piece is a plain uPlanetModel (DTI 0x01855604, newInstance 0x008C2000,
+// as lp1_crumble_live.cpp's break pieces) showing <piece>_<style>.mod, an object model in model space (one joint,
+// vertex 0x01CB8011, Om8250's lit material, mesh mask 0xFFFF): pos +0x30, quaternion +0x40, scale +0x50, light group
+// +0x14C / attr +0x150 copied from the stage's own objects on line 26 (else 0x2000 / 6), setModel = vtable +0x44, line
+// 26, then mTransMode +0x08 |= 0x08 (casts a shadow; without it none). It is lit per pixel by the stage, casts a shadow
+// and hides what is behind it. KitLook=0: the old scenery copy.
 #include "../lpc.h"
 #include "construct_kit.h"
 #include "construct_rot.h"
@@ -52,6 +61,7 @@ void* Slot(void* o, int off) { void* v = nullptr; if (!Rd(o, &v) || !v) return n
 
 struct Piece {
     KitPieceInfo info;
+    std::map<std::string, std::string> looks;   // Forge10: style -> object model path (kit.txt 'look' lines)
     unsigned vb = 0, vcount = 0, stride = 0, box = 0, group = 0;
     std::vector<u8> mod;   // model-space template (read once)
     void* colRes = nullptr; // our reference on its rCollision: loadCollisionSlot asks through sPlanetResource slot 11,
@@ -60,6 +70,10 @@ struct Piece {
 std::vector<KitPieceInfo> g_infos;
 std::map<std::string, Piece> g_pieces;
 std::vector<std::string> g_texs;
+std::vector<KitStyle> g_styles;                  // Forge10
+std::map<std::string, void*> g_lookRes;          // Forge10: object model path -> our rModel reference (session)
+std::vector<void*> g_texHeld;                    // Forge10: our references on the kit's textures (session)
+constexpr int kObjLine = 26;                     // the line LP2's objects (uOm...) move on
 unsigned g_seq;
 __declspec(align(16)) u8 g_owner[0x400];   // loadCollisionSlot's owner: only tested for non-zero (asm)
 
@@ -151,6 +165,39 @@ u8* NewScr(void* model, std::string* why) {
         return u;
     } __except (Lp2LockFault(GetExceptionCode(), snap, "construct_kit.cpp:NewScr")) { *why = "creating the uScr faulted (caught)"; return nullptr; }
 }
+// Forge10: the light group / attr the stage's own objects use (line 26); LP1 stages and LP2 chapters differ
+void ObjLight(uint32_t* group, uint32_t* attr) {
+    *group = 0x2000; *attr = 6;   // LP2's objects on LP1 stages (uOm7115 / uOm7119 / uOm7100; lp1_crumble_live.cpp)
+    u8* su = Ptr(kPlanetUnit);
+    u8* u = nullptr;
+    if (!su || !Rd(su + 0x20 + kObjLine * 0x18 + 0xC, &u)) return;
+    std::map<uint64_t, int> seen;
+    for (int n = 0; u && n < 2000; n++) {
+        uint32_t g = 0, a = 0;
+        if (Rd(u + 0x14C, &g) && Rd(u + 0x150, &a) && g > 1) seen[((uint64_t)g << 32) | a]++;
+        if (!Rd(u + 0xC, &u)) break;
+    }
+    int best = 0;
+    for (auto& kv : seen) if (kv.second > best) { best = kv.second; *group = (uint32_t)(kv.first >> 32); *attr = (uint32_t)kv.first; }
+}
+u8* NewObj(void* model, const float pos[3], const ConRot& R, std::string* why) {
+    uint32_t group, attr;
+    ObjLight(&group, &attr);
+    __declspec(align(16)) float p[4] = {pos[0], pos[1], pos[2], 0.f}, q[4], s[4] = {1.f, 1.f, 1.f, 0.f};
+    R.quat(q);
+    Lp2LockSnap snap;
+    __try {
+        u8* u = (u8*)((NewInstance_t)0x008C2000)((void*)0x01855604, nullptr);
+        if (!u) { *why = "uPlanetModel newInstance returned null"; return nullptr; }
+        memcpy(u + 0x30, p, 16); memcpy(u + 0x40, q, 16); memcpy(u + 0x50, s, 16);
+        *(uint32_t*)(u + 0x14C) = group; *(uint32_t*)(u + 0x150) = attr;
+        ((SetModel_t)Slot(u, 0x44))(u, nullptr, model);
+        u8* su = Ptr(kPlanetUnit);
+        if (!su || !((AddUnit_t)0x004A1900)(su, nullptr, kObjLine, u)) { *why = "addUnitToLine failed"; return nullptr; }
+        *(uint32_t*)(u + 0x08) |= 0x08;   // cUnit mTransMode: 0x08 casts a shadow (a new one has 0x27; the stage's objects 0x210D)
+        return u;
+    } __except (Lp2LockFault(GetExceptionCode(), snap, "construct_kit.cpp:NewObj")) { *why = "creating the uPlanetModel faulted (caught)"; return nullptr; }
+}
 bool KillUnit(u8* u) {
     Lp2LockSnap snap;
     __try { ((VoidV_t)Slot(u, 0x30))(u, nullptr); return true; }
@@ -235,6 +282,12 @@ bool KitLoad(std::string* why) {
     for (auto& kv : g_pieces) if (kv.second.colRes) Release(kv.second.colRes);
     g_pieces.clear();
     g_texs.clear();
+    g_styles.clear();
+    for (auto& kv : g_lookRes) if (kv.second) Release(kv.second);
+    g_lookRes.clear();
+    for (void* r : g_texHeld) Release(r);
+    g_texHeld.clear();
+    std::vector<std::pair<std::string, std::pair<std::string, std::string>>> looks;
     std::string all(txt.begin(), txt.end());
     size_t at = 0;
     while (at < all.size()) {
@@ -243,6 +296,17 @@ bool KitLoad(std::string* why) {
         at = e == std::string::npos ? all.size() : e + 1;
         while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
         if (line.rfind("tex ", 0) == 0) { g_texs.push_back(line.substr(4)); continue; }
+        if (line.rfind("style ", 0) == 0) {   // Forge10: style <id> <label>
+            size_t sp = line.find(' ', 6);
+            if (sp != std::string::npos) g_styles.push_back({line.substr(6, sp - 6), line.substr(sp + 1)});
+            continue;
+        }
+        if (line.rfind("look ", 0) == 0) {    // Forge10: look <piece> <style> <model path>
+            char pc[64] = {}, st[32] = {}, path[192] = {};
+            if (sscanf_s(line.c_str() + 5, "%63s %31s %191s", pc, (unsigned)sizeof(pc), st, (unsigned)sizeof(st), path, (unsigned)sizeof(path)) == 3)
+                looks.push_back({pc, {st, path}});
+            continue;
+        }
         if (line.rfind("piece ", 0) != 0) continue;
         char name[64] = {}, kind[32] = {};
         Piece p;
@@ -261,12 +325,34 @@ bool KitLoad(std::string* why) {
         g_infos.push_back(p.info);
         g_pieces[p.info.name] = std::move(p);
     }
-    Log("construct kit: %zu pieces, %zu textures (lpc\\construct\\kit)", g_infos.size(), g_texs.size());
+    int nl = 0;
+    for (auto& l : looks) {
+        auto it = g_pieces.find(l.first);
+        if (it == g_pieces.end() || GetFileAttributesW(Native(l.second.second + ".mod").c_str()) == INVALID_FILE_ATTRIBUTES) continue;
+        it->second.looks[l.second.first] = l.second.second;
+        nl++;
+    }
+    for (auto& i : g_infos) {   // the default style: the piece's kind, if it has that look
+        auto& lk = g_pieces[i.name].looks;
+        i.style = lk.count(i.kind) ? i.kind : lk.empty() ? std::string() : lk.begin()->first;
+        g_pieces[i.name].info.style = i.style;
+    }
+    Log("construct kit: %zu pieces, %zu textures, %zu styles, %d object looks (lpc\\construct\\kit)", g_infos.size(), g_texs.size(), g_styles.size(), nl);
     if (g_infos.empty() && why) *why = "kit.txt lists no usable piece";
     return !g_infos.empty();
 }
 
 const std::vector<KitPieceInfo>& KitPieces() { return g_infos; }
+const std::vector<KitStyle>& KitStyles() { return g_styles; }
+bool g_kitLook = true;   // Forge10: [Construct] KitLook (1 the lit object look, 0 the old scenery copy); door construct kitlook
+bool KitObjectLook() { return g_kitLook; }
+void KitSetObjectLook(bool on) { g_kitLook = on; }
+std::string KitStyleFor(const std::string& piece, const std::string& style) {
+    auto it = g_pieces.find(piece);
+    if (it == g_pieces.end()) return style;
+    if (!style.empty() && it->second.looks.count(style)) return style;
+    return it->second.info.style;
+}
 const KitPieceInfo* KitFind(const std::string& name) {
     auto it = g_pieces.find(name);
     return it == g_pieces.end() ? nullptr : &it->second.info;
@@ -284,7 +370,8 @@ void KitCleanFiles() {
     if (n) Log("construct kit: %d old live models deleted", n);
 }
 
-bool KitPlace(const std::string& name, const float pos[3], float yawDeg, KitPlaced* out, std::string* why, float pitchDeg, float rollDeg) {
+bool KitPlace(const std::string& name, const float pos[3], float yawDeg, KitPlaced* out, std::string* why, float pitchDeg, float rollDeg,
+              const std::string& style) {
     ConRot R(yawDeg, pitchDeg, rollDeg);
     auto it = g_pieces.find(name);
     if (it == g_pieces.end()) { *why = "no kit piece '" + name + "'"; return false; }
@@ -298,6 +385,19 @@ bool KitPlace(const std::string& name, const float pos[3], float yawDeg, KitPlac
     if (!PlaceCol(id, pos, R)) { DropCol(id); *why = "placing the collision faulted (caught)"; return false; }
     out->col = id;
     out->exits = AreaExitCount();
+    // Forge10: the look as a lit object (its own position and rotation; one model per piece and style, shared)
+    std::string st = KitStyleFor(name, style);
+    auto lk = p.looks.find(st);
+    if (g_kitLook && lk != p.looks.end()) {
+        if (g_texHeld.empty()) for (auto& t : g_texs) if (void* r = GetRes(kTexDti, t.c_str())) g_texHeld.push_back(r);
+        void*& model = g_lookRes[lk->second];
+        if (!model) model = GetRes(kModelDti, lk->second.c_str());
+        std::string w;
+        u8* u = model ? NewObj(model, pos, R, &w) : nullptr;
+        if (!u) { *why = model ? w : "model " + lk->second + " didn't load"; Log("construct kit: %s: %s (collision kept)", name.c_str(), why->c_str()); return true; }
+        out->scr.set(u);
+        return true;
+    }
     // the look: a world-space copy of the model on a runtime uScr
     std::vector<u8> m = WorldModel(p, pos, R);
     char rel[96];
@@ -335,6 +435,7 @@ void ConstructKitInit() {
     static bool done;
     if (done) return;
     done = true;
+    g_kitLook = GetPrivateProfileIntW(L"Construct", L"KitLook", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;   // Forge10
     KitCleanFiles();
     std::string why;
     if (!KitLoad(&why)) Log("construct kit: %s", why.c_str());

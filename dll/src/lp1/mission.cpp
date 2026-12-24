@@ -41,6 +41,7 @@
 #include "imgui.h"
 #include "../ui/ui_internal.h"  // the LPC UI fonts (ui::GetFont), when [UI] NewMenus loaded them
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
+#include "../dev/construct_profile.h"   // Forge9m 2026-12-22: Construct's EMPTY / MISSION profile
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
@@ -203,6 +204,7 @@ Subtitle g_cur;
 double g_curUntil;
 struct { int msg = 0, done = 0; float timer = 0; } g_radioPend;
 bool g_cleared, g_panel;
+bool g_profileClear;             // Forge9m 2026-12-22: the clear went to Construct's end callback (no report, no panel)
 std::string g_panelText;
 double g_clearedAt;
 std::string g_lastEvent;         // last thing that happened (for the panel / status)
@@ -738,6 +740,11 @@ bool Execute(Zone& z, const char* how) {
     if (S & 0x100) Event("%s: filter frames %d / %d (visual, not applied yet)", who, z.filter[0], z.filter[1]);
     if (S & 0x200) SetCheckpoint(z.contPos, z.contAngle, z.Name());
     if (S & 0x2) {
+        if (CProfileMissionNow()) {   // Forge9m 2026-12-22: Construct MISSION: the stage crossing ends the level here
+            Event("%s: stage jump to %s: Construct MISSION profile: the level ends here (end callback, no warp)", who, z.jumpStage.c_str());
+            CProfileEnd("crossing");
+            return false;
+        }
         g_jump.active = true;
         g_jump.stage = z.jumpStage;
         memcpy(g_jump.pos, z.jumpPos, 12);
@@ -856,6 +863,19 @@ void WatchPosts() {
 
 // ---------------------------------------------------------------- stage load
 void OnStageLoaded(const std::string& stage, unsigned exits, double now) {
+    // Forge9m 2026-12-22: with a Construct profile (and at the first load after one) every load is the mission from its
+    // beginning: no checkpoint retry, no carried flags, no clear left over (Construct restarts = the next load)
+    static bool s_profileLoad;
+    const bool profile = CProfileActive();
+    if (!stage.empty() && (profile || s_profileLoad)) {
+        g_cp = Checkpoint();
+        g_jump.active = false;
+        g_missionNo = -1;
+        g_cleared = g_panel = false;
+        g_profileClear = false;
+        Event("%s: Construct profile (%s): a fresh mission start", stage.c_str(), CProfileEmptyNow() ? "EMPTY" : profile ? "MISSION" : "off again");
+    }
+    if (!stage.empty()) s_profileLoad = profile;
     // the same stage loaded again without our jump: LP2's own retry (Battle Gauge on: gauge 0 -> mission failed ->
     // retry), a pause-menu restart or a warp reload -> LP1 style: back to the checkpoint with its flag snapshot
     bool retry = g_loaded && stage == g_stageName && !(g_jump.active && g_jump.stage == stage) && g_cp.valid && g_cp.stage == stage;
@@ -966,7 +986,7 @@ void OnStageLoaded(const std::string& stage, unsigned exits, double now) {
     } else if (g_st.hasStart && (!g_cp.valid || g_cp.stage != stage)) {
         SetCheckpoint(g_st.start, 0.f, "stage start");
     }
-    EachHook(stage, [&](const Lp1StageHook* h) { if (h->onLoad) h->onLoad(stage.c_str()); });
+    EachHook(stage, [&](const Lp1StageHook* h) { if (h->onLoad && CProfileLp1HookAllowed(h->name)) h->onLoad(stage.c_str()); });   // Forge9m: EMPTY skips the mission's hooks
 }
 
 // lead 2026-11-02: with our menus' Action Report on ([UI] NewMenus, NewPause, ActionReport; ui_report.cpp opens it on
@@ -980,6 +1000,12 @@ bool ReportTakesClear() {
 void EnterClear(double now) {
     g_cleared = true;
     g_clearedAt = now;
+    if (CProfileActive()) {   // Forge9m 2026-12-22: Construct: no Action Report, panel, demos or next mission: the end callback
+        g_profileClear = true;
+        Event("mission %d clear in %s: Construct profile: the level ends here (end callback, you stay)", g_st.mission, g_st.name.c_str());
+        CProfileEnd("clear");
+        return;
+    }
     if (g_st.lastOfMission && ReportTakesClear() && Lp1FlowDemosAtClear(g_st.mission)) Lp1DemoMissionEnd(g_st.mission, "mission clear");   // Flow 2026-11-24 / Flow2 11-25: with LP1's flow on, every mission's demos follow the report (lp1_flow.cpp)
     // Cine 2026-11-03: LP1 flow demos (Mission 0: d22x02, d70000); with our own panel the stage hooks stop, so only with the Action Report
     if (g_st.lastOfMission && ReportTakesClear()) {
@@ -1148,6 +1174,7 @@ void Lp1MissionFrame() {
     if (!subHeld && g_curUntil && now >= g_curUntil) { g_cur = Subtitle(); g_curUntil = 0; }
     if (!subHeld && !g_curUntil && !g_subs.empty()) { g_cur = g_subs.front(); g_subs.pop_front(); g_curUntil = now + g_cur.seconds; }
     if (!g_on) return;
+    const bool cpEmpty = CProfileEmptyNow(), cpActive = cpEmpty || CProfileMissionNow();   // Forge9m 2026-12-22
     const char* scene = CurrentScene();
     if (!scene || strcmp(scene, "aArea_1_08") != 0) {
         // Fix2 2026-12-02: an LP2 chapter (another aArea_<ep>_<ch> scene) loaded after an LP1 stage: the LP1 stage is gone.
@@ -1166,7 +1193,7 @@ void Lp1MissionFrame() {
     }
     std::string ws;
     if (WarpStatus(&ws) == WarpState::Loading) return;
-    if (g_loaded) Lp1HintsFrame(now);   // Hint 2026-11-24: LP1's hint screen (lp1_hints.cpp); here: it must tick while the game is paused
+    if (g_loaded && !cpEmpty) Lp1HintsFrame(now);   // Hint 2026-11-24: LP1's hint screen (lp1_hints.cpp); here: it must tick while the game is paused
     u8* me = Me();
     if (!me) return;
     std::string stage = StageFromTables(Lp1CurrentTable());
@@ -1185,7 +1212,7 @@ void Lp1MissionFrame() {
             else if (g_dead && life > 0.f) {
                 g_dead = false;
                 g_respawns++;
-                if (g_autoRespawnTp && g_cp.valid && g_cp.stage == g_st.name) {
+                if (g_autoRespawnTp && !cpEmpty && g_cp.valid && g_cp.stage == g_st.name) {   // Forge9m: EMPTY: LP2's respawn point
                     memcpy(g_tpPos, g_cp.pos, 12);
                     g_tpAngle = g_cp.angle;
                     g_tpHasAngle = true;
@@ -1216,7 +1243,7 @@ void Lp1MissionFrame() {
             g_teleportAt = now + 0.5;
         }
     }
-    if (!g_gaugeOn) {   // Battle Gauge off: LP1-style deaths, the gauge never drops (nor reaches 0 = mission failed)
+    if (!g_gaugeOn || cpActive) {   // Battle Gauge off: LP1-style deaths, the gauge never drops (nor reaches 0 = mission failed); Forge9m: always in a Construct profile
         u8* im = Ptr(kInfoManager);
         int gauge = 0;
         if (im && Rd(im + kBattleGauge, &gauge)) {
@@ -1228,7 +1255,7 @@ void Lp1MissionFrame() {
             }
         }
     }
-    Lp1DemoFrame(dt);   // Cine 2026-11-03: cut-scenes step every stage frame (also dead / jumping / panel up: a death
+    if (!cpEmpty) Lp1DemoFrame(dt);   // Cine 2026-11-03: cut-scenes step every stage frame (also dead / jumping / panel up: a death
                         // during a demo waited for a demo that waited for the hooks)
     if (g_dead || g_jump.active || g_panel) return;
     // Continue 2026-11-25 (s223-FL18, Play): LP1 runs no stage under its InterMission screen. Ours keeps the old stage
@@ -1237,6 +1264,15 @@ void Lp1MissionFrame() {
     if (Lp1IntermissionNow().up) return;
     if (now - g_loadedAt < 0.5) return;
     { void Lp1MoveFrame(double); Lp1MoveFrame(now); }   // Ledge 2026-11-24: LP1 slopes / wire (lp1_move.cpp), before zones can stop the frame
+    if (cpEmpty) {   // Forge9m 2026-12-22: Construct EMPTY: no zones, radio, data posts, bosses, clear; only the map's own hooks
+        EachHook(g_st.name, [&](const Lp1StageHook* h) {
+            if (!h->onFrame || !CProfileLp1HookAllowed(h->name)) return;
+            double dk0 = DkSpikeOn() ? FtNowMs() : 0.0;
+            h->onFrame(g_st.name.c_str(), now, dt);
+            if (dk0 != 0.0) DkScopeNamed(h->name, FtNowMs() - dk0, "ours: lp1 hook ");
+        });
+        return;
+    }
     const bool hintHold = Lp1HintHolding();   // LP1: SYS_EXPOSITION_NOW pauses sUnit lines 0..24 (events, NPCs, enemies); zones still fire
 
     bool stop = false;
@@ -1321,7 +1357,8 @@ Json Lp1MissionJson(const std::string& what) {
     j["mission"] = g_missionNo;
     j["mission_name"] = g_st.missionName;
     j["areaset"] = g_prefixUsed ? "ours (LP2's inert)" : "LP2's (mission table not in front)";
-    j["cleared"] = g_cleared && !Lp1DemoBusy();   // Cine 2026-11-03: the Action Report waits for the mission's closing cut-scenes
+    j["cleared"] = g_cleared && !g_profileClear && !Lp1DemoBusy();   // Cine 2026-11-03: the Action Report waits for the mission's closing cut-scenes; Forge9m: never for a Construct end
+    j["profile_clear"] = g_profileClear;   // Forge9m 2026-12-22
     j["panel"] = g_panel;
     Json sp = Json::Array();
     for (int g : g_spawned) sp.push(Json(g));
@@ -1677,12 +1714,12 @@ bool Lp1MissionOverlayWanted() {
 
 void Lp1MissionDraw() {
     if (Lp1IntermissionNow().up) { Lp1DemoScreenUp(); return; }   // Flow 2026-11-24: nothing of the stage (radio line, prompts) over the InterMission screen; Cine5 2026-11-25: ends a held black
-    Lp1DemoDraw();   // Cine 2026-11-03: LP1 cut-scene subtitles / fades (lp1_demo.cpp; own lock, no mission lock)
+    const bool covered = Lp1RadioCovered();   // HudFeel 2026-12-02 (m01-HU10): no radio line / HUD prompt over our menus
+    Lp1DemoDraw(covered);   // Cine 2026-11-03: LP1 cut-scene subtitles / fades (lp1_demo.cpp; own lock, no mission lock); Roar7: not over our menus
     std::string text, panel;
     bool showPanel, armed = false;
     int speaker = -1;   // Callsign 2026-11-05: the caller (lp1_radio_ui.cpp)
     std::string subKey;   // HudFeel 2026-12-02: which message (LP1's window opens / CALL per message)
-    const bool covered = Lp1RadioCovered();   // HudFeel 2026-12-02 (m01-HU10): no radio line / HUD prompt over our menus
     {
         std::lock_guard<std::recursive_mutex> l(g_lock);
         if (!g_on) return;
@@ -1800,4 +1837,6 @@ void Lp1MissionRequestClear(const char* who) {
 }
 std::string Lp1MissionStage() { std::lock_guard<std::recursive_mutex> l(g_lock); return g_loaded ? g_st.name : std::string(); }
 int Lp1MissionNumber() { std::lock_guard<std::recursive_mutex> l(g_lock); return g_loaded ? g_st.mission : -1; }
+std::string Lp1MissionNextStage() { std::lock_guard<std::recursive_mutex> l(g_lock); return g_loaded && g_st.lastOfMission ? g_st.nextStage : std::string(); }   // Roar6 2026-12-23
 void* Lp1MissionPlayer() { return Me(); }
+int Lp1MissionRespawns() { return g_respawns; }   // Roar7 2026-12-23 (lp1_loadout.cpp: LP2's respawn gets the Retry's set)

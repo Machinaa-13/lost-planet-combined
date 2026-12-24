@@ -21,6 +21,10 @@ def items(s):
     return {i["id"]: i for i in s.ok("construct", "list")["items"]}
 
 
+def core(ms):   # Forge9 12-23: the settings this scenario is about (the map settings also carry mission, level_items)
+    return {k: v for k, v in ms.items() if k not in ("mission", "level_items")}
+
+
 def run(s):
     s.ok("construct", "enable")
     s.party(False)
@@ -33,7 +37,7 @@ def run(s):
     s.ok("construct", "edit")
     st = s.ok("construct", "status")
     g0 = st.get("game_gravity")
-    s.check("defaults: normal speed and gravity, weather and fog on", st["map_settings"] == {"speed": 100, "gravity": 100, "weather": True,
+    s.check("defaults: normal speed and gravity, weather and fog on", core(st["map_settings"]) == {"speed": 100, "gravity": 100, "weather": True,
             "fog": True, "preview": "everything"} and g0 and abs(st["havok_gravity"][1] - g0[1]) < 1e-3, st=st.get("map_settings"), g=st.get("havok_gravity"), game=g0)
 
     # --- map settings
@@ -74,7 +78,7 @@ def run(s):
     s.ok("construct", "load", FILE)
     s.sleep(0.4)
     st = s.ok("construct", "status")
-    s.check("save / load keeps them", st["map_settings"] == {"speed": 50, "gravity": 17, "weather": False, "fog": True, "preview": "everything"}
+    s.check("save / load keeps them", core(st["map_settings"]) == {"speed": 50, "gravity": 17, "weather": False, "fog": True, "preview": "everything"}
             and abs(st["havok_gravity"][1] - 0.17 * g0[1]) < 0.01, st=st["map_settings"])
     s.ok("construct", "off")
     s.sleep(0.5)

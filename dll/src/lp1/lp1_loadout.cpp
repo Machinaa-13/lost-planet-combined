@@ -37,11 +37,23 @@
 // attached quietly (resident classes only, as ui_loadout.cpp), rounds written to the weapon (+0x20FC magazine,
 // +0x20FE carried). [Rules] Loadout = Custom: none of this (LP2's spawn, and ui_loadout.cpp's picks, as before).
 // Door: lp1.loadoutRule, lp1.loadoutApplied (this load), lp1.loadoutApplies (since start), lp1.loadoutPending.
+//
+// KEEP WEAPONS (Roar6 2026-12-23, Chris: "Modifier"; [Rules] KeepWeapons = Off (default, LP1's rule) / On; host rule
+// through HostRule, each player keeps their own guns): with Loadout = Game, leaving a cleared mission's last stage
+// (mission [7] 0x1) remembers what you carried (g_live); the next mission's first stage, when it loads as a mission
+// start, gives you that instead of LP1's start set (minus slots the stage clears, as an arrival). That set is this
+// mission's "came in with" set, kept per player in LPCStats.ini [KeepWeapons] (Mission, Stage, Slot0..7 = id, magazine,
+// rounds): a Retry, a restart of the mission and a start of that mission from the menu (our Continue) give it again.
+// Any other mission start (a new game, another mission from the menu, Mission 0) gets LP1's set. T-ENG: LP1's start
+// value (lp1_teng.cpp, unchanged); the anchor and slot 5 as above. Guns whose archive only one stage loads: the energy
+// gun's archive is pinned before it is made (lp1_wp03.cpp Lp1Wp03Pin); Bandero's pistol is uWp0C variant 0x0B
+// (resident; the variant is compared too). Loadout = Custom: none of this. Door: lp1.loadoutKeep / Kept / Carry.
 // LPC.log lines "lp1 loadout: ...".
 #include "../lpc.h"
 #include "mission.h"
 #include "lp1_loadout.h"
 #include "lp1_teng.h"
+#include "lp1_wp03.h"
 #include "../lp2_locks.h"
 #include <cstdio>
 #include <cstdlib>
@@ -229,6 +241,7 @@ std::string Show(const Set& t) {
 
 bool Givable(DWORD id) {   // resident weapon classes (g_residentUnitClasses 0x017315B8): every LP1 stage can make them
     int m = (id >> 16) & 0xFF;
+    if ((id >> 24) == 4 && m == 0x03) return Lp1Wp03Pin();   // Roar6: the energy gun once its archive is pinned
     return (id >> 24) == 4 && ((m >= 0x30 && m <= 0x34) || (m >= 0x15 && m <= 0x19) || m == 0x08 || m == 0x0A ||
                                m == 0x0C || m == 0x40 || m == 0x41 || m == 0x43 || m == 0x44);
 }
@@ -262,6 +275,7 @@ u8* Give(u8* body, DWORD id, int slot) {
 
 void Rounds(u8* w, const Slot& s) {
     if (s.carried < 0) return;   // no count (anchor, VS gun)
+    if (s.mag < 0) return;       // Roar6: a carried weapon without a magazine (anchor -1/0, energy gun -1/0): left as made
     short carried = s.carried, mag = s.mag < 0 ? s.carried : s.mag;
     u8* par = nullptr;
     short mx = -1;
@@ -277,19 +291,88 @@ Set g_live;              // what you carried at the last mission frame (alive, o
 bool g_pending;
 double g_loadAt;
 int g_kind;
+int g_respawnsSeen;   // Roar7: Lp1MissionRespawns() handled (mission.cpp: dead -> alive on the same load = LP2's respawn)
+long g_respawnApplies;
 std::string g_why;
 long g_appliedNow, g_applies;
 
-bool g_ruleGame = true;
+bool g_ruleGame = true, g_ruleKeep = false;
 double g_ruleAt = -1e9;
-bool RuleGame() {   // [Rules] Loadout (host rule), read at most once a second (LPC.ini on disk)
+unsigned g_ruleGen;
+void ReadRule() {   // [Rules] Loadout / KeepWeapons (host rules), read at most once a second (LPC.ini on disk)
     double now = LpcTestNow();
-    if (now - g_ruleAt >= 1.0 || now < g_ruleAt) {
+    // Roar7 2026-12-23: and at once when the host-rules channel says the rules changed (a guest saw the host's change
+    // up to 2 s late: this timer on top of the channel's own once-a-second poll)
+    unsigned gen = HostRulesGen();
+    if (gen != g_ruleGen || now - g_ruleAt >= 1.0 || now < g_ruleAt) {
+        g_ruleGen = gen;
         g_ruleAt = now;
         std::string v = HostRule("Loadout");
         g_ruleGame = _stricmp(v.c_str(), "Custom") != 0;
+        std::string k = HostRule("KeepWeapons");
+        g_ruleKeep = !_stricmp(k.c_str(), "On") || k == "1";
     }
-    return g_ruleGame;
+}
+bool RuleGame() { ReadRule(); return g_ruleGame; }
+bool RuleKeep() { ReadRule(); return g_ruleKeep; }
+
+// ---- KEEP WEAPONS
+struct Carry { Set set; std::string next; int mission = -1; bool valid = false; } g_carry;
+std::wstring Stats() { return g_gameDir + L"\\LPCStats.ini"; }
+void SaveKept(int mission, const std::string& stage, const Set& t) {
+    std::wstring f = Stats();
+    wchar_t b[64], k[16];
+    swprintf_s(b, L"%d", mission);
+    WritePrivateProfileStringW(L"KeepWeapons", L"Mission", b, f.c_str());
+    std::wstring ws(stage.begin(), stage.end());
+    WritePrivateProfileStringW(L"KeepWeapons", L"Stage", ws.c_str(), f.c_str());
+    for (int i = 0; i < 8; i++) {
+        swprintf_s(k, L"Slot%d", i);
+        if (t.s[i].id) swprintf_s(b, L"%08X,%d,%d", t.s[i].id, t.s[i].mag, t.s[i].carried); else b[0] = 0;
+        WritePrivateProfileStringW(L"KeepWeapons", k, b, f.c_str());
+    }
+}
+int KeptMission() { return (int)GetPrivateProfileIntW(L"KeepWeapons", L"Mission", -1, Stats().c_str()); }
+bool LoadKept(int mission, Set* t) {
+    if (mission < 0 || KeptMission() != mission) return false;
+    std::wstring f = Stats();
+    *t = Set();
+    t->valid = true;
+    int n = 0;
+    for (int i = 0; i < 8; i++) {
+        wchar_t k[16], v[64];
+        swprintf_s(k, L"Slot%d", i);
+        GetPrivateProfileStringW(L"KeepWeapons", k, L"", v, 64, f.c_str());
+        unsigned id = 0; int mag = -1, car = -1;
+        if (!v[0] || swscanf_s(v, L"%x,%d,%d", &id, &mag, &car) < 1 || !id) continue;
+        t->s[i].id = id; t->s[i].mag = (short)mag; t->s[i].carried = (short)car;
+        n++;
+    }
+    return n > 0;
+}
+
+void StageClears(const char* stage, Set* t) {   // a slot the stage's LP1 set clears is cleared (not for a VS start)
+    auto it = g_stage.find(stage);
+    if (it == g_stage.end()) return;
+    auto body = it->second.find("Body");
+    if (body != it->second.end() && (body->second >> 24) == 2) return;   // (a VS start isn't done here)
+    for (auto& kv : it->second) {
+        int n = -1;
+        if (sscanf_s(kv.first.c_str(), "Slot%d", &n) == 1 && n >= 0 && n < 8 && !kv.second) t->s[n] = Slot();
+    }
+}
+
+void OnUnload(const char* stage) {   // LP1: the stage end stores you; a cleared mission's last stage: carry it on
+    if (!RuleGame() || !g_live.valid) return;
+    std::string next = Lp1MissionNextStage();
+    bool cleared = (Lp1MissionWord(8 + 7) & 1u) != 0;
+    if (next.empty() || !cleared) return;
+    g_carry.set = g_live;
+    g_carry.next = next;
+    g_carry.mission = Lp1MissionNumber();
+    g_carry.valid = true;
+    Log("lp1 loadout: Mission %d cleared, leaving %s with:%s (KEEP WEAPONS %s: %s)", g_carry.mission, stage,
+        Show(g_live).c_str(), RuleKeep() ? "On" : "Off", RuleKeep() ? ("kept for " + next).c_str() : "LP1's set at the next start");
 }
 
 void Apply(u8* body) {
@@ -309,7 +392,8 @@ void Apply(u8* body) {
             }
             continue;
         }
-        if (w && (have >> 16) == (want.id >> 16)) {   // same category and model: the rounds
+        bool same = (have >> 16) == (want.id >> 16) && (((want.id >> 16) & 0xFF) != 0x0C || (have & 0xFF) == (want.id & 0xFF));
+        if (w && same) {   // same category and model (uWp0C: and variant, Bandero's pistol is 0x0B): the rounds
             short m0 = -1, c0 = -1;
             Rd(w + kMag, &m0); Rd(w + kCarried, &c0);
             Rounds(w, want);
@@ -335,15 +419,30 @@ void OnLoad(const char* stage) {
     LoadData();
     g_appliedNow = 0;
     g_pending = false;
+    g_respawnsSeen = Lp1MissionRespawns();   // Roar7: a death before this load was a Retry / Restart (the load gives the set)
     g_kind = Lp1MissionLoadKind();
     g_loadAt = LpcTestNow();
     g_ruleAt = -1e9;   // the rule as it is now
+    Carry carry = g_carry;
+    g_carry.valid = false;   // a carry is for the very next load only
     if (!RuleGame()) {
         g_live.valid = false;
         Log("lp1 loadout: [Rules] Loadout=Custom: %s keeps LP2's spawn (and the LOADOUTS picks)", stage);
         return;
     }
-    if (g_kind == 1 || g_kind == 3) {   // mission start / Retry: LP1 resets the record and builds you new
+    int mission = Lp1MissionNumber();
+    Set kept;
+    if (g_kind == 1 && carry.valid && carry.next == stage && RuleKeep()) {   // KEEP WEAPONS: on from the mission before
+        g_target = carry.set;
+        StageClears(stage, &g_target);
+        SaveKept(mission, stage, g_target);
+        g_why = std::string("mission start ") + stage + " (KEEP WEAPONS: what you carried out of Mission " +
+                std::to_string(carry.mission) + ")";
+    } else if ((g_kind == 1 || g_kind == 3) && RuleKeep() && LoadKept(mission, &kept)) {   // Retry / restart / Continue
+        g_target = kept;
+        g_why = std::string(g_kind == 1 ? "mission start " : "retry ") + stage + " (KEEP WEAPONS: what you came into Mission " +
+                std::to_string(mission) + " with)";
+    } else if (g_kind == 1 || g_kind == 3) {   // mission start / Retry: LP1 resets the record and builds you new
         const char* note = "";
         DWORD lp1[8];
         memcpy(lp1, g_start, sizeof lp1);
@@ -352,16 +451,7 @@ void OnLoad(const char* stage) {
         g_why = std::string(g_kind == 1 ? "mission start " : "retry ") + stage + note;
     } else if (g_kind == 2 && g_live.valid) {   // arrival: what you carried, minus a slot the stage clears
         g_target = g_live;
-        auto it = g_stage.find(stage);
-        if (it != g_stage.end()) {
-            auto body = it->second.find("Body");
-            if (body == it->second.end() || (body->second >> 24) != 2) {   // (a VS start isn't done here)
-                for (auto& kv : it->second) {
-                    int n = -1;
-                    if (sscanf_s(kv.first.c_str(), "Slot%d", &n) == 1 && n >= 0 && n < 8 && !kv.second) g_target.s[n] = Slot();
-                }
-            }
-        }
+        StageClears(stage, &g_target);
         g_why = std::string("arrival in ") + stage + " (what you carried)";
     } else {
         Log("lp1 loadout: %s loaded (kind %d): LP2's spawn as it is", stage, g_kind);
@@ -370,10 +460,41 @@ void OnLoad(const char* stage) {
     g_pending = true;
 }
 
+// Roar7 2026-12-23: LP2's respawn after a death (uCtrlPlayer::vfunc_17 state 5, spawnBody keep 1: co-op, and solo with
+// [LP1Test] Lp1Continue=0) loads nothing, so OnLoad never saw it: you stood up with LP2's respawn guns (measured LP2s,
+// s104: MG 50/350 and grenades 325/325 instead of LP1's 300 / 10; a kept set lost). A death is LP1's Retry, so the
+// respawn gets the Retry's set: with KEEP WEAPONS what you came into the mission with (LPCStats.ini, your own), else
+// LP1's start set with the stage's changes. The rule is the host's (HostRule), the set each player's own.
+void OnRespawn(const std::string& stage) {
+    int mission = Lp1MissionNumber();
+    Set kept;
+    if (RuleKeep() && LoadKept(mission, &kept)) {
+        g_target = kept;
+        g_why = "respawn in " + stage + " (KEEP WEAPONS: what you came into Mission " + std::to_string(mission) + " with)";
+    } else {
+        const char* note = "";
+        DWORD lp1[8];
+        memcpy(lp1, g_start, sizeof lp1);
+        StageChanges(stage.c_str(), lp1, &note);
+        g_target = FromLp1(lp1);
+        g_why = "respawn in " + stage + note;
+    }
+    g_appliedNow = 0;
+    g_loadAt = LpcTestNow();
+    g_pending = true;
+    g_respawnApplies++;
+}
+
 void OnFrame(const char*, double, float) {
     if (!RuleGame()) { g_pending = false; return; }
     u8* body = Body();
     if (!body) return;
+    int rs = Lp1MissionRespawns();
+    if (rs != g_respawnsSeen) {   // alive again on the same load: LP2's respawn (hooks get no frames while you're dead)
+        g_respawnsSeen = rs;
+        std::string stage = Lp1MissionStage();
+        if (!stage.empty()) OnRespawn(stage);
+    }
     if (g_pending) {
         u8 mode = 0xFF;
         if (LpcTestNow() - g_loadAt < 1.0 || !Rd(body + kMode, &mode) || mode != 0) return;   // LP2's spawn / teleport first
@@ -383,7 +504,7 @@ void OnFrame(const char*, double, float) {
     g_live = ReadSet(body);   // LP1 stores your character into the record at the stage end (cStageBase::vfunc_07)
 }
 
-const Lp1StageHook kHook = {"loadout", nullptr, OnLoad, OnFrame, nullptr, nullptr};
+const Lp1StageHook kHook = {"loadout", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
 
 }  // namespace
 
@@ -394,6 +515,10 @@ bool Lp1LoadoutDoorGet(const char* name, double* v) {
     if (!strcmp(name, "applied")) { *v = (double)g_appliedNow; return true; }
     if (!strcmp(name, "applies")) { *v = (double)g_applies; return true; }
     if (!strcmp(name, "pending")) { *v = g_pending ? 1 : 0; return true; }
+    if (!strcmp(name, "keep")) { *v = RuleKeep() ? 1 : 0; return true; }
+    if (!strcmp(name, "kept")) { *v = KeptMission(); return true; }
+    if (!strcmp(name, "carry")) { *v = g_carry.valid ? 1 : 0; return true; }
+    if (!strcmp(name, "respawns")) { *v = (double)g_respawnApplies; return true; }   // Roar7: respawn sets given
     return false;
 }
 
@@ -402,6 +527,6 @@ void Lp1LoadoutInstall() {
     if (done) return;
     done = true;
     Lp1MissionAddHook(&kHook);
-    Log("lp1 loadout: installed ([Rules] Loadout = %s): LP1's start set at a mission start / Retry on LP1 stages, carried across stages",
-        RuleGame() ? "Game" : "Custom");
+    Log("lp1 loadout: installed ([Rules] Loadout = %s, KeepWeapons = %s): LP1's start set at a mission start / Retry on LP1 stages, carried across stages",
+        RuleGame() ? "Game" : "Custom", RuleKeep() ? "On" : "Off");
 }

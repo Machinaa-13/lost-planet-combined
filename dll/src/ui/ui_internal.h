@@ -4,6 +4,7 @@
 #include "../lpc.h"
 #include "imgui.h"
 #include "ui_theme.h"  // MenuTheme2 2026-12-03: theme tokens, numbers, skin
+#include "../dev/construct.h"  // Forge9 2026-12-22: ConstructMapChoice (CONSTRUCT's map screen)
 #include <string>
 #include <vector>
 struct ID3D11Device;
@@ -185,7 +186,8 @@ void ValueChanged();                       // a value row changed (door menu.cha
 // value box behind a row's value: lit while editing; returns the arrow colour to use
 ImU32 ValueBox(ImDrawList* dl, ImVec2 a, ImVec2 b, float alpha, bool editing, float H);
 // door menu.hit*: where the lists drew their rows last frame (tests click / wheel at real row positions)
-enum HitList { HitCampaign = 1, HitModifiers = 2, HitSettings = 3, HitPause = 4 };  // HitPause: the pause menu's left list
+enum HitList { HitCampaign = 1, HitModifiers = 2, HitSettings = 3, HitPause = 4, HitModCats = 5 };  // HitPause: the pause menu's left list
+// HitModCats (Roar6 2026-12-22): modifier categories 0..7, 99 BACK, 100 RESET ALL, 101 a category's RESET, 200 + c its tab
 void HitRow(int list, int row, float x0, float y0, float x1, float y1, float vx0, float vx1, float lx, float rx);
 
 // ---------------------------------------------------------------- video backdrop (ui_backdrop.cpp)
@@ -225,6 +227,8 @@ bool Lp1EntryReady(const StageEntry& st);
 // ui_pictures.cpp: chapter preview pictures (lpc\ui\chapters\<key>.png), null when there is none
 void PicturesSetDevice(::ID3D11Device* dev);
 ::ID3D11ShaderResourceView* ChapterPicture(const StageEntry& st);
+std::string PictureKey(const StageEntry& st);   // Forge10: "lp1_s104", "lp2_2_01", "dev"
+void PicturesForgetMissing();                   // Forge10
 float PictureAspect(::ID3D11ShaderResourceView* pic);  // width / height (16:9 if unknown)
 const std::string& LoadedLp1Table();       // the LP1 table this launch runs with ("" = none)
 unsigned CampaignProgress();               // sGameManager mCampaignProgressNo (furthest area index), 0 if unknown
@@ -245,6 +249,8 @@ enum class StartState { Idle, Running, Done, Failed };
 StartState StartStatus(std::string* text);
 void StartCancel();
 bool CanStart(std::string* why);           // Warp would take a start now (title screen or gameplay); else why not
+// Forge9 2026-12-22: CONSTRUCT's map screen starts the editor's session (ui_game.cpp; the loading panel follows it)
+bool StartConstruct(const ConstructMapChoice& m, const std::string& stem, const std::string& name, bool cont, int mission, bool pad, std::string* why);
 
 // ---------------------------------------------------------------- settings (ui_settings.cpp)
 std::wstring Ini();
@@ -290,6 +296,14 @@ namespace ui {
 ::ID3D11ShaderResourceView* UiPicture(const std::string& rel);  // Atrium 2026-11-02: lpc\ui\<rel>.png, cached (ui_pictures.cpp)
 int ConfirmBox(ImDrawList* dl, float W, float H, float a, float t, const std::string& text, int type, int* sel,
                const InputFrame& in, unsigned nav);  // Atrium 2026-11-02: the shared quit / alert box (ui_ingame.cpp)
+// Forge9 2026-12-22: the name box (ui_namebox.cpp): typing, our on-screen keys (controller / mouse), suggested names.
+// Open it, then call NameBoxFrame every frame while NameBoxIsOpen(): 1 done (*out = the text), 2 cancelled, 0 not yet.
+void NameBoxOpen(const std::string& title, const std::string& initial, const std::vector<std::string>& suggestions,
+                 const std::vector<std::string>& taken, size_t maxLen = 40);
+bool NameBoxIsOpen();
+int NameBoxFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& in, std::string* out);
+std::string NameBoxText();
+bool NameBoxInject(const char* text, int action);   // door: typed text; action 1 Enter, 2 Esc, 3 clear
 bool PadBackHeld();                        // Atrium 2026-11-02: controller Back held now (ui_input.cpp; the Tab overlay)
 
 // ---------------------------------------------------------------- in-game HUD (ui_hud.cpp, Vista 2026-11-02)

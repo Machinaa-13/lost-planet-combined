@@ -138,24 +138,33 @@ TWINS = [
     # on it would end with it; LP1's pieces fly on ~5 s).
     # up=: that far above the carcass origin (body centre; uAk09's root joint is 1.3 m up); LP1's instances sit on body joints, at the
     # carcass origin the slow pieces (2-3 cm/tick) started in the snow and were never seen
-    ("act_ak0b_gak_ice_death", "uAk0B", "at", "ak0bf0", [0], "g=0 free up=90 rest", "uAk0B::vfunc_327 0x00763D40 (0x8000019)"),
+    # Break6 2026-12-23: with "joints" the pieces start on the carcass's joints (LP1's way) and LP1's joint -1 instances
+    # (dust, uAk09's / uAk00's big efm_2000_00 chunks) at its origin as in LP1 (kind 8 gets the unit: its position), so no up=
+    ("act_ak0b_gak_ice_death", "uAk0B", "at", "ak0bf0", [0], "g=0 free rest joints", "uAk0B::vfunc_327 0x00763D40 (0x8000019)"),
     ("act_ak0b_gak_ice_death_pc", "uAk0B", "drop", "-", [], "", "LP1 makes one set"),
-    ("act_ak09_gak_ice_death", "uAk09", "at", "ak09f0", [0], "g=0 free up=110 rest", "uAk09::vfunc_327 0x00757E00 (0x8000013)"),
+    ("act_ak09_gak_ice_death", "uAk09", "at", "ak09f0", [0], "g=0 free rest joints", "uAk09::vfunc_327 0x00757E00 (0x8000013)"),
     ("act_ak09_gak_ice_death_pc", "uAk09", "drop", "-", [], "", "LP1 makes one set"),
-    ("act_ak00_gak_b_ice_crush2", "uAk00", "at", "ak00f0", [0], "g=0 free up=90 rest", "0x00730D30 (vtable +0x760 0x8000000)"),
+    ("act_ak00_gak_b_ice_crush2", "uAk00", "at", "ak00f0", [0], "g=0 free rest joints", "0x00730D30 (vtable +0x760 0x8000000)"),
     ("act_ak00_gak_b_ice_crush2_pc", "uAk00", "drop", "-", [], "", "LP1 makes one body set"),
-    ("act_ak00_gak_r_ice_crush", "uAk00", "at", "ak00f1", [0], "g=0 free up=90 rest", "0x00730D30 (vtable +0x768 0x8000004)"),
-    ("act_ak00_gak_l_ice_crush", "uAk00", "at", "ak00f2", [1], "g=1 free up=90 rest", "0x00730D30 (vtable +0x77C 0x8000007)"),
+    ("act_ak00_gak_r_ice_crush", "uAk00", "at", "ak00f1", [0], "g=0 free rest joints", "0x00730D30 (vtable +0x768 0x8000004)"),
+    ("act_ak00_gak_l_ice_crush", "uAk00", "at", "ak00f2", [1], "g=1 free rest joints", "0x00730D30 (vtable +0x77C 0x8000007)"),
     # Break5 2026-12-22 (s223-OB16): data post lights. LP1 uOm7100::captureUpdate 0x00877DA0, on a change of the level
     # +0x5F4 (|level - 0x50| 0 = nobody, 0x50 = taken): kind 5 0x0067C1C0(id, 0, 0, post, 0, keep, 0, 0x12) on the post.
     # Nobody: 0x50000E9 om710001 + 0x50000EA om710002 group 1 (orange halo); taken offline by your side (+0x5FA 0):
     # 0x50000EB group 0 (halo, panel and cap lights) + 0x50000EC group 2 (no instances). LP2 asks its Dataposts list
     # index 0x18 (nobody, the blue lamp) / 0x19 (taken).
-    # OFF (Break5 2026-12-22): the sets are made (fxtwin status 1 ok each) but nothing shows at the post in s223 and
-    # LP2's white stars go: not visible yet, cause open (post scale is 1, so not the T-ENG parent-scale case).
-    # ("act_om7100_ikd_dataposts", "uOm7100", "on", "om710001", [], "idx=0x18 fixmat=0 replace", "uOm7100::captureUpdate 0x00877DA0 (0x50000E9)"),
-    # ("act_om7100_ikd_dataposts", "uOm7100", "on", "om710002", [1], "g=1 idx=0x18 fixmat=0 replace", "uOm7100::captureUpdate 0x00877DA0 (0x50000EA)"),
-    # ("act_om7100_ikd_dataposts", "uOm7100", "on", "om710002", [0], "g=0 idx=0x19 fixmat=0 replace", "uOm7100::captureUpdate 0x00877DA0 (0x50000EB)"),
+    # Break5 had them OFF: made (fxtwin status 1 ok each) but nothing at the post. Break6 2026-12-23: the cause is the
+    # envelope. LP1's fade +0xC 'hold while the element runs' keeps these one-shot particles (loops 1, fade 0 / 5 / 30)
+    # while the kept set lives; LP2's flag (env +0xE bit 0) holds only while the emitter emits, so ours died after 35
+    # ticks (1.2 s). " hold": such elements (motion kind 0) get hold 0xFFFF ticks, bit 0 cleared (Cine9's held_static for
+    # the demos); " replace" ends them (the DLL ends the other idx's sets of the same list on the post, so nobody <->
+    # taken swaps them). Spawned in the open on LP2h (s104): drawn and kept 8 s (scratch break6 fxtest q12.jpg).
+    # LP2 asks for the post's lamp while the stage loads: the first load before our stage start (LP2's white stars
+    # stayed), a later load twinned but queued and dropped at the unload (nothing). The DLL keeps a hold rule's
+    # requests and asks again 1 s into the stage (lp1_fxtwin.cpp KeptFrame; door fxtwin status kept_*).
+    ("act_om7100_ikd_dataposts", "uOm7100", "on", "om710001", [], "idx=0x18 fixmat=0 replace hold joint keys", "uOm7100::captureUpdate 0x00877DA0 (0x50000E9)"),
+    ("act_om7100_ikd_dataposts", "uOm7100", "on", "om710002", [1], "g=1 idx=0x18 fixmat=0 replace hold joint", "uOm7100::captureUpdate 0x00877DA0 (0x50000EA)"),
+    ("act_om7100_ikd_dataposts", "uOm7100", "on", "om710002", [0], "g=0 idx=0x19 fixmat=0 replace hold joint quads", "uOm7100::captureUpdate 0x00877DA0 (0x50000EB)"),
     # debris (uOm862e family): LP2's twin of the contact rule asks its provider index 7 for kind-0 pieces; LP1's dust
     # comes from lp1_fxtwin.cpp's contact callback (DUST below) for every kind
     ("*", "uOm862e", "drop", "-", [], "idx=7", "LP1: om__0030..32 / om863301 from the contact (DUST)"),
@@ -245,6 +254,9 @@ def lp2_rest_motion():
     return None
 
 
+REST_FADE = int(os.environ.get("LP1FXTWIN_REST_FADE", "6"))   # Break6: frames of fade-out kept on rest pieces (0 = LP1's as is)
+
+
 def rest_on_ground(el, tpl):
     """Break5: an LP1 bouncing piece (collision bit, no acceleration) -> LP2 motion kind 2 with LP2's sub-block: it lands
     and lies on the ground until its fade (flags 0x11 and flags2 bits 20 / 22 as LP2's chunks; damping 1 = none)."""
@@ -257,6 +269,39 @@ def rest_on_ground(el, tpl):
     L.setf(m, 0x40, "ff", 1.0, 0.0)
     el.blocks[3] = bytes(m)
     el.kinds = [el.kinds[0], el.kinds[1], el.kinds[2], 2]
+    # Break6 2026-12-23 (m01-VI19): LP1 draws these model pieces solid until their end (s104 uAk0B, LP1e timed from the
+    # kind-8 create: solid at 4 s, gone at 5 s); LP2 fades a type-5 model's alpha over the envelope's fade-out (ours went
+    # see-through from 2 s, gone by 3 s). Same life (hold + fade-out), only the last REST_FADE frames fade.
+    if REST_FADE and el.blocks[2] and el.kinds[2] == 1 and len(el.blocks[2]) >= 12:
+        v = bytearray(el.blocks[2])
+        hold, hold_r, fade, fade_r = struct.unpack_from("<4H", v, 4)
+        if fade > REST_FADE:
+            struct.pack_into("<4H", v, 4, hold + fade - REST_FADE, hold_r, REST_FADE, min(fade_r, REST_FADE))
+            el.blocks[2] = bytes(v)
+    return True
+
+
+def hold_while_kept(el):
+    """Break6 2026-12-23 (s223-OB16): LP1 fade +0xC 'hold while the element runs' on a particle that stays on its
+    emitter (motion kind 0) in a kept set -> LP2 hold 0xFFFF ticks and envelope bit 0 cleared; the set's end (the
+    DLL's replace) ends it. LP2's bit 0 holds only while the emitter emits: a one-shot particle died after hold + out."""
+    env = el.blocks[2]
+    if not env or len(env) < 0x10 or el.kinds[2] not in (1, 2) or el.kinds[3] != 0:
+        return False
+    if not struct.unpack_from("<H", env, 0xE)[0] & 1:
+        return False
+    v = bytearray(env)
+    struct.pack_into("<HH", v, 4, 0xFFFF, 0)
+    struct.pack_into("<H", v, 0xE, struct.unpack_from("<H", v, 0xE)[0] & ~1)
+    el.blocks[2] = bytes(v)
+    # LP2 ends an effect unit after its elements' emit cycles (a set on the post ended at once: fxtwin children 0,
+    # nothing drawn; spawned in the open it stayed): emit once, then wait 0xFFFF ticks (lp1_ak10_fx's endless wait)
+    c = el.blocks[0]
+    if c and len(c) >= 0xB8:
+        c = bytearray(c)
+        struct.pack_into("<HH", c, 0xAC, 0, 0)
+        struct.pack_into("<HH", c, 0xB4, 0xFFFF, 0)
+        el.blocks[0] = bytes(c)
     return True
 
 
@@ -274,10 +319,12 @@ def convert(out, log=print):
     if os.environ.get("LP1FXTWIN_TRAIL2", "1") != "0":
         X.TRAIL2 = "all"
     written, missing = set(), []
+    keys0 = X.COLOUR_KEYS   # Break7: option "keys" switches LP1 colour keys on per set (below)
     rest_tpl = lp2_rest_motion() if os.environ.get("LP1FXTWIN_REST", "1") != "0" else None
     rules = ["# LP1 effect twins for LP2's effect requests on LP1 stages (lp1_fxtwin.py, Fx3). Generated; do not edit.",
              "# twin <LP2 effect list> <owner class|*> <mode> <LP1 file> [g=<n>] [g2=<n>]"]
     for lp2, cls, mode, lp1, groups, opts, src in TWINS:
+        rule_at = len(rules)
         rules.append("twin %s %s %s %s %s  # %s" % (lp2, cls, mode, lp1, opts, src) if opts else
                      "twin %s %s %s %s  # %s" % (lp2, cls, mode, lp1, src))
         if mode == "drop":
@@ -285,6 +332,10 @@ def convert(out, log=print):
         # Fx4: the bullet-hit sets keep LP1's SRC_COLOR / ONE with the square baked in (Cine9's texture_sq) instead of
         # LP2's pale index 2
         cv.srccolor_sq = lp1 in SPARK_SETS and os.environ.get("LP1FXTWIN_SQ", "1") != "0"
+        # Break7 2026-12-23 (s223-OB16, the cyan rim): LP1 colours some elements through key curve 2 (colour over time)
+        # instead of their base colour: om710001's ring of 32 sprites round the post's cap is cyan (2, 147, 184) by its
+        # keys, orange (232, 170, 3) alpha 10 by its base colour. Option "keys" = the keys' time mean (as the demo sets)
+        X.COLOUR_KEYS = "all" if " keys" in " " + opts and os.environ.get("LP1FXTWIN_KEYS", "1") != "0" else keys0
         esl = "effect" + B + "sl_" + lp1[:2].upper() + B + lp1
         d = cv.find(X.T_ESL, esl)
         if not d:
@@ -298,9 +349,20 @@ def convert(out, log=print):
         fixmat = None
         if " fixmat=" in " " + opts:   # Break5: LP1 always passes this material (uOm7100: 0x0067C1C0(id, 0, ...)): its
             fixmat = int(opts.split("fixmat=")[1].split()[0])   # instances, one file without a _v suffix
+        # Break6 2026-12-23 (m01-VI19): " joints" = LP1's instances on a body joint go to <name>_j<LP1 joint id>.efl,
+        # spawned by the DLL at that joint's world position (the carcass's joints stay posed while it lies frozen); the
+        # joint -1 ones stay in <name>.efl at the carcass (+ up=). LP1 s104: uAk0B's pieces start on joints 2-12, the
+        # Dongo's (ak09f0) on 0 / 1 / 2 / 21 / 24 / 28; ours all came from one point 90-110 cm up, a tight pile.
+        split = " joints" in " " + opts
+        jl = sorted({i["joint"] for i in s.instances if i["joint"] >= 0
+                     and (not groups or i["group"] in [-1] + list(groups))}) if split else []
+        if jl:
+            rules[rule_at] = rules[rule_at].replace(" joints", " joints=" + ",".join(str(j) for j in jl), 1)
         for g in (groups or [None]):
           for v in variants:
+           for jsel in ([None] + jl if split else [None]):
             name = (lp1 if g is None else "%s_g%d" % (lp1, g)) + ("" if v is None else "_v%d" % v)
+            name += "" if jsel is None else "_j%d" % jsel
             if name in written:
                 continue
             els = []
@@ -311,6 +373,8 @@ def convert(out, log=print):
                     continue
                 if g is None and inst["group"] != -1:
                     continue
+                if split and inst["joint"] != (-1 if jsel is None else jsel):
+                    continue
                 el2, why = cv.element(inst, s.elements[inst["elem"]])
                 if el2:
                     blk = bytearray(el2.blocks[0]); L.setf(blk, 0, "I", 0xFFFFFFFF)
@@ -320,8 +384,19 @@ def convert(out, log=print):
                         a = struct.unpack_from("<I", blk, 0x70)[0]
                         L.setf(blk, 0x70, "I", (a & ~0x0F000000) | 0x02000000)
                     el2.blocks[0] = bytes(blk)
+                    if " quads" in " " + opts and os.environ.get("LP1FXTWIN_QUADS", "1") != "0":
+                        # Break7 2026-12-23: LP1 type 2 quads as LP1 lays them (lp1_effects.quad_exact, Cine9's): the taken
+                        # post's core light = two crossed 52 x 12 cm bands at 54 / 71 / 91 / 108 cm, wider than the core, so
+                        # they shine out between the open fins; as camera-facing sprites they sat inside the core, unseen
+                        el2 = X.quad_exact(el2, s.elements[inst["elem"]])
                     if " rest" in " " + opts and rest_tpl:
                         rest_on_ground(el2, rest_tpl)
+                    if " hold" in " " + opts:
+                        hold_while_kept(el2)
+                    if " joint" in " " + opts.replace(" joints", "") and mode == "on" and inst["joint"] >= 0:
+                        # Break6: on the owner's joint as LP1 (common +0x3C; the post is LP1's model, same joint ids):
+                        # the halo is 102 cm above joint 6 (45 cm) = at the cap; from the origin it was inside the post
+                        blk = bytearray(el2.blocks[0]); L.setf(blk, 0x3C, "i", inst["joint"]); el2.blocks[0] = bytes(blk)
                     els.append(el2)
             written.add(name)
             if not els:
@@ -331,6 +406,7 @@ def convert(out, log=print):
             log("twin %-14s %s group %s material %s: %d elements" % (name, esl, g, v, len(els)))
     cv.srccolor_sq = False
     rules.append("# foot <LP2 class> <LP1 set> [g=<n>] mat=0: an Akrid's foot plant, variant by LP1's floor material")
+    X.COLOUR_KEYS = keys0
     for cls, lp1, g, src in FEET:
         esl = "effect" + B + "sl_AK" + B + lp1
         d = cv.find(X.T_ESL, esl)
