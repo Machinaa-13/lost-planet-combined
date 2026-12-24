@@ -805,7 +805,7 @@ const Field kFields[] = {
     {"lp1.wp03LastCost", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "T-ENG the last energy gun shot cost", GetLp1Wp03LastCost, NoSet},
     {"lp1.wp03Pinned", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = uWp03's archive is kept resident (a carried energy gun survives stage changes)", GetLp1Wp03Pinned, NoSet},
     {"lp1.wp03Water", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "energy gun shell hits in water (EF_WATER 0x1C) since the start", GetLp1Wp03Water, NoSet},
-    {"lp1.wp03Lp1Gun", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = the next LP1 stage load places LP1's energy gun as uWp03; 0 = as LP2's plasma gun uWp34 (EnergyGun=0 or ARSENAL LP2 only)", GetLp1Wp03Lp1Gun, NoSet},
+    {"lp1.wp03Lp1Gun", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = the next LP1 stage load places LP1's energy gun as uWp03; 0 = as LP2's plasma gun uWp32 variant 2 (EnergyGun=0 or ARSENAL LP2 only)", GetLp1Wp03Lp1Gun, NoSet},
     {"lp1.wp03Fx", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "LP1 energy gun effects made (charge, shot, shell trail, hit) since the start", GetLp1Wp03Fx, NoSet},
     {"lp1.wp03Se", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "LP1 energy gun SEs played (WP_0300 / SH_0403) since the start", GetLp1Wp03Se, NoSet},
     {"lp1.bandero", nullptr, 0, T::Fn, 0, 1, false, "lp1", "[LP1Test] Bandero: 1 = Bandero's pistol (uWp0C variant 0x0B) is on (lp1_bandero.cpp)", GetBanderoOn, NoSet},
