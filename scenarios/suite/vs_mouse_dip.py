@@ -77,10 +77,13 @@ def board(s):
         s.call("write", "dev.keys", 128)
         t0 = time.time()
         while time.time() - t0 < 3 and "Vs04" not in str(s.call("read", "player").get("class")):
+            hint(s)   # Turbo3 2026-12-23: a page that comes up now holds the game: no key works until it is closed
             time.sleep(0.05)
         s.call("write", "dev.keys", 0)
         if "Vs04" in str(s.call("read", "player").get("class")):
             break
+        s.log("    not in the VS from %d cm: you at %s, the VS at %s, act %s, hint state %s" % (
+            off, s.call("read", "player").get("pos"), v, s.call("read", "player.mActNo").get("value"), s.read("lp1.hintState", 0)))
     t0 = time.time()
     while time.time() - t0 < 8 and s.call("read", "player.mActNo").get("value") != 0:
         hint(s)
@@ -139,10 +142,12 @@ def run(s):
     align(s, yaw)
     s.teleport(x, y, z, settle=1.0)
     rows = []
-    t0 = time.time()
+    # Turbo3 2026-12-23: 2.6 s of game time and until it is past the dip. On a busy PC 2.6 s on the wall ended before the
+    # dip (no sample there at all, "min_y 0")
     s.call("write", "dev.keys", 1)
+    g0, t0 = s.gnow(), time.time()
     try:
-        while time.time() - t0 < 2.6:
+        while s.gnow() - g0 < 2.6 or (time.time() - t0 < 10 and rows and rows[-1] and rows[-1][0] < 720):
             rows.append(s.call("read", "player").get("pos"))
             time.sleep(0.01)
     finally:

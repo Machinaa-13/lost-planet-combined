@@ -56,10 +56,15 @@ def run(s):
     s.teleport(-900, 30, -200, settle=0.5)
     st = s.ok("construct", "status")
     s.check("leaving in time: back in bounds", "Back in bounds" in str(st.get("toast")), toast=st.get("toast"))
-    s.teleport(-900, 30, 600, settle=10.8)
-    p = s.pos()
+    s.teleport(-900, 30, 600, settle=8.0)
+    early = s.ok("construct", "status")["zone_kills"] - k0
+    s.sleep(2.8)
+    # Turbo3 2026-12-23: the count first, then the place: the send-back once fell between the two reads (kills 2, still
+    # in the zone). And not before 8 s, so "10 s" is measured, not assumed
     st = s.ok("construct", "status")
-    s.check("staying 10 s: back at the spawn", near(p, 0, -600) and st["zone_kills"] == k0 + 2, pos=p, kills=st["zone_kills"])
+    p = s.pos()
+    s.check("staying 10 s: back at the spawn", early == 1 and near(p, 0, -600) and st["zone_kills"] == k0 + 2, pos=p,
+            kills=st["zone_kills"] - k0, kills_at_8s=early)
 
     t0 = s.ok("construct", "status")["teleports"]
     s.teleport(800, 30, -600, settle=0.6)

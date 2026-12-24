@@ -47,12 +47,19 @@ def plant(s, where):
             s.wait_frames(20)
             now = {o: u32(s, c + o) for o in WATCH}
         finally:
-            for o in (0x1D94, 0x1D88, 0xB20):
-                s.write("@0x%X:u32" % (c + o), 0, unsafe=True, undo=False)
+            for o, v in put.items():   # only what is still ours: the game may have handed this memory out
+                if u32(s, c + o) == v:
+                    s.write("@0x%X:u32" % (c + o), 0, unsafe=True, undo=False)
         wrong = {hex(o): "%08X" % v for o, v in now.items() if v != put.get(o, 0)}
         for o, v in now.items():
-            if v != put.get(o, 0):
+            if v == 0x80808080:
                 s.write("@0x%X:u32" % (c + o), 0, unsafe=True, undo=False)
+        # Turbo3 2026-12-23: the memory was free when we planted, but the game may hand it out within the 20 frames and
+        # clear it. That is no write by the freeze look: the plant itself is gone and the bug's alpha 128 isn't there.
+        # Such a place says nothing: not counted, the next one is taken
+        if any(now[o] != v for o, v in put.items()) and 0x80808080 not in now.values():
+            s.log("    %s: camera %08X: the memory behind it was handed out meanwhile: not counted" % (where, c))
+            continue
         planted += 1
         hits += len(wrong)
         s.check("%s: nothing written behind the camera" % where, not wrong, wrong=wrong)
