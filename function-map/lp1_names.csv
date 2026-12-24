@@ -2951,3 +2951,8 @@ address,kind,namespace,name,confidence,evidence
 0x009F5C80,function,,turnQuatYaw,medium,"from the LP2 twin 0x00FF6B90 ::turnQuatYaw (pair high, callgraph 1.000; Names1 2026-12-23, the LP1 code itself was not read)"
 0x009F5CB0,function,,rotateXAngle,medium,"from the LP2 twin 0x00FF6BC0 ::rotateXAngle (pair high, callgraph 1.000; Names1 2026-12-23, the LP1 code itself was not read)"
 0x00A04850,function,sScene,removeUnit,medium,"from the LP2 twin 0x0059AFB0 sScene::removeUnit (pair high, bsim 0.913; Names1 2026-12-23, the LP1 code itself was not read)"
+0x0094C740,function,uIdCockpit00,nextPostTarget,high,"PostArrow 2026-12-23: thiscall on [0x00CD2EF4] (post list +0x1F0): getLastTakenPost + 1 -> getDataPostPos; true = arrow target found (verified live LP1h s104 / s111 / s112)"
+0x009A3FA0,function,,getLastTakenPost,high,"PostArrow 2026-12-23: highest uOm7100 userData[1] taken by the players (+0x17E0 mExecFlag, +0x17E8 == 0) within 100 m 3D of a position; -1 none; off online ([0x00CD3000]+0xCC24 bit 1)"
+0x009A4090,function,,getDataPostPos,high,"PostArrow 2026-12-23: position of the post with userData[1] == n among the 16 list slots (+0x28)"
+0x00953130,function,uIdCockpit00,findMarkParts,medium,"PostArrow 2026-12-23: layout parts enemy_mark (+0x72CC), 109_mokutekichi (+0x72D0, the next-post arrow, set at the radar centre 1112, 136), lader (+0x72D4), hougaku (+0x72D8)"
+0x00CD2EF4,label,,g_dataPostOwner,medium,"PostArrow 2026-12-23: object whose +0x1F0 is the data post list (16 uOm7100 at +0x28) used by the cockpit's arrow"
