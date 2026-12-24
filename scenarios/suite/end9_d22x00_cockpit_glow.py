@@ -13,7 +13,9 @@ buttons under them glowed red where LP1's pulse green / green / green / orange /
 - Overhead lamp tubes: d22x00_03b_v's 89 additive orange sprites summed to lime yellow (211, 211, 34) in LP2's HDR
   buffer; their colour alpha x 0.18 (lp1_demo_fx SET_BRIGHT) gives (211, 164, 13), LP1 (248, 194, 6), green / red 0.78.
 Checks: the converted data, then d22x00 f6382 (paused): screen mean near LP1's (34, 185, 95) (before: (164, 232, 242)),
-buttons green (before: red (214, 104, 97)). Regions at 1920x1080: screen [560:840, 230:620], buttons [960:1010, 280:480].
+buttons green (before: red (214, 104, 97)). Room1 2026-12-23: the screen's text lines pulse every 8 frames (fade in 4,
+hold 2, out 2: LP1's own envelope), blue 50 to 72 on main 6b9b1cd6, so one shot at a random point of the pulse passed or failed by
+luck (f6380.9: 54.8). The checks now take the brightest frame of one full pulse (>= 8 frames from f6376.5); limits as before. Regions at 1920x1080: screen [560:840, 230:620], buttons [960:1010, 280:480].
 Data: lp1_demo.py build d22x00 / d22x02, lp1_demo_fx.py d22x00 d22x02, lp1_demo.py build again."""
 import os as _os, struct as _struct, sys as _sys, time
 _HERE = _os.path.dirname(_os.path.abspath(__file__))
@@ -25,6 +27,7 @@ TAGS = ("end9", "demo")
 XFAIL = None
 ROOT = _os.path.normpath(_os.path.join(_HERE, "..", "..", ".."))
 LP1_SCREEN = (34, 185, 95)
+PULSE = 8   # frames
 
 
 def _means(path):
@@ -106,13 +109,23 @@ def run(s):
         if d.get("state") == "playing" and fr >= 6230 and fast:
             s.call("time", "scale", 1)
             fast = False
-        if d.get("state") == "playing" and fr >= 6380.5:
+        if d.get("state") == "playing" and fr >= 6376.3:   # the monitor's shot is f6376 .. f6390
             break
         s.sleep(0.01 if fr > 6350 else 0.2)
+    pulse = []   # Room1 2026-12-23: (frame, means) over one full pulse
+    while len(pulse) < 2 * PULSE and (not pulse or pulse[-1][0] - pulse[0][0] < PULSE):
+        s.pause()
+        s.sleep(0.4)
+        fr = s.call("mission", "demo", "status").get("frame", 0) or 0
+        pulse.append((fr, _means(s.shot())))
+        s.call("time", "resume")
+        s.sleep(0.03)
     s.pause()
-    s.sleep(0.6)
+    s.check("one full pulse seen (8 frames, all inside the monitor's shot)",
+            pulse[-1][0] - pulse[0][0] >= PULSE and pulse[-1][0] < 6390, frames=[round(q[0], 1) for q in pulse],
+            blue=[q[1][0][2] for q in pulse])
+    fr, (screen, buttons, lamp) = max(pulse, key=lambda q: sum(q[1][0]))
     s.number("frame", fr)
-    screen, buttons, lamp = _means(s.shot())
     s.number("screen_g", screen[1])
     s.number("buttons_g", buttons[1])
     s.check("monitor green like LP1 (34, 185, 95), not pale cyan (164, 232, 242)",

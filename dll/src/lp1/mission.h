@@ -14,6 +14,7 @@
 //   Lp1MissionDraw    Present (overlay.cpp): the radio subtitle line and the "Mission complete" panel.
 //   door "mission ..." src\lp1\mission_door.cpp.
 #pragma once
+#include <map>
 #include <string>
 #include <vector>
 
@@ -80,3 +81,8 @@ std::string Lp1MissionStage();                               // "s223" while a s
 int Lp1MissionNumber();                                      // LP1 mission number of the loaded stage (-1 = none)
 std::string Lp1MissionNextStage();                           // Roar6 2026-12-23: the next mission's first stage when this is its mission's last stage, else ""
 void* Lp1MissionPlayer();                                    // the unit the camera follows (your character), or nullptr
+// CoopSync 2026-12-23 (lp1_coop.cpp): the host's load decision state ("m.key=value" lines) and a guest taking it over
+std::string Lp1MissionCoopState();
+void Lp1MissionCoopApply(const std::map<std::string, std::string>& kv, const char* why);
+bool Lp1MissionCoopCleared(int* mission, std::string* stage);   // CoopSync step 2: this stage's mission is cleared
+bool Lp1MissionCoopClear(const char* why, std::string* err);    // CoopSync step 2: a guest takes the host's clear

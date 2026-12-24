@@ -294,6 +294,37 @@ def naming_notes(path, comments):
                                  text="%s  (%s, not checked in the game)" % (m.group(2), how)))
 
 
+FIELD_TYPE = re.compile(r"^(u8|s8|bool|u16|s16|u32|s32|f32|vec3|vec4|quat|ptr|ptr:[A-Za-z_][\w:]*)$")
+
+
+def named_fields(game, fields):
+    """structure\\field_names_<game>.csv (field meanings read from the code, by hand; the game's own names stay in
+    class_fields.csv) -> field rows with type, count and comment, which ApplySync puts into the class structs.
+    A broken table stops the merge: a wrong offset or a double name must not reach the project."""
+    path = os.path.join(WORK, "structure", "field_names_%s.csv" % game.lower())
+    if not os.path.exists(path):
+        return
+    at, names, bad = set(), set(), []
+    for i, r in enumerate(_rows(path), 2):
+        c, n, t = r["class"], r["name"], r["type"]
+        try:
+            off, cnt = int(r["offset"], 16), int(r["count"] or 1)
+        except ValueError:
+            bad.append("%d: offset or count" % i)
+            continue
+        if not c or not re.match(r"^m[A-Za-z]\w*$", n) or not FIELD_TYPE.match(t) or cnt < 1:
+            bad.append("%d: %s %s %s x %s" % (i, c, n, t, r["count"]))
+        if (c, off) in at or (c, n) in names:
+            bad.append("%d: double %s +0x%x %s" % (i, c, off, n))
+        at.add((c, off))
+        names.add((c, n))
+        text = " ".join(((r["values"] + ". " if r["values"] else "") + r["meaning"]).split())
+        checked = "" if r["confidence"] == "checked" else " (read from the code, %s)" % r["confidence"]
+        fields.append(dict(struct=c, offset="0x%x" % off, name=n, origin="fields", type=t, count=cnt, comment=text + checked))
+    if bad:
+        raise SystemExit("field_names_%s.csv: %s" % (game.lower(), "; ".join(bad[:10])))
+
+
 def write():
     allc, report = [], {}
     for game in ("LP2", "LP1"):
@@ -301,7 +332,9 @@ def write():
         comments, fields = harvested_extras(game, conflicts)
         naming_notes(os.path.join(FMAP, "names_to_apply.csv" if game == "LP2" else "lp1_names.csv"), comments)
         _write(os.path.join(SYNC, "comments_%s.csv" % game.lower()), comments, ["address", "type", "text", "origin"])
-        _write(os.path.join(SYNC, "fields_%s.csv" % game.lower()), fields, ["struct", "offset", "name", "origin"])
+        named_fields(game, fields)
+        _write(os.path.join(SYNC, "fields_%s.csv" % game.lower()), fields,
+               ["struct", "offset", "name", "origin", "type", "count", "comment"])
         stats["comments"], stats["fields"] = len(comments), len(fields)
         # every non-default function name (library names Ghidra found itself are included; ApplySync leaves those alone)
         rows = [n.row() for a, n in sorted(funcs.items()) if n.quality > 0]

@@ -125,12 +125,14 @@ static void Init() {
     ModsInstall();  // Mods1 2026-12-23: gameplay modifiers, [Rules] EnemySenses .. LifeSteal (src/mods.cpp)
     TengSupplierInstall();  // Supplier 2026-11-26: [Rules] TEngSupplier, the T-ENG Supplier in players' loadouts (src/teng_supplier.cpp)
     IntroInstall();
+    { void FpsSafeInstall(); FpsSafeInstall(); }  // Turbo3 2026-12-23: [General] FpsSafe, the exe's fixed values per call follow the frame time (src/fpssafe.cpp)
     QuickStartInstall();  // LPC.ini [Dev] QuickStart: play the menu path into a level (src/dev)
     DoorInstall();     // dev door ([Dev] Door=1): local control pipe for agents (src/door, notes\door.md)  (before the hooks that ask DoorEnabled)
     { void QuarantineInstall(); QuarantineInstall(); }  // Crash 2026-11-28: [Dev] FreeQuarantine (src/dev/quarantine.cpp): use-after-free finder
     { void HeapGuardInstall(); HeapGuardInstall(); }  // Crash4 2026-12-03: [Dev] HeapGuard (src/dev/heapguard.cpp): overwritten joint / cEfcMotSync vtables caught live
     { void TracerInstall(); TracerInstall(); }  // Tracer 2026-11-29: who started a sound / effect, stale-pointer sweep (src/dev/tracer.cpp; test copies)
     WarpInstall();
+    { void Lp1CoopInstall(); Lp1CoopInstall(); }  // CoopSync 2026-12-23: LP1 missions in co-op, host's stage orders (src/lp1/lp1_coop.cpp)
     CoopInstall();        // coopdoor 2026-12-23: door coop host / join ([Dev] Door=1 only; src/dev/coop.cpp)        // Warp: load a level now (F11 picker, overlay "Load now", API for the main menu) (src/dev)
 #ifdef LPC_SPLIT_HOST
     ModuleHostInit();  // split build: lpc_game.dll (feel hooks, dev fly/speed, party, rebuilt functions) from a versioned copy (src/module)

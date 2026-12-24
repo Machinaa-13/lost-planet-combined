@@ -1,4 +1,4 @@
-// Coop door (coopdoor, 2026-12-23): door "coop host | join | status | cancel" (notes\door.md "Coop door").
+// Coop door (coopdoor, 2026-12-23): door "coop host | join | status | sync | cancel" (notes\door.md "Coop door").
 // Two hidden copies host and join a System Link session over our xlive.dll (LPCNet.ini Backend=Local, this PC only)
 // without anyone pressing keys. It goes the way a player does: title START, aGuide, main menu "Campaign", then
 // LP2's own campaign menus, driven the way their Flash layer drives them:
@@ -16,6 +16,7 @@
 // redirect table is that stage. The guest's table is set by "coop join lp1 <stage>": LP2's session carries no LP1 stage.
 #include "../lpc.h"
 #include "warp.h"
+#include "../lp1/lp1_coop.h"   // CoopSync 2026-12-23: coop sync status
 #include "../door/door_internal.h"
 #include <string>
 
@@ -391,6 +392,11 @@ Json CoopCommand(const std::vector<std::string>& args, const std::string& agent)
         Lock l;
         g_req.cancel = true;
         return Ok();
+    }
+    if (sub == "sync") {   // CoopSync 2026-12-23: the LP1 co-op sync (lp1\lp1_coop.cpp): role, orders, area-start waits
+        Json j;
+        if (!Json::parse(Lp1CoopStatusJson(), j)) return Err("coop sync: status didn't parse");
+        return j;
     }
     if (sub != "host" && sub != "join") return Err("coop host [lp1 <stage> | lp2 <ep> <ch>] [players <n>] | coop join [lp1 <stage>] | coop status | coop cancel");
     Request r;

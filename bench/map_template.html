@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lost Planet function map</title>
+<style>
+:root{color-scheme:light;--bg:#f4f4f2;--card:#fff;--ink:#191919;--dim:#666;--line:#dcdcd8;
+ --s0:#d3d3ce;--s1:#9dc8f7;--s2:#2370cd;--s3:#f47230;--s4:#00b894}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111214;--card:#191b1e;--ink:#efefef;--dim:#a3a3a3;--line:#303338;
+ --s0:#3b3e44;--s1:#1f4f8a;--s2:#519ced;--s3:#e76624;--s4:#00c39c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,"Segoe UI",sans-serif}
+main{max-width:1100px;margin:0 auto;padding:14px 14px 60px}
+h1{font-size:20px;margin:4px 0 2px}h2{font-size:16px;margin:26px 0 8px}
+p{margin:4px 0}.dim{color:var(--dim)}.small{font-size:13px}
+.tabs{display:flex;gap:8px;margin:12px 0}
+button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 14px;cursor:pointer}
+button[aria-pressed=true]{border-color:var(--s2);box-shadow:inset 0 0 0 1px var(--s2);font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:10px 0}
+.big{font-size:34px;font-weight:650;line-height:1.1}
+.bar{display:flex;gap:2px;height:12px;border-radius:4px;overflow:hidden;margin:8px 0}.bar i{display:block;min-width:0}
+.legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:7px 18px;margin-top:10px}
+.legend div{display:flex;gap:9px;align-items:flex-start}
+.sw{flex:0 0 13px;height:13px;border-radius:3px;margin-top:4px}
+.legend b{font-variant-numeric:tabular-nums}
+.wrap{position:relative}canvas{display:block;width:100%;border-radius:6px;touch-action:manipulation;cursor:pointer}
+.sys{display:block;width:100%;text-align:left;margin:7px 0;padding:10px 12px}
+.sys .t{display:flex;justify-content:space-between;gap:10px}.sys b{font-weight:600}.sys .bar{height:9px;margin:7px 0 4px}
+input{font:inherit;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+.row{display:flex;gap:9px;padding:7px 2px;border-top:1px solid var(--line);align-items:flex-start}
+.row .n{overflow-wrap:anywhere;flex:1}.row .a{color:var(--dim);font-size:13px}
+#tip{margin-top:8px;min-height:62px}#tip.on{position:sticky;bottom:8px;box-shadow:0 2px 10px #0003;z-index:2}
+#tip .n{overflow-wrap:anywhere;font-weight:600}
+.pic{width:430px}.pic #tabs,.pic #tip,.pic #q,.pic #hits,.pic .tap{display:none}
+</style></head><body><main>
+<h1>Lost Planet function map</h1>
+<p class="dim small" id="made"></p>
+<div class="tabs" id="tabs"></div>
+<div class="card" id="total"></div>
+<div id="view"></div>
+</main>
+<script id="d" type="application/json">/*DATA*/</script>
+<script>
+const D=JSON.parse(document.getElementById('d').textContent);
+const S=[["Unknown","nobody has looked, or nobody could tell"],["Class known","we know what it belongs to, or it is routine code"],
+ ["Named","we know what it does (read from the code)"],["Rebuilt","our own code exists"],["Checked","our own code, proven to behave the same"]];
+const $=s=>document.querySelector(s),fmt=n=>n.toLocaleString('en-US');
+const pct=(a,b)=>{if(!b)return'0 %';const p=100*a/b;return a&&p<.1?(p<.01?'under 0.01 %':p.toFixed(2)+' %'):(p>=99.95&&a<b?'99.9 %':p.toFixed(1)+' %')};
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let G,F,game,sysOpen=null;
+const cache={};
+function load(g){ if(cache[g])return cache[g]; const o=D.games[g],f=[];let a=0;const nm=o.names.split('\n');
+ for(let i=0;i<nm.length;i++){a+=o.da[i];f.push({a,n:nm[i]||('FUN_'+a.toString(16).padStart(8,'0')),z:o.size[i],s:+o.state[i],y:o.sys[i],t:o.twin[i]})}
+ return cache[g]={o,f}}
+const count=fs=>{const c=[0,0,0,0,0];for(const f of fs)c[f.s]++;return c};
+const bar=c=>{const n=c.reduce((x,y)=>x+y,0);return '<div class="bar">'+c.map((v,i)=>v?`<i style="width:${Math.max(100*v/n,.4)}%;background:var(--s${i})"></i>`:'').reverse().join('')+'</div>'};
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+function show(g){game=g;G=load(g);F=G.f;
+ $('#tabs').innerHTML=Object.keys(D.games).map(k=>`<button aria-pressed="${k==g}" data-g="${k}">${D.games[k].title}</button>`).join('');
+ document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{sysOpen=null;show(b.dataset.g)});
+ const c=count(F),n=F.length,known=c[2]+c[3]+c[4];
+ const bytes=F.reduce((x,f)=>x+f.z,0),kb=F.reduce((x,f)=>x+(f.s>1?f.z:0),0);
+ $('#total').innerHTML=`${document.body.classList.contains('pic')?`<h2 style="margin-top:0">${D.games[g].title}</h2>`:''}<div class="big">${pct(known,n)}</div><p>of the ${fmt(n)} functions of ${D.games[g].title}'s own code have a real name (${fmt(known)}). By amount of code that is ${pct(kb,bytes)}.</p>`+
+ bar(c)+'<div class="legend">'+S.map((s,i)=>`<div><span class="sw" style="background:var(--s${i})"></span><span><b>${s[0]}: ${fmt(c[i])}</b> (${pct(c[i],n)})<br><span class="dim small">${s[1]}</span></span></div>`).join('')+'</div>'+
+ `<p class="dim small" style="margin-top:12px">Not counted: ${fmt(Object.values(G.o.lib).reduce((x,y)=>x+y[0],0))} functions of bought-in libraries (${Object.entries(G.o.lib).map(([k,v])=>k+' '+fmt(v[0])).join(', ')}).</p>`;
+ sysOpen==null?overview():system(sysOpen)}
+function groups(){const m=G.o.systems.map((n,i)=>({n,i,f:[]}));for(const f of F)m[f.y].f.push(f);return m.filter(x=>x.f.length).sort((a,b)=>(a.n=='Not sorted yet')-(b.n=='Not sorted yet')||b.f.length-a.f.length)}
+let cells=[];
+function treemap(items,x,y,w,h,out){ // squarified, items sorted by v
+ let tot=items.reduce((a,b)=>a+b.v,0);items=items.slice();
+ while(items.length){const hor=w>=h,side=hor?h:w,scale=w*h/tot;let row=[],sum=0,best=1e9;
+  while(items.length){const v=items[0].v,s2=sum+v,len=s2*scale/side;let worst=0;for(const r of row.concat(items[0])){const q=r.v*scale/len;worst=Math.max(worst,q/len,len/q)}
+   if(row.length&&worst>best)break;best=worst;sum=s2;row.push(items.shift())}
+  const len=sum*scale/side;let p=0;for(const r of row){const q=r.v*scale/len;out.push(hor?{r,x,y:y+p,w:len,h:q}:{r,x:x+p,y,w:q,h:len});p+=q}
+  if(hor){x+=len;w-=len}else{y+=len;h-=len}tot-=sum}}
+function draw(cv,gs,labels){const W=cv.clientWidth,H=Math.round(gs.length>1?(W<600?W*1.75:W*.72):Math.max(130,Math.min(W*1.2,gs[0].f.length*(W<600?150:90)/W+40)));
+ const r=Math.min(3,window.devicePixelRatio||1);cv.style.height=H+'px';cv.width=W*r;cv.height=H*r;const x=cv.getContext('2d');x.scale(r,r);
+ const col=S.map((_,i)=>css('--s'+i)),bg=css('--card'),ink=css('--ink');x.fillStyle=bg;x.fillRect(0,0,W,H);cells=[];const out=[];
+ treemap(gs.map(g=>({g,v:Math.max(g.f.length,labels?250:1)})).sort((a,b)=>b.v-a.v),0,0,W,H,out);
+ for(const b of out){const top=labels&&b.w>54?16:0,X=b.x+2,Y=b.y+top+1,w=b.w-4,h=b.h-top-4,fs=b.r.g.f,n=fs.length;
+  let c=Math.max(1,Math.round(Math.sqrt(n*w/h))),s=w/c;while(Math.ceil(n/c)*s>h){c++;s=w/c}
+  const gap=s>4?.8:s>2.4?.35:0;
+  for(let p=0;p<2;p++)for(let i=0;i<n;i++){const f=fs[i],hot=f.s>2;if(hot!=(p==1))continue;x.fillStyle=col[f.s];const k=hot&&s<5?(5-s)/2:0;
+   x.fillRect(X+(i%c)*s-k,Y+Math.floor(i/c)*s-k,s-gap+2*k,s-gap+2*k)}
+  cells.push({X,Y,s,c,fs,g:b.r.g,b});
+  if(top){x.fillStyle=ink;x.font='600 11px system-ui,sans-serif';let t=b.r.g.n;const k=count(fs);const full=t+' '+pct(k[2]+k[3]+k[4],n);if(x.measureText(full).width<w)t=full;while(t.length>2&&x.measureText(t).width>w)t=t.slice(0,-1);x.fillText(t,X,b.y+12)}}}
+function hit(cv,e){const q=cv.getBoundingClientRect(),px=e.clientX-q.left,py=e.clientY-q.top;
+ for(const c of cells)if(px>=c.b.x&&px<c.b.x+c.b.w&&py>=c.b.y&&py<c.b.y+c.b.h){const i=Math.floor((py-c.Y)/c.s)*c.c+Math.floor((px-c.X)/c.s);return{g:c.g,f:py>=c.Y?c.fs[i]:null}}return null}
+const hx=a=>'0x'+a.toString(16).padStart(8,'0');
+function tip(h,over){const t=$('#tip');if(!h){return}t.className='card on';const f=h.f;
+ t.innerHTML=f?`<div class="n"><span class="sw" style="display:inline-block;background:var(--s${f.s})"></span> ${esc(f.n)}</div><div class="dim small">${S[f.s][0]} · ${esc(h.g.n)} · ${hx(f.a)} · ${fmt(f.z)} bytes${f.t?' · in '+(game=='LP2'?'LP1':'LP2')+': '+hx(f.t):''}</div>`:`<div class="n">${esc(h.g.n)}</div><div class="dim small">${fmt(h.g.f.length)} functions</div>`;
+ if(over)t.innerHTML+=`<button class="small" style="margin-top:8px" id="open">Open ${esc(h.g.n)}</button>`,$('#open').onclick=()=>{sysOpen=h.g.n;show(game);scrollTo(0,0)}}
+function overview(){const gs=groups();
+ $('#view').innerHTML=`<h2>The map</h2><p class="dim small">One square is one function.<span class="tap"> Tap one to see what it is.</span></p><div class="wrap"><canvas id="cv"></canvas></div><div class="card" id="tip"><span class="dim small">Orange and green squares are drawn a little larger so they can be found: there are few of them.</span></div>
+ <h2 class="tap">Search</h2><input id="q" placeholder="Name or address, e.g. camera or 008de350" autocomplete="off"><div id="hits"></div>
+ <h2>By system</h2><p class="dim small">The percentage is the share with a real name.<span class="tap"> Tap a system to open it.</span></p>`+gs.map(g=>{const c=count(g.f),k=c[2]+c[3]+c[4];
+  return `<button class="sys" data-s="${esc(g.n)}"><span class="t"><b>${esc(g.n)}</b><span>${pct(k,g.f.length)}</span></span>${bar(c)}<span class="dim small">${fmt(g.f.length)} functions: ${S.map((s,i)=>c[i]?fmt(c[i])+' '+s[0].toLowerCase():'').filter(Boolean).reverse().join(', ')}</span></button>`}).join('');
+ document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{sysOpen=b.dataset.s;show(game);scrollTo(0,0)});
+ wire(gs,true);$('#q').oninput=()=>list($('#hits'),F,$('#q').value,true)}
+function wire(gs,lab){const cv=$('#cv');draw(cv,gs,lab);cv.onclick=e=>tip(hit(cv,e),lab);cv.onpointermove=e=>{if(e.pointerType=='mouse')tip(hit(cv,e),lab)};redraw=()=>draw(cv,gs,lab)}
+let redraw=()=>{},lw=innerWidth;addEventListener('resize',()=>{if(innerWidth!=lw){lw=innerWidth;redraw()}});matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>redraw());
+function list(el,fs,q,need){q=q.trim().toLowerCase().replace(/^0x/,'');if(need&&q.length<3){el.innerHTML='';return}
+ const m=q?fs.filter(f=>f.n.toLowerCase().includes(q)||f.a.toString(16).padStart(8,'0').includes(q)):fs.slice().sort((a,b)=>b.s-a.s||a.a-b.a);
+ el.innerHTML=`<p class="dim small">${fmt(m.length)} functions${m.length>200?', first 200 shown':''}</p>`+m.slice(0,200).map(f=>`<div class="row"><span class="sw" style="background:var(--s${f.s})"></span><span class="n">${esc(f.n)}<br><span class="a">${S[f.s][0]} · ${hx(f.a)} · ${fmt(f.z)} bytes</span></span></div>`).join('')}
+function system(name){const g=groups().find(x=>x.n==name);if(!g){sysOpen=null;return overview()}const c=count(g.f);
+ $('#view').innerHTML=`<p><button id="back">Back to all systems</button></p><h2>${esc(name)}</h2>${bar(c)}<p class="small">${S.map((s,i)=>c[i]?`${fmt(c[i])} ${s[0].toLowerCase()} (${pct(c[i],g.f.length)})`:'').filter(Boolean).reverse().join(' · ')}</p>
+ <div class="wrap"><canvas id="cv"></canvas></div><div class="card" id="tip"><span class="dim small">Tap a square. Neighbours in the map are neighbours in the program.</span></div><input id="q" placeholder="Search in ${esc(name)}" autocomplete="off"><div id="hits"></div>`;
+ $('#back').onclick=()=>{sysOpen=null;show(game)};wire([g],false);list($('#hits'),g.f,'');$('#q').oninput=()=>list($('#hits'),g.f,$('#q').value)}
+// #pic=LP1: the page as one still picture (bench.py map --pictures): nothing that asks for a tap, and its height for the camera
+const pic=/^#pic=(\w+)$/.exec(location.hash);if(pic)document.body.classList.add('pic');
+$('#made').textContent=D.made;show(pic&&D.games[pic[1]]?pic[1]:'LP2');if(pic)document.body.dataset.height=Math.ceil(document.querySelector('main').getBoundingClientRect().bottom+12);
+</script></body></html>
