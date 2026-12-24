@@ -52,7 +52,7 @@ LOOK_LUM = {"s102": 1.44, "s105": 1.68, "s106": 1.75, "s121": 3.0, "s123": 2.5, 
 #   rig, which LP1 doesn't have) stays at 0.3: player mean luma 0.82-1.06 x LP1's at those views
 #   (work\scratch\lumen4\sweep3).
 LOOK_EXTRA = {
-    "s223": dict(charlight=(0.3, 1.0)),
+    "s223": dict(charlight=(0.0, 1.0)),   # Look9 2026-12-23: rig 0 as s104; Wayne closer to LP1 in 5 of 5 views
     # Lumen4 2026-11-24: Mission 1 the same way: LP1's player is a dark silhouette in s104's blizzard and s111's caves,
     #   ours at rig 1 was lit pale (s111 start 2.4 x LP1's mean luma, 0.9 x at 0.3; crops scratch\lumen4\crops104 / 111)
     # Lumen13 2026-12-02: s104's garage lamps bloom as LP1's (LP1 s104 bloom threshold 0.8, soft knee: big white halos
@@ -66,7 +66,7 @@ LOOK_EXTRA = {
     # Look9 2026-12-23: rig 0 = LP1's rule (LP1 has no such rig). The 0.3 stood in for LP1's own lights at a quarter of
     #   their value; at full value (env_mod LIGHT_SCALE 1.0) Wayne was near white in the garage, where LP1 has him near black.
     "s104": dict(charlight=(0.0, 1.0)),
-    "s111": dict(bloom=(0.8, 1.2, 1.2, 1.2), charlight=(0.3, 1.0)),
+    "s111": dict(bloom=(0.8, 1.2, 1.2, 1.2), charlight=(0.0, 1.0)),   # Look9 2026-12-23: rig 0; closer by eye in 3 of 3 views, by box mean in 1
 }
 
 
