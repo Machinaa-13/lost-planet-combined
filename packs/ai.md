@@ -5,15 +5,15 @@ Full list: `ai.csv`. Decompiles of these functions from the main Ghidra project:
 
 | | |
 |---|---|
-| Functions | 2178 (high 1988, medium 23, low 167) |
-| With a real name | 1932 |
-| Code size | 517.0 KB |
+| Functions | 2182 (high 1996, medium 21, low 165) |
+| With a real name | 1947 |
+| Code size | 519.2 KB |
 | Engine manual | `notes\engine\ai-and-think.md` |
-| Our DLL touches | 61 functions (26 hooked) |
+| Our DLL touches | 62 functions (27 hooked) |
 
 ## Classes (256)
 
-`cThink` (200), `cThinkEnemy` (126), `cThinkScript` (50), `sPlanetAI` (42), `cThinkPlanAI` (39), `cAIPathTrace` (24), `cIntelligenceBox` (24), `rThinkPlanAI::cItemPlanInfo` (23), `cAISvNavPathFinding` (21), `cAINavMultiPathTrace` (21), `cAIBoid` (19), `cAINavPathTrace` (19), `sAI` (18), `cAISvPathManager` (18), `cAISvBlackBoard` (17), `cInfoAI` (16), `cAISvPathFinding` (15), `cAIWayGraphTrace` (14), `cAIConditionTreeNode` (13), `rThinkPlanAI` (13), `cAISvPositionPickUp` (12), `cAIAStar` (12), `rNavigationMesh` (12), `cAIPlanMoveTrace` (12), `rAIWayPointGraph` (11), `rAIWayPoint` (11), `rAIConditionTreeNode` (11), `cAIConditionTree` (11), `cThinkPlanAI::cItemProcessor` (11), `rThinkScript` (11), `cAIPositionPickUpWork` (10), `cAISvUserProcess` (10), `cAITask` (10), `cAIConditionTree::VariableWorkNode` (10), `cThinkEventScript` (10), `cAISvDynamicPathFinding` (9), `cAIPathCostManager` (9), `cAIPositionEvaluationFunc` (8), `cAISvWayPathFinding` (8), `cAIGraph` (8), `rAI` (8), `rAIPathBase` (8), `rAIConditionTree::ConstStringNode` (8), `cAIConditionTree::ConstWorkNode` (8), `cPositionEvaluationVisibilityThroughToPos` (8), `cPositionEvaluationNearCorner` (8), `rThinkTable` (8), `rAIWayPointGraph::Node` (7), `cAISvPathManager::PathFind` (7), `cAISvTerrainAnalyzerList` (7), `cAIBoid::cTerritoryOBB` (7), `cAIWayPathTrace` (7), `rAIConditionTree` (7), `rAIConditionTree::VariableNode` (7), `cAITerrainVisibilityAnalyzer` (7), `rThinkPlanAIXml` (7), `rAIWayPointGraph::NodeGraph` (6), `cAISvNavPathManager` (6), `cAISvWayPoint` (6), `cAIPositionPickUpObject` (6), `cAIPositionEvaluationObject` (6), `rAIPositionEvaluationFuncListXml` (6), `cAISvWayPointGraph` (6), `rAIWayPoint::Node` (6), `rAINavigationMeshList` (6), `cAIQuadTree` (6), `rAIPathBase::HierarchyArea` (6), `rAIConditionTree::ConstS32Node` (6), `rAIConditionTree::ConstF32Node` (6), `rAIDynamicLayout` (6), `cThink::cThinkAreaInfo` (6), `cThinkHuman` (6), `cAIPlanMoveAction` (6), `cThinkMgr` (6), `rAIWayPointGraph::Link` (5), `cAIService` (5), `cAISvTerrainAnalyzer` (5), `rAINavigationMeshList::NavigationList` (5), `rAI::TaskPerformanceInfo` (5), `rNavigationMesh::nodeData` (5), `rAIConditionTree::VariableNode::VariableInfo` (5), `rAIConditionTree::TreeInfo` (5), `sPlanetAI::NavMeshExtendAttr` (5), `cChangeableBoid` (5), `cAIPlanMoveDamage` (5), `cAIPlanMoveHmAction` (5), `cAIPlanMoveActionFreeJump` (5), `cPositionEvaluationVisibilityToPos` (5), `cPositionEvaluationSectorFromPos` (5), `cPositionEvaluationLOFAvoidance` (5), `cAITerrainHeightAnalyzer` (5), `cAITerrainNearCornerAnalyzer` (5), `cPositionEvaluationPlayerVisibility` (5), `rThinkScript::Think` (5), `rThinkScript::Think::ChipData` (5), `cAIPositionFilterObject` (4), `cAIPositionEvaluationFuncList` (4), `rAIPositionEvaluationFuncList` (4), `cAISvPathFinding::Node` (4), `cAISvWayPointGraph::LowNode` (4), `cAIBoid::cTerritorySphere` (4), `cAINavMultiPathTrace::PathList` (4), `cAIPacket` (4), `cAIGraph::Node` (4), `cAITreeBase` (4), `cAIUserProcessContainer` (4), `cAIUserProcessReference` (4), `nAI::TaskPerformanceInfo` (4), `cAISvDynamicPathFinding::GroupManagement` (4), `cAIDEnum` (4), `rAIConditionTree::OperationNode` (4), `rAIDynamicLayout::ObjPath` (4), `cAIParam` (4), `cThinkHmGenerator` (4), `cAIPlanFilterObject` (4), `cAIPlanFilterTeamCommand` (4), `cAIPlanFilterPartyLevel` (4), `cAIPlanFilterTargetExist` (4), `cAIPlanFilterDistans` (4), `cAIPlanFilterPowerGroup` (4), `cAIPlanFilterSnekingLevel` (4), `cAIPlanFilterWeapon` (4), `cAIPlanFilterArea` (4), `cAIPlanFilterTargetLifeMaxOverCk` (4), `cAIPlanFilterCharStatus` (4), `cAIPlanFilterCharIsXXX` (4), `cAIPlanFilterUniqueIdRand` (4), `cAIPlanFilterEpisode` (4), `cAIPlanFilterDir` (4), `cAIPlanFilterTargetDir` (4), `cAIPlanFilterIsAction` (4), `cAIPlanFilterGK` (4), `cAIPlanFilterTracePos` (4), `cAIPlanFilterAIParam` (4), `cAIPlanFilterHm40Type` (4), `cAIPlanFilterDevelop` (4), `cAIPlanEvaluateObject` (4), `cAIPlanEvaluateDistans` (4), `cAIPlanEvaluateAIParam` (4), `cAIPlanEvaluateAvoidLOF` (4), `cAIPlanMoveAvoidLOF` (4), `cAIPlanReturnX` (4), `cAIPlanMoveSendCommand` (4), `cAIPlanMoveTime` (4), `cAIPlanMoveDistance` (4), `cAIPlanMoveShot` (4), `cAIPlanMoveTargetExist` (4), `cAIPlanMoveAreaInfoRefresh` (4), `cAIPlanMoveShotGranade` (4), `cAIPlanMoveShotEnergy` (4) ... and 106 more
+`cThink` (203), `cThinkEnemy` (127), `cThinkScript` (50), `sPlanetAI` (44), `cThinkPlanAI` (39), `cAIPathTrace` (24), `cIntelligenceBox` (24), `rThinkPlanAI::cItemPlanInfo` (23), `cAISvNavPathFinding` (21), `cAINavMultiPathTrace` (21), `cAIBoid` (19), `cAINavPathTrace` (19), `sAI` (18), `cAISvPathManager` (18), `cAISvBlackBoard` (17), `cInfoAI` (16), `cAISvPathFinding` (15), `cAIWayGraphTrace` (14), `cAIAStar` (14), `cAIConditionTreeNode` (13), `rThinkPlanAI` (13), `cAISvPositionPickUp` (12), `rNavigationMesh` (12), `cAIPlanMoveTrace` (12), `rAIWayPointGraph` (11), `rAIWayPoint` (11), `rAIConditionTreeNode` (11), `cAIConditionTree` (11), `cThinkPlanAI::cItemProcessor` (11), `rThinkScript` (11), `cAIPositionPickUpWork` (10), `cAISvUserProcess` (10), `cAITask` (10), `cAIConditionTree::VariableWorkNode` (10), `cThinkEventScript` (10), `cAISvDynamicPathFinding` (9), `cAIPathCostManager` (9), `cAIPositionEvaluationFunc` (8), `cAISvWayPathFinding` (8), `cAIGraph` (8), `rAI` (8), `rAIPathBase` (8), `rAIConditionTree::ConstStringNode` (8), `cAIConditionTree::ConstWorkNode` (8), `cPositionEvaluationVisibilityThroughToPos` (8), `cPositionEvaluationNearCorner` (8), `rThinkTable` (8), `rAIWayPointGraph::Node` (7), `cAISvPathManager::PathFind` (7), `cAISvTerrainAnalyzerList` (7), `cAIBoid::cTerritoryOBB` (7), `cAIWayPathTrace` (7), `rAIConditionTree` (7), `rAIConditionTree::VariableNode` (7), `cAITerrainVisibilityAnalyzer` (7), `rThinkPlanAIXml` (7), `rAIWayPointGraph::NodeGraph` (6), `cAISvNavPathManager` (6), `cAISvWayPoint` (6), `cAIPositionPickUpObject` (6), `cAIPositionEvaluationObject` (6), `rAIPositionEvaluationFuncListXml` (6), `cAISvWayPointGraph` (6), `rAIWayPoint::Node` (6), `rAINavigationMeshList` (6), `cAIQuadTree` (6), `rAIPathBase::HierarchyArea` (6), `rAIConditionTree::ConstS32Node` (6), `rAIConditionTree::ConstF32Node` (6), `rAIDynamicLayout` (6), `cThink::cThinkAreaInfo` (6), `cThinkHuman` (6), `cAIPlanMoveAction` (6), `cThinkMgr` (6), `rAIWayPointGraph::Link` (5), `cAIService` (5), `cAISvTerrainAnalyzer` (5), `rAINavigationMeshList::NavigationList` (5), `rAI::TaskPerformanceInfo` (5), `rNavigationMesh::nodeData` (5), `rAIConditionTree::VariableNode::VariableInfo` (5), `rAIConditionTree::TreeInfo` (5), `sPlanetAI::NavMeshExtendAttr` (5), `cChangeableBoid` (5), `cAIPlanMoveDamage` (5), `cAIPlanMoveHmAction` (5), `cAIPlanMoveActionFreeJump` (5), `cPositionEvaluationVisibilityToPos` (5), `cPositionEvaluationSectorFromPos` (5), `cPositionEvaluationLOFAvoidance` (5), `cAITerrainHeightAnalyzer` (5), `cAITerrainNearCornerAnalyzer` (5), `cPositionEvaluationPlayerVisibility` (5), `rThinkScript::Think` (5), `rThinkScript::Think::ChipData` (5), `cAIPositionFilterObject` (4), `cAIPositionEvaluationFuncList` (4), `rAIPositionEvaluationFuncList` (4), `cAISvPathFinding::Node` (4), `cAISvWayPointGraph::LowNode` (4), `cAIBoid::cTerritorySphere` (4), `cAINavMultiPathTrace::PathList` (4), `cAIPacket` (4), `cAIGraph::Node` (4), `cAITreeBase` (4), `cAIUserProcessContainer` (4), `cAIUserProcessReference` (4), `nAI::TaskPerformanceInfo` (4), `cAISvDynamicPathFinding::GroupManagement` (4), `cAIDEnum` (4), `rAIConditionTree::OperationNode` (4), `rAIDynamicLayout::ObjPath` (4), `cAIParam` (4), `cThinkHmGenerator` (4), `cAIPlanFilterObject` (4), `cAIPlanFilterTeamCommand` (4), `cAIPlanFilterPartyLevel` (4), `cAIPlanFilterTargetExist` (4), `cAIPlanFilterDistans` (4), `cAIPlanFilterPowerGroup` (4), `cAIPlanFilterSnekingLevel` (4), `cAIPlanFilterWeapon` (4), `cAIPlanFilterArea` (4), `cAIPlanFilterTargetLifeMaxOverCk` (4), `cAIPlanFilterCharStatus` (4), `cAIPlanFilterCharIsXXX` (4), `cAIPlanFilterUniqueIdRand` (4), `cAIPlanFilterEpisode` (4), `cAIPlanFilterDir` (4), `cAIPlanFilterTargetDir` (4), `cAIPlanFilterIsAction` (4), `cAIPlanFilterGK` (4), `cAIPlanFilterTracePos` (4), `cAIPlanFilterAIParam` (4), `cAIPlanFilterHm40Type` (4), `cAIPlanFilterDevelop` (4), `cAIPlanEvaluateObject` (4), `cAIPlanEvaluateDistans` (4), `cAIPlanEvaluateAIParam` (4), `cAIPlanEvaluateAvoidLOF` (4), `cAIPlanMoveAvoidLOF` (4), `cAIPlanReturnX` (4), `cAIPlanMoveSendCommand` (4), `cAIPlanMoveTime` (4), `cAIPlanMoveDistance` (4), `cAIPlanMoveShot` (4), `cAIPlanMoveTargetExist` (4), `cAIPlanMoveAreaInfoRefresh` (4), `cAIPlanMoveShotGranade` (4), `cAIPlanMoveShotEnergy` (4) ... and 106 more
 
 ## Singletons
 
@@ -49,6 +49,7 @@ Full list: `ai.csv`. Decompiles of these functions from the main Ghidra project:
 | `0x009136c0` | `cThink::onDeath` | calls | src/ui/ui_obit.cpp |
 | `0x009203d0` | `cThink::crouch` | hooked | src/feel/sprint.cpp |
 | `0x00921f20` | `cThink::actionStep` | hooked | src/feel/swapmove.cpp |
+| `0x00927b20` | `cThink::movementControl` | calls | src/lp1/lp1_akai.cpp |
 | `0x0070ed90` | `cAIBoid::calcSeparation` | calls | src/lp1/lp1_snowfeel.cpp |
 | `0x00902220` | `cThink::pickUpWeapon` | calls | src/lp1/lp1_pickups.cpp |
 | `0x00902560` | `cThink::commandRideVs` | calls | src/lp1/lp1_doors.cpp |
@@ -58,10 +59,10 @@ Full list: `ai.csv`. Decompiles of these functions from the main Ghidra project:
 | `0x0090ffb0` | `cThink::targetGrudgeRank` | hooked | src/dev/cheats.cpp |
 | `0x009100e0` | `cThink::targetNearestPlayer` | hooked | src/dev/cheats.cpp |
 | `0x00912590` | `cThink::recordDeath` | hooked | src/lp1/lp1_odds.cpp, src/ui/ui_obit.cpp, src/ui/ui_obit.h |
-| `0x00913c10` | `cThink::vfunc_30_condition` | hooked | src/lp1/lp1_akai.cpp |
-| `0x00916290` | `cThink::vfunc_31_command` | calls | src/dev/cheats.cpp |
-| `0x00928de0` | `cThink::onFootStep` | hooked | src/feel/reloadcancel.cpp, src/lp1/lp1_ledge.cpp |
-| `0x0098a3f0` | `cThinkEnemy::condTakeAttackTicket` | hooked | src/lp1/lp1_attackwin.cpp |
+| `0x00913c10` | `cThink::vfunc_30_condition` | hooked | src/lp1/lp1_akai.cpp, src/lp1/lp1_routenodes.cpp |
+| `0x00916290` | `cThink::vfunc_31_command` | hooked | src/dev/cheats.cpp, src/lp1/lp1_akai.cpp, src/lp1/lp1_routenodes.cpp |
+| `0x00928de0` | `cThink::onFootStep` | hooked | src/feel/reloadcancel.cpp, src/lp1/lp1_akai.cpp, src/lp1/lp1_ledge.cpp |
+| `0x0098a3f0` | `cThinkEnemy::condTakeAttackTicket` | hooked | src/lp1/lp1_akai.cpp, src/lp1/lp1_attackwin.cpp |
 | `0x009988a0` | `cAIPlanMoveTrace::vfunc_07_update` | calls | src/lp1/lp1_grapple.cpp |
 | `0x00585950` | `cAISvBlackBoard::vfunc_06_update` | calls | src/lp1/mission.cpp |
 | `0x00762ab0` | `rNavigationMesh::nodeData::MyDTI::newInstance` | calls | src/lp1/lp1_akglow.cpp |
@@ -120,6 +121,7 @@ From `rebuild\hooks.csv`:
 | `0x009352d0` | `cThinkEnemy::setScriptVar` | 58 | 27 | high |
 | `0x00905560` | `cThink::getTarget` | 54 | 131 | high |
 | `0x009055f0` | `cThink::setTargetSlot` | 48 | 74 | high |
+| `0x0098cf60` | `cThinkEnemy::vfunc_31_command` | 48 | 129 | high |
 | `0x0099e5e0` | `cThinkEnemy::setThinkTable` | 40 | 41 | high |
 | `0x00fee070` | `rThinkTable::findTable` | 35 | 79 | high |
 | `0x00934f10` | `cThinkEnemy::getScriptVar` | 34 | 63 | high |
@@ -131,14 +133,13 @@ From `rebuild\hooks.csv`:
 | `0x00909c40` | `cThink::findWorstGrudge` | 14 | 507 | high |
 | `0x00935070` | `cThinkScript::fetch` | 14 | 371 | high |
 | `0x009355d0` | `cThinkScript::execOp` | 13 | 1046 | high |
+| `0x00835c60` | `sPlanetAI::removeCoverPoints` | 11 | 101 | high |
 | `0x0098afe0` | `cThinkEnemy::vfunc_07_tick` | 11 | 1127 | high |
 | `0x00fbb030` | `cIntelligenceBox::findBox` | 11 | 1240 | high |
 | `0x009c4790` | `uCharacterBase::canSee` | 11 | 378 | low |
 | `0x00901100` | `cThink::dtorBody` | 10 | 241 | high |
 | `0x009340a0` | `cThinkScript::resetState` | 10 | 143 | high |
-| `0x009341c0` | `cThinkScript::setProgram` | 9 | 41 | high |
-| `0x005915b0` | `rAINavigationMesh::getTriangle` | 9 | 199 | medium |
-| `0x0074a4a0` | `cAISvUserProcess::addContainer` | 8 | 167 | high |
+| `0x00749040` | `cAIAStar::stepSearch` | 9 | 1104 | high |
 
 ## Biggest functions without a real name (start here)
 
@@ -150,12 +151,10 @@ From `rebuild\hooks.csv`:
 | `0x00927450` | `FUN_00927450` | 1700 | 1 | all 1 callers are AI |
 | `0x00fbbd70` | `FUN_00fbbd70` | 1360 | 1 | job 02: all 1 callers are AI |
 | `0x009441d0` | `FUN_009441d0` | 1295 | 1 | job 02: all 1 callers are AI |
-| `0x00749040` | `FUN_00749040` | 1104 | 9 | all 9 callers are AI |
 | `0x009236d0` | `FUN_009236d0` | 1041 | 1 | all 1 callers are AI |
 | `0x00764870` | `FUN_00764870` | 1005 | 1 | job 02: all 1 callers are AI |
 | `0x00928450` | `FUN_00928450` | 803 | 1 | all 1 callers are AI |
 | `0x0091faf0` | `FUN_0091faf0` | 766 | 1 | all 1 callers are AI |
-| `0x00748da0` | `FUN_00748da0` | 665 | 7 | all 7 callers are AI |
 | `0x00923470` | `FUN_00923470` | 596 | 1 | all 1 callers are AI |
 | `0x00b25990` | `FUN_00b25990` | 556 | 2 | job 02: all 2 callers are AI |
 | `0x009134a0` | `FUN_009134a0` | 540 | 1 | all 1 callers are AI |
@@ -164,6 +163,8 @@ From `rebuild\hooks.csv`:
 | `0x0098dbd0` | `cThinkEnemy::vfunc_30` | 447 | 56 | class cThinkEnemy (subsystem_classes.csv) |
 | `0x00c6e860` | `FUN_00c6e860` | 378 | 1 | all 1 callers are AI |
 | `0x00903050` | `FUN_00903050` | 265 | 1 | all 1 callers are AI |
+| `0x00910340` | `FUN_00910340` | 220 | 2 | job 02: all 2 callers are AI |
+| `0x00fb6480` | `FUN_00fb6480` | 191 | 1 | job 02: all 1 callers are AI |
 
 ## Open questions
 
@@ -172,5 +173,5 @@ From `rebuild\hooks.csv`:
 - (ai-and-think.md) Partners' view range (48 m at x1.6) not measured with a clear line of sight yet; how partners share targets (`0x00908A30(searcher, 1, target, 5)` from the human search).
 - (ai-and-think.md) `rIntelligenceBox` format (IBL), WAY v0x10 format (LP1 routes not converted).
 - (ai-and-think.md) What each FSM command does beyond its name.
-- 167 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 165 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.

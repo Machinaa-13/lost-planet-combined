@@ -5,11 +5,11 @@ Full list: `lp1-glue.csv`. Decompiles of these functions from the main Ghidra pr
 
 | | |
 |---|---|
-| Functions | 471 (high 356, medium 31, low 22, shared 34) |
-| With a real name | 454 |
-| Code size | 368.1 KB |
+| Functions | 479 (high 362, medium 31, low 23, shared 35) |
+| With a real name | 462 |
+| Code size | 378.3 KB |
 | Engine manual | `notes\engine\lp1.md` |
-| Our DLL touches | 471 functions (181 hooked) |
+| Our DLL touches | 479 functions (186 hooked) |
 
 Secondary pack: game functions that our LP1 port code (`dll\src\lp1\`, `lp1_*.cpp`, the resource redirect) hooks or calls. Each one also stays in its own system's pack.
 
@@ -31,6 +31,7 @@ Secondary pack: game functions that our LP1 port code (`dll\src\lp1\`, `lp1_*.cp
 | `0x00834b30` | `sPlanet2Sound::playUnitLoopSe` | calls | src/lp1/lp1_unitsfx.cpp |
 | `0x0049e450` | `sResource::addRef` | calls | src/lp1/lp1_voice.cpp, src/lp2_locks.h |
 | `0x0083f980` | `sPlanetCollision::lineTest` | calls | src/lp1/lp1_ledge.cpp, src/lp1/lp1_move.cpp, src/lp1/lp1_squad.cpp |
+| `0x00c81c00` | `uWeapon::shotDirection` | hooked | src/lp1/lp1_guns.cpp |
 | `0x0049cef0` | `cResource::cResource` | calls | src/lp1_redirect.cpp |
 | `0x00f82970` | `cObjSetControl::spawnOm` | calls | src/dev/spawn.cpp, src/lp1/lp1_casings.cpp, src/lp1/lp1_match.cpp, src/lp1/lp1_objwake.cpp |
 | `0x0084b950` | `sPlanetHavok::loadObjectSlot` | calls | src/dev/construct_kit.cpp, src/lp1_havok.cpp |
@@ -96,7 +97,6 @@ Secondary pack: game functions that our LP1 port code (`dll\src\lp1\`, `lp1_*.cp
 | `0x00b196e0` | `uVitalSuit::vfunc_336_walkStep2` | calls | src/lp1/lp1_vsmove.cpp |
 | `0x00b290a0` | `uVitalSuit::vfunc_335_walkStep1` | calls | src/lp1/lp1_vsmove.cpp |
 | `0x00c7aa20` | `uWeapon::addBullets` | hooked | src/lp1/lp1_bandero.cpp, src/lp1/lp1_pickups.cpp |
-| `0x00f825c0` | `cObjSetControl::spawnHm` | calls | src/dev/spawn.cpp, src/lp1/lp1_match.cpp, src/lp1/lp1_squad.cpp |
 
 From `rebuild\hooks.csv`:
 
@@ -159,6 +159,10 @@ From `rebuild\hooks.csv`:
 - `0x009c3ac0` uCharacterBase::addEnergy: thiscall (float) RET 4 (dll/src/lp1/lp1_teng.cpp, patch): LP1 drain mode: T-ENG lost to a hit = LP1's. [LP1Test] TengHitLp1 (Vs9 2026-12-22)
 - `0x00b209e0` uVitalSuit::vfunc_174: thiscall (float, int shape, hit) RET 0xC (dll/src/lp1/lp1_tough.cpp, patch): LP1 stages: Akrid hits on your side's VSs as LP1. [LP1Test] VsHitLp1 (Vs9 2026-12-22)
 - `0x00b3a090` uVitalSuit::vfunc_168: thiscall (2 args) RET 8 (dll/src/lp1/lp1_tough.cpp, patch): LP1 stages: LP1's VS weak-spot factor (x1.4, guarded x0.9). [LP1Test] VsHitLp1 (Vs9 2026-12-22)
+- `0x00bdab20` uWeapon::vfunc_379 (weapon reach): __thiscall float() (dll/src/lp1/lp1_guns.cpp, patch): LP1 stages, your side's guns only: reach MG 38 m, shotgun 16 m, VS gatling 100 m. [LP1Test] GunsLp1 (Guns1 2026-12-23)
+- `0x00c81c00` uWeapon::shotDirection: thiscall (6 args) RET 0x18 (dll/src/lp1/lp1_guns.cpp, patch): LP1's scatter through a copy of the weapon row for the call. [LP1Test] GunsLp1 (Guns1 2026-12-23)
+- `0x00dee220` uShell00::vfunc_99_setHitRow: thiscall (6 args) RET 0x18 (dll/src/lp1/lp1_guns.cpp, patch): shotgun pellets: LP1's cone, stagger 110 / knock-back 135, 5 frames, radius 30; gatling bullets start in the middle of the muzzle. [LP1Test] GunsLp1 (Guns1 2026-12-23)
+- `0x00942000` cThinkPlVs::vfunc_07: thiscall (2 args) RET 8 (dll/src/lp1/lp1_guns.cpp, observe): test input only: door `mission guns vsfire <bits>` holds a Vital Suit's fire button (Guns1 2026-12-23)
 - `0x00531c40` uInfiniteLight::vfunc_14 (SH answer for one object): bool(uLight*, ctx, const float* sphere, float* sh36), RET 0xC (dll/src/lp1/lp1_shadowlights.cpp, patch): LP1 stages: the answer x (1 - LP1 shadow-light dim at the object)
 - `0x00536c70` uHemiSphereLight::vfunc_14 (SH answer for one object): bool(uLight*, ctx, const float* sphere, float* sh36), RET 0xC (dll/src/lp1/lp1_shadowlights.cpp, patch): LP1 stages: the answer x (1 - LP1 shadow-light dim at the object)
 - `0x00532970` uPointLight::vfunc_14 (SH answer for one object): bool(uLight*, ctx, const float* sphere, float* sh36), RET 0xC (dll/src/lp1/lp1_shadowlights.cpp, patch): LP1 stages: the answer x (1 - LP1 shadow-light dim at the object) and its falloff starts at the unit's centre, not its surface
@@ -193,6 +197,7 @@ From `rebuild\hooks.csv`:
 | `0x00834b30` | `sPlanet2Sound::playUnitLoopSe` | 93 | 327 | high |
 | `0x0049e450` | `sResource::addRef` | 84 | 70 | high |
 | `0x0083f980` | `sPlanetCollision::lineTest` | 81 | 419 | high |
+| `0x00c81c00` | `uWeapon::shotDirection` | 81 | 4516 | high |
 | `0x004e8750` | `uModel::jointSetLocalMatrix` | 76 | 445 | shared |
 | `0x0049cef0` | `cResource::cResource` | 75 | 48 | high |
 | `0x00f82970` | `cObjSetControl::spawnOm` | 74 | 443 | high |
@@ -202,7 +207,6 @@ From `rebuild\hooks.csv`:
 | `0x004a68b0` | `cPrim::addRecords` | 67 | 177 | high |
 | `0x0084dbc0` | `clearArea` | 66 | 110 | medium |
 | `0x004e8610` | `uModel::jointGetLocalMatrix` | 66 | 319 | shared |
-| `0x0084db50` | `sPlanetMain::setGameInfoFlagBit` | 64 | 110 | high |
 
 ## Biggest functions without a real name (start here)
 
@@ -236,5 +240,5 @@ From `rebuild\hooks.csv`:
 - (lp1.md) ~~The "Q Dig" snow mound class~~ solved (Drift, 2026-11-02): it is LP2's **uOm8100** burial mound. LP2 spawns one on the spot of any **Wp record with userData[2]/[3] set** (LP2's own: uWp30/31/32 [2,3] = 1..2 / 8..20; uWp33/41/44 [3] 4..5 with [5] 13..25) or **Vs record with userData[3] set** (LP2's uVsA5 [3] = 6); "Q Dig" digs the item out. uOm8100 is never in an ObjSet (code-spawned). **Correction (Cache, 2026-11-02): LP1 has the same digging** (LP1 `uWeapon` set-up 0x00842D80 / VS set-up 0x007BC880: `mItemDigCnt` +0xEBA = userData[3] +0xBB0, mound 6/0x81), so LP1's 15 buried pickups (11 weapons, 4 VS) are dig piles again: `lp1_osf.py --dig-piles on` (default) keeps them; see [weapons.md](weapons.md) "Buried pickups / dig piles" and `lp1-enemies.md` "Dig piles (Cache, 2026-11-02)".
 - (lp1.md) ~~LP1 friendly NPCs (`uCtrlNpc`, s223's uHm41 squad, think 0x19014100 not in LP2) crash LP2 at spawn with the controller off (`uTeamAI::vfunc_15+0x1C6`, null read); `lp1_osf.py` skips them. A partner-AI think for them would bring them back.~~ Solved (Squad1, 2026-11-02): LP2 asks for 0x19014100 itself (uCtrlNpc + uHm41) and its uTeamAI crashes on the null brain; our think-factory hook gives them LP2's soldier brain on the players' team, behind `[LP1Test] Squad=1` with `lp1_squad.py`'s separate files ([lp1-missions.md](../lp1-missions.md) "Wayne's squad").
 - (lp1.md) Akrid nest uOm8613 (LP1-only placement): userData[1] = 1 makes it spawn kind-1 uAk0B (`030B0001`), whose corpse renders flat white in LP2; `lp1_osf.py` clears it (Drift, 2026-11-02).
-- 22 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 23 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.

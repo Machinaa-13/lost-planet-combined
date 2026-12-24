@@ -5,9 +5,9 @@ Full list: `none.csv`. Decompiles of these functions from the main Ghidra projec
 
 | | |
 |---|---|
-| Functions | 4160 (high 0, medium 0, low 0) |
-| With a real name | 2170 |
-| Code size | 1018.9 KB |
+| Functions | 4149 (high 0, medium 0, low 0) |
+| With a real name | 2175 |
+| Code size | 1016.8 KB |
 | Engine manual | (none yet) |
 | Our DLL touches | 35 functions (10 hooked) |
 
@@ -66,6 +66,7 @@ From `rebuild\hooks.csv`:
 | `0x00436e00` | `PatInterface::pushStack` | 19 | 275 |  |
 | `0x004423a0` | `PatInterface::getItemAny` | 17 | 229 |  |
 | `0x00442910` | `PatInterface::readIdValueList` | 17 | 226 |  |
+| `0x007de870` | `sGameManager::getNicknameState` | 14 | 34 |  |
 | `0x00442510` | `PatInterface::readLong` | 8 | 83 |  |
 | `0x00f6acb0` | `initFixedString128` | 7 | 77 |  |
 | `0x00402cb0` | `NetworkSessionManager::release` | 6 | 64 |  |
@@ -86,7 +87,6 @@ From `rebuild\hooks.csv`:
 | `0x009e8680` | `rGlobalProperty::addS16` | 4 | 164 |  |
 | `0x009e8940` | `rGlobalProperty::addU16` | 4 | 164 |  |
 | `0x00f48190` | `sprMap::init` | 4 | 176 |  |
-| `0x00f5cd30` | `cCustomParts::getPartIndex` | 4 | 91 |  |
 | `0x00fe0390` | `rSceneBox2::CONTENTS_DATA_FIELD::dtorBody` | 4 | 117 |  |
 | `0x0041d3a0` | `NetworkRanking::dtorBody` | 3 | 116 |  |
 | `0x004424b0` | `PatInterface::getItemWord` | 3 | 85 |  |

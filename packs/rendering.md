@@ -5,15 +5,15 @@ Full list: `rendering.csv`. Decompiles of these functions from the main Ghidra p
 
 | | |
 |---|---|
-| Functions | 1658 (high 1467, medium 70, low 121) |
-| With a real name | 1532 |
-| Code size | 748.9 KB |
+| Functions | 1656 (high 1474, medium 68, low 114) |
+| With a real name | 1541 |
+| Code size | 749.3 KB |
 | Engine manual | `notes\engine\rendering.md` |
 | Our DLL touches | 34 functions (14 hooked) |
 
 ## Classes (168)
 
-`sRender` (71), `cDraw` (46), `sShader2` (42), `uWater` (37), `sGpuParticle` (35), `uGrass` (28), `cMaterialStandard` (25), `uShadow` (25), `cPrim` (25), `uMaterialControl::Controller` (19), `sPlanetRender` (17), `uAmbientOcclusionFilter` (16), `nDraw::Texture` (15), `cMaterial` (14), `uGrassWind` (14), `uLight` (13), `uMaterialControl` (13), `rModel` (12), `uLightSpaceShadow` (12), `rGrass` (12), `uPlanetMaterialControl` (12), `uPointShadow` (11), `rGrass::cSetting` (11), `uLightShaft` (11), `uDOFFilter` (10), `uCuboidCubeMapLight` (10), `uGrassWindPoint` (10), `cWaveParticle` (10), `uRespornColorCorrectFilter` (10), `uGodrayFilter` (10), `uToneMapControl` (9), `uOutlineFilter` (9), `uSpotShadow` (9), `uGrassWindDirection` (9), `uGrassWindGlobal` (9), `sGrass` (9), `uTextureBlend` (9), `uCuboidShadowRegion` (9), `rShader2` (9), `uMultiBlurFilter` (9), `rGrassWind::cParamSet` (9), `cLP2Material` (9), `uMotionBlurFilter` (8), `rTexture` (8), `uUniformShadow` (8), `rRenderTargetTexture` (8), `uGrassReceiver` (8), `uColorFog` (8), `rSceneTexture` (8), `rGrassWind` (8), `uRespornTVNoiseFilter` (8), `sPlanetShader` (8), `uInGameLightSpaceShadow` (8), `uRTTextureCleaner` (8), `uTVNoiseFilter` (7), `uImagePlaneFilter` (7), `uRadialBlurFilter` (7), `uHazeFilter` (7), `uColorCorrectFilter` (7), `uBloomFilter` (7), `uBokehFilter` (7), `uGrassWind::cSwingParameters` (7), `uGrassWindLine` (7), `uShadowRegion` (7), `rShaderPackage` (7), `rComputeShader` (7), `nDraw::Scene` (7), `nDraw::Query` (7), `nDraw::VertexBuffer` (7), `nDraw::ExternalRegion` (7), `uCustomOutlineFilter` (7), `uEventLightSpaceShadow` (7), `rMaterialSkipList` (7), `uVolumeNoiseFilter` (6), `uFeedbackBlurFilter` (6), `uBlurFilter` (6), `uYUVTest` (6), `uAmbientLight` (6), `uCubeMapLight` (6), `uFog` (6), `uLightScatteringFog` (6), `uSynchroPointLight` (6), `uSynchroSpotLight` (6), `uBokashiFilter` (6), `uEventMotionBlurFilter` (6), `uEventSpotShadow` (6), `uInGameMotionBlurFilter` (6), `uOptCamoSupport` (6), `uFilter` (5), `uDirectionalGlowFilter` (5), `uFishEyeFilter` (5), `uInfiniteLight` (5), `uPointLight` (5), `uSpotLight` (5), `uPointCubeMapLight` (5), `uCapsuleCubeMapLight` (5), `rGrass::cCluster` (5), `uSynchroGrassWindPoint` (5), `uSynchroGrassWindDirection` (5), `uSynchroGrassWindLine` (5), `uProjectionShadow` (5), `rShaderCache` (5), `uSynchroColorCorrectFilter` (5), `cPrimTexHandleManager` (5), `uProjectionTexture` (5), `cPrimTagList` (5), `uPlanetColorCorrectFilter` (5), `uDotFilter` (5), `cPositionFilterSectorFromPos` (5), `cPositionFilterLOFAvoidance` (5), `nDraw::RenderTargetView` (4), `uCrossFadeFilter` (4), `uNoiseFogFilter` (4), `uCapsuleLight` (4), `uCuboidLight` (4), `uHemiSphereLight` (4), `uPointShadowRegion` (4), `uSpotShadowRegion` (4), `uCapsuleShadowRegion` (4), `cPrimTexHandle` (4), `nDraw::Buffer` (4), `nDraw::IndexBuffer` (4), `nDraw::InputLayout` (4), `uSynchroLightShaft` (4), `uSonarLight` (4), `cFreezeWork` (4), `cPositionFilterRangeAroundPos` (4), `rMaterialSkipList::Info` (4), `nDraw::DepthStencilView` (3), `uColorFogFilter` (3), `uColorCorrectFilter::Corrector` (3), `uLightScatteringFilter` (3), `uBackLight` (3), `rGrass::cChainGrass` (3), `cPrimBuffer` (3), `nDraw::DepthStencilState` (3), `nDraw::RasterizerState` (3), `nDraw::SamplerState` (3), `nDraw::BlendState` (3), `cPrimBufferManager` (3), `cShaderArea` (3), `cShaderParam` (3), `uPlanetColorCorrectFilter619Sp` (3), `uAlwaysOutlineFilter` (3), `sShaderCacheCreator` (3), `uPlanetSpShaderModel` (3), `uWaveParticleGenerator` (3), `cPositionFilterDoughnutAroundPosTerritory` (3), `uCapsuleLightOm86b8` (3), `uSurroundBackFilter` (3) ... and 18 more
+`sRender` (71), `cDraw` (47), `sShader2` (42), `sGpuParticle` (37), `uWater` (37), `uGrass` (29), `cMaterialStandard` (25), `uShadow` (25), `cPrim` (25), `uMaterialControl::Controller` (19), `sPlanetRender` (17), `uAmbientOcclusionFilter` (16), `nDraw::Texture` (15), `cMaterial` (14), `uGrassWind` (14), `uLight` (13), `uMaterialControl` (13), `rModel` (12), `uLightSpaceShadow` (12), `uPointShadow` (12), `rGrass` (12), `uPlanetMaterialControl` (12), `rGrass::cSetting` (11), `uLightShaft` (11), `cWaveParticle` (11), `uDOFFilter` (10), `uCuboidCubeMapLight` (10), `uGrassWindPoint` (10), `rShader2` (10), `uRespornColorCorrectFilter` (10), `uGodrayFilter` (10), `uToneMapControl` (9), `uOutlineFilter` (9), `uSpotShadow` (9), `uGrassWindDirection` (9), `uGrassWindGlobal` (9), `sGrass` (9), `uTextureBlend` (9), `uCuboidShadowRegion` (9), `uMultiBlurFilter` (9), `rGrassWind::cParamSet` (9), `cLP2Material` (9), `uMotionBlurFilter` (8), `rTexture` (8), `uUniformShadow` (8), `rRenderTargetTexture` (8), `uGrassReceiver` (8), `uColorFog` (8), `rSceneTexture` (8), `rGrassWind` (8), `uRespornTVNoiseFilter` (8), `sPlanetShader` (8), `uInGameLightSpaceShadow` (8), `uRTTextureCleaner` (8), `uTVNoiseFilter` (7), `uImagePlaneFilter` (7), `uRadialBlurFilter` (7), `uHazeFilter` (7), `uColorCorrectFilter` (7), `uBloomFilter` (7), `uBokehFilter` (7), `uGrassWind::cSwingParameters` (7), `uGrassWindLine` (7), `uShadowRegion` (7), `rShaderPackage` (7), `rComputeShader` (7), `nDraw::Scene` (7), `nDraw::Query` (7), `nDraw::VertexBuffer` (7), `nDraw::ExternalRegion` (7), `uCustomOutlineFilter` (7), `uEventLightSpaceShadow` (7), `rMaterialSkipList` (7), `uVolumeNoiseFilter` (6), `uFeedbackBlurFilter` (6), `uBlurFilter` (6), `uYUVTest` (6), `uAmbientLight` (6), `uCubeMapLight` (6), `uFog` (6), `uLightScatteringFog` (6), `uSynchroPointLight` (6), `uSynchroSpotLight` (6), `uBokashiFilter` (6), `uEventMotionBlurFilter` (6), `uEventSpotShadow` (6), `uInGameMotionBlurFilter` (6), `uOptCamoSupport` (6), `uFilter` (5), `uDirectionalGlowFilter` (5), `uFishEyeFilter` (5), `uInfiniteLight` (5), `uPointLight` (5), `uSpotLight` (5), `uPointCubeMapLight` (5), `uCapsuleCubeMapLight` (5), `rGrass::cCluster` (5), `uSynchroGrassWindPoint` (5), `uSynchroGrassWindDirection` (5), `uSynchroGrassWindLine` (5), `uProjectionShadow` (5), `rShaderCache` (5), `uSynchroColorCorrectFilter` (5), `cPrimTexHandleManager` (5), `uProjectionTexture` (5), `cPrimTagList` (5), `uPlanetColorCorrectFilter` (5), `uDotFilter` (5), `cPositionFilterSectorFromPos` (5), `cPositionFilterLOFAvoidance` (5), `nDraw::RenderTargetView` (4), `uCrossFadeFilter` (4), `uNoiseFogFilter` (4), `uCapsuleLight` (4), `uCuboidLight` (4), `uHemiSphereLight` (4), `uPointShadowRegion` (4), `uSpotShadowRegion` (4), `uCapsuleShadowRegion` (4), `cPrimTexHandle` (4), `nDraw::Buffer` (4), `nDraw::IndexBuffer` (4), `nDraw::InputLayout` (4), `uSynchroLightShaft` (4), `uSonarLight` (4), `cFreezeWork` (4), `cPositionFilterRangeAroundPos` (4), `rMaterialSkipList::Info` (4), `nDraw::DepthStencilView` (3), `uColorFogFilter` (3), `uColorCorrectFilter::Corrector` (3), `uLightScatteringFilter` (3), `uBackLight` (3), `rGrass::cChainGrass` (3), `cPrimBuffer` (3), `nDraw::DepthStencilState` (3), `nDraw::RasterizerState` (3), `nDraw::SamplerState` (3), `nDraw::BlendState` (3), `cPrimBufferManager` (3), `cShaderArea` (3), `cShaderParam` (3), `uPlanetColorCorrectFilter619Sp` (3), `uAlwaysOutlineFilter` (3), `sShaderCacheCreator` (3), `uPlanetSpShaderModel` (3), `uWaveParticleGenerator` (3), `cPositionFilterDoughnutAroundPosTerritory` (3), `uCapsuleLightOm86b8` (3), `uSurroundBackFilter` (3) ... and 18 more
 
 ## Singletons
 
@@ -115,19 +115,14 @@ From `rebuild\hooks.csv`:
 
 | address | name | size | callers | evidence |
 |---|---|---|---|---|
-| `0x00721450` | `FUN_00721450` | 5451 | 2 | job 02: string 'Shader' |
 | `0x007088e9` | `FUN_007088e9` | 4477 | 0 | all 7 callees are Rendering |
 | `0x004822e0` | `FUN_004822e0` | 4133 | 1 | job 02: all 1 callers are Rendering |
-| `0x00567600` | `FUN_00567600` | 3321 | 1 | job 02: all 1 callers are Rendering |
 | `0x0065c870` | `FUN_0065c870` | 2761 | 2 | job 02: all 2 callers are Rendering |
-| `0x006678a0` | `FUN_006678a0` | 2219 | 3 | job 02: all 3 callers are Rendering |
 | `0x00488c89` | `FUN_00488c89` | 2013 | 0 | all 6 callees are Rendering |
 | `0x00605299` | `FUN_00605299` | 1291 | 0 | all 3 callees are Rendering |
 | `0x006c4420` | `FUN_006c4420` | 1149 | 3 | job 02: all 3 callers are Rendering |
-| `0x005ad6e0` | `FUN_005ad6e0` | 1037 | 2 | job 02: all 2 callers are Rendering |
 | `0x005dddb0` | `FUN_005dddb0` | 1018 | 1 | job 02: all 1 callers are Rendering |
 | `0x00722a70` | `FUN_00722a70` | 857 | 1 | all 1 callers are Rendering |
-| `0x00557ab0` | `uShadow::vfunc_20` | 831 | 1 | class uShadow (subsystem_classes.csv) |
 | `0x0066aeb0` | `FUN_0066aeb0` | 752 | 1 | job 02: all 1 callers are Rendering |
 | `0x0065ea90` | `FUN_0065ea90` | 726 | 2 | job 02: all 2 callers are Rendering |
 | `0x00877740` | `FUN_00877740` | 658 | 1 | all 1 callers are Rendering |
@@ -135,6 +130,11 @@ From `rebuild\hooks.csv`:
 | `0x005980e0` | `sScene::vfunc_09` | 473 | 0 | all 2 callees are Rendering |
 | `0x00ddb550` | `FUN_00ddb550` | 458 | 1 | job 02: all 1 callers are Rendering |
 | `0x005b5f40` | `FUN_005b5f40` | 457 | 2 | job 02: all 2 callers are Rendering |
+| `0x00786d73` | `FUN_00786d73` | 437 | 0 | all 3 callees are Rendering |
+| `0x0065f790` | `FUN_0065f790` | 352 | 2 | job 02: all 2 callers are Rendering |
+| `0x0067e6e0` | `FUN_0067e6e0` | 352 | 2 | job 02: all 2 callers are Rendering |
+| `0x0066b440` | `FUN_0066b440` | 296 | 2 | job 02: all 2 callers are Rendering |
+| `0x0067fab0` | `FUN_0067fab0` | 242 | 2 | job 02: all 2 callers are Rendering |
 
 ## Open questions
 
@@ -142,5 +142,5 @@ From `rebuild\hooks.csv`:
 - (rendering.md) Deferred executor 0x00498B10 and appliers 0x00498DA0 / 0x00497DB0 in detail.
 - (rendering.md) Whether the colour-correct tone curves run before or after tone mapping (matters for the LP1 look). **Answered (Lumen3, 2026-11-06): after.** The curves act on the displayed, tone-mapped image: s104 a08 with an LP1 curve was predicted offline (curve applied to the screenshot) at mean luma 162 and measured in game at 159.
 - (rendering.md) DXVK as a drop-in (untested with our Present hook and Scaleform).
-- 121 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 114 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.

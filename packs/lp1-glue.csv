@@ -13,6 +13,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00834b30,sPlanet2Sound::playUnitLoopSe,327,93,6,high,class sPlanet2Sound (class rule),calls src/lp1/lp1_unitsfx.cpp
 0x0049e450,sResource::addRef,70,84,3,high,class sResource (subsystem_classes.csv),calls src/lp1/lp1_voice.cpp;src/lp2_locks.h
 0x0083f980,sPlanetCollision::lineTest,419,81,4,high,class sPlanetCollision (class rule),calls src/lp1/lp1_ledge.cpp;src/lp1/lp1_move.cpp;src/lp1/lp1_squad.cpp
+0x00c81c00,uWeapon::shotDirection,4516,81,5,high,class uWeapon (subsystem_classes.csv),hooked src/lp1/lp1_guns.cpp
 0x0049cef0,cResource::cResource,48,75,0,high,class cResource (class rule),calls src/lp1_redirect.cpp
 0x00f82970,cObjSetControl::spawnOm,443,74,9,high,class cObjSetControl (class rule),calls src/dev/spawn.cpp;src/lp1/lp1_casings.cpp;src/lp1/lp1_match.cpp;src/lp1/lp1_objwake.cpp
 0x0084b950,sPlanetHavok::loadObjectSlot,225,71,5,high,class sPlanetHavok (class rule),calls src/dev/construct_kit.cpp;src/lp1_havok.cpp
@@ -79,6 +80,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00b290a0,uVitalSuit::vfunc_335_walkStep1,2282,4,6,high,class uVitalSuit (class rule),calls src/lp1/lp1_vsmove.cpp
 0x00c7aa20,uWeapon::addBullets,505,4,0,high,class uWeapon (subsystem_classes.csv),hooked src/lp1/lp1_bandero.cpp;src/lp1/lp1_pickups.cpp
 0x00f825c0,cObjSetControl::spawnHm,368,4,9,high,class cObjSetControl (class rule),calls src/dev/spawn.cpp;src/lp1/lp1_match.cpp;src/lp1/lp1_squad.cpp
+0x00fb8ea0,cTraceManager::startPath,463,4,2,high,class cTraceManager (class rule),calls src/lp1/lp1_akai.cpp
 0x00577090,sSound::requestSeAttached,74,3,1,high,class sSound (class rule),hooked src/dev/tracer.cpp;src/lp1/lp1_unitsfx.cpp
 0x008df0a0,uCtrlCamera::Param::Get58,93,3,0,high,class uCtrlCamera::Param (class rule),hooked src/game/ctrl_camera.cpp;src/lp1/lp1_objsfx.cpp
 0x008f6390,uCtrlCamera::turnCameraBehindModel,645,3,4,high,class uCtrlCamera (class rule),hooked src/feel/sprint.cpp;src/lp1/lp1_events.cpp;src/lp1/lp1_s223_extra.cpp;src/lp1/lp1_s223_extra.h
@@ -111,6 +113,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x0084b8e0,sPlanetHavok::unloadAll,100,2,3,high,class sPlanetHavok (class rule),hooked src/lp1_havok.cpp
 0x008fb130,uCtrlPlayer::spawnBody,2234,2,23,high,class uCtrlPlayer (class rule),hooked src/lp1/lp1_bandero.cpp;src/lp1/lp1_loadout.cpp;src/teng_supplier.cpp
 0x009210f0,cThinkPlHm::hitReactionStanding,1758,2,5,high,class cThinkPlHm (class rule),calls src/lp1/lp1_knock.cpp
+0x00927b20,cThink::movementControl,2295,2,13,high,class cThink (subsystem_classes.csv),calls src/lp1/lp1_akai.cpp
 0x009b1860,uCharacter::vfunc_52_lightGroupSetup,1253,2,3,high,class uCharacter (parent uHavokModel),calls src/lp1/lp1_squadlook.cpp
 0x009b35f0,uCharacter::setOutlineByType,155,2,3,high,class uCharacter (parent uHavokModel),calls src/lp1/lp1_datapost.cpp
 0x009b3690,uCharacter::vfunc_05_initOnAdd,527,2,3,high,class uCharacter (parent uHavokModel),calls src/lp1/lp1_datapost.cpp
@@ -124,7 +127,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00c76d60,uHuman::healBegin,79,2,1,high,class uHuman (subsystem_classes.csv),hooked src/lp1/lp1_teng.cpp;src/lp1/lp1_unitsfx.cpp
 0x00c7a790,uWeapon::tickTimer,39,2,0,high,class uWeapon (subsystem_classes.csv),hooked src/lp1/lp1_squad.cpp;src/mods.cpp
 0x00ddd580,uPlanetEffectVFR::colorCheck,478,2,2,high,class uPlanetEffectVFR (class rule),hooked src/lp1/lp1_zonecolor.cpp
-0x00dee220,uShell00::vfunc_99_setHitRow,2248,2,13,high,class uShell00 (subsystem_classes.csv),calls src/lp1/lp1_bandero.cpp
+0x00dee220,uShell00::vfunc_99_setHitRow,2248,2,13,high,class uShell00 (subsystem_classes.csv),hooked src/lp1/lp1_bandero.cpp;src/lp1/lp1_guns.cpp
 0x00e01840,uShell04::vfunc_99_setup,1929,2,11,high,class uShell04 (subsystem_classes.csv),calls src/lp1/lp1_wp03.cpp
 0x00e28750,uShellA0::init,1923,2,10,high,class uShellA0 (subsystem_classes.csv),calls src/lp1/lp1_ak10fx.cpp
 0x00f82bd0,cObjSetControl::spawnWp,177,2,3,high,class cObjSetControl (class rule),calls src/dev/spawn.cpp;src/lp1/lp1_match.cpp;src/lp1/lp1_objwake.cpp;src/lp1/lp1_pickups.cpp;src/lp1/lp1_wp03.cpp
@@ -155,14 +158,16 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00908900,cThink::createThinkById,51,1,2,high,class cThink (subsystem_classes.csv),hooked src/lp1/lp1_squad.cpp;src/lp1/lp1_squad.h
 0x009098a0,cThink::vfunc_34_searchTargets,567,1,10,high,class cThink (subsystem_classes.csv),calls src/lp1/lp1_squad.cpp;src/party.cpp
 0x00912590,cThink::recordDeath,3130,1,29,high,class cThink (subsystem_classes.csv),hooked src/lp1/lp1_odds.cpp;src/ui/ui_obit.cpp;src/ui/ui_obit.h
-0x00913c10,cThink::vfunc_30_condition,9341,1,83,high,class cThink (subsystem_classes.csv),hooked src/lp1/lp1_akai.cpp
+0x00913c10,cThink::vfunc_30_condition,9341,1,83,high,class cThink (subsystem_classes.csv),hooked src/lp1/lp1_akai.cpp;src/lp1/lp1_routenodes.cpp
+0x00916290,cThink::vfunc_31_command,1715,1,46,high,class cThink (subsystem_classes.csv),hooked src/dev/cheats.cpp;src/lp1/lp1_akai.cpp;src/lp1/lp1_routenodes.cpp
 0x00926e80,cThinkPlHm::hitReactionPick,1482,1,27,high,class cThinkPlHm (class rule),calls src/lp1/lp1_knock.cpp
-0x00928de0,cThink::onFootStep,1927,1,18,high,class cThink (subsystem_classes.csv),hooked src/feel/reloadcancel.cpp;src/lp1/lp1_ledge.cpp
+0x00928de0,cThink::onFootStep,1927,1,18,high,class cThink (subsystem_classes.csv),hooked src/feel/reloadcancel.cpp;src/lp1/lp1_akai.cpp;src/lp1/lp1_ledge.cpp
 0x0093f730,cThinkPlayer::vfunc_48_pickAimTarget,574,1,5,high,class cThinkPlayer (class rule),hooked src/lp1/lp1_wp03.cpp
+0x00942000,cThinkPlVs::vfunc_07_update,130,1,1,high,class cThinkPlVs (class rule),hooked src/lp1/lp1_guns.cpp
 0x00959a60,cThinkEmAk0B::condTargetNear2,89,1,1,high,class cThinkEmAk0B (subsystem_classes.csv),hooked src/lp1/lp1_ak0b.cpp
 0x00959b60,cThinkEmAk0B::condTargetNear3,89,1,1,high,class cThinkEmAk0B (subsystem_classes.csv),hooked src/lp1/lp1_ak0b.cpp
 0x00959c60,cThinkEmAk0B::condTargetNear4,115,1,1,high,class cThinkEmAk0B (subsystem_classes.csv),hooked src/lp1/lp1_ak0b.cpp
-0x0098a3f0,cThinkEnemy::condTakeAttackTicket,142,1,2,high,class cThinkEnemy (subsystem_classes.csv),hooked src/lp1/lp1_attackwin.cpp
+0x0098a3f0,cThinkEnemy::condTakeAttackTicket,142,1,2,high,class cThinkEnemy (subsystem_classes.csv),hooked src/lp1/lp1_akai.cpp;src/lp1/lp1_attackwin.cpp
 0x009988a0,cAIPlanMoveTrace::vfunc_07_update,5315,1,34,high,class cAIPlanMoveTrace (subsystem_classes.csv),calls src/lp1/lp1_grapple.cpp
 0x009a8080,uOm::setDrawTransparency,145,1,0,high,class uOm (class rule),calls src/lp1/lp1_pickuplook.cpp
 0x009aaf50,uCharacter::setDrawTransparency,55,1,0,high,class uCharacter (parent uHavokModel),calls src/lp1/lp1_pickuplook.cpp
@@ -292,6 +297,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00b68260,uVs04::vfunc_598_playWalkMotions,1940,0,2,high,class uVs04 (class rule),calls src/lp1/lp1_vsmove.cpp
 0x00b6ec90,uVs05::vfunc_41_load,216,0,10,high,class uVs05 (class rule),hooked src/lp1/lp1_vsmodels.cpp
 0x00b6ed80,uVs05::vfunc_52_setup,87,0,3,high,class uVs05 (class rule),hooked src/lp1/lp1_vsmodels.cpp
+0x00bdab20,uWeapon::vfunc_379_lockRange,21,0,0,high,class uWeapon (subsystem_classes.csv),hooked src/lp1/lp1_guns.cpp
 0x00c08950,uVsE3::vfunc_41_load,79,0,5,high,class uVsE3 (class rule),hooked src/lp1/lp1_vsmodels.cpp
 0x00c08aa0,uVsE3::vfunc_52_setup,137,0,3,high,class uVsE3 (class rule),hooked src/lp1/lp1_vsmodels.cpp
 0x00c20c50,uHm04::vfunc_41_load,92,0,5,high,class uHm04 (subsystem_classes.csv),calls src/lp1/lp1_leadermot.h
@@ -406,8 +412,9 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00b175e0,akridHitTEngRelease,622,1,5,low,job 02: all 1 callers are AI,calls src/lp1/lp1_akteng.cpp
 0x00d48e20,sInfoManager::addTargetMark,75,1,2,low,all 1 callers are Stage objects (uOm),hooked src/lp1/lp1_marks.cpp
 0x00f74d00,cInfoGame::takeAttackTicket,90,1,2,low,job 02: all 1 callers are AI,calls src/lp1/lp1_attackwin.cpp
-0x00f74e40,cInfoGame::updateAttackTickets,149,1,1,low,all 1 callers are MT core/Resources,hooked src/lp1/lp1_attackwin.cpp
+0x00f74e40,cInfoGame::updateAttackTickets,149,1,1,low,all 1 callers are MT core/Resources,hooked src/lp1/lp1_akai.cpp;src/lp1/lp1_attackwin.cpp
 0x00f74ee0,cInfoGame::countAttackers,318,1,2,low,all 1 callers are MT core/Resources,calls src/lp1/lp1_attackwin.cpp
+0x009d8300,uFighter::vfunc_364_followPath,1242,0,3,low,all 3 callees are Collision/Havok glue,calls src/lp1/lp1_akai.cpp
 0x0049d2f0,mt_releaseResource,16,318,0,shared,called from 19 systems,calls src/lp1/lp1_demo.cpp;src/lp1/lp1_unitsfx.cpp;src/lp1/lp1_voice.cpp;src/ui/ui_music.cpp;src/ui/ui_titlevideo.cpp
 0x007fcde0,sGameManager::isUnderWater,44,290,1,shared,called from 12 systems,calls src/lp1/lp1_wp03.cpp
 0x00677b00,uCoord::setEuler,2737,139,3,shared,called from 14 systems,calls src/feel/grapple.cpp;src/feel/sprint.cpp;src/lp1/lp1_leadermot.cpp;src/lp1/lp1_sqgrapple.cpp;src/lp1/lp1_squad.cpp
@@ -423,7 +430,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x009d70a0,uCharacterBase::vfunc_71_hitReceive,2137,32,19,shared,called from 4 systems,calls src/feel/reloadcancel.cpp;src/lp1/lp1_hitside.cpp;src/mods.cpp
 0x009c3ac0,uCharacterBase::addEnergy,475,28,6,shared,called from 6 systems,hooked src/lp1/lp1_teng.cpp
 0x009b6060,uCharacterBase::getAnchor,66,27,0,shared,called from 5 systems,calls src/lp1/lp1_squadlook.cpp
-0x007e8080,sGameManager::isSoloAssistOn,59,26,0,shared,called from 7 systems,calls src/lp1/lp1_akteng.cpp
+0x007e8080,sGameManager::isSoloAssistOn,59,26,0,shared,called from 7 systems,calls src/fpssafe.cpp;src/lp1/lp1_akteng.cpp
 0x009007f0,uCharacterBase::setTargetPos,45,25,0,shared,called from 7 systems,calls src/lp1/lp1_squad.cpp
 0x00ce3fe0,spawnTEngPickups,545,23,2,shared,called from 4 systems,hooked src/lp1/lp1_akteng.cpp;src/lp1/lp1_greeneye.cpp
 0x00ce1ec0,spawnItemBoxes,5897,21,7,shared,called from 3 systems,hooked src/lp1/lp1_akteng.cpp
@@ -441,6 +448,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x007e4d30,playSchedulerUnit,153,5,6,shared,called from 2 systems,calls src/lp1/lp1_demo.cpp
 0x00f73f80,cInfoGame::scaleViewAngle,8,5,0,shared,called from 2 systems,hooked src/lp1/lp1_difficulty.cpp
 0x004e9d80,uModel::vfunc_17_setModel,1435,3,10,shared,called from 2 systems,calls src/lp1/lp1_squadlook.cpp
+0x00900930,uCharacterBase::setPathGoal,44,3,0,shared,called from 2 systems,calls src/lp1/lp1_akai.cpp
 0x009d4210,uCharacterBase::vfunc_151_damageStateCore,9377,3,73,shared,called from 2 systems,hooked src/feel/reloadcancel.cpp;src/lp1/lp1_odds.cpp;src/lp1/lp1_tough.cpp;src/mods.cpp
 0x0099e480,cThinkActionTable::setPickCount,234,2,0,,,calls src/lp1/lp1_teng.cpp
 0x009bbbd0,uCharacterBase::stepFadeOut,234,2,0,,,calls src/lp1/lp1_tough.cpp;src/lp1/mission.cpp
