@@ -1088,6 +1088,7 @@ void Lp1MissionInstall() {
     { void Lp1Wp03Install(); Lp1Wp03Install(); }   // Wp03 2026-12-02: LP1's energy gun as LP2's own uWp03 (lp1_wp03.cpp), [LP1Test] EnergyGun
     { void Lp1BanderoInstall(); Lp1BanderoInstall(); }   // Bandero 2026-12-10: Bandero's pistol = uWp0C variant 0x0B (lp1_bandero.cpp), [LP1Test] Bandero
     { void Lp1LoadoutInstall(); Lp1LoadoutInstall(); }   // Loadout1 2026-12-08: LP1's start loadout at a mission start / Retry, carried across stages (lp1_loadout.cpp), [Rules] Loadout
+    { void Lp1NadesInstall(); Lp1NadesInstall(); }       // Nades 2026-12-23: LP1 stages: hand grenades count throws, 10 a pack, 20 at most (lp1_nades.cpp), [LP1Test] GrenadeThrows
     { void Lp1PickupsInstall(); Lp1PickupsInstall(); }   // Pickup 2026-11-26: LP1 stages: finite MG rounds, LP1's same-weapon pickup rule, uWp08 pickups as uWp15 (lp1_pickups.cpp)
     { void Lp1BaseMapsInstall(); Lp1BaseMapsInstall(); }   // SnowCover 2026-11-28: LP1's per-placement base maps (snowy wrecks, drums, target marks) + ground pickups lit as objects (lp1_basemaps.cpp), [LP1Test] BaseMaps / PickupLight
     { void Lp1PickupLookInstall(); Lp1PickupLookInstall(); }   // SnowCover2 2026-11-28: ground weapons / target marks solid near the camera (lp1_pickuplook.cpp), [LP1Test] PickupSolid

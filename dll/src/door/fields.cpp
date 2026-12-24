@@ -199,6 +199,7 @@ bool GetLp1PickupMg(double* v) { return Lp1PickupsDoorGet("mgRounds", v); }
 LOADOUTF(rule) LOADOUTF(applied) LOADOUTF(applies) LOADOUTF(pending)
 LOADOUTF(keep) LOADOUTF(kept) LOADOUTF(carry)   // Roar6 2026-12-23: KEEP WEAPONS
 LOADOUTF(respawns)   // Roar7 2026-12-23
+LOADOUTF(throws)     // Nades 2026-12-23
 bool SetLp1LoadoutRule(double v) { ui::IniWrite(L"Rules", L"Loadout", v != 0 ? "Game" : "Custom"); return true; }
 bool GetLp1PickupOffers(double* v) { return Lp1PickupsDoorGet("offers", v); }
 bool GetLp1PickupGrenades(double* v) { return Lp1PickupsDoorGet("grenades", v); }
@@ -236,6 +237,7 @@ bool GetBanderoDamage(double* v) { return Lp1BanderoDoorGet("damage", v); }
 bool GetBanderoMagazine(double* v) { return Lp1BanderoDoorGet("magazine", v); }
 bool GetHudHandColor(double* v) { return ui::HudAmmoDoorGet("handColor", v); }   // AmmoHud 2026-11-28
 bool GetHudHandCount(double* v) { return ui::HudAmmoDoorGet("handCount", v); }
+bool GetHudLeftCount(double* v) { return ui::HudAmmoDoorGet("leftCount", v); }   // Nades 2026-12-23
 bool GetLp1FlowBusy(double* v) { *v = Lp1FlowBusy() ? 1 : 0; return true; }
 bool NoSet(double) { return false; }
 // Hint 2026-11-24: LP1's hint screens (lp1\lp1_hints.cpp); writes run at the safe point (game thread)
@@ -775,6 +777,8 @@ const Field kFields[] = {
     {"lp1.wp03Lp2Fx", nullptr, 0, T::Fn, 0, 1e9, false, "lp1", "LP2 effect requests of uWp03 / uShell04 replaced by LP1's since the start", GetLp1Wp03Lp2Fx, NoSet},
     {"hud.handColor", nullptr, 0, T::Fn, 0, 255, false, "ui", "the hand weapon slot colour LP2's weapon panel feed gives the HUDs (cockpit +0x97; 6 = unlimited: infinity sign)", GetHudHandColor, NoSet},
     {"hud.handCount", nullptr, 0, T::Fn, -1, 1e6, false, "ui", "the hand weapon rounds both HUDs show (cockpit +0xA0)", GetHudHandCount, NoSet},
+    {"hud.leftCount", nullptr, 0, T::Fn, -1, 1e6, false, "ui", "the grenade number both HUDs show (left slot, cockpit +0xB4)", GetHudLeftCount, NoSet},
+    {"lp1.loadoutThrows", nullptr, 0, T::Fn, -1, 1000, false, "lp1", "hand grenades you can still throw (weapon count / cost per throw, rounded up; -1 = none carried)", GetLp1Loadout_throws, NoSet},
     {"ui.lp2screens", nullptr, 0, T::Fn, 0, 1, false, "ui", "1 = LP2's own results scene without our Action Report over it (its old Flash screens would show)", GetUiLp2Screens, NoSet},
     {"ui.resultsstate", nullptr, 0, T::Fn, -1, 1e9, false, "ui", "aCampaignResult flow: state | sub-state << 8 | inner state << 16, -1 not in the results scene", GetUiResultsState, NoSet},
     {"ui.hint", nullptr, 0, T::Fn, 0, 20, true, "ui", "show LP2 message post N (0..20) as our hint card (needs [UI] NewHints=1); read = card on screen (-1 none)", GetUiHint, SetUiHint},
