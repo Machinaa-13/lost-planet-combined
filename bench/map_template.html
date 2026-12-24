@@ -30,6 +30,7 @@ input{font:inherit;width:100%;padding:10px 12px;border:1px solid var(--line);bor
 .row .n{overflow-wrap:anywhere;flex:1}.row .a{color:var(--dim);font-size:13px}
 #tip{margin-top:8px;min-height:62px}#tip.on{position:sticky;bottom:8px;box-shadow:0 2px 10px #0003;z-index:2}
 #tip .n{overflow-wrap:anywhere;font-weight:600}
+.pic{width:430px}.pic #tabs,.pic #tip,.pic #q,.pic #hits,.pic .tap{display:none}
 </style></head><body><main>
 <h1>Lost Planet function map</h1>
 <p class="dim small" id="made"></p>
@@ -58,7 +59,7 @@ function show(g){game=g;G=load(g);F=G.f;
  document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{sysOpen=null;show(b.dataset.g)});
  const c=count(F),n=F.length,known=c[2]+c[3]+c[4];
  const bytes=F.reduce((x,f)=>x+f.z,0),kb=F.reduce((x,f)=>x+(f.s>1?f.z:0),0);
- $('#total').innerHTML=`<div class="big">${pct(known,n)}</div><p>of the ${fmt(n)} functions of ${D.games[g].title}'s own code have a real name (${fmt(known)}). By amount of code that is ${pct(kb,bytes)}.</p>`+
+ $('#total').innerHTML=`${document.body.classList.contains('pic')?`<h2 style="margin-top:0">${D.games[g].title}</h2>`:''}<div class="big">${pct(known,n)}</div><p>of the ${fmt(n)} functions of ${D.games[g].title}'s own code have a real name (${fmt(known)}). By amount of code that is ${pct(kb,bytes)}.</p>`+
  bar(c)+'<div class="legend">'+S.map((s,i)=>`<div><span class="sw" style="background:var(--s${i})"></span><span><b>${s[0]}: ${fmt(c[i])}</b> (${pct(c[i],n)})<br><span class="dim small">${s[1]}</span></span></div>`).join('')+'</div>'+
  `<p class="dim small" style="margin-top:12px">Not counted: ${fmt(Object.values(G.o.lib).reduce((x,y)=>x+y[0],0))} functions of bought-in libraries (${Object.entries(G.o.lib).map(([k,v])=>k+' '+fmt(v[0])).join(', ')}).</p>`;
  sysOpen==null?overview():system(sysOpen)}
@@ -89,9 +90,9 @@ function tip(h,over){const t=$('#tip');if(!h){return}t.className='card on';const
  t.innerHTML=f?`<div class="n"><span class="sw" style="display:inline-block;background:var(--s${f.s})"></span> ${esc(f.n)}</div><div class="dim small">${S[f.s][0]} · ${esc(h.g.n)} · ${hx(f.a)} · ${fmt(f.z)} bytes${f.t?' · in '+(game=='LP2'?'LP1':'LP2')+': '+hx(f.t):''}</div>`:`<div class="n">${esc(h.g.n)}</div><div class="dim small">${fmt(h.g.f.length)} functions</div>`;
  if(over)t.innerHTML+=`<button class="small" style="margin-top:8px" id="open">Open ${esc(h.g.n)}</button>`,$('#open').onclick=()=>{sysOpen=h.g.n;show(game);scrollTo(0,0)}}
 function overview(){const gs=groups();
- $('#view').innerHTML=`<h2>The map</h2><p class="dim small">One square is one function. Tap one to see what it is.</p><div class="wrap"><canvas id="cv"></canvas></div><div class="card" id="tip"><span class="dim small">Orange and green squares are drawn a little larger so they can be found: there are few of them.</span></div>
- <h2>Search</h2><input id="q" placeholder="Name or address, e.g. camera or 008de350" autocomplete="off"><div id="hits"></div>
- <h2>By system</h2><p class="dim small">The percentage is the share with a real name. Tap a system to open it.</p>`+gs.map(g=>{const c=count(g.f),k=c[2]+c[3]+c[4];
+ $('#view').innerHTML=`<h2>The map</h2><p class="dim small">One square is one function.<span class="tap"> Tap one to see what it is.</span></p><div class="wrap"><canvas id="cv"></canvas></div><div class="card" id="tip"><span class="dim small">Orange and green squares are drawn a little larger so they can be found: there are few of them.</span></div>
+ <h2 class="tap">Search</h2><input id="q" placeholder="Name or address, e.g. camera or 008de350" autocomplete="off"><div id="hits"></div>
+ <h2>By system</h2><p class="dim small">The percentage is the share with a real name.<span class="tap"> Tap a system to open it.</span></p>`+gs.map(g=>{const c=count(g.f),k=c[2]+c[3]+c[4];
   return `<button class="sys" data-s="${esc(g.n)}"><span class="t"><b>${esc(g.n)}</b><span>${pct(k,g.f.length)}</span></span>${bar(c)}<span class="dim small">${fmt(g.f.length)} functions: ${S.map((s,i)=>c[i]?fmt(c[i])+' '+s[0].toLowerCase():'').filter(Boolean).reverse().join(', ')}</span></button>`}).join('');
  document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{sysOpen=b.dataset.s;show(game);scrollTo(0,0)});
  wire(gs,true);$('#q').oninput=()=>list($('#hits'),F,$('#q').value,true)}
@@ -104,5 +105,7 @@ function system(name){const g=groups().find(x=>x.n==name);if(!g){sysOpen=null;re
  $('#view').innerHTML=`<p><button id="back">Back to all systems</button></p><h2>${esc(name)}</h2>${bar(c)}<p class="small">${S.map((s,i)=>c[i]?`${fmt(c[i])} ${s[0].toLowerCase()} (${pct(c[i],g.f.length)})`:'').filter(Boolean).reverse().join(' · ')}</p>
  <div class="wrap"><canvas id="cv"></canvas></div><div class="card" id="tip"><span class="dim small">Tap a square. Neighbours in the map are neighbours in the program.</span></div><input id="q" placeholder="Search in ${esc(name)}" autocomplete="off"><div id="hits"></div>`;
  $('#back').onclick=()=>{sysOpen=null;show(game)};wire([g],false);list($('#hits'),g.f,'');$('#q').oninput=()=>list($('#hits'),g.f,$('#q').value)}
-$('#made').textContent=D.made;show('LP2');
+// #pic=LP1: the page as one still picture (bench.py map --pictures): nothing that asks for a tap, and its height for the camera
+const pic=/^#pic=(\w+)$/.exec(location.hash);if(pic)document.body.classList.add('pic');
+$('#made').textContent=D.made;show(pic&&D.games[pic[1]]?pic[1]:'LP2');if(pic)document.body.dataset.height=Math.ceil(document.querySelector('main').getBoundingClientRect().bottom+12);
 </script></body></html>

@@ -6,9 +6,9 @@ States, in order: unknown < class < named < rebuilt < checked
   class    we know which class it belongs to (or it is routine code: getDTI, newInstance, destructors ...), not its job
   named    a real name for what it does (read from the code; not all of them seen running)
   rebuilt  our own C++ exists (rebuild\\tracker.csv)
-  checked  rebuilt AND proven: 0 mismatches in shadow mode in the real game, or CHECK says PASS (results.csv)
+  checked  rebuilt AND proven: 0 mismatches in shadow mode in the real game, or CHECK says PASS (results.csv, same source file)
 """
-import csv, functools, os, re, struct, subprocess, sys
+import csv, functools, hashlib, os, re, struct, subprocess, sys
 from collections import namedtuple
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -25,7 +25,8 @@ import names_merge as nm   # noqa: E402
 STATES = ["unknown", "class", "named", "rebuilt", "checked"]
 ROUTINE = re.compile(r"^(getDTI|newInstance|dtor|dtorBody|ctor|ctorInit|createProperty|loadResources|releaseResources)$")
 LIB_LABEL = {"havok": "Havok (physics)", "scaleform": "Scaleform (Flash menus)", "msvc": "Microsoft runtime",
-             "dx_other": "DirectX and others", "static_init": "Start-up initialisers", "library": "Libraries (not split up)"}
+             "dx_other": "DirectX and others", "vorbis": "Vorbis (sound files)", "xapobase": "XAudio2 effect base (Microsoft)",
+             "static_init": "Start-up initialisers", "library": "Libraries (not split up)"}
 
 Func = namedtuple("Func", "address size name state system twin")
 
@@ -69,6 +70,39 @@ def check_results():
     return {int(r["address"], 16): r for r in rows(RESULTS)}
 
 
+@functools.lru_cache(None)
+def lp2_library():
+    """{address: library} for functions the older tables still call game code but that belong to a bought-in library
+    (data\\lp2_library.csv; borders found by NamesR4). Tiny bodies that game classes share with a library stay game code."""
+    return {int(r["address"], 16): r["library"] for r in rows(os.path.join(HERE, "data", "lp2_library.csv"))}
+
+
+def stamp(files):
+    """short fingerprint of source files, line endings ignored"""
+    h = hashlib.sha1()
+    for f in sorted(files):
+        with open(f, "rb") as g:
+            h.update(os.path.basename(f).encode() + g.read().replace(b"\r\n", b"\n"))
+    return h.hexdigest()[:12]
+
+
+@functools.lru_cache(None)
+def _now(source):
+    p = os.path.join(WORK, source)
+    return source_stamp(p) if os.path.isfile(p) else ""
+
+
+def source_stamp(p):
+    """a function's source file and the structs it uses"""
+    t = os.path.join(os.path.dirname(p), "types.h")
+    return stamp([p] + ([t] if os.path.exists(t) else []))
+
+
+def proven(row):
+    """a PASS only counts while the source file it was made with is still the same"""
+    return row.get("verdict") == "PASS" and row.get("source_hash") == _now(row.get("source", ""))
+
+
 def functions(game, ref=None):
     """-> ({address: Func} of game code, {library label: (count, bytes)})"""
     nms, out, lib = names(game, ref), {}, {}
@@ -78,10 +112,11 @@ def functions(game, ref=None):
         trk = {int(r["address"], 16): r for r in rows("rebuild/tracker.csv")}
         twin = {int(r["lp2_address"], 16): int(r["lp1_address"], 16) for r in pairs()}
         checked = check_results()
+        more = lp2_library()
         for a, r in fmap.items():
-            if a not in trk:
-                k = LIB_LABEL.get(r["bucket"], r["bucket"]); c = lib.get(k, (0, 0)); lib[k] = (c[0] + 1, c[1] + int(r["size"]))
-        base = [(a, int(r["size"]), r["subsystem"] if r["subsystem"] != "untagged" else "", r["status"]) for a, r in trk.items()]
+            if a not in trk or a in more:
+                k = more.get(a) or r["bucket"]; k = LIB_LABEL.get(k, k); c = lib.get(k, (0, 0)); lib[k] = (c[0] + 1, c[1] + int(r["size"]))
+        base = [(a, int(r["size"]), r["subsystem"] if r["subsystem"] != "untagged" else "", r["status"]) for a, r in trk.items() if a not in more]
     else:
         l2 = {int(r["address"], 16): r["subsystem"] for r in rows("rebuild/tracker.csv") if r["subsystem"] != "untagged"}
         twin = {int(r["lp1_address"], 16): int(r["lp2_address"], 16) for r in pairs()}
@@ -103,7 +138,7 @@ def functions(game, ref=None):
             state = "class"
         if status in ("rebuilt", "verified"):
             state = "rebuilt"
-            if status == "verified" or checked.get(a, {}).get("verdict") == "PASS":
+            if status == "verified" or proven(checked.get(a, {})):
                 state = "checked"
         if not system and ns:
             system = sysof.get(ns.split("::")[0], "")

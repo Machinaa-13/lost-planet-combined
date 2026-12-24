@@ -6,7 +6,8 @@
         [--cases N] [--seed N] [--state FILE]     more inputs; memory and calls recorded from a real game
   python bench\\bench.py compare 0x008dea90 [--side]    how close is our machine code? (a hint, never a proof)
   python bench\\bench.py loop 0x008dea90                build, check, first difference: repeat until it says PASS
-  python bench\\bench.py map [--out FILE] [--names-ref team/x]     the page with all functions
+  python bench\\bench.py map [--out FILE] [--names-ref team/x] [--pictures]
+        the page with all functions; --pictures: also one tall phone-wide picture per game
   python bench\\bench.py survey [--n 300] [--seed 1]    which share of the game's functions could CHECK handle at all?
   python bench\\bench.py record <copy> 0x008dea90 [...]   real calls and memory of a running game copy, for --state
 
@@ -89,8 +90,8 @@ def do_survey(args):
     from concurrent.futures import ThreadPoolExecutor
     C.host()
     C.LIMIT_MS = 20000
-    parts = [pick[i::6] for i in range(6)]
-    with ThreadPoolExecutor(6) as ex:
+    parts = [pick[i::3] for i in range(3)]
+    with ThreadPoolExecutor(3) as ex:
         for r in ex.map(lambda p: C.run([(a, "orig", cases, 1, 0, None) for a in p]), [p for p in parts if p]):
             res.update(r)
     out = os.path.join(T.SCRATCH, "survey_%d_%d.csv" % (n, seed))
@@ -119,7 +120,11 @@ def main():
     if cmd == "map":
         import mapstep
         ref, out = opt(args, "--names-ref"), opt(args, "--out", os.path.join(T.SCRATCH, "function-map.html"))
-        mapstep.run(out, ref); return 0
+        pics = flag(args, "--pictures")
+        mapstep.run(out, ref)
+        if pics:
+            mapstep.pictures(out)
+        return 0
     if cmd == "pack":
         import pack
         a = True if flag(args, "--asm") else None

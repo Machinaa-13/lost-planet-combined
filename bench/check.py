@@ -9,7 +9,7 @@ Verdicts
   FAIL     behaves differently: the smallest failing case is shown
   CANNOT   could not be tested at all, with the reason: NOT a pass
 """
-import csv, datetime, functools, glob, hashlib, json, os, re, subprocess, time
+import csv, datetime, functools, glob, json, os, re, subprocess, time, uuid
 import tables as T
 
 HOST_SRC = os.path.join(T.HERE, "host")
@@ -34,12 +34,7 @@ def _build(what, out, files=()):
         raise BuildError(text or (r.stdout + r.stderr)[-3000:])
 
 
-def stamp(files):
-    h = hashlib.sha1()
-    for f in sorted(files):
-        with open(f, "rb") as g:
-            h.update(os.path.basename(f).encode() + g.read().replace(b"\r\n", b"\n"))
-    return h.hexdigest()[:12]
+stamp = T.stamp
 
 
 def _cached(what, out, product, deps, files=()):
@@ -102,7 +97,7 @@ def run(jobs, dll=None, state=None):
     exe, res, left = host(), {}, list(jobs)
     os.makedirs(out_dir("jobs"), exist_ok=True)
     while left:
-        path = out_dir("jobs", "job_%d_%d.txt" % (os.getpid(), time.time_ns()))
+        path = out_dir("jobs", "job_%s.txt" % uuid.uuid4().hex)
         with open(path, "w") as f:
             if dll:
                 f.write("ours %s\n" % dll)
@@ -113,9 +108,9 @@ def run(jobs, dll=None, state=None):
         try:
             r = subprocess.run([exe, "--launch", T.EXE["LP2"], state or "-", path], capture_output=True, text=True, errors="replace",
                                timeout=len(left) * LIMIT_MS / 1000 + 60)
-            text, err = r.stdout, r.stderr
+            text, err, rc = r.stdout, r.stderr, r.returncode & 0xFFFFFFFF
         except subprocess.TimeoutExpired as e:
-            text, err = (e.stdout or b"").decode(errors="replace"), "it took too long"
+            text, err, rc = (e.stdout or b"").decode(errors="replace"), "it took too long", 0
         os.remove(path)
         n, fatal = 0, ""
         for line in text.splitlines():
@@ -127,11 +122,11 @@ def run(jobs, dll=None, state=None):
                 fatal = j["fatal"]
             else:
                 res[int(j["address"], 16)] = j; n += 1
-        if n < len(left) and "itself crashed" not in fatal and "took too long" not in err:
-            raise SystemExit("bench_host stopped: " + (fatal or err[-500:] or "no answer, exit code 0x%x" % (r.returncode & 0xFFFFFFFF)))
+        if n < len(left) and rc in (2, 3):         # it could not even start
+            raise SystemExit("bench_host stopped: " + (fatal or err[-500:] or "exit code %d" % rc))
         left = left[n:]
         if left:                                 # it stopped at this one: say so and go on with the next
-            res[left[0][0]] = _dead(left[0][0], left[0][1], "the test process stopped: " + (fatal or err))
+            res[left[0][0]] = _dead(left[0][0], left[0][1], "the test process stopped: " + (fatal or err[-300:] or "crash 0x%08x" % rc))
             left = left[1:]
     return res
 
@@ -292,7 +287,7 @@ def save(res, reg):
         name, src = reg[a]
         keep["0x%08x" % a] = dict(address="0x%08x" % a, name=name, verdict=j["verdict"], why=j["why"][:160], cases=j["cases"], branches=j["outcomes"],
                                   branches_seen=j["outcomes_seen"], nan_differences=j["exotic_diffs"], ulp=j["ulp"] if j["near"] else 0, recorded_cases=j["recorded"],
-                                  ms=j["ms"], source=os.path.relpath(src, T.WORK).replace("\\", "/"), source_hash=stamp([src]), date=datetime.date.today().isoformat())
+                                  ms=j["ms"], source=os.path.relpath(src, T.WORK).replace("\\", "/"), source_hash=T.source_stamp(src), date=datetime.date.today().isoformat())
     with open(T.RESULTS + ".tmp", "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, FIELDS, lineterminator="\n"); w.writeheader()
         w.writerows(keep[k] for k in sorted(keep))

@@ -1,6 +1,6 @@
 """MAP: one HTML page with every function of LP2 and LP1 as a map by system. Names, addresses and sizes only: no code.
 Works offline (all data and script inside the file), on a phone too."""
-import collections, datetime, json, os
+import collections, datetime, glob, json, os, pathlib, re, shutil, subprocess, tempfile
 import tables as T
 
 
@@ -33,3 +33,29 @@ def run(out, ref=None):
         f.write(page)
     os.replace(out + ".tmp", out)
     print("%s  (%.1f MB)" % (out, os.path.getsize(out) / 1e6))
+    return out
+
+
+def pictures(page):
+    """each game's overview as one tall picture, phone wide: some phones show an .html file as plain text"""
+    exe = next((p for p in glob.glob(r"C:\Program Files*\Microsoft\Edge\Application\msedge.exe")), None)
+    if not exe:
+        raise SystemExit("Microsoft Edge not found: no pictures")
+    prof, made = tempfile.mkdtemp(prefix="bench-edge-"), []
+    try:
+        for game in ("LP2", "LP1"):
+            base = [exe, "--headless", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--disable-extensions", "--disable-sync",
+                    "--force-device-scale-factor=2", "--user-data-dir=" + prof, "--virtual-time-budget=4000"]
+            url = pathlib.Path(page).as_uri() + "#pic=" + game
+            dom = subprocess.run(base + ["--window-size=430,900", "--dump-dom", url], capture_output=True, timeout=90).stdout.decode("utf-8", "replace")
+            m = re.search(r'data-height="(\d+)"', dom)
+            if not m:
+                raise SystemExit("the page did not finish loading in Edge")
+            png = os.path.splitext(page)[0] + "-" + game + ".png"
+            subprocess.run(base + ["--window-size=430," + m.group(1), "--screenshot=" + png, url], capture_output=True, timeout=90)
+            if not os.path.exists(png):
+                raise SystemExit("Edge made no picture")
+            made.append(png); print("%s  (%.1f MB)" % (png, os.path.getsize(png) / 1e6))
+    finally:
+        shutil.rmtree(prof, ignore_errors=True)
+    return made
