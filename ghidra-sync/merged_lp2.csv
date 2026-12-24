@@ -13180,7 +13180,6 @@ address,kind,namespace,name,origin,confidence,evidence
 0x00b15d40,function,uAkrid,vfunc_53_update,function_map,,
 0x00b15d90,function,uAkrid,createProperty,names_to_apply,high,vtable slot 3 of uAkrid
 0x00b16230,function,uAkrid,vfunc_77_getGlow,function_map,,
-0x00b16240,function,uAkrid,vfunc_77_glowScale,names_to_apply,high,"per-material _TM glow scale (table +0x2318, count +0x231C, masks +0x2328/+0x232C); default 1,1,1 (Ak10)"
 0x00b16320,function,uAkrid,setMaterialGlow,function_map,,
 0x00b163c0,function,uAkrid,setLifeGlow,function_map,,
 0x00b16450,function,uAkrid,vfunc_330,function_map,,
