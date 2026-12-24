@@ -6,7 +6,8 @@
 // and burned the snow out, while an all-dark view stopped too early. Checked on real LP1 at 13 cameras with one factor for
 // all of them (lp1_look.py LP1_EXPOSURE "meter"): within 2.2 %.
 //
-// How: ID3D11DeviceContext::Draw is hooked. LP2's own measuring pass (4 vertices, a quarter-size half-float picture in t0,
+// How: ID3D11DeviceContext::Draw is watched (the outer layer of d3d11hooks.h D3dDraw; LP1's glare is the inner one and
+// draws only later in the frame). LP2's own measuring pass (4 vertices, a quarter-size half-float picture in t0,
 // a half as large R32_FLOAT target) says when the linear picture is ready; there a compute shader reads 128 x 72 points of
 // it and adds up LP1's average. The result comes back over staging buffers without waiting (some frames late; the caller
 // smooths it over time anyway). LP2's own measurement goes on untouched.
@@ -14,6 +15,7 @@
 // Used by lp1_interior.cpp ExposureLum when the look has an "lp1meter" line. No compute shader 5.0 or no result: < 0, and
 // the caller keeps its rule on LP2's average.
 #include "../lpc.h"
+#include "../d3d11hooks.h"
 #include <atomic>
 #include <cmath>
 #include <d3d11.h>
@@ -43,8 +45,6 @@ groupshared float part[64];
 }
 )";
 struct Params { float k, lo, hi; UINT pad; UINT w, h, p1, p2; };
-using Draw_t = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, UINT);
-Draw_t oDraw = nullptr;
 ID3D11Device* g_dev;
 ID3D11DeviceContext* g_ctx;
 ID3D11ComputeShader* g_cs;
@@ -121,7 +121,7 @@ void Measure(ID3D11DeviceContext* c, ID3D11ShaderResourceView* v, const D3D11_TE
     g_head = (g_head + 1) % kRing;
 }
 
-void STDMETHODCALLTYPE hkDraw(ID3D11DeviceContext* c, UINT n, UINT start) {
+void LayerDraw(const D3dDraw::Next& next, ID3D11DeviceContext* c, UINT n, UINT start) {
     if (n == 4 && g_active && c == g_ctx) {
         ID3D11RenderTargetView* rt = nullptr;
         c->OMGetRenderTargets(1, &rt, nullptr);
@@ -135,7 +135,7 @@ void STDMETHODCALLTYPE hkDraw(ID3D11DeviceContext* c, UINT n, UINT start) {
         }
         Rel(rt);
     }
-    oDraw(c, n, start);
+    next(c, n, start);
 }
 
 bool Make() {
@@ -156,7 +156,7 @@ bool Make() {
     bool ok = SUCCEEDED(hr) && SUCCEEDED(g_dev->CreateBuffer(&cd, nullptr, &g_cb)) && SUCCEEDED(g_dev->CreateBuffer(&od, nullptr, &g_out)) &&
               SUCCEEDED(g_dev->CreateUnorderedAccessView(g_out, nullptr, &g_uav));
     for (int i = 0; ok && i < kRing; i++) ok = SUCCEEDED(g_dev->CreateBuffer(&sd, nullptr, &g_back[i]));
-    if (!ok || !HookCode((*(void***)g_ctx)[13], (void*)hkDraw, (void**)&oDraw, "ID3D11DeviceContext::Draw (LP1 exposure meter)")) {
+    if (!ok || !D3dDraw::Add(D3D_DRAW_METER, LayerDraw, "lp1 meter") || !D3dDraw::Hooked()) {
         Log("lp1 meter: ERROR: objects 0x%08X: LP2's average stays", (unsigned)hr);
         Rel(cs);
         return false;
@@ -172,6 +172,7 @@ bool Make() {
 void Lp1MeterAttachDevice(IDXGISwapChain* sc) {
     if (g_dev || !sc || FAILED(sc->GetDevice(__uuidof(ID3D11Device), (void**)&g_dev)) || !g_dev) return;
     g_dev->GetImmediateContext(&g_ctx);
+    D3dHooksAttach(sc);
 }
 
 // Game thread, each frame: scale (picture -> LP1's units) and LP1's limits; returns LP1's average of a recent frame, < 0 =
