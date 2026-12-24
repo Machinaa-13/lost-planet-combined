@@ -1212,7 +1212,7 @@ LP1_MATERIAL_LM_HEADROOM_MAX = 1.0
 # divided by its own highest value and the material's scale multiplied by it (the shader multiplies the two before
 # shadow and reflection, so nothing else changes). Goes with lp1_look.LP1_EXPOSURE (the exposure that belongs to it).
 # LPC_LP1_OWN_LM="" = off (the shared bake at 1.2 and the per-material bakes above).
-LP1_OWN_LM_STAGES = set(x for x in os.environ.get("LPC_LP1_OWN_LM", "s104").split(",") if x)
+LP1_OWN_LM_STAGES = set(x for x in os.environ.get("LPC_LP1_OWN_LM", "s104,s102,s105,s106,s121,s123,s124").split(",") if x)
 TEMPLATE_LM_SCALE = 1.2   # a601's, lp1_mod.TEMPLATES word 20..22
 # The one place for this scale (agreed with Hive10 2026-12-23). Today s111's rock gets its level from lp1_scnshine.py (absolute
 # words 20..22). When s111 joins the list above, lp1_scnshine must read these words (its word 19 depends on them) and no longer
