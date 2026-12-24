@@ -165,3 +165,4 @@ address,target,file,effect,what
 0x00c9fc60,uWp15::vfunc_381 start count: thiscall short() RET 0,dll/src/lp1/lp1_nades.cpp,patch,answers from the row copy in use (Nades 2026-12-23)
 0x00c9fce0,uWp15::vfunc_382 most: thiscall short(int) RET 4,dll/src/lp1/lp1_nades.cpp,patch,answers from the row copy in use (Nades 2026-12-23)
 0x00c9fd70,uWp15::vfunc_383 cost per throw: thiscall short(int) RET 4,dll/src/lp1/lp1_nades.cpp,patch,answers from the row copy in use: the HUD's number (Nades 2026-12-23)
+0x00c401c0,"uHuman::createPartsForModel: thiscall uint(int weapon, int team) RET 8",dll/src/lp1/lp1_chars.cpp,patch,"on LP1 stages uHm43 / uHm42 / uHm40 wear LP1's hm40 / hm45 / hm62 parts (codes 100020 / 100021 / 110021); else the original (Pirate1 2026-12-23)"
