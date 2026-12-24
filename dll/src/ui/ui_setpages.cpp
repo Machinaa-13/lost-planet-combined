@@ -503,6 +503,11 @@ bool SettingsPagesStep(int d) {
 bool SettingsPagesBusy() { return KeysCapturing(); }
 int SettingsPagesEditRow() { return g_editPage == g_page ? g_edit : -1; }
 
+// HudScale2: on screens wider than 2:1 the pause menu's panel is narrow; the HUD preview then goes under the help text
+static bool PreviewBelowHelp(bool compact) {
+    ImVec2 ds = ImGui::GetIO().DisplaySize;
+    return compact && ds.x > 2.f * ds.y;
+}
 bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, float a, float dt, float H, float x, float y,
                         float w, float bottom, float helpX, float helpY, float helpW, bool active) {
     (void)dt;
@@ -732,7 +737,8 @@ bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, flo
         ImVec2 ds = ImGui::GetIO().DisplaySize;
         float pw, px, py;
         if (!compact) { pw = helpW; px = helpX - H * 0.02f; py = helpY + H * 0.36f; }
-        else { pw = w * 0.42f; px = x + w - pw; py = listBottom + H * 0.015f; }
+        else if (!PreviewBelowHelp(compact)) { pw = w * 0.42f; px = x + w - pw; py = listBottom + H * 0.015f; }
+        else { pw = w; px = x; py = listBottom + H * 0.075f; }   // very wide screens: under the help text, the panel's full width
         float ph = pw * ds.y / fmaxf(1.f, ds.x);
         float maxH = compact ? (bottom - py - H * 0.03f) : H * 0.30f;
         if (ph > maxH) { ph = maxH; pw = ph * ds.x / fmaxf(1.f, ds.y); if (compact) px = x + w - pw; }
@@ -749,12 +755,12 @@ bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, flo
     if (!active && !used && compact) {
         Wrapped(dl, Font::Small, ImVec2(x, listBottom + H * 0.02f), Alpha(col::Muted, a),
                 "ENTER / A or a click on a row to change settings (click, then the wheel or < >). Q / E (LB / RB): pages.",
-                page == PHud ? w * 0.55f : w);
+                page == PHud && !PreviewBelowHelp(compact) ? w * 0.55f : w);
         hudPreview();
         return used;
     }
     float hx = compact ? x : helpX, hy = compact ? listBottom + H * 0.015f : helpY, hw = compact ? w : helpW;
-    if (compact && page == PHud) hw = w * 0.55f;   // HudScale2: the preview sits right of the help text
+    if (compact && page == PHud && !PreviewBelowHelp(compact)) hw = w * 0.55f;   // HudScale2: the preview sits right of the help text
     if (!compact) {
         Panel(dl, ImVec2(hx - H * 0.02f, hy), ImVec2(hx + hw, hy + H * 0.34f), a);
         hy += H * 0.022f;
