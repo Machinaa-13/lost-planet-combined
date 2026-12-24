@@ -5,7 +5,7 @@ struct IDXGISwapChain;
 
 struct Lp1Glare {   // LP1 uToneMapFilter's keyed values
     bool star = false, bloom = false;
-    float starThreshold = 0, starOffset = 1, starColor[3] = {1, 1, 1}, starScale = 1, starInclination = 0;
+    float starThreshold = 0, starOffset = 1, starColor[3] = {1, 1, 1}, starScale = 1, starInclination = 0, starSat = 0;
     float bloomThreshold = 0, bloomOffset = 1, bloomColor[3] = {1, 1, 1}, bloomScale = 1;
 };
 

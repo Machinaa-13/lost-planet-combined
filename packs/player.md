@@ -9,7 +9,7 @@ Full list: `player.csv`. Decompiles of these functions from the main Ghidra proj
 | With a real name | 549 |
 | Code size | 252.5 KB |
 | Engine manual | `notes\engine\units-and-characters.md` |
-| Our DLL touches | 39 functions (21 hooked) |
+| Our DLL touches | 41 functions (22 hooked) |
 
 ## Classes (9)
 
@@ -21,10 +21,12 @@ Full list: `player.csv`. Decompiles of these functions from the main Ghidra proj
 |---|---|---|---|
 | `0x00c5f790` | `uHuman::eventAnchorReturn` | calls | src/lp1/lp1_grapple.cpp, src/lp1/lp1_sqgrapple.cpp, src/lp1/lp1_squad.cpp |
 | `0x0091f810` | `cPlayer::getStickVec` | hooked | src/feel/sprint.cpp |
+| `0x00c3fee0` | `uHuman::createCustomParts` | calls | src/lp1/lp1_chars.cpp |
 | `0x00c54e50` | `uHuman::healStartTest` | hooked | src/lp1/lp1_teng.cpp |
 | `0x00c54ee0` | `uHuman::healEnterDelay` | hooked | src/lp1/lp1_teng.cpp |
 | `0x00c76d60` | `uHuman::healBegin` | hooked | src/lp1/lp1_teng.cpp, src/lp1/lp1_unitsfx.cpp |
 | `0x00b24360` | `uHuman::rideInCameraMotion` | hooked | src/lp1/lp1_vsboard.cpp |
+| `0x00c401c0` | `uHuman::createPartsForModel` | hooked | src/lp1/lp1_chars.cpp |
 | `0x00c47ec0` | `uHuman::reloadOnFoot` | calls | src/lp1/lp1_bandero.cpp |
 | `0x00c482f0` | `uHuman::reloadMounted` | calls | src/feel/reloadcancel.cpp, src/lp1/lp1_bandero.cpp |
 | `0x00c48510` | `uHuman::reloadVariantB` | calls | src/feel/reloadcancel.cpp |
@@ -71,6 +73,7 @@ From `rebuild\hooks.csv`:
 - `0x00c63a60` uHuman::dataPostEnd (vfunc_586, act 2/0x18): __thiscall(uHuman*), no args, RET (dll/src/feel/datapost.cpp, patch): [Feel] DataPostStandFirm (Post2 2026-11-06): pin kept through the end motion; one LPC.log line per activation
 - `0x00c75100` uHuman::rideInStep (vfunc_600, act (0x22, 1)), plain RET (dll/src/lp1/lp1_vspilot.cpp, after): LP1 stages: a pilot playing our ride motion gets local position 0 / identity rotation under his VS parent (LP1 stands him at the VS origin) (Board2)
 - `0x004ecc30` uModel::vfunc_15 joint matrices local -> world (thiscall, plain RET) (dll/src/lp1/lp1_cloth.cpp, patch): after the original, on LP1 demo actors with cloth only: LP1's uCloth chain solver turns the strand joints (Cine9 2026-12-02)
+- `0x00c401c0` uHuman::createPartsForModel: thiscall uint(int weapon, int team) RET 8 (dll/src/lp1/lp1_chars.cpp, patch): on LP1 stages uHm43 / uHm42 / uHm40 wear LP1's hm40 / hm45 / hm62 parts (codes 100020 / 100021 / 110021); else the original (Pirate1 2026-12-23)
 
 ## Most-called named functions
 
