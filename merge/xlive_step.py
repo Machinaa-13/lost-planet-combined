@@ -187,9 +187,10 @@ def restore(target, say=print):
 
 
 if __name__ == "__main__":
-    # python work\\merge\\xlive_step.py restore [LP2]   puts back the xlive.dll + LPCNet.ini the last --xlive install replaced
-    if len(sys.argv) >= 2 and sys.argv[1] == "restore":
-        sys.exit(restore(sys.argv[2] if len(sys.argv) > 2 else "LP2"))
-    print(__doc__)
-    print("usage: python work\\merge\\xlive_step.py restore [LP2]")
-    sys.exit(2)
+    import argparse
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("cmd", choices=["restore"], help="restore: put back the xlive.dll + LPCNet.ini the last --xlive "
+                    "install replaced")
+    ap.add_argument("target", nargs="?", default="LP2", help="the game folder under game\\ (default LP2)")
+    a = ap.parse_args()
+    sys.exit(restore(a.target))
