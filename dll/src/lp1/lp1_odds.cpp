@@ -5,7 +5,9 @@
 // What lives here:
 //   2. s223's Green Eye: its lunge and catwalk hits take your whole life, as LP1's (LP2's damage core ignores LP1's
 //      lethal marks): [LP1Test] Ak10Lethal=1
-//   3. LP1's enemy soldiers carry no anchor: LP2's uWp00 is taken from them: [LP1Test] EnemyAnchors=0
+//   3. LP1's enemy soldiers carry no anchor: LP2's uWp00 is taken from them: [LP1Test] EnemyAnchors=0; the ones LP1
+//      lets down on a wire (kind 0x20) keep it: [LP1Test] EnemyWireGun=1; the soldiers with a start script (jump down,
+//      wire, run to a post) go on fighting after it: [LP1Test] EnemyStartEnd=1 (Pirate2 2026-12-24)
 //   5. s124's uOm8303: LP1's invisible damage zone (7 capsules): [LP1Test] Hazards=1
 //   * a life / death watch for humans on LP1 stages (who hit whom, with LP2's own hit record): LPC.log
 //     "odds: <class> ... killed by ..." ([LP1Test] OddsDeaths=1 default; OddsLifeLog=1 = every life change)
@@ -48,7 +50,7 @@ u8* Ptr(DWORD a) { u8* p = nullptr; Rd((void*)a, &p); return p; }
 
 std::recursive_mutex g_lock;
 std::string g_stage;
-int g_deathsOn = 1, g_lifeLog = 0, g_spareOn = 1, g_spinOn = 1, g_lethalOn = 1, g_hazOn = 1, g_anchorsKeep = 0;
+int g_deathsOn = 1, g_lifeLog = 0, g_spareOn = 1, g_spinOn = 1, g_lethalOn = 1, g_hazOn = 1, g_anchorsKeep = 0, g_wireGun = 1, g_startEnd = 1;
 volatile bool g_onLp1 = false;   // an LP1 stage is loaded (read by the damage hook on the game thread)
 std::vector<std::string> g_events;
 
@@ -73,6 +75,8 @@ void ReadIni() {
     g_lethalOn = GetPrivateProfileIntW(L"LP1Test", L"Ak10Lethal", 1, ini.c_str());
     g_hazOn = GetPrivateProfileIntW(L"LP1Test", L"Hazards", 1, ini.c_str());
     g_anchorsKeep = GetPrivateProfileIntW(L"LP1Test", L"EnemyAnchors", 0, ini.c_str());
+    g_wireGun = GetPrivateProfileIntW(L"LP1Test", L"EnemyWireGun", 1, ini.c_str());
+    g_startEnd = GetPrivateProfileIntW(L"LP1Test", L"EnemyStartEnd", 1, ini.c_str());
 }
 
 // ---------------------------------------------------------------- units
@@ -340,12 +344,79 @@ void DoStrike(int kind) {
 // grapple, which LP1's never do. On LP1 stages an enemy human's anchor is taken out of its slot and the weapon unit
 // removed (state 3, cUnit::vfunc_12 = vtable +0x30, as lp1_doors.cpp's SafeKill; a weapon has no AI blackboard
 // entry). [LP1Test] EnemyAnchors=0 (default: removed; 1 = LP2's anchor kept).
+// Pirate2 2026-12-24: except the ones that come down on it. LP1's uHm40::vfunc_52 0x00826C00 (uHm40 / 42 / 43) makes a
+// uWp00 for kind 0x20 (unit +0xB88; LP2 +0x1C) and for no other: s121-s124 groups 54 / 55, s221-s224 group 21, s411-s413
+// group 4. Their start script (0x01785370) walks to the edge and asks for act (0, 0x45), the descent on the wire, and
+// LP2's act calls the anchor without a check: with the gun taken away the game crashed (0x00C264E2, s121's hall) once
+// the placements kept LP1's kinds (routemarks, 2026-12-23). [LP1Test] EnemyWireGun=1 (0 = taken from them too).
+bool ComesDownOnWire(u8* u) {
+    DWORD t = 0;
+    if (!Rd(u + 0x1C, &t) || (t & 0xFF) != 0x20) return false;
+    t >>= 16;
+    return t == 0x0140 || t == 0x0142 || t == 0x0143;
+}
+// LP1's motion for the act (lp1_wiremot.py -> lpc\motion\lp1_hm40.lmt): he steps over the edge, drops and fires at frame
+// 50. LP2's own 0x350 is a tumble on the spot without that event. Hung on him as bank 0xC while he still walks (LP1 0x350 =
+// our 0xC50); his uModel releases it when it goes, so one getResource reference per body, as lp1_leadermot.cpp.
+constexpr const char* kWireList = "lpc\\motion\\lp1_hm40";
+constexpr int kWireBankOff = 0xAD4 + 0xC * 4;
+void* g_wireList = nullptr;     // the list as the last load gave it
+bool g_wireListMissing = false;
+bool HasWireMotion(u8* u) { void* l = nullptr; return g_wireList && Rd(u + kWireBankOff, &l) && l == g_wireList; }
+void* LoadWireList() {
+    u8* sr = Ptr(0x018D0CCC);   // g_sPlanetResource; 0x018E2F00 = rMotionList's DTI
+    Lp2LockSnap snap;
+    __try { return sr ? ((void*(__fastcall*)(u8*, void*, DWORD, const char*, unsigned))0x0049FE10)(sr, nullptr, 0x018E2F00, kWireList, 1) : nullptr; }
+    __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_odds.cpp LoadWireList")) { return nullptr; }
+}
+void HangWireMotion(u8* u) {
+    void* cur = nullptr;
+    if (g_wireListMissing || !Rd(u + kWireBankOff, &cur) || cur) return;
+    DWORD a = GetFileAttributesW((g_gameDir + L"\\nativePC\\lpc\\motion\\lp1_hm40.lmt").c_str());
+    if (a == INVALID_FILE_ATTRIBUTES) {
+        g_wireListMissing = true;
+        Event("%s.lmt missing (python lp1-port\\lp1_wiremot.py --out <copy>\\nativePC\\lpc): the wire pirates fall instead", kWireList);
+        return;
+    }
+    void* r = LoadWireList();
+    if (!r) { g_wireListMissing = true; Event("getResource(%s) failed", kWireList); return; }
+    Wr<void*>(u + kWireBankOff, r);
+    g_wireList = r;
+}
 long g_anchorsRemoved = 0;
+long g_wireKept = 0;     // the unit checks of the last pass that found a wire pirate with his gun
+long g_wireDone = 0;     // guns taken after the landing
+// Once he is down he loses it like the others: LP2's soldier brain could grapple with it, LP1's never does. passes: 0 =
+// not yet on the wire, then 1 + the checks in a row (every 8th mission frame) with him off the wire and the anchor in.
+struct WireUse { int passes; bool seen; };
+std::map<u8*, WireUse> g_wireUse;
+bool WireDone(u8* u) {
+    u8 mode = 0, act = 0;
+    if (!Rd(u + 0x19, &mode) || !Rd(u + 0x1A, &act)) return false;
+    WireUse& w = g_wireUse[u];
+    w.seen = true;
+    if (mode == 0 && ((act >= 0x42 && act <= 0x44) || act == 0x47)) { w.passes = 1; return false; }   // hangs: only then can he land
+    if (!w.passes || (mode == 0 && (act == 0x45 || act == 0x46))) return false;
+    if (((u8(__fastcall*)(u8*, void*))0x009B60B0)(u, nullptr)) { w.passes = 1; return false; }   // anchorIsOut
+    return ++w.passes > 8;
+}
+long g_wireDeaths = 0;   // killed on the wire: let fall
+long g_wireFalls = 0;    // descents asked for without a gun: he falls (GuardWireAct)
 void DropAnchor(u8* u) {
     u8* w = nullptr; DWORD wt = 0;
     if (!Rd(u + 0x16A0, &w) || !w || !Rd(w + 0x1C, &wt) || (wt & 0xFFFF0000) != 0x04000000) return;
     u8* parent = nullptr;
     if (!Rd(w + 0x24, &parent) || parent != u) return;   // only its own anchor
+    if (g_wireGun && !g_wireListMissing && ComesDownOnWire(u)) {   // without the motion he has nothing to step off with: he falls
+        DWORD jump = 0;
+        if (u[0x19] == 4) {   // killed: on the wire (cJump state +0x17C0 = 4) the body would lie in the air until it fades, as real LP1's
+            if (Rd(u + 0x17C0, &jump) && jump == 4) { Wr<DWORD>(u + 0x17C0, 3); g_wireDeaths++; }   // 3 = falling: down to the floor
+        } else if (!WireDone(u)) {
+            HangWireMotion(u);
+            if (!g_wireListMissing) { g_wireKept++; return; }
+        } else g_wireDone++;
+        g_wireUse.erase(u);
+    }
     Lp2LockSnap lp2snap345;   // Hang 2026-11-25: give back LP2 locks a fault leaves held
     __try {
         *(u8**)(u + 0x16A0) = nullptr;
@@ -358,6 +429,8 @@ void DropEnemyAnchors() {
     if (g_anchorsKeep) return;
     u8* su = Ptr(kPlanetUnit);
     if (!su) return;
+    g_wireKept = 0;
+    for (auto& w : g_wireUse) w.second.seen = false;
     u8* me = (u8*)Lp1MissionPlayer();
     u8 mpg = 0xFF;
     if (me) Rd(me + 0xCE2, &mpg);
@@ -371,6 +444,86 @@ void DropEnemyAnchors() {
                 DropAnchor(u);   // every 8th mission frame: a new soldier (or a slot given an anchor again) loses it
             if (!Rd(u + 0xC, &u)) break;
         }
+    }
+    for (auto it = g_wireUse.begin(); it != g_wireUse.end();) it = it->second.seen ? std::next(it) : g_wireUse.erase(it);
+}
+
+// The safety net: LP2's wire acts call the anchor without a look whether there is one (thiscall, no arguments, plain RET;
+// the player's fire act 0x00C46840 looks). Without a gun he falls instead, act (0, 0x0A), as walking off an edge.
+typedef void(__fastcall* WireAct_t)(u8* u, void*);
+WireAct_t oWireAct[4];
+// (0, 0x45) fire: uHm40's, uHuman's; (0, 0x46) the wire flies; (0, 0x44) down the wire
+const DWORD kWireAct[4] = {0x00C26470, 0x00C20D70, 0x00C5E840, 0x00C5E650};
+template <int N> void __fastcall hkWireAct(u8* u, void* edx) {
+    if (!((u8*(__fastcall*)(u8*, void*))0x009B6060)(u, nullptr)) {   // getAnchor
+        {
+            std::lock_guard<std::recursive_mutex> l(g_lock);
+            long n = ++g_wireFalls;
+            if (n <= 5 || (n % 50) == 0) Event("%s %p was to come down on a wire without a grapple gun: falls instead (%ld so far)", EnemyClassName(u), u, n);
+        }
+        ((void(__fastcall*)(u8*, void*, int, int))(*(void***)u)[0xE8 / 4])(u, nullptr, 0, 0x0A);
+        return;
+    }
+    // the wire hooks on at the ledge point (+0x1630, the edge at his feet). LP1's brain has it in the shoot target too, which
+    // the flight act copies to the anchor (LP1 +0xD20 = +0xD50, measured); LP2's leaves his aim there: 14 m off, at a wall.
+    if (N == 2 && g_wireGun && u[0x1B] == 0 && ComesDownOnWire(u)) {
+        const float* e = (const float*)(u + 0x1630);
+        if (e[0] != 0.f || e[1] != 0.f || e[2] != 0.f) memcpy(u + 0x1600, e, 12);
+    }
+    // the act fires at event bit 0 of motion 0x350: LP1's list has it at frame 50, LP2's own (hmf8_3000) has no event at all
+    const bool starts = N < 2 && u[0x1B] == 0;
+    oWireAct[N](u, edx);
+    if (starts && g_wireGun && HasWireMotion(u))
+        ((void(__fastcall*)(u8*, void*, int, float, float, float, int))(*(void***)u)[0x38C / 4])(u, nullptr, 0xC50, 5.f, 0.f, *(float*)(u + 0xD4C), 4);
+}
+// And the brain: LP2's cThink::humanStep 0x00929EF0 orders the fall (0, 0x0A) for whoever is off the ground with the
+// anchor not stuck yet. LP1 has that rule in the player's brain only (cThinkPlHm 0x006D9430); LP2 runs the step for
+// soldiers too (cThinkEmHm40 0x00970B89, answer unused), and it took the pirate out of his start script between the
+// shot and the hang. Left out for him while he fires and hangs.
+typedef int(__fastcall* HumanStep_t)(void* step, void*, int mode, void* think, u8* u);
+HumanStep_t oHumanStep;
+long g_wireSteps = 0;
+int __fastcall hkHumanStep(void* step, void* edx, int mode, void* think, u8* u) {
+    if (u && g_wireGun && u[0x19] == 0 && u[0x1A] >= 0x42 && u[0x1A] <= 0x47 && ComesDownOnWire(u) &&
+        ((u8*(__fastcall*)(u8*, void*))0x009B6060)(u, nullptr)) {
+        InterlockedIncrement(&g_wireSteps);
+        return 0;
+    }
+    return oHumanStep(step, edx, mode, think, u);
+}
+
+// After the start (all kinds with one): cThinkEmHm40::vfunc_128_wake 0x00970BF0 ends it and hands the pirate to the fighting
+// brain, but on LP1 stages he then stood where he was for good, for two reasons (LP1: he walks or shoots the next frame):
+//   - the script's last op is ACT 0xB502 / 0xB602, which leaves the script's mIsActRequested (+0xF98) set. The next script
+//     run clears it, but the plan brain (mode 0x86) runs no script: cThink::mIsActionRequested (+0x9E) stayed set and the
+//     plan's moves and shots were ignored. Cleared here, when the start is over;
+//   - kinds 0x10 / 0x50 (they jump down, act (0, 4) / (0, 0xD)) are waited for until status bit 0x100 is clear. LP2 is back
+//     in act (0, 0) and has set the bit again before the wake looks, so it never ended. Cleared for that one look.
+// The thinks may run on several threads: own lock.
+typedef void(__fastcall* Wake_t)(u8* think, void*, u8* u);
+Wake_t oWake;
+SRWLOCK g_startLock = SRWLOCK_INIT;
+std::map<u8*, u8*> g_jumpers;   // unit in its start jump -> its think
+long g_startEnds = 0, g_startJumps = 0;
+void __fastcall hkWake(u8* think, void* edx, u8* u) {
+    if (!u || !g_onLp1 || !g_startEnd) { oWake(think, edx, u); return; }
+    const u8 kind = u[0x1C], mode = u[0x19], act = u[0x1A];
+    if (kind == 0x10 || kind == 0x50) {
+        bool landed = false;
+        AcquireSRWLockExclusive(&g_startLock);
+        auto it = g_jumpers.find(u);
+        if (mode == 0 && act == (kind == 0x10 ? 4 : 0x0D)) g_jumpers[u] = think;
+        else if (it != g_jumpers.end() && (it->second != think || (mode == 0 && act == 0))) {
+            landed = it->second == think;
+            g_jumpers.erase(it);
+        }
+        ReleaseSRWLockExclusive(&g_startLock);
+        if (landed) { *(DWORD*)(u + 0xCC0) &= ~0x100u; InterlockedIncrement(&g_startJumps); }
+    }
+    oWake(think, edx, u);
+    if (think[0x220] != 0x82 && think[0x11BC]) {   // cThinkEnemy::mThinkScript +0x224, its mIsActRequested
+        think[0x11BC] = 0;
+        InterlockedIncrement(&g_startEnds);
     }
 }
 
@@ -741,7 +894,8 @@ void OnUnload(const char*) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     g_watch.clear();
     ReleaseSpins();   // LP2 already deleted our uScr with the area's units; drop our model references
-    g_haz.clear(); g_pushes.clear();
+    g_haz.clear(); g_pushes.clear(); g_wireUse.clear(); g_wireListMissing = false;
+    AcquireSRWLockExclusive(&g_startLock); g_jumpers.clear(); ReleaseSRWLockExclusive(&g_startLock);
     g_stage.clear();
     g_onLp1 = false;
 }
@@ -755,6 +909,12 @@ void Lp1OddsInstall() {
     done = true;
     ReadIni();
     Lp1MissionAddHook(&kHook);
+    HookCode((void*)kWireAct[0], (void*)hkWireAct<0>, (void**)&oWireAct[0], "uHm40::vfunc_379 wire descent 0x00C26470 (no gun: he falls)");
+    HookCode((void*)kWireAct[1], (void*)hkWireAct<1>, (void**)&oWireAct[1], "uHuman::vfunc_379 wire descent 0x00C20D70 (no gun: he falls)");
+    HookCode((void*)kWireAct[2], (void*)hkWireAct<2>, (void**)&oWireAct[2], "uHuman::vfunc_468 wire flight 0x00C5E840 (no gun: he falls)");
+    HookCode((void*)kWireAct[3], (void*)hkWireAct<3>, (void**)&oWireAct[3], "uHuman::vfunc_377 down the wire 0x00C5E650 (no gun: he falls)");
+    HookCode((void*)0x00929EF0, (void*)hkHumanStep, (void**)&oHumanStep, "cThink::humanStep 0x00929EF0 (left out for a pirate on his wire)");
+    HookCode((void*)0x00970BF0, (void*)hkWake, (void**)&oWake, "cThinkEmHm40::vfunc_128 end of the start 0x00970BF0 (Pirate2)");
     HookCode((void*)0x00C52E90, (void*)hkHumanDamage, (void**)&oHumanDamage, "uHuman::vfunc_151 damage 0x00C52E90 (Odds: LP1 enemies do not hurt each other)");
     Log("odds: installed ([LP1Test] OddsDeaths=%d OddsLifeLog=%d SameSideSpare=%d)", g_deathsOn, g_lifeLog, g_spareOn);
 }
@@ -786,6 +946,14 @@ Json Lp1OddsJson() {
     j["lethal_hits"] = (double)g_lethal;
     j["enemy_anchors_removed"] = (double)g_anchorsRemoved;
     j["enemy_anchors_kept"] = g_anchorsKeep > 0;
+    j["enemy_wire_gun"] = g_wireGun > 0;
+    j["wire_pirates"] = (double)g_wireKept;
+    j["wire_falls"] = (double)g_wireFalls;
+    j["wire_done"] = (double)g_wireDone;
+    j["wire_deaths"] = (double)g_wireDeaths;
+    j["wire_steps"] = (double)g_wireSteps;
+    j["start_ends"] = (double)g_startEnds;
+    j["start_jumps"] = (double)g_startJumps;
     j["hazards_on"] = g_hazOn > 0;
     j["hazard_hits"] = (double)g_hazHits;
     Json hz = Json::Array();

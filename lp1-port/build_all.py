@@ -144,6 +144,7 @@ STEPS = [
     ("vsboard", "once", "lp1-port/lp1_vsboard.py", ["--out", LPC], None, "VS entry motions"),
     ("wademot", "once", "lp1-port/lp1_wademot.py", [], None, "Wayne's deep-snow walk motions"),
     ("leadermot", "once", "lp1-port/lp1_leadermot.py", [], ["s223"], "the squad leader's gestures"),
+    ("wiremot", "once", "lp1-port/lp1_wiremot.py", [], None, "the wire pirates' LP1 motion (Pirate2)"),
     ("basemaps", "once", "lp1-port/lp1_basemaps.py", ["--out", LPC], None, "per-placement base maps"),
     ("boss", "once", "lp1-port/lp1_boss.py", [], ["s111"], "s111 boss arena rocks / skins"),
     ("akrid", "once", "lp1-port/lp1_akrid.py", ["build"], None, "LP1's own Akrid looks"),

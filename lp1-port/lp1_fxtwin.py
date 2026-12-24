@@ -87,7 +87,8 @@ TWINS = [
     # anchor hits the ground: 0x0067ECE0(0x40000CC, material) -> wp0000 group 1 (only -1 instances), variant (m, 0)
     ("act_hm___ikd_anchorshot", "*", "on", "hm__30", [], "", "uHuman::vfunc_464 0x00834800"),
     ("grn_wp00_ikd_anchor_chikei", "*", "at", "wp0000", [], "mat=0 idx=2", "0x0067ECE0(0x40000CC) at the anchor"),
-    ("grn_wp00_ikd_anchor_chikei", "*", "drop", "-", [], "idx=0x40", "LP2's second copy on the anchor"),
+    # idx 0x40 (uWp00::playAnchorEffect 0x00C88890) is the grapple's ROPE, from the hand to the claw: a rule here dropped
+    # it as "LP2's second copy" from 2026-12-02 on, so no rope was drawn on LP1 stages (Pirate2 2026-12-24)
     # --- VS feet: 0x0067ECE0(0x4000000, material): vs__00 group 0 (50 online), variant (m, 1)
     ("grn_vs___ikd_walk_and_ashi", "*", "at", "vs__00", [0], "g=0 mat=1", "0x0067ECE0(0x4000000) case 0"),
     ("grn_vs___ikd_walk_and_ashi_pc", "*", "at", "vs__00", [0], "g=0 mat=1", "0x0067ECE0(0x4000000) case 0"),
