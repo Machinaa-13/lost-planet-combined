@@ -35,7 +35,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FOLDERS = ("lp1-port", "gamecopy", "merge", "tools", "scenarios")
 EXEMPT = {
     "tools/rdoc_inner.py": "qrenderdoc runs its text with ARGS = {...} put in front; by hand it stops at ARGS",
-    "lp1-port/lp1_demo_post.py": "refuses unknown options with a check of its own (team/room1)",
     "merge/test_train_rules.py": "takes no arguments, works in temp folders only (team/turbo3)",
     "merge/test_pull_offline.py": "makes its lab in the temp folder while it is imported (team/turbo3)",
 }

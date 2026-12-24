@@ -177,7 +177,7 @@ STEPS = [
     ("demo_fx", "once", "lp1-port/lp1_demo_fx.py", [], M0M1, "cut-scene effect lists"),
     ("demo2", "once", "lp1-port/lp1_demo.py", ["build"], M0M1, "again: writes the effect records"),
     ("demo_fog", "once", "lp1-port/lp1_demo_fog.py", [], M0M1, "cut-scene fog keys"),
-    ("demo_post", "once", "lp1-port/lp1_demo_post.py", ["--install"], M0M1, "cut-scene post filters"),
+    ("demo_post", "once", "lp1-port/lp1_demo_post.py", ["--out", LPC], M0M1, "cut-scene post filters"),
     ("cloth", "once", "lp1-port/lp1_cloth.py", [], M0M1, "cut-scene cloth"),
     # --- effects last (install.py ranks 80..82; lp1_doorlamps is rank 50 there)
     ("doorlamps", "once", "lp1-port/lp1_doorlamps.py", [], ["s223"], "s223 door warning lamps"),

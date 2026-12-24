@@ -1337,6 +1337,8 @@ def backdrop(els):
 def draw_order(els, core=False, key_base=None):
     n = len(els)
     def size(el):
+        if getattr(el, "sort_size", None) is not None:
+            return round(el.sort_size, 3)
         return round(struct.unpack_from("<f", el.blocks[1], 0x20)[0], 3) if el.blocks[1] and len(el.blocks[1]) >= 0x24 else 0.0
     sizes = sorted({size(el) for el in els}, reverse=True) if core else [0.0]
     tiers = len(sizes)
@@ -1571,9 +1573,12 @@ def convert_stage(stage, out, only=None, log=print):
                     if el2 is not None and el.type in (2, 14) and stage + "/" + short in STAGE_QUADS:   # Hive10 2026-12-22
                         q2 = quad_exact(el2, el)
                         if q2 is not el2:
-                            dd = bytearray(q2.blocks[1])
-                            L.setf(dd, 0x038, "I", 0)   # no soft-particle fade: lying on the floor it would fade to nothing
+                            dd = bytearray(q2.blocks[1])   # LP1's own soft fade (0 for s104's webs, 2 .. 20 on s111)
+                            dd[0x38:0x3C] = el2.blocks[1][0x38:0x3C]
                             q2.blocks[1] = bytes(dd)
+                            # Hive10 2026-12-23 (s111-VI28): draw_order draws big elements first, but quad_exact writes size 1.0:
+                            # s11104's 20 m sheet came last, over the ceiling pits' glows (LP1: the glows lie on top of it)
+                            q2.sort_size = struct.unpack_from("<f", el2.blocks[1], 0x20)[0]
                             el2 = q2
                     if el2 is not None and el.type == 0 and (stage, short) in MIST_GAIN:   # Map111 2026-12-02
                         dd = bytearray(el2.blocks[1])

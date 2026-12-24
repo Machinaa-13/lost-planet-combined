@@ -1,11 +1,16 @@
 """LP1's shine on lightmapped scenery: how strongly each spot reflects its own cube (Hive10 2026-12-22, s111-VI24).
 
-LP1 (XfMaterialStandard):       cube x mask x fresnel x _SM x _OM x vertex w x env power (+0x4C)
-LP2 (lightmap scenery PS):      cube x mask x fresnel x lightmap.g   x vertex w x env power (word 19)
-(notes\\engine\\rendering.md "Mirror floors", "LP1 scenery reflects ..."). We dropped _SM, so the reflection followed our
-dim baked lightmap and the template's 0.8: s111's tunnel floors reflected 1.5 x too little, the nest trunk 2.4 x (matte
-rock where LP1's looks wet). LP2's vertex w (tangent byte 3) multiplies nothing but this term, so it carries the missing
-ratio per vertex:   R = _SM x _OM x w1 x E1 / lightmap.g ;  word 19 = P = the material's 97 % point of R ;  w = R / P.
+LP1 (XfMaterialStandard):       cube x mask x fresnel x _SM x _OM x env power (+0x4C)
+LP2 (lightmap scenery PS):      cube x mask x fresnel x L.g x vertex w x fEnvMapPower (word 19),  L = lightmap x scale (words 20..22)
+(RenderDoc, PS 73f2bde00811ac61.) We dropped _SM and LP1's power, so the wet rock looked matte (the nest trunk 2.5 x too
+little). _SM is nearly the same picture as the lightmap (correlation 0.7-0.99 per material), so one strength per material does it:
+  word 19 = P = sum(_SM x _OM x E1) / sum(L.g)   over the material's vertices (a least-squares fit was no better: 7.0 %, below).
+The light under it was too strong: words 20..22 were a601's 1.2 on top of LP1's own scale (already in the bake). Now they
+bring the baked lightmap to LP1's level: sum(LM.rgb x LM.a x range x LP1's scale) / sum(baked) = 1.01-1.08, and 1.17 / 1.30
+on s111_p, whose light the bake clips at 1. LP1's _OM on the light is left out as before (with it: 9.2 %).
+Mean distance to LP1's luma over the 20 look views (2026-12-23): matte 8.4 %, shine at 1.2 13.0 %, shine at LP1's level 5.7 %.
+The first version (12-22) put the ratio per vertex into w: wrong, w multiplies base map x light too (the PS's line 51), so rock
+with a weak _SM went dark (s111 9.2 % from LP1 over the 20 look views against 7.6 % without it).
 Only materials whose LP1 material has its own _CM, an _SM and a lightmap.
 
   python lp1_scnshine.py --stage s111 --out <lpc root>      rewrites the stage's converted .mod files (reads the game's)
@@ -14,11 +19,8 @@ import argparse, os, struct, sys
 import numpy as np
 import lp1_geo, lp1_mod, lp1_tex, lp1_texdec, mtlib
 
-# Doors1 2026-12-23 (lead): off until the s111 look is refitted with it (team/hive11): 9.2 % from LP1 over the stops
-# against 7.6 % without, 7 of 20 lp1_look_match views off. LPC_SHINE_STAGES=s111 switches it on.
-SHINE_STAGES = set(s for s in os.environ.get("LPC_SHINE_STAGES", "").split(",") if s)
-LM_FLOOR = 0.02     # below this lightmap level the ratio is noise
-P_MAX = 8.0
+SHINE_STAGES = set(s for s in os.environ.get("LPC_SHINE_STAGES", "s111").split(",") if s)
+P_MAX = 4.0
 
 
 def f32(u):
@@ -49,14 +51,14 @@ def sample(px, uv):
             + (g(y0 + 1, x0) * (1 - fx) + g(y0 + 1, x0 + 1) * fx) * fy)
 
 
-def apply(mdl, lp1_data, read_tex):
-    """Set word 19 and the vertices' w of mdl (lp1_mod.Lp2Model, material i = LP1 material i). read_tex(path) -> bytes of
-    a converted texture or None. Returns [(material, base map, P, old power, mean ratio to before)]."""
+def apply(mdl, lp1_data, read_tex, lm_range):
+    """Set words 19 (shine) and 20..22 (light level) of mdl (lp1_mod.Lp2Model, material i = LP1 material i). read_tex(path) -> bytes of
+    a converted texture or None; lm_range(LP1 path) = that lightmap's own range. Returns [(material, base map, P, light level, old power)]."""
     m1 = lp1_geo.Lp1Model(lp1_data)
     mats1 = lp1_mod.lp1_materials(m1)
     if len(mats1) != len(mdl.materials):
         raise ValueError("material count LP1 %d vs LP2 %d" % (len(mats1), len(mdl.materials)))
-    vb, done, px = bytearray(mdl.vb), [], {}
+    done, px = [], {}
 
     def tex(p):
         if p not in px:
@@ -71,28 +73,28 @@ def apply(mdl, lp1_data, read_tex):
             continue
         sm, om = tex("lpc\\" + n1[lp1_mod.SLOT_SM]), tex("lpc\\" + n1[8]) if n1[8] else None
         lm = tex(mdl.textures[w[3 + lp1_mod.SLOT_LM] - 1])
-        if sm is None or lm is None:
+        lm1 = tex("lpc\\" + n1[lp1_mod.SLOT_LM])
+        if sm is None or lm is None or lm1 is None:
             continue
-        at, uv = [], []
+        uv = []
         for me in mdl.meshes:
             if (me["packed"] >> 12) & 0xFFF != i:
                 continue
             st, uo = me["stride"], {lp1_mod.VF_LM: 24, lp1_mod.VF_LM_AM: 28}[me["vfmt"]]
             base = me["voff"] + st * (me["vstart"] + me["ibase"])
             for k in range(me["vcount"]):
-                at.append(base + st * k + 19)
-                uv.append(struct.unpack_from("<2e", vb, base + st * k + uo))
-        if not at:
+                uv.append(struct.unpack_from("<2e", mdl.vb, base + st * k + uo))
+        if not uv:
             continue
-        at, uv = np.array(at), np.array(uv, float)
+        uv = np.array(uv, float)
         r = sample(sm, uv)[:, 0] * (sample(om, uv)[:, 0] if om is not None else 1.0) * f32(m["raw"][0x4C // 4])
-        r = r / np.maximum(sample(lm, uv)[:, 1], LM_FLOOR)
-        p = float(min(P_MAX, max(0.01, np.percentile(r, 97))))
-        for a, x in zip(at, np.clip(np.round(r / p * 255), 0, 255).astype(int)):
-            vb[a] = int(x)
-        done.append((i, n1[0].split("\\")[-1], round(p, 3), round(f32(w[19]), 3), round(float(np.minimum(r, p).mean()), 3)))
-        w[19] = u32(p)
-    mdl.vb = bytes(vb)
+        t, l = sample(lm1, uv), sample(lm, uv)[:, :3]
+        have = l.sum(0)
+        t = (t[:, :3] * t[:, 3:4]).sum(0) * lm_range(n1[lp1_mod.SLOT_LM])
+        k = [float(max(1.0, t[c] * f32(m["raw"][20 + c]) / max(1e-6, have[c]))) for c in range(3)]   # >= 1: point lights are baked in too
+        p = float(min(P_MAX, r.sum() / max(1e-3, have[1] * k[1])))
+        done.append((i, n1[0].split("\\")[-1], round(p, 3), round(k[1], 3), round(f32(w[19]), 3)))
+        w[19:23] = [u32(p)] + [u32(x) for x in k]
     return done
 
 
@@ -102,7 +104,11 @@ def run(stage, game, out, log=print):
     arc = mtlib.Arc(os.path.join(stage_mod.SRC1, stage + ".arc"))
     static, sky, anim = stage_mod.lp1_scenery(arc, stage)
     by = {e.name.lower(): e for e in arc.entries if e.type == mtlib.lp1_type_id("rModel")}
+    texs = {e.name.lower(): e for e in arc.entries}
     rep = {}
+
+    def lm_range(p):
+        return stage_mod.lp1_tex_scale(texs[p.lower()].data)
 
     def read(p):
         p = os.path.join(game, p[4:] + ".tex")
@@ -113,7 +119,7 @@ def run(stage, game, out, log=print):
         if not os.path.exists(src):
             continue
         mdl = lp1_mod.Lp2Model(open(src, "rb").read())
-        done = apply(mdl, e.data, read)
+        done = apply(mdl, e.data, read, lm_range)
         if not done:
             continue
         mdl.tex_raw = None
@@ -125,7 +131,7 @@ def run(stage, game, out, log=print):
         rep[e.name] = done
         log(e.name)
         for d in done:
-            log("   material %2d %-12s env power %.2f (was %.2f), mean factor over lightmap.g %.2f" % d)
+            log("   material %2d %-12s env power %.2f light x %.2f (env power was %.2f)" % d)
     return rep
 
 

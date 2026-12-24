@@ -1,7 +1,7 @@
 r"""Hive10 2026-12-22: LP1's flat stage quads lie where LP1 lays them. Its s104 set s10405 draws the webs and dark stains
 on the floor under the Akrid nests (12 quads, 2.4 to 4 m), s111's s11104 a 20 m sheet on the floor of the middle pit.
 Ours were camera-facing sprites: webs standing up around the nests, cut in hard lines by the floor, and a brown haze over
-the pit. Now LP2 effect kind 2 (a plane with LP1's own angles; lp1_effects.py STAGE_QUADS, quad_exact).
+the pit. The sheet is drawn before the set's glows (s111-VI28, 2026-12-23), which shine through it in LP1. Now LP2 effect kind 2 (a plane with LP1's own angles; lp1_effects.py STAGE_QUADS, quad_exact).
 File check only; pictures in notes\lp1-m01-parity.md.
 Data: python lp1-port/lp1_effects.py --stage s104, then --stage s111."""
 import os

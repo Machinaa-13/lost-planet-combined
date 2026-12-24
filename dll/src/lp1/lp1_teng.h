@@ -12,6 +12,7 @@ bool TengModeFromHost();         // true when the value came from the session ho
 // Host rules (co-op): the host publishes its LPC.ini [Rules] section through our xlive.dll (session lobby data
 // "rules"); a guest's HostRule() answers from that copy, everyone else from their own LPC.ini. "" = not set.
 std::string HostRule(const char* key, bool* fromHost = nullptr);
+unsigned HostRulesGen();   // Roar7 2026-12-23: changes whenever HostRule()'s answers may have (polls the channel, once a second)
 bool TengDoorGet(const char* name, double* v);   // door fields teng.* (door/fields.cpp)
 
 // Flow3 2026-11-25: LP1 builds your character anew at a mission start and after MISSION FAILED > Retry
