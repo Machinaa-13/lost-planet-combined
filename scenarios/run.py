@@ -314,7 +314,7 @@ def scene_of(copy, agent):
 
 
 def back_to_game(copy, agent):
-    """From the menus to the title (door "warp title") and into LP2 1-08, where start_copy puts a fresh copy.
+    """From the menus to the title (door "warp title") and into the dev room (2 s; LP2 1-08 plays an 80 s film first).
     None when the copy is there, else why not."""
     try:
         w = door.call("warp", "title", instance=copy, agent=agent)
@@ -326,11 +326,11 @@ def back_to_game(copy, agent):
                 return "no title 40 s after warp title (scene %s)" % scene_of(copy, agent)
             time.sleep(0.5)
         lib.door.wait_settled(timeout=30.0, instance=copy, agent=agent)
-        w = door.call("warp", "lp2", "1", "8", instance=copy, agent=agent)
+        w = door.call("warp", "dev", instance=copy, agent=agent)
         if not w.get("ok"):
-            return "warp lp2 1 8: %s" % w.get("error")
+            return "warp dev: %s" % w.get("error")
         w = lib.door.wait_load(timeout=90.0, instance=copy, agent=agent)
-        return None if w.get("ok") else "warp lp2 1 8: %s" % w.get("error")
+        return None if w.get("ok") else "warp dev: %s" % w.get("error")
     except ConnectionError as e:
         return "door: %s" % e
 
