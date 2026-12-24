@@ -49,6 +49,8 @@ static std::vector<std::wstring> Files(const std::wstring& dir) {  // relative p
 // XliveSetup 2026-12-24: LPCNet.ini [Net] SaveRoot (our xlive.dll) moves the game's Documents folder (test copies:
 // their own save and config.ini); back up that one. Read from the file: xlive's DllMain may run after ours.
 std::wstring SaveRootDir() {
+    extern std::wstring SaveGuardRoot();
+    if (!SaveGuardRoot().empty()) return SaveGuardRoot();
     wchar_t v[MAX_PATH] = {};
     GetPrivateProfileStringW(L"Net", L"SaveRoot", L"", v, MAX_PATH, (g_gameDir + L"\\LPCNet.ini").c_str());
     std::wstring s = v;
@@ -62,31 +64,93 @@ std::wstring SaveRootDir() {
     return docs;
 }
 
-// XliveSetup 2026-12-24: a test copy (game\LP2b..LP2z) must never open the player's own save or config.ini. It runs
-// only with LPCNet.ini [Net] SaveRoot set AND an xlive.dll that knows SaveRoot (tag "LPCNET_FEATURES=...saveroot");
-// otherwise it stops here, before the game starts (gamecopy\saveguard.py ensure sets both up).
-static bool XliveKnowsSaveRoot() {
-    HANDLE h = CreateFileW((g_gameDir + L"\\xlive.dll").c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    DWORD n = GetFileSize(h, nullptr), got = 0;
-    std::string b(n < (8u << 20) ? n : 0, '\0');
-    bool ok = !b.empty() && ReadFile(h, &b[0], (DWORD)b.size(), &got, nullptr) && got == b.size();
-    CloseHandle(h);
-    return ok && b.find("LPCNET_FEATURES=") != std::string::npos && b.find("saveroot;") != std::string::npos;
+// XliveSetup 2026-12-24: a test copy (game\LP2b..LP2z next to game\LP2) must never open the player's own save or
+// config.ini (Documents\CAPCOM\LOST PLANET 2: the copies wrote Chris's save 11-06..12-23). Our DLL isolates it by
+// itself, whatever xlive.dll the copy has: the exe's SHGetFolderPathA(CSIDL_PERSONAL) answers the copy's own folder
+// (LPCNet.ini [Net] SaveRoot, default <copy>\lpc-docs), seeded once from a copy of Player1's save + config.ini.
+// Chris's game\LP2 and any player's folder (any name: friends) are never touched: a copy is a folder named LP2b..LP2z
+// whose sibling LP2\LP2DX11.exe exists (our game\ layout). If the redirect can't be installed, the copy stops.
+static std::wstring g_copyRoot;   // set in a test copy: its own "Documents"
+typedef HRESULT(WINAPI* SHGetFolderPathA_t)(HWND, int, HANDLE, DWORD, LPSTR);
+static SHGetFolderPathA_t oSHGetFolderPathA;
+static HRESULT WINAPI hkSHGetFolderPathA(HWND w, int csidl, HANDLE tok, DWORD flags, LPSTR path) {
+    if ((csidl & 0xFF) == 0x05 && path && !g_copyRoot.empty()) {   // CSIDL_PERSONAL (+ CSIDL_FLAG_CREATE)
+        CreateDirectoryW(g_copyRoot.c_str(), nullptr);
+        if (WideCharToMultiByte(CP_ACP, 0, g_copyRoot.c_str(), -1, path, MAX_PATH, nullptr, nullptr) > 0) return S_OK;
+    }
+    return oSHGetFolderPathA(w, csidl, tok, flags, path);
 }
-static void SaveGuard() {
-    std::wstring dir = g_gameDir;
-    size_t s = dir.find_last_of(L"\\/");
-    std::wstring leaf = s == std::wstring::npos ? dir : dir.substr(s + 1);
-    bool copy = leaf.size() == 4 && !_wcsnicmp(leaf.c_str(), L"LP2", 3) && iswalpha(leaf[3]);
-    if (!copy) return;
+
+std::wstring SaveGuardRoot() { return g_copyRoot; }
+
+static bool Exists(const std::wstring& p) { return GetFileAttributesW(p.c_str()) != INVALID_FILE_ATTRIBUTES; }
+
+bool IsTestCopyDir(const std::wstring& dir) {
+    std::wstring d = dir;
+    while (!d.empty() && (d.back() == L'\\' || d.back() == L'/')) d.pop_back();
+    size_t s = d.find_last_of(L"\\/");
+    if (s == std::wstring::npos) return false;
+    std::wstring leaf = d.substr(s + 1), parent = d.substr(0, s);
+    bool name = leaf.size() == 4 && !_wcsnicmp(leaf.c_str(), L"LP2", 3) && towlower(leaf[3]) >= L'b' && towlower(leaf[3]) <= L'z';
+    return name && Exists(parent + L"\\LP2\\LP2DX11.exe");
+}
+
+static std::wstring IniNet(const wchar_t* key) {
     wchar_t v[MAX_PATH] = {};
-    GetPrivateProfileStringW(L"Net", L"SaveRoot", L"", v, MAX_PATH, (g_gameDir + L"\\LPCNet.ini").c_str());
-    const char* why = !v[0] ? "LPCNet.ini has no [Net] SaveRoot" : !XliveKnowsSaveRoot() ? "its xlive.dll is too old for SaveRoot" : nullptr;
-    if (!why) { Log("savebak: test copy %ls: save and config.ini under SaveRoot=%ls", leaf.c_str(), v); return; }
-    Log("FATAL: test copy %ls refuses to start: %s, so it would use the player's own save and config.ini in "
-        "Documents. Fix: python work\\gamecopy\\saveguard.py ensure %ls", leaf.c_str(), why, leaf.c_str());
-    TerminateProcess(GetCurrentProcess(), 0xC0000022);
+    GetPrivateProfileStringW(L"Net", key, L"", v, MAX_PATH, (g_gameDir + L"\\LPCNet.ini").c_str());
+    std::wstring s = v;
+    size_t c = s.find(L';');
+    if (c != std::wstring::npos) s = s.substr(0, c);
+    while (!s.empty() && (s.back() == L' ' || s.back() == L'\t' || s.back() == L'\\' || s.back() == L'/')) s.pop_back();
+    return s;
+}
+
+static void MakeDirs(const std::wstring& p) {
+    for (size_t i = 3; i <= p.size(); i++)
+        if (i == p.size() || p[i] == L'\\') CreateDirectoryW(p.substr(0, i).c_str(), nullptr);
+}
+
+static void SaveGuard() {
+    if (GetPrivateProfileIntW(L"Dev", L"SaveGuardSelfTest", 0, (g_gameDir + L"\\LPC.ini").c_str())) {
+        std::wstring up = g_gameDir.substr(0, g_gameDir.find_last_of(L"\\/"));
+        const std::wstring cases[] = {up + L"\\LP2", up + L"\\LP2b", up + L"\\LP2a", L"C:\\Games\\Lost Planet 2",
+                                      L"C:\\Friend\\LP2b", L"D:\\Steam\\steamapps\\common\\Lost Planet 2", g_gameDir};
+        for (auto& c : cases) Log("savebak: selftest: %ls -> %s", c.c_str(), IsTestCopyDir(c) ? "TEST COPY (own save folder)" : "player's game (untouched)");
+    }
+    if (!IsTestCopyDir(g_gameDir)) return;
+    std::wstring root = IniNet(L"SaveRoot");
+    if (root.empty()) root = L"lpc-docs";
+    if (root.size() < 2 || root[1] != L':') root = g_gameDir + L"\\" + root;
+    wchar_t docs[MAX_PATH] = {};
+    SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, 0, docs);
+    std::wstring mine = std::wstring(docs) + L"\\CAPCOM\\LOST PLANET 2", saves = root + L"\\CAPCOM\\LOST PLANET 2";
+    if (!_wcsnicmp(root.c_str(), docs, wcslen(docs)) || !docs[0]) {
+        Log("FATAL: test copy refuses to start: its save folder %ls would be inside the player's Documents", root.c_str());
+        TerminateProcess(GetCurrentProcess(), 0xC0000022);
+    }
+    // seed once (read only on the player's files): the profile names the game may use here
+    std::wstring prof = IniNet(L"ProfileName");
+    std::wstring names[] = {L"Player1", prof};
+    int seeded = 0;
+    for (auto& n : names) {
+        if (n.empty()) continue;
+        std::wstring dst = saves + L"\\" + n + L"\\Lostplanet2.Lostplanet2Save-capcom";
+        if (Exists(dst) || !Exists(mine + L"\\Player1\\Lostplanet2.Lostplanet2Save-capcom")) continue;
+        MakeDirs(saves + L"\\" + n);
+        seeded += CopyFileW((mine + L"\\Player1\\Lostplanet2.Lostplanet2Save-capcom").c_str(), dst.c_str(), TRUE) != 0;
+    }
+    if (!Exists(saves + L"\\config.ini") && Exists(mine + L"\\config.ini")) {
+        MakeDirs(saves);
+        seeded += CopyFileW((mine + L"\\config.ini").c_str(), (saves + L"\\config.ini").c_str(), TRUE) != 0;
+    }
+    g_copyRoot = root;
+    if (!HookIat(GetModuleHandleW(nullptr), "SHELL32.dll", "SHGetFolderPathA", (void*)hkSHGetFolderPathA, (void**)&oSHGetFolderPathA)) {
+        Log("FATAL: test copy refuses to start: the exe's SHGetFolderPathA import wasn't found, so it would use the "
+            "player's own save and config.ini in Documents");
+        TerminateProcess(GetCurrentProcess(), 0xC0000022);
+    }
+    Log("savebak: test copy: its own save and config.ini under %ls%s", root.c_str(),
+        seeded ? " (seeded from a copy of the player's)" : "");
 }
 
 void SaveBackupInstall() {

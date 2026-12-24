@@ -2,14 +2,15 @@
 exactly as they were.
 
     python work\\gamecopy\\saveguard_test.py <copy> --name <You>             the normal case (claimed copy, idle)
-    python work\\gamecopy\\saveguard_test.py <copy> --name <You> --dll-guard  a copy WITHOUT SaveRoot must not run:
-                                                                          our DLL stops it before the game starts
+    python work\\gamecopy\\saveguard_test.py <copy> --name <You> --dll-guard  a copy never set up (no SaveRoot, any
+                                                                          xlive.dll): our DLL gives it its own folder
 Normal case: hashes of Documents\\CAPCOM\\LOST PLANET 2 (+ LP1's AppData save) before; start_copy.ps1 (saveguard
 ensure); title -> profile loaded -> warp to LP2 1-02 (LP2 saves at a chapter start) -> stop; then the player's files
 must be byte-identical, and the copy's own folder (lpc-docs) must hold the save + config.ini the game used.
---dll-guard: LPCNet.ini's SaveRoot taken out (file kept, put back after), start_copy with LPC_SAVEGUARD_SELFTEST=1
-(saveguard.py then leaves the copy as it is); the game must end within 60 s with "refuses to start" in LPC.log, and
-the player's files must be unchanged. Exit 0 PASS, 1 FAIL, 2 usage / not claimed.
+--dll-guard: LPCNet.ini's SaveRoot / ProfileName taken out (file put back after), start_copy with
+LPC_SAVEGUARD_SELFTEST=1 (saveguard.py then leaves the copy as it is); LPC.log must say "savebak: test copy: its own
+save ..." and the profile must load, and the player's files must be unchanged. With [Dev] SaveGuardSelfTest=1 in
+the copy's LPC.ini the DLL also logs its copy / player's-game decision for sample folders. Exit 0 PASS, 1 FAIL, 2 usage / not claimed.
 """
 import argparse
 import os
@@ -134,27 +135,37 @@ def normal(copy):
 
 
 def dll_guard(copy):
+    """A copy that was never set up (no SaveRoot / ProfileName, whatever xlive.dll it has: the train's first run after
+    the merge): our DLL must give it its own save folder by itself, and say so in LPC.log."""
     before = saveguard.snapshot()
     g = os.path.join(saveguard.GAME, copy)
     net = os.path.join(g, "LPCNet.ini")
     raw = open(net, "rb").read()
-    sr = saveguard.ini_get(net, "Net", "SaveRoot")
     ok = True
     try:
-        if sr:
-            saveguard.ini_set(net, "Net", "SaveRoot", "")
-        say("LPCNet.ini SaveRoot taken out for this test (was %r)" % sr)
-        n0 = log_text(copy).count("refuses to start")
+        for k in ("SaveRoot", "ProfileName"):
+            if saveguard.ini_get(net, "Net", k):
+                saveguard.ini_set(net, "Net", k, "")
+        say("LPCNet.ini SaveRoot / ProfileName taken out for this test; xlive.dll: %s" % (
+            saveguard.xlive_features(os.path.join(g, "xlive.dll")) or "older, no feature tag"))
+        o = len(log_text(copy))
         env = dict(os.environ, LPC_SAVEGUARD_SELFTEST="1")
-        rc = start(copy, env)
-        ended = wait(lambda: not pool.running().get(copy), 60)
-        refused = log_text(copy).count("refuses to start") > n0
-        say("game: %s; LPC.log 'refuses to start': %s (start_copy exit %d)" % (
-            "ended by itself" if ended else "STILL RUNNING", refused, rc))
-        if not (ended and refused):
+        if start(copy, env) != 0:
+            say("FAIL: the copy didn't start")
+            return 1
+        line = wait(lambda: next((l for l in log_text(copy)[o:].splitlines() if "savebak: test copy" in l
+                                  or "refuses to start" in l), None), 120)
+        prof = wait(lambda: next((l for l in log_text(copy)[o:].splitlines() if "warp: profile loaded" in l), None), 180)
+        for l in log_text(copy)[o:].splitlines():
+            if "savebak: selftest" in l:
+                say("  " + l.split("] ", 1)[-1])
+        say("LPC.log: %s" % (line.split("] ", 1)[-1] if line else "no savebak line"))
+        say("profile: %s" % (prof.split("] ", 1)[-1] if prof else "not loaded in 180 s"))
+        if not (line and "its own save" in line and prof):
             ok = False
     finally:
         stop(copy)
+        time.sleep(3)
         tmp = net + ".saveguard-tmp"
         with open(tmp, "wb") as f:
             f.write(raw)
@@ -164,7 +175,10 @@ def dll_guard(copy):
     if diff:
         ok = False
         say("FAIL: the player's own files changed: %s" % ", ".join(k for k, _, _ in diff))
-    say("%s: a copy without SaveRoot %s" % ("PASS" if ok else "FAIL", "does not run" if ok else "was not stopped"))
+    else:
+        say("the player's own save and settings are byte-identical")
+    say("%s: a copy that was never set up %s" % ("PASS" if ok else "FAIL",
+                                                 "still gets its own save folder (our DLL)" if ok else "was NOT isolated"))
     return 0 if ok else 1
 
 

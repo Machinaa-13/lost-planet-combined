@@ -510,8 +510,9 @@ def run(a):
     # XliveSetup 2026-12-24: our xlive.dll too, when xlive\src changed (merge\xlive_step.py)
     xch, xwhy, xprob, xlines = xlive_step.plan(target, main, rec)
     a.xlive_plan = (xch, xprob)
-    if a.no_xlive:
-        say("2b. xlive  --no-xlive (%s)" % xwhy)
+    if not a.xlive:   # the lead turns it on for game\LP2 once the save round trip is shown (XliveSetup)
+        say("2b. xlive  %s" % ("xlive: newer build available, not installed (--xlive installs it: %s)" % xwhy
+                               if xch else "nothing to do (%s)" % xwhy))
     else:
         say("2b. xlive  %s: %s" % ("build + install" if xch and not xprob else "REFUSED" if xch else "nothing to do", xwhy))
         for l in xlines:
@@ -601,7 +602,7 @@ def _do(I, a, main, rec, steps, done_before, sc, smoke_why, left_out=()):
         rec["dll_at"] = now()
         save_record(target, rec)
     xch, xprob = getattr(a, "xlive_plan", (False, []))
-    if xch and not a.no_xlive:
+    if xch and a.xlive:
         I.stop_check("the xlive install")
         say("\n==== xlive")
         if xprob:
@@ -730,7 +731,8 @@ def _args(argv=None):
     ap.add_argument("--mark-installed", metavar="SHA", help="record that the target's data is this main's; nothing else")
     ap.add_argument("--no-build", action="store_true")
     ap.add_argument("--no-dll", action="store_true")
-    ap.add_argument("--no-xlive", action="store_true", help="leave xlive.dll as it is (merge\\xlive_step.py)")
+    ap.add_argument("--xlive", action="store_true", help="also build + install our xlive.dll when it changed "
+                    "(merge\\xlive_step.py; off by default: the lead turns it on)")
     ap.add_argument("--no-data", action="store_true")
     ap.add_argument("--no-relink", action="store_true")
     ap.add_argument("--no-smoke", action="store_true")

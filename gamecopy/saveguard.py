@@ -9,7 +9,9 @@ his save (11-06 .. 12-23) and his config.ini (11-25: RefreshRate). Now each copy
     game\\<copy>\\lpc-docs\\CAPCOM\\LOST PLANET 2\\<copy>\\  seeded once from a COPY of Player1's save; config.ini once
                                              from a copy of the player's (both only read)
 
-Our DLL (savebak.cpp SaveGuard) refuses to run a copy without SaveRoot or with an xlive.dll that doesn't know it.
+Our DLL (savebak.cpp SaveGuard) also redirects the folder by itself in any copy (even without these keys or with an
+older xlive.dll): a folder LP2b..LP2z next to game\\LP2\\LP2DX11.exe. Chris's game\\LP2 and any player's folder are
+never touched.
 
     python work\\gamecopy\\saveguard.py ensure <copy>      set the copy up (keys, xlive.dll, seed); start_copy.ps1 and
                                                           pool.py claim call it. Exit 0 ok, 1 refused.
@@ -143,8 +145,6 @@ def check(copy):
     sr = ini_get(net, "Net", "SaveRoot")
     if not sr:
         return "game\\%s\\LPCNet.ini has no [Net] SaveRoot (its save would be the player's own)" % copy
-    if not has_saveroot(os.path.join(g, "xlive.dll")):
-        return "game\\%s\\xlive.dll is too old for SaveRoot" % copy
     full = sr if re.match(r"^[A-Za-z]:", sr) else os.path.join(g, sr)
     if os.path.normcase(os.path.abspath(full)).startswith(os.path.normcase(os.path.abspath(DOCS))):
         return "game\\%s's SaveRoot points into Documents" % copy
@@ -156,8 +156,8 @@ def ensure(copy, say=print):
     if not COPY_RX.match(copy or ""):
         return "%s is not a test copy (LP2b..LP2z): refused" % copy
     g, root, saves = copy_dirs(copy)
-    if os.environ.get("LPC_SAVEGUARD_SELFTEST") == "1" and not ini_get(os.path.join(g, "LPCNet.ini"), "Net", "SaveRoot"):
-        say("saveguard: SELFTEST (saveguard_test.py --dll-guard): game\\%s left without SaveRoot; our DLL must stop it" % copy)
+    if os.environ.get("LPC_SAVEGUARD_SELFTEST") == "1":   # saveguard_test.py / save_roundtrip.py set the copy up themselves
+        say("saveguard: SELFTEST: game\\%s left as the test set it up (our DLL still isolates its save folder)" % copy)
         return None
     if not os.path.exists(os.path.join(g, "LP2DX11.exe")):
         return "game\\%s not found" % copy
@@ -173,15 +173,16 @@ def ensure(copy, say=print):
         changed.append("ProfileName=" + copy)
     xl = os.path.join(g, "xlive.dll")
     if not has_saveroot(xl):
-        if not has_saveroot(XLIVE_STORE):
-            return ("game\\%s\\xlive.dll is too old for SaveRoot and there is no new one in %s "
-                    "(saveguard.py publish-xlive <built xlive.dll>)" % (copy, XLIVE_STORE))
-        if os.path.exists(xl):
+        if not has_saveroot(XLIVE_STORE):   # our DLL still redirects the save folder by itself (savebak.cpp)
+            say("saveguard: game\\%s keeps its older xlive.dll (no new one in %s); our DLL redirects the save "
+                "folder by itself" % (copy, XLIVE_STORE))
+        elif os.path.exists(xl):
             bak = xl + ".pre-saveroot"
             if not os.path.exists(bak):
                 os.replace(xl, bak)
-        put_copy(XLIVE_STORE, xl)
-        changed.append("xlive.dll %s" % xlive_features(xl).split(";")[0])
+        if has_saveroot(XLIVE_STORE):
+            put_copy(XLIVE_STORE, xl)
+            changed.append("xlive.dll %s" % xlive_features(xl).split(";")[0])
     os.makedirs(saves, exist_ok=True)
     seeded = []
     for name in sorted({prof, copy}):
