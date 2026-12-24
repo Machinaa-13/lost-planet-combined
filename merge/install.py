@@ -20,7 +20,7 @@ What it does, in order (stops cleanly between steps when work\\STOP exists; a ru
     (checked out detached at main): the --data lines and the --manual steps of every queue / train / gate record whose
     commit landed in main since then (git rev-list <last>..main), plus the steps that failed last time. Order:
       stage_mod / build_stage -> env_mod -> lp1_doors -> lp1_hkx_floor -> everything else -> lp1_char -> lp1_demo build
-      -> lp1_demo_fx -> lp1_demo build again -> lp1_demo_fog -> lp1_effects -> lp1_event_fx -> other *_fx
+      -> lp1_demo_fx -> lp1_demo build again -> lp1_demo_fog -> lp1_demo_post -> lp1_effects -> lp1_event_fx -> other *_fx
     (stable inside a rank: the order the commits landed, then as the teammate listed them). Identical steps run once.
     Added on their own (marked "auto"): env_mod --stage S --merge-only after a stage_mod / build_stage of S without
     one; lp1_doors S after an env_mod of a door stage S (env_mod rewrites redirect_env_full_S.txt); lp1_hkx_floor S
@@ -62,7 +62,7 @@ DEFAULT_DOOR_STAGES = ("s111", "s223")      # lp1_doors.py with no stage argumen
 # rank of a step by its converter (lower runs first); default 50
 RANKS = [(r"stage_mod|build_stage", 10), (r"env_mod", 20), (r"lp1_doors", 30), (r"lp1_hkx_floor", 40),
          (r"lp1_char", 70), (r"lp1_demo_scenery", 71), (r"lp1_demo", 72), (r"lp1_demo_fx", 73),
-         (r"lp1_demo_fog", 75), (r"lp1_effects", 80), (r"lp1_event_fx", 81), (r".*_fx", 82)]
+         (r"lp1_demo_fog", 75), (r"lp1_demo_post", 76), (r"lp1_effects", 80), (r"lp1_event_fx", 81), (r".*_fx", 82)]
 
 
 def now():
@@ -111,6 +111,34 @@ def rank_of(script, args):
         if re.fullmatch(rx, b):
             return r
     return 50
+
+
+def has_rank(script):
+    return any(re.fullmatch(rx, base(script)) for rx, _ in RANKS)
+
+
+def order_warnings(requests, ordered):
+    """requests: [(name, [command, ...] as its --data (or --manual) lines listed them)]; ordered: order_steps' result.
+    One line for every two steps of a request that run the other way round while one of them has no rank here (the order is
+    then nobody's decision: lp1_demo_post ran before lp1_demo build and lp1_demo_fog in train 38, 2026-12-24)."""
+    at, out = {}, []
+    for i, s in enumerate(ordered):
+        at.setdefault(s.key, i)
+    for name, cmds in requests:
+        ks = []
+        for c in cmds or []:
+            k = Step(c, "", None, 0)
+            if k.key in at and k.key not in [x.key for x in ks]:
+                ks.append(k)
+        for i, first in enumerate(ks):
+            for later in ks[i + 1:]:
+                none = sorted({base(x.script) for x in (first, later) if not has_rank(x.script)})
+                if none and at[later.key] < at[first.key]:
+                    t = "ORDER %s: \"%s\" runs before \"%s\", its request names them the other way round (no rank for %s: " \
+                        "install.py RANKS)" % (name, later.key, first.key, ", ".join(none))
+                    if t not in out:
+                        out.append(t)
+    return out
 
 
 def stage_arg(args, default="s112"):
@@ -523,6 +551,8 @@ def run(a):
                 say("       (done in the stopped run of this main: skipped)")
         if not steps:
             say("       (none: nothing landed with --data / --manual since %s)" % since[:7])
+        for t in order_warnings([(r["name"], r[k]) for r in recs for k in ("data", "manual")], steps):
+            say("   WARN " + t)
         for s in left_out:
             say("   left out (--steps / --skip-steps; offered again next time): python %s" % s.key)
     relink_done, relink_skip = I.relink_all(dry=True) if not a.no_relink and target == "LP2" else ([], [])

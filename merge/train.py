@@ -1192,6 +1192,9 @@ class Train:
         plan = stp.plan(members)
         self.say("  install steps of %s: %d (%s), from the clean checkout %s" % (
             commit[:7], len(plan), ", ".join("%s %s" % (s.kind, s.key) for s in plan)[:400], sdir))
+        import install
+        for t in install.order_warnings([(m.branch, c) for m in members for c in (m.data, m.manual)], plan):
+            self.say("  WARN " + t)
         out = os.path.join(ml.GAME, prim, "nativePC", "lpc-train-data")
         fails = {}
         failed_br = set()
