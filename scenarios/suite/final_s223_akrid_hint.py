@@ -49,8 +49,15 @@ def run(s):
     f5 = s.wait_event("lp1_log", since=seq, timeout=4, text="*flag kind 13 no 5 set*")
     s.check("h7: 13/5", f5.get("ok"))
     # Hint 2026-11-24: page 2 now shows (3 s after 2/1) and holds the game until closed, as LP1's does (Enter there)
-    up = s.wait("lp1.hintState", "==", 2, timeout=6)
-    s.check("hint page 2 up and holding the game", up.get("ok") and s.read("lp1.hint") == 2)
+    # Turbo3 2026-12-23: its 3 s are game time (a slow frame counts at most 0.1 s), so up to 20 s on the wall. Train
+    # 20261222-161257 had it queued and never up; not reproduced since (12 runs, also in that order), so what would hold a
+    # page back (lp1_hints.cpp MayShow) goes into the report
+    up = s.wait("lp1.hintState", "==", 2, timeout=20)
+    why = {} if up.get("ok") else {k: s.call("read", k).get("value") for k in (
+        "lp1.hintState", "lp1.hintQueued", "lp1.flowbusy", "ui.capturing", "ui.intermission", "lp1.humans")}
+    if why:
+        why["demo"] = s.call("mission", "demo").get("state")
+    s.check("hint page 2 up and holding the game", up.get("ok") and s.read("lp1.hint") == 2, **why)
     if s.read("lp1.hintState") == 2:   # Squad3 2026-11-24: close it the way Hint.md says (only a page that is up can be closed;
         s.ok("write", "lp1.hintClose", 1)   # without lpc\lp1_hints.json in the copy no page shows: python lp1-port\lp1_hints.py --copy LP2<x>)
     s.wait("lp1.hintState", "==", 0, timeout=3)

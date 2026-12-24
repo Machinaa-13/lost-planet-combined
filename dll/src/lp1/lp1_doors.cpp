@@ -72,6 +72,7 @@ struct Door {
     int state = 0;            // 0 closed, 1 triggered (waiting LP1's delay), 3 open (hidden, no collision)
     double trigAt = 0;
     int force = -1;           // door command: -1 auto, 0 closed, 1 open
+    bool coopForced = false;  // CoopSync 2026-12-23: held open because the host's is open (a guest)
     bool hidden = false, flagSet = false;
     int pushes = 0;
     std::map<u8*, int> side;  // per pushed unit: which side of the door it was on (+1 / -1 local z)
@@ -986,4 +987,47 @@ bool Lp1DoorIsOpen(int n) {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     for (auto& d : g_doors) if (d.n == n) return d.state == 3;
     return false;
+}
+
+// CoopSync 2026-12-23 (step 3): doors for co-op. The host's door states ("n:state,..."; 0 closed, >0 opening / open)
+// go to its guests; a guest opens what the host opened (a closed door on one PC stops that player completely). Flag
+// doors follow the host's mission flags by themselves; the rest (static = broken open, near / vsgate / lift / sink) are
+// triggered here. Props never open.
+std::string Lp1DoorStatesText() {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    std::string s;
+    for (auto& d : g_doors) {
+        if (!d.unit) continue;
+        char b[24];
+        _snprintf_s(b, _TRUNCATE, "%s%d:%d", s.empty() ? "" : ",", d.n, d.state > 0 ? 1 : 0);
+        s += b;
+    }
+    return s;
+}
+int Lp1DoorFollowHost(const std::string& states) {
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    int opened = 0;
+    for (size_t i = 0; i < states.size();) {
+        size_t e = states.find(',', i);
+        if (e == std::string::npos) e = states.size();
+        int n = -1, st = 0;
+        if (sscanf_s(states.substr(i, e - i).c_str(), "%d:%d", &n, &st) == 2) {
+            for (auto& d : g_doors) {
+                if (d.n != n || !d.unit || d.kind == "flag" || d.kind == "prop") continue;   // static: s104's warehouse door, broken on the host
+                if (st > 0 && d.force != 1) {
+                    d.force = 1;   // held open as by the door command (a plain trigger is shut again by the door's own rule next frame)
+                    d.coopForced = true;
+                    Event("door %d (%s): open: the host's door is open (co-op)", d.n, d.kind.c_str());
+                    opened++;
+                } else if (st == 0 && d.coopForced) {   // the host's shut again (a near door behind the team): back to its own rule
+                    d.force = -1;
+                    d.coopForced = false;
+                    Event("door %d (%s): back to its own rule: the host's door is shut (co-op)", d.n, d.kind.c_str());
+                    opened++;
+                }
+            }
+        }
+        i = e + 1;
+    }
+    return opened;
 }

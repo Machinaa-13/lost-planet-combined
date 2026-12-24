@@ -442,15 +442,24 @@ struct QosMsg { uint8_t type; uint32_t id; uint8_t kid[8]; uint16_t len; };  // 
 int QosListen(const XNKID* kid, const BYTE* pb, UINT cb, DWORD, DWORD flags) {
     if (!kid) return WSAEFAULT;
     std::string k((const char*)kid->ab, 8);
-    LOCK;
-    if (flags & XNET_QOS_LISTEN_RELEASE) { g_qosListen.erase(k); return 0; }
-    QosListenState& st = g_qosListen[k];
-    if (flags & XNET_QOS_LISTEN_ENABLE) st.enabled = true;
-    if (flags & XNET_QOS_LISTEN_DISABLE) st.enabled = false;
-    if (flags & XNET_QOS_LISTEN_SET_DATA) {
-        st.data.assign((const char*)pb, pb ? (cb < kQosMaxData ? cb : kQosMaxData) : 0);
-        PublishQos(kid, st.data);
+    std::string publish;
+    bool doPublish = false;
+    {
+        LOCK;
+        if (flags & XNET_QOS_LISTEN_RELEASE) { g_qosListen.erase(k); return 0; }
+        QosListenState& st = g_qosListen[k];
+        if (flags & XNET_QOS_LISTEN_ENABLE) st.enabled = true;
+        if (flags & XNET_QOS_LISTEN_DISABLE) st.enabled = false;
+        if (flags & XNET_QOS_LISTEN_SET_DATA) {
+            st.data.assign((const char*)pb, pb ? (cb < kQosMaxData ? cb : kQosMaxData) : 0);
+            publish = st.data;
+            doPublish = true;
+        }
     }
+    // CoopSync 2026-12-23: outside our lock. PublishQos takes the session lock and WriteLobby (session lock held) asks
+    // LocalQosBlob (our lock): LP2's network thread here and the game thread there deadlocked at a System Link create
+    // (game\LP2d hang 20261223-203415: game thread in WriteLobby -> LocalQosBlob, net thread in QosListen -> PublishQos)
+    if (doPublish) PublishQos(kid, publish);
     return 0;
 }
 std::string LocalQosBlob(const XNKID* kid) {

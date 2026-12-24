@@ -12,7 +12,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00b19450,uHuman::useShotCnt,45,5,0,high,class uHuman (subsystem_classes.csv),
 0x00c46d60,uHuman::playArmMotions,561,5,0,high,class uHuman (subsystem_classes.csv),
 0x00c47000,uHuman::stopArmMotions,309,5,0,high,class uHuman (subsystem_classes.csv),
-0x00c3fee0,uHuman::createCustomParts,511,4,7,high,class uHuman (subsystem_classes.csv),
+0x00c3fee0,uHuman::createCustomParts,511,4,7,high,class uHuman (subsystem_classes.csv),calls src/lp1/lp1_chars.cpp
 0x00c564e0,uHuman::isOutOfGrenades,42,4,1,high,class uHuman (subsystem_classes.csv),
 0x00c56be0,uHuman::getHeavyShotSeSlot,102,4,1,high,class uHuman (subsystem_classes.csv),
 0x00c613f0,uHuman::vfunc_94_mode2Steps,1341,4,5,high,class uHuman (subsystem_classes.csv),
@@ -66,7 +66,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00c30c80,uHmEb::loadResources,82,1,4,high,class uHmEb (subsystem_classes.csv),
 0x00c3f640,uHmf8::uHmf8,83,1,3,high,class uHmf8 (subsystem_classes.csv),
 0x00c3fea0,uHuman::releaseResources,30,1,5,high,class uHuman (subsystem_classes.csv),
-0x00c401c0,uHuman::createPartsForModel,5921,1,2,high,class uHuman (subsystem_classes.csv),
+0x00c401c0,uHuman::createPartsForModel,5921,1,2,high,class uHuman (subsystem_classes.csv),hooked src/lp1/lp1_chars.cpp
 0x00c41a20,uHuman::vfunc_08_update,111,1,2,high,class uHuman (subsystem_classes.csv),
 0x00c422a0,uHuman::vfunc_335_walk,294,1,4,high,class uHuman (subsystem_classes.csv),
 0x00c432d0,uHuman::vfunc_338_actJump,1335,1,13,high,class uHuman (subsystem_classes.csv),
