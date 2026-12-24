@@ -9702,7 +9702,7 @@ address,kind,namespace,name,confidence,evidence
 0x009F5D90,function,cTarget::Node,getDTI,high,"twin: dti sim 1.000 conf 0.99, LP2 0x00FF6CA0 cTarget::Node::getDTI"
 0x009F5DA0,function,cTarget::Node,vfunc_05,high,"twin: vtable sim 1.000 conf 0.99, LP2 0x00FF6CB0 cTarget::Node::vfunc_05"
 0x009F5DB0,function,cTarget::Node,vfunc_06,high,"twin: vtable sim 1.000 conf 0.99, LP2 0x00FF6CC0 cTarget::Node::vfunc_06"
-0x009F5DC0,function,cTarget::Node,vfunc_07_set_mGroupFlag,high,"twin: vtable sim 1.000 conf 0.99, LP2 0x00FF6CD0 cTarget::Node::vfunc_07_set_mGroupFlag"
+0x009F5DC0,function,cTarget::Node,vfunc_07_setStartDelay,high,"Names1 2026-12-24 (code only; not checked in game): start delay of a marker (+8), counted down once per call before it shows [stepTimers; as in LP2; before: set_mGroupFlag]"
 0x009F5DD0,function,cTarget::Node,vfunc_08,high,"twin: vtable sim 1.000 conf 0.99, LP2 0x00FF6CE0 cTarget::Node::vfunc_08"
 0x009F5DE0,function,cTarget::Node,vfunc_09,high,"twin: vtable sim 1.000 conf 0.99, LP2 0x00FF6CF0 cTarget::Node::vfunc_09"
 0x009F5DF0,function,cTarget::Node,vfunc_10,high,"twin: vtable sim 1.000 conf 0.99, LP2 0x00FF6D00 cTarget::Node::vfunc_10"
