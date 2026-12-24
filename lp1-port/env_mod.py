@@ -676,7 +676,7 @@ EXPOSURE_FIX = {
 # behind the camera) came out worse with it (luma 6.5 -> 10.5 on its 9 views), s111 (density 0.25) the same, so only
 # s104 has it. Changing it changes the stage's neutral image, so its LP1 look (lp1_look_fit.json) is refitted with it;
 # Mission 2 stages keep theirs (Chris 2026-11-24: Missions 0 / 1 first, others no worse).
-LP1_FOG_STAGES = {"s104"}
+LP1_FOG_STAGES = {"s104", "s102", "s105", "s106", "s121", "s123", "s124"}   # Look9 2026-12-24: + Mission 2, whose look is LP1's own exposure and curve now, no fit
 # Lumen7 2026-11-28: what fogs s104 is LP2's MATERIAL fog (the fog table every scenery / sea / backdrop / sprite shader
 # reads; hiding uColorFog's post pass changes nothing), and the table variants never read fFogDensity (Fog's shader
 # reflection): the amount is the curve itself. min(t / density, 1) therefore reached 1.0 at 130 m and stayed there,

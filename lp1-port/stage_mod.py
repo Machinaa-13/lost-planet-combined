@@ -620,7 +620,7 @@ DEEPSNOW_STAGES = {"s104"}
 # (reference shots from game\LP1run at matched views, notes\lp1-look.md "s223 lighting (Lumen2)") shows no light at
 # all from its three magenta "mura" lights (e.g. the far wall of the start room); our bake painted magenta pools there.
 # --point-lights forces the bake anyway.
-NO_POINT_LIGHT_STAGES = {"s223", "s111"}
+NO_POINT_LIGHT_STAGES = {"s223", "s111", "s102", "s105", "s106", "s121", "s123", "s124"}   # Look9 2026-12-24: Mission 2 the same way (s121's wagons and pillars were lit white)
 # Hive3 2026-11-26 (s111-VI rows): s111 too. Real LP1 (LP1r, door pokes of the three uPointLight units, group 2, colour
 # x0 and x30, 8 matched views): the rock, floor, walls and ceiling don't change at all; only units (egg pods, VSs, the
 # sac) do. LP1's scenery is lit by its lightmaps alone; the bake of lights 1 / 2 (pink, from above the boss chamber,
@@ -633,7 +633,7 @@ NO_POINT_LIGHT_STAGES = {"s223", "s111"}
 # Lumen15 2026-12-03: + s223 (every s223 material has an _OM, blend 0.65: Lumen13). It is the r08 / r09 "teal void"
 # (r08 top right LP1 (8, 21, 21), main (23, 54, 49), now (5, 24, 22)); s223's look refitted on --om shots in the same
 # change (lp1_look_fit.json s223, 64 views): route views closer (r01 12.9 -> 6.0, r03 10.7 -> 5.4, s0 15.7 -> 9.7 |dY|).
-OM_STAGES = {"s104", "s223"}
+OM_STAGES = {"s104", "s223", "s102", "s105", "s106", "s121", "s123", "s124"}   # Look9 2026-12-24: Mission 2 with LP1's own light and exposure
 
 # Lumen13 2026-12-02 (s104 garage ceiling lamps, Map104's garage_lamps.jpg: LP1 lamp with a large white halo and star
 # streaks, ceiling / pillar around it glowing; ours a white panel behind the grey grille, no halo). The lamp panels are
@@ -768,13 +768,13 @@ def lp1_fresnel_materials(mdl, lp1_data, power=None, env_cube=None, env_gain=1.0
 
 # Lumen2 2026-11-04: stages whose LP1 OceanWater becomes the unlit, wave-textured bright sea (step 1b); --flat-ocean
 # keeps the old flat lightmap plane (which draws black in game)
-OCEAN_LOOK_STAGES = {"s104"}
+OCEAN_LOOK_STAGES = {"s104", "s102", "s105", "s106"}   # Look9 2026-12-24: the city's water was black
 OCEAN_BRIGHT = 0.5   # matched to real LP1's near sea (bottom of the s104 shore views); dark end 0.4 x this; the far sea is LP2's fog
 # Lumen6 2026-11-26: s104's near sea (s6 / shore views) looked like a soft grey blotch texture; LP1 shows a bright
 # blue-white sea with crisp dark-outlined wave cells and white rims. lp1_ocean_tex.ocean_lp1_tex bakes LP1's XfWater
 # look (three summed wave-map octaves 1x / 4x / 4x, the sky reflection crossing the horizon) at 4x resolution, bright
 # end OCEAN_LP1_BRIGHT x LP1's reflection colour. LP1_OCEAN_OLD=1 = Lumen2's ocean_base_tex.
-OCEAN_LP1_STAGES = {"s104"}
+OCEAN_LP1_STAGES = {"s104", "s102", "s105", "s106"}
 OCEAN_LP1_BRIGHT = 0.62
 
 
@@ -1194,7 +1194,7 @@ def bake_all(arc1, root, textures, a, man):
 # colour (s111's chamber lightmap is ~0.12 before x3.5: BC1 turned
 # (255, 243, 222) x 0.12 grey). The _OM term only with --om / OM_STAGES, as for the shared bake: s111 A/B (25 views,
 # fitted look, LP2m): without it mean |luma - LP1| 7.6, with it 9.2 (start tunnel darker, BC1 speckle in the chamber).
-LP1_MATERIAL_LM_STAGES = set(os.environ.get("LPC_LP1MAT_STAGES", "s111,s223,s104").split(","))   # Lumen10 2026-12-02: s223-04 (start rooms, shutters) is 0.5 in LP1, the rest 1.0
+LP1_MATERIAL_LM_STAGES = set(os.environ.get("LPC_LP1MAT_STAGES", "s111,s223,s104,s102,s105,s106,s121,s123,s124").split(","))   # Lumen10 2026-12-02: s223-04 (start rooms, shutters) is 0.5 in LP1, the rest 1.0
                                             # (and one 0.8): a601's flat 1.2 made the start rooms 2x too bright vs the halls
 # Lumen15 2026-12-03: s104's garage materials (praking1-4, s104-33: LP1 x1.35; tanks / lamps x1.5) were 2x too dark
 # (r14 luma 28.7, LP1 38.9); the per-material bake fixes them (r14 39.1, r15 36 -> 50 (LP1 52)). s104's outdoor look
