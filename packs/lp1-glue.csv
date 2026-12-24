@@ -331,7 +331,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00c9fce0,uWp15::vfunc_382_getMaxAmmo,114,0,1,high,class uWp15 (subsystem_classes.csv),hooked src/lp1/lp1_nades.cpp
 0x00c9fd70,uWp15::vfunc_383_getAmmoPerShot,114,0,1,high,class uWp15 (subsystem_classes.csv),hooked src/lp1/lp1_nades.cpp
 0x00ca89d0,uWeapon::vfunc_53,5,0,1,high,class uWeapon (subsystem_classes.csv),hooked src/lp1/lp1_vsmodels.cpp
-0x00cb2ab0,uWp49::vfunc_88,899,0,6,high,class uWp49 (subsystem_classes.csv),calls src/lp1/lp1_greeneye.cpp
+0x00cb2ab0,uWp49::vfunc_88_followHolder,899,0,6,high,class uWp49 (subsystem_classes.csv),calls src/lp1/lp1_greeneye.cpp
 0x00cb2e40,uWp49::dtor,97,0,4,high,class uWp49 (subsystem_classes.csv),calls src/lp1/lp1_casings.cpp
 0x00cbf520,uWp66::getDTI,6,0,0,high,class uWp66 (subsystem_classes.csv),calls src/lp1/lp1_attackwin.cpp
 0x00cc5000,uWpCategory::vfunc_358_cartridge,87,0,0,high,class uWpCategory (subsystem_classes.csv),hooked src/lp1/lp1_casings.cpp
@@ -442,7 +442,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00ff9cd0,netIsSyncPhaseDone,66,13,2,shared,called from 3 systems,calls src/lp1/lp1_coop.cpp
 0x007e1210,sGameManager::requestEnemySet,117,11,2,shared,called from 3 systems,calls src/lp1/mission.cpp
 0x00ce3c70,spawnTEngPickup,361,10,2,shared,called from 4 systems,hooked src/lp1/lp1_akteng.cpp;src/lp1/lp1_greeneye.cpp
-0x0081f600,sGameManager::getPresetPartCode,110,9,1,shared,called from 4 systems,hooked src/lp1/lp1_chars.cpp
+0x0081f600,sGameManager::getPresetPartCode,110,9,1,shared,called from 5 systems,hooked src/lp1/lp1_chars.cpp
 0x009b5a00,uCharacterBase::turnTowardsImpl,130,7,1,shared,called from 2 systems,calls src/lp1/lp1_vsmove.cpp
 0x009b5ec0,uCharacterBase::setRideReservedVs,17,6,0,shared,called from 2 systems,calls src/lp1/lp1_doors.cpp
 0x007e4d30,playSchedulerUnit,153,5,6,shared,called from 2 systems,calls src/lp1/lp1_demo.cpp

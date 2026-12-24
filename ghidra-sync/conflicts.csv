@@ -13,7 +13,6 @@ LP2,0x0087aa50,function,namespace,cArea::vfunc_13,function_map,,,aAreaEpisodeBas
 LP2,0x0087aa60,function,namespace,cArea::vfunc_13,function_map,,,aArea_ONLINE_00::vfunc_13,names_to_apply,high,vtable slot 13 of aArea_ONLINE_00
 LP2,0x0087ab60,function,namespace,cArea::vfunc_13,function_map,,,aArea_BLOODY_00::vfunc_13,names_to_apply,high,vtable slot 13 of aArea_BLOODY_00
 LP2,0x0087d600,function,namespace,cArea::vfunc_07,function_map,,,aAreaEpisodeBase::vfunc_07,names_to_apply,medium,"shared by 35 classes (aArea_1_13, aArea_2_03, aArea_2_05, aArea_2_06...), slots 7"
-LP2,0x0087dd40,function,namespace,cArea::vfunc_12,function_map,,,aAreaEpisodeBase::vfunc_12,names_to_apply,high,vtable slot 12 of aAreaEpisodeBase
 LP2,0x00882890,function,namespace,cArea::dtor,function_map,,,aArea_TUTOREAL_01::dtor,names_to_apply,high,vtable slot 0 of aArea_TUTOREAL_01
 LP2,0x008844b0,function,namespace,cArea::dtor,function_map,,,aArea_1_00PROLOGUE::dtor,names_to_apply,high,vtable slot 0 of aArea_1_00PROLOGUE
 LP2,0x00884ab0,function,namespace,cArea::dtor,function_map,,,aArea_2_00PROLOGUE::dtor,names_to_apply,high,vtable slot 0 of aArea_2_00PROLOGUE
