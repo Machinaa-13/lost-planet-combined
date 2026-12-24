@@ -31,7 +31,13 @@ PV_REL, PV_ABS, PV_SHARE = 0.12, 6.0, 0.85
 
 def shoot(s, I, ref):
     out = {}
-    for v, r in sorted(ref.items()):
+    at = None
+    # Doors1 2026-12-23: our player stands where LP1's stood in the reference picture ("player"): both games switch scenery
+    # effects by the distance to the game camera and keep the weather around it (notes\\lp1-look.md, last section)
+    for v, r in sorted(ref.items(), key=lambda x: (str(x[1].get("player")), x[0])):
+        if r.get("player") and r["player"] != at:
+            at = r["player"]
+            s.ok("freecam", "off"); s.teleport(*at, settle=5.0); s.ok("freecam", "on")
         s.ok("freecam", "pose", *[round(x) for x in r["pose"][:6]], r["pose"][6] if len(r["pose"]) > 6 else 50)
         s.sleep(2.5)
         f = s.shot()
@@ -68,6 +74,8 @@ def run(s):
         if not s.check("%s: LP1 look loaded and active" % st, stt.get("look_active") and stt.get("stage") == st,
                        why=stt.get("why"), look=stt.get("look")):
             continue
+        s.call("cheat", "god", "on"); s.call("cheat", "notarget", "on")   # the player walks through the stage now
+        s.cleanups.append(lambda: (s.call("cheat", "god", "off"), s.call("cheat", "notarget", "off")))
         s.ok("freecam", "on")
         full = shoot(s, I, ref)
         zone = {}

@@ -75,6 +75,8 @@ def run(s):
         if not r:
             s.check("fit has a ref for %s" % v, False)
             continue
+        if r.get("player"):   # Doors1 2026-12-23: our player where LP1's stood in the reference picture (as lp1_look_match)
+            s.ok("freecam", "off"); s.teleport(*r["player"], settle=5.0); s.ok("freecam", "on")
         s.ok("freecam", "pose", *r["pose"])
         for adapt in ("off", "on"):   # Lumen8 2026-11-29: fixed exposure (the fit's input) / LP1's per-view exposure
             s.ok("interior", "adapt", adapt)   # a door override: the ini re-read (every 10 s) keeps it
