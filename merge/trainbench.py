@@ -183,7 +183,7 @@ def main():
         stage = smoke.stage_scenarios(ns.wt)
         # this branch's runner / helpers (the commit's own may predate --pull): the harness, not the scenarios
         here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        for rel in (("scenarios", "run.py"), ("scenarios", "lib.py")):
+        for rel in (("scenarios", "run.py"), ("scenarios", "lib.py"), ("scenarios", "pcload.py")):
             shutil.copyfile(os.path.join(here, *rel), os.path.join(stage, *rel))
         tree = T.tree_of(commit)
         copies = t.acquire_copies()

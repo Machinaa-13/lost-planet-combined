@@ -6,7 +6,8 @@
 namespace {
 SRWLOCK g_lock = SRWLOCK_INIT;
 void** g_vt = nullptr;        // the device's vtable (set by the first D3dHooksAttach)
-constexpr int kSlots = 16;
+ID3D11DeviceContext* g_ctx = nullptr;  // the immediate context (its vtable is read when a hook goes in)
+constexpr int kSlots = D3D_CONTEXT + 16;
 struct Want { void* detour; void** original; bool wanted, hooked, failed; } g_want[kSlots];
 volatile LONG g_hooked, g_failed;
 
@@ -25,6 +26,7 @@ const char* MethodName(int slot) {
     case 13: return "CreateGeometryShader";
     case 14: return "CreateGeometryShaderWithStreamOutput";
     case 15: return "CreatePixelShader";
+    case D3D_CONTEXT + 13: return "Draw";
     default: return "?";
     }
 }
@@ -33,9 +35,11 @@ const char* MethodName(int slot) {
 void HookSlot(int slot) {
     Want& w = g_want[slot];
     if (!g_vt || !w.wanted || w.hooked || w.failed) return;
+    bool ctx = slot >= D3D_CONTEXT;
+    if (ctx && !g_ctx) return;
     char what[96];
-    _snprintf_s(what, _TRUNCATE, "ID3D11Device::%s (d3d11 hooks, slot %d)", MethodName(slot), slot);
-    if (HookCode(g_vt[slot], w.detour, w.original, what)) {
+    _snprintf_s(what, _TRUNCATE, "ID3D11Device%s::%s (d3d11 hooks, slot %d)", ctx ? "Context" : "", MethodName(slot), slot & 15);
+    if (HookCode(ctx ? (*(void***)g_ctx)[slot - D3D_CONTEXT] : g_vt[slot], w.detour, w.original, what)) {
         w.hooked = true;
         InterlockedIncrement(&g_hooked);
     } else {
@@ -64,6 +68,7 @@ void D3dHooksAttach(IDXGISwapChain* sc) {
         ID3D11Device* dev = nullptr;
         if (SUCCEEDED(sc->GetDevice(__uuidof(ID3D11Device), (void**)&dev)) && dev) {
             g_vt = *(void***)dev;  // the vtable lives in d3d11.dll (or RenderDoc's layer) for the process's life
+            dev->GetImmediateContext(&g_ctx);  // kept
             dev->Release();
         } else {
             Log("d3d11 hooks: no device on the swap chain");

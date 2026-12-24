@@ -619,16 +619,70 @@ PROP_RAMP_W = 256
 # assumed the same (GUESS; it gives LP1's teal-grey sides in v08 / v09). LPC_PROP_GROUP overrides it.
 LP1_OBJ_GROUP = int(os.environ.get("LPC_PROP_GROUP", "0x2000"), 0)
 LP1_OBJ_HEMI_GROUP = int(os.environ.get("LPC_PROP_HEMI_GROUP", "0x2"), 0)   # hemispheres only from these bits
+# Look9 2026-12-23: s104's warehouse door was lit by the flat grey (0.55, picked under the old exposure) and stood 1.3-1.6x
+# too bright and without relief beside walls that match LP1. Here the whole of LP1's rule: also the lights of the mission
+# archive (s<area>envobj, as env_mod.lp1_stage_lights), group 0x2002 (Doors1: every LP1 unit), and the shadow lights: each
+# light x (1 - the strongest shadow light of its own group at the object's centre), as lp1_shadowlights.cpp.
+LIT_STAGE = {"s104": {"uOm8653"}}
+if os.environ.get("LPC_PROP_LIT") == "0":
+    LIT_STAGE = {}
+LP1_UNIT_GROUP = 0x2002
 PROP_RAMP_H = 32
 
 
-def lp1_obj_lights(stage, group=LP1_OBJ_GROUP):
+def is_lit(stage, cls):
+    return cls in LIT_PROPS or cls in LIT_STAGE.get(stage, ())
+
+
+def shadow_dim(shadows, g, p):
+    """LP1's dimming at p of a light of group g: the strongest shadow light sharing a bit (Seg / Box / Shade of
+    dll\\src\\lp1\\lp1_shadowlights.cpp; the rows are env_mod.shadow_lights_txt's)."""
+    best = 0.0
+    for w in shadows:
+        v = [float(x) for x in w[3:]]
+        k = float(w[2])
+        if not int(w[1]) & g or k <= best:
+            continue
+        if w[0] == "cuboid":
+            d = [p[i] - v[i] for i in range(3)]
+            c, sn = math.cos(v[3]), math.sin(v[3])
+            top, bottom, front, back, left, right = v[4:10]
+            u = ((2 * (c * d[0] - sn * d[2]) - (right - left)) / (right + left), (2 * d[1] - (top - bottom)) / (top + bottom),
+                 (2 * (sn * d[0] + c * d[2]) - (front - back)) / (front + back))
+            for x, dec in zip(u, v[10:13]):
+                k *= 0.0 if abs(x) >= 1 else 1.0 - max(0.0, abs(x) - dec) / (1.0 - dec)
+        else:
+            a, b, (start, end) = (v[:3], v[3:6], v[6:8]) if w[0] == "capsule" else (v[:3], v[:3], v[3:5])
+            d, ab = [p[i] - a[i] for i in range(3)], [b[i] - a[i] for i in range(3)]
+            ln = sum(x * x for x in ab)
+            t = max(0.0, min(1.0, sum(x * y for x, y in zip(ab, d)) / ln)) if ln >= 0.001 else 0.0
+            dist = math.sqrt(sum((d[i] - ab[i] * t) ** 2 for i in range(3)))
+            k *= _dist_att(dist, start, end)
+        best = max(best, k)
+    return best
+
+
+def dimmed(lights, shadows, centre):
+    """The lights as LP1 gives them to an object centred at `centre` (LIT_STAGE)."""
+    out = []
+    for L in lights:
+        k = 1.0 - shadow_dim(shadows, L["group"], centre)
+        mul = lambda c: tuple(x * k for x in c[:3]) + tuple(c[3:])
+        out.append(dict(L, colour=mul(L["colour"]), rev=mul(L["rev"])))
+    return out
+
+
+def lp1_obj_lights(stage, group=LP1_OBJ_GROUP, area=False):
     """LP1 lights of the stage's schedulers whose mGroup shares a bit with `group`: list of dicts (cls, attr, colour (4),
     diffuse, dir, pos, start, end, cone, spread, rev, name)."""
     import env_mod
     out = []
-    a = mtlib.Arc(os.path.join(SRC1, stage + ".arc"))
-    for e in a.entries:
+    entries = list(mtlib.Arc(os.path.join(SRC1, stage + ".arc")).entries)
+    if area:   # Look9: the mission archive's area lights
+        ar = int(stage[1:], 16) & 0xFF0
+        entries += [e for e in mtlib.Arc(os.path.join(SRC1, "m%x0_s%03x.arc" % (env_mod.stage_mission(stage), ar))).entries
+                    if e.name.lower().endswith("s%03xenvobj" % ar)]
+    for e in entries:
         if e.type != mtlib.lp1_type_id("rScheduler"):
             continue
         try:
@@ -645,7 +699,7 @@ def lp1_obj_lights(stage, group=LP1_OBJ_GROUP):
                 continue
             col = v.get("mColor") or (0, 0, 0, 1)
             dfac = v["mDiffuseFactor"][0] if v.get("mDiffuseFactor") else (col[3] if len(col) > 3 else 1.0)
-            out.append(dict(cls=cls, attr=(v.get("mAttr") or (2,))[0], colour=col, diffuse=dfac,
+            out.append(dict(cls=cls, group=int(g), attr=(v.get("mAttr") or (2,))[0], colour=col, diffuse=dfac,
                             dir=(v.get("mDir") or (0, -1, 0))[:3], pos=(v.get("mPos") or (0, 0, 0))[:3],
                             start=(v.get("mStart") or (0.0,))[0], end=(v.get("mEnd") or (0.0,))[0],
                             cone=(v.get("mCone") or (0.0,))[0], spread=(v.get("mSpread") or (0.0,))[0],
@@ -666,17 +720,36 @@ def lp1_obj_lights(stage, group=LP1_OBJ_GROUP):
 # uOm8637: LP1's group is 0x8002, the DLL gives them all 0x2000. uOm8300 (s111): SUN_PROPS above.
 # uOm863f: its constructor 0x0087CA30 leaves only group 0 on (the whole pane); 1..4 are the pieces of the break.
 LIT_UNITS = {"uOm8318": (0x2B, None), "uOm8200": (0x27, None), "uOm863f": (0x27, (0,))}
-LIT_UNIT_STAGES = ("s223", "s104", "s111")
+# Mission 2, read live in LP1d 2026-12-23, all group 0x2002. s102 / s105: uOm861x shop signs, uOm862x street lamps and street
+# signs (the PROPS texts below call them wall pieces and poles), all mesh groups on.
+LIT_UNITS.update({"uOm861" + c: (0x27, None) for c in "bcde"})
+LIT_UNITS.update({"uOm862" + c: (0x2F, None) for c in "0123456789"})
+# s124's windows stay flat stand-ins for now: measured 2026-12-24 lit is further from LP1 (gap 92..120 levels) than flat
+# (79..102), because all of s124 is far too bright in ours. LP1's values for later: uOm864a (0x27, (0, 5, 6, 7, 8)), uOm864b (0x27,
+# (0, 10 .. 17)), uOm864c (0x27, None), light points right; LP1 hides the break pieces (uOm864a groups 1..4, uOm864b 1..9).
+LIT_UNIT_STAGES = ("s223", "s104", "s111", "s102", "s105")
+# Doors1 2026-12-24: units LP1 makes but never draws. When it sets a unit up it looks for ground from 2 m above the unit's
+# position down to just under it (updateAreaStageNo 0x006FFDA0); none there -> area number +0xD8D 0xFF, not the stage's, and
+# updateDrawRange 0x007144C0 leaves the unit undrawn for good. Read live in LP1d for every stand-in of s102, s105, s104, s111, s223,
+# s123, s124: only these. Om record numbers: street lamps uOm8620, signs uOm8621 / 8625 / 8626.
+LP1_NEVER_DRAWN = {"s102": (110, 111, 113, 116, 117, 118, 121, 122)}
 
 
 def lit_model(lp1_data, groups=None):
-    """(LP2 one-joint object MOD, report, LP1's light point in model space). LP1 lights a unit at the middle of the box round
-    its joints' spheres (uModel::updateBounds 0x005C5530: every joint's place and its parent's, each +- the joint's own
-    radius) = unit +0x2A0. Read live: uOm8318 342.6 to the side, uOm8653 (-98.3, 176.5, -9.7), uOm8604 (0, 134.7, 0)."""
+    """(LP2 one-joint object MOD, report, [(place, radius)]: LP1's joint spheres in model space, for light_point)."""
     import lp1_casing
     data, rep, skin = lp1_casing.convert(lp1_data, "lpc" + B, lp1_words=True, groups=groups)
-    w = [(skin.world[j], b[4]) for i, b in enumerate(skin.binfo) for j in (i, b[1]) if j != 255]
-    return data, rep, [(min(p[a] - r for p, r in w) + max(p[a] + r for p, r in w)) / 2 for a in range(3)]
+    return data, rep, [(skin.world[j], b[4]) for i, b in enumerate(skin.binfo) for j in (i, b[1]) if j != 255]
+
+
+def light_point(spheres, mat):
+    """Where LP1 lights a unit from (unit +0x2A0, uModel::updateBounds 0x005C5530), in model space: the middle of the box
+    round its joints' spheres (every joint's place and its parent's, each +- the joint's own radius). The box runs along the
+    WORLD's axes, so it depends on how the object lies (s102's leaning poles: up to 1 m). mat = lp1_matrix. Read live:
+    uOm8318 342.6 to the side, uOm8653 (-98.3, 176.5, -9.7), uOm8604 (0, 134.7, 0), all 37 of s102 within 1 cm."""
+    w = [([sum(p[i] * mat[4 * i + a] for i in range(3)) for a in range(3)], r) for p, r in spheres]
+    c = [(min(p[a] - r for p, r in w) + max(p[a] + r for p, r in w)) / 2 for a in range(3)]
+    return [sum(c[a] * mat[4 * i + a] for a in range(3)) for i in range(3)]
 
 
 def _nrm(v):
@@ -1075,7 +1148,14 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
     packs, recs = lp1_records(stage)
     scr = stage_scr_dir(stage)
     rep = dict(stage=stage, packs=packs, doors=[], left_out=[], files=[])
-    obj_lights = lp1_obj_lights(stage) if LIT_PROPS else []   # Lumen13 2026-12-02 (LIT_PROPS)
+    shadows = []
+    if stage in LIT_STAGE:   # Look9 2026-12-23
+        import env_mod
+        obj_lights = lp1_obj_lights(stage, LP1_UNIT_GROUP, area=True)
+        shadows = [w.split() for w in env_mod.shadow_lights_txt(env_mod.lp1_stage_lights(stage)["shadows"]).split("\n")
+                   if w.split(" ")[0] in ("point", "capsule", "cuboid")]
+    else:
+        obj_lights = lp1_obj_lights(stage) if LIT_PROPS else []   # Lumen13 2026-12-02 (LIT_PROPS)
     lines = ["# LP1 doors of %s (work\\lp1-port\\lp1_doors.py, Hatch). Read by work\\dll\\src\\lp1\\lp1_doors.cpp." % stage,
              "# door <n> kind=<flag|near|vsgate|lift|sink> cls= rec=Om[i] model=<world-space model> pos=x,y,z ang=ax,ay,az (deg) box=min,max (model space) mat=<3x4 rotation rows, model -> world, without pos> ...",
              "# mirror <kind> <no>: an LP1 flag bit our runtime copies into LP2's own flag word (LP2-native uOm8317 doors)"]
@@ -1088,6 +1168,8 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
     for cls, r in recs:
         kind, extra = door_rule(stage, cls, r)
         extra = props2_extra(stage, cls, r, kind, extra)   # Props2 2026-11-08
+        if r["index"] in LP1_NEVER_DRAWN.get(stage, ()):
+            kind, extra = None, "LP1 never draws it (no ground under it, LP1_NEVER_DRAWN)"
         if kind is None:
             rep["left_out"].append(dict(cls=cls, rec="Om[%d]" % r["index"], pos=[round(x) for x in r["pos"]], why=extra))
             lines.append("# left out: %s Om[%d] at %s: %s" % (cls, r["index"], ",".join("%.0f" % x for x in r["pos"]), extra))
@@ -1105,7 +1187,7 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
             data, mrep = convert_model(e.data, "lpc\\", lm, cm, flat_nm, black_mm)
             write(_lpc(out_root, mpath + ".mod"), data, dry)
             write(_lpc(out_root, lm + ".tex"), grey_lm_tex(GLOW_MODELS.get(mname, {}).get("lm", lm_grey)), dry)   # Map111 2026-12-02
-            if cls in LIT_PROPS and obj_lights:   # Lumen13 2026-12-02: LP1's object lighting baked per vertex (LIT_PROPS)
+            if is_lit(stage, cls) and obj_lights:   # Lumen13 2026-12-02: LP1's object lighting baked per vertex (LIT_PROPS)
                 lmr = "lpc\\doors\\%s\\lpc_door_LMramp_%s" % (mname, stage)
                 data, _ = convert_model(e.data, "lpc\\", lmr, cm, flat_nm, black_mm, lm_scale=PROP_LM_RANGE)
                 write(_lpc(out_root, lmr + ".tex"), ramp_lm_tex(light_tints(obj_lights)), dry)
@@ -1133,11 +1215,11 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
             rep["files"] += [mpath + ".mod", lm + ".tex"]
             if cls in LIT_UNITS and stage in LIT_UNIT_STAGES:
                 trans, groups = LIT_UNITS[cls]
-                ldata, lrep, joint = lit_model(e.data, groups)
+                ldata, lrep, spheres = lit_model(e.data, groups)
                 write(_lpc(out_root, mpath + "_lit.mod"), ldata, dry)
                 rep["files"].append(mpath + "_lit.mod")
-                lit[cls] = dict(lit=mpath + "_lit", trans="0x%02X" % trans, joint=",".join("%.1f" % x for x in joint))
-                mrep["lit_unit"] = dict(lrep, joint=joint)
+                lit[cls] = (dict(lit=mpath + "_lit", trans="0x%02X" % trans), spheres)
+                mrep["lit_unit"] = lrep
             conv = {}
             for t in mrep["textures"]:
                 if not t.startswith("lpc\\model\\") and not props2_texture_wanted(t, nat):   # Props2 2026-11-08
@@ -1192,14 +1274,15 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
                 walk_boxes.append((n, wb, mat))
                 extra = dict(extra, walkslot=WALK_SLOT)
         wpath = B.join(("lpc", stage, "doors", "door%d_%s" % (n, mname)))       # this door's model, baked into world space
-        lit_fn = (lambda c: obj_light_fn(obj_lights, c)) if cls in LIT_PROPS and obj_lights else None   # Lumen13
+        lit_fn = (lambda c: obj_light_fn(dimmed(obj_lights, shadows, c), c)) if is_lit(stage, cls) and obj_lights else None   # Lumen13, Look9
         if sun:
             lit_fn = sun_light(sun["lights"])
         write(_lpc(out_root, wpath + ".mod"), bake(local, mat, lit_fn, sun and sun["bake"]), dry)
         rep["files"].append(wpath + ".mod")
         extra = hive2_anim(stage, packs, cls, kind, extra, n, mname, local, mat, nat, scr, rep, dry, out_root, suns)   # Hive2 2026-11-24
-        extra = dict(extra, **lit.get(cls, {}))
         f = lambda v: ",".join("%.1f" % x for x in v)
+        if cls in lit:
+            extra = dict(extra, **lit[cls][0], joint=f(light_point(lit[cls][1], mat)))
         ex = " ".join("%s=%s" % (k, v) for k, v in extra.items())
         lines.append("door %d kind=%s cls=%s rec=Om[%d] model=%s pos=%s ang=%s box=%s,%s mat=%s ud=%s %s" % (
             n, kind, cls, r["index"], wpath, f(r["pos"]), f(r["angle"]), f(box[0]), f(box[1]),

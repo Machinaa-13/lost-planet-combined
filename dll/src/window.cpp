@@ -173,6 +173,7 @@ static void HookSwapChain(IDXGISwapChain* sc) {
 
 void Hdr16AttachDevice(IDXGISwapChain* sc);   // hdr16.cpp (Lumen15)
 void Lp1Lm7CheckDevice(IDXGISwapChain* sc);   // lp1_lm7.cpp (Look7)
+void Lp1MeterAttachDevice(IDXGISwapChain* sc);  // lp1_meter.cpp (Look9)
 void Lp1SeaAttachDevice(IDXGISwapChain* sc);  // lp1_sea.cpp (Look7)
 void Lp1DemoShadowAttachDevice(IDXGISwapChain* sc);  // lp1_demoshadow.cpp (Cine9)
 static HRESULT WINAPI hkD3D11CreateDeviceAndSwapChain(IDXGIAdapter* ad, D3D_DRIVER_TYPE dt, HMODULE sw, UINT flags,
@@ -192,6 +193,7 @@ static HRESULT WINAPI hkD3D11CreateDeviceAndSwapChain(IDXGIAdapter* ad, D3D_DRIV
     if (SUCCEEDED(hr) && sc && *sc) {
         HookSwapChain(*sc);
         OverlayAttach(*sc);
+        Lp1MeterAttachDevice(*sc);  // Look9 2026-12-23: LP1's picture average for the exposure
         Lp1SeaAttachDevice(*sc);  // Look7 2026-12-22: [LP1Look] SeaShader, LP1's water shader on the converted sea
         Lp1DemoShadowAttachDevice(*sc);  // Cine9 2026-12-23: [LP1Test] DemoShadowSoft, LP1 cut-scene shadows
         Lp1Lm7CheckDevice(*sc);  // Look7 2026-12-22: BC7 lightmaps need a feature level 11 GPU

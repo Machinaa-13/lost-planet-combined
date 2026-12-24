@@ -55,6 +55,7 @@ std::string Lp1AkridTables();      // Kin2 2026-11-07: src\lp1\lp1_akrid.cpp (LP
 std::string Lp1BossTables();       // Hive2 2026-11-24: src\lp1\lp1_boss.cpp (LP1 rock-rain textures: lpc\boss\)
 std::string Lp1Wp03Tables();       // Wp03 2026-12-02: src\lp1\lp1_wp03.cpp (LP1 energy gun textures: lpc\wp03\)
 const char* Lp1Lm7Twin(const char* cls, const char* path);   // Look7 2026-12-22: src\lp1\lp1_lm7.cpp (BC7 lightmaps)
+bool Lp1LightmapUnlisted(const char* cls, const char* path);   // Look9 2026-12-23: same file
 std::string Lp1BossStageTable(const std::string& tables);   // Hive2 2026-11-24: src\lp1\lp1_boss.cpp
 
 namespace {
@@ -245,6 +246,10 @@ void* __fastcall hkGetResourceBody(void* self, void* edx, BYTE* dti, const char*
                 LeaveCriticalSection(&g_lock);
                 if (log) Log("lp1: %s %s not redirected (scene %s out of scope)", cls, path, scene.c_str());
             }
+            // Look9 2026-12-23: a model asks for its light map from the cache only; without a table line nothing loads it
+            // and its whole model is missing (models and tables from different versions). Load it anyway, and say so.
+            void* r = oGetResource(self, edx, dti, path, flags);
+            return r || !Lp1LightmapUnlisted(cls, path) ? r : oGetResource(self, edx, dti, path, LoadFlags(flags));
         }
     }
     return oGetResource(self, edx, dti, path, flags);

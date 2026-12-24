@@ -43,6 +43,7 @@ bool GetLm7_on(double* v) { return Lp1Lm7DoorGet("on", v); }
 bool SetLm7_on(double v) { return Lp1Lm7DoorSet(v); }
 bool GetLm7_hits(double* v) { return Lp1Lm7DoorGet("hits", v); }
 bool GetLm7_lines(double* v) { return Lp1Lm7DoorGet("lines", v); }
+bool GetLm7_failed(double* v) { return Lp1Lm7DoorGet("failed", v); }
 bool Lp1SeaDoorGet(const char* name, double* v);     // Look7 2026-12-22 (lp1_sea.cpp: sea.*)
 bool Lp1SeaDoorSet(double v);
 bool GetSea_on(double* v) { return Lp1SeaDoorGet("on", v); }
@@ -269,6 +270,8 @@ bool GetLp1DiffScaled(double* v) { return Lp1DifficultyDoorGet("scaled", v); }
 bool GetFpsSafe(double* v) { return FpsSafeDoorGet("safe", v); }   // Turbo3 2026-12-23: fpssafe.cpp
 bool GetFpsFactor(double* v) { return FpsSafeDoorGet("factor", v); }
 bool GetFpsSites(double* v) { return FpsSafeDoorGet("sites", v); }
+bool GetFpsBoss(double* v) { return FpsSafeDoorGet("bossThink", v); }
+bool GetFpsLp1(double* v) { return FpsSafeDoorGet("lp1Scripts", v); }
 bool GetLp1DiffForced(double* v) { return Lp1DifficultyDoorGet("forced", v); }
 bool GetLp1DiffCalls(double* v) { return Lp1DifficultyDoorGet("calls", v); }
 bool GetLp1DiffEnemyCalls(double* v) { return Lp1DifficultyDoorGet("enemyCalls", v); }
@@ -417,9 +420,11 @@ const Field kFields[] = {
     {"main.maxFps", "main", 0x3C, T::F32, 0, 0, false, "main", "sMain::mMaxFps: frame limiter (the game rewrites it every frame: a write doesn't stick)"},
     {"main.delta", "main", 0x68, T::F32, 0, 0, false, "main", "sMain::mDeltaTime (x mGlobalSpeed)"},
     {"main.trueDelta", "main", 0x14810, T::F32, 0, 0, false, "main", "sPlanetMain::mTrueDeltaTime"},
+    {"fps.lp1Scripts", nullptr, 0, T::Fn, 0, 1, true, "main", "[LP1Test] Lp1ScriptRate: on LP1 stages the scripts' WAITF and the boss counter run at LP1's 120 per second at any fps (Turbo3 2026-12-24; this run only)", GetFpsLp1, Lp1ScriptRateDoorSet},
     {"fps.safe", nullptr, 0, T::Fn, 0, 1, true, "main", "[General] FpsSafe: the exe's fixed values per call follow the frame time (Turbo3 2026-12-23; this run only)", GetFpsSafe, FpsSafeDoorSet},
     {"fps.factor", nullptr, 0, T::Fn, 0, 0, false, "main", "this frame's time / a 60 fps frame's time (1 while fps.safe is 0)", GetFpsFactor, NoSet},
     {"fps.sites", nullptr, 0, T::Fn, 0, 0, false, "main", "values patched by fpssafe.cpp", GetFpsSites, NoSet},
+    {"fps.bossThink", nullptr, 0, T::Fn, 0, 0, false, "main", "address of the last cThinkEmAk15 / Ak40 that ticked (0 = none yet; only valid while that boss lives)", GetFpsBoss, NoSet},
     // Clock 2026-11-06: door time control (change with `time ...`; these are read-only)
     {"time.paused", nullptr, 0, T::Fn, 0, 0, false, "time", "door time pause is on (1)", GetTm_paused, NoSet},
     {"time.scale", nullptr, 0, T::Fn, 0, 0, false, "time", "door time scale (1 = normal)", GetTm_scale, NoSet},
@@ -924,6 +929,7 @@ const Field kFields[] = {
     {"lm7.on", nullptr, 0, T::Fn, 0, 1, true, "lp1", "Look7 2026-12-22: 1 = LP1 stages load their lightmaps as BC7 (lp1_lm7.cpp, [LP1Look] SmoothLightmaps); write 0 / 1, counts from the next stage load on", GetLm7_on, SetLm7_on},
     {"lm7.hits", nullptr, 0, T::Fn, 0, 0, false, "lp1", "Look7 2026-12-22: lightmap requests sent to their BC7 twin", GetLm7_hits, NoSet},
     {"lm7.lines", nullptr, 0, T::Fn, 0, 0, false, "lp1", "Look7 2026-12-22: lightmaps with a BC7 twin (lpc\\lm7\\*.txt)", GetLm7_lines, NoSet},
+    {"lm7.failed", nullptr, 0, T::Fn, 0, 0, false, "lp1", "Look9 2026-12-23: light maps whose table line or BC7 file was missing since the start (each also in LPC.log)", GetLm7_failed, NoSet},
     {"sea.on", nullptr, 0, T::Fn, 0, 1, true, "lp1", "Look7 2026-12-22: 1 = LP1's water shader draws this stage's sea (lp1_sea.cpp, [LP1Look] SeaShader); write 0 / 1 (live; also reads env\\sea.txt again)", GetSea_on, SetSea_on},
     {"sea.draws", nullptr, 0, T::Fn, 0, 0, false, "lp1", "Look7 2026-12-22: sea draws done with LP1's water shader", GetSea_draws, NoSet},
     {"locks.healed", nullptr, 0, T::Fn, 0, 0, false, "locks", "Hang 2026-11-25: LP2 sound / resource locks a faulting guarded call left held and we gave back (each one would have frozen the game)", GetLk_healed, NoSet},
