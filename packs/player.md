@@ -5,15 +5,15 @@ Full list: `player.csv`. Decompiles of these functions from the main Ghidra proj
 
 | | |
 |---|---|
-| Functions | 642 (high 552, medium 3, low 87) |
-| With a real name | 518 |
-| Code size | 253.3 KB |
+| Functions | 643 (high 563, medium 2, low 78) |
+| With a real name | 549 |
+| Code size | 252.5 KB |
 | Engine manual | `notes\engine\units-and-characters.md` |
-| Our DLL touches | 37 functions (21 hooked) |
+| Our DLL touches | 41 functions (22 hooked) |
 
 ## Classes (9)
 
-`uHuman` (466), `cPlayer` (43), `uHmEb` (8), `cPlayer::PlInfo` (8), `cPlayer::PlPad` (5), `uHmf8` (4), `cPlayerCommandPC` (4), `uHmf9` (3), `uHmfa` (3)
+`uHuman` (477), `cPlayer` (43), `uHmEb` (8), `cPlayer::PlInfo` (8), `cPlayer::PlPad` (5), `uHmf8` (4), `cPlayerCommandPC` (4), `uHmf9` (3), `uHmfa` (3)
 
 ## Already hooked / called by our DLL
 
@@ -21,10 +21,12 @@ Full list: `player.csv`. Decompiles of these functions from the main Ghidra proj
 |---|---|---|---|
 | `0x00c5f790` | `uHuman::eventAnchorReturn` | calls | src/lp1/lp1_grapple.cpp, src/lp1/lp1_sqgrapple.cpp, src/lp1/lp1_squad.cpp |
 | `0x0091f810` | `cPlayer::getStickVec` | hooked | src/feel/sprint.cpp |
+| `0x00c3fee0` | `uHuman::createCustomParts` | calls | src/lp1/lp1_chars.cpp |
 | `0x00c54e50` | `uHuman::healStartTest` | hooked | src/lp1/lp1_teng.cpp |
 | `0x00c54ee0` | `uHuman::healEnterDelay` | hooked | src/lp1/lp1_teng.cpp |
 | `0x00c76d60` | `uHuman::healBegin` | hooked | src/lp1/lp1_teng.cpp, src/lp1/lp1_unitsfx.cpp |
 | `0x00b24360` | `uHuman::rideInCameraMotion` | hooked | src/lp1/lp1_vsboard.cpp |
+| `0x00c401c0` | `uHuman::createPartsForModel` | hooked | src/lp1/lp1_chars.cpp |
 | `0x00c47ec0` | `uHuman::reloadOnFoot` | calls | src/lp1/lp1_bandero.cpp |
 | `0x00c482f0` | `uHuman::reloadMounted` | calls | src/feel/reloadcancel.cpp, src/lp1/lp1_bandero.cpp |
 | `0x00c48510` | `uHuman::reloadVariantB` | calls | src/feel/reloadcancel.cpp |
@@ -45,11 +47,13 @@ Full list: `player.csv`. Decompiles of these functions from the main Ghidra proj
 | `0x00c52e90` | `uHuman::vfunc_151` | hooked | src/lp1/lp1_odds.cpp, src/lp1/lp1_tough.cpp |
 | `0x00c53070` | `uHuman::vfunc_184_hitSe` | hooked | src/lp1/lp1_unitsfx.cpp |
 | `0x00c5c4c0` | `uHuman::vfunc_373_actAnchorPull` | calls | src/lp1/lp1_sqgrapple.cpp, src/lp1/lp1_unitsfx.cpp |
+| `0x00c5e160` | `uHuman::vfunc_458_actAnchorDropToHang` | calls | src/fpssafe.cpp |
 | `0x00c5f230` | `uHuman::vfunc_498_tengUpperBody` | hooked | src/feel/swapmove.cpp |
 | `0x00c5f5d0` | `uHuman::vfunc_501_upperBody2` | hooked | src/feel/reloadcancel.cpp |
 | `0x00c635a0` | `uHuman::vfunc_584_dataPostStart` | hooked | src/feel/datapost.cpp, src/hooks.cpp |
 | `0x00c63850` | `uHuman::vfunc_585_dataPostLoop` | hooked | src/feel/datapost.cpp |
 | `0x00c63a60` | `uHuman::vfunc_586_dataPostEnd` | hooked | src/feel/datapost.cpp |
+| `0x00c69ac0` | `uHuman::vfunc_625_grabReactionKind3` | calls | src/fpssafe.cpp |
 | `0x00c73f60` | `uHuman::vfunc_381_upperBody` | hooked | src/feel/reloadcancel.cpp |
 | `0x00c75100` | `uHuman::vfunc_600_rideInStep` | hooked | src/lp1/lp1_vspilot.cpp |
 | `0x00c76760` | `uHuman::vfunc_236_footContacts` | hooked | src/lp1/lp1_fxtwin.cpp, src/lp1/lp1_snowfeel.cpp, src/lp1/lp1_squad.cpp, src/lp1/lp1_unitsfx.cpp |
@@ -69,6 +73,7 @@ From `rebuild\hooks.csv`:
 - `0x00c63a60` uHuman::dataPostEnd (vfunc_586, act 2/0x18): __thiscall(uHuman*), no args, RET (dll/src/feel/datapost.cpp, patch): [Feel] DataPostStandFirm (Post2 2026-11-06): pin kept through the end motion; one LPC.log line per activation
 - `0x00c75100` uHuman::rideInStep (vfunc_600, act (0x22, 1)), plain RET (dll/src/lp1/lp1_vspilot.cpp, after): LP1 stages: a pilot playing our ride motion gets local position 0 / identity rotation under his VS parent (LP1 stands him at the VS origin) (Board2)
 - `0x004ecc30` uModel::vfunc_15 joint matrices local -> world (thiscall, plain RET) (dll/src/lp1/lp1_cloth.cpp, patch): after the original, on LP1 demo actors with cloth only: LP1's uCloth chain solver turns the strand joints (Cine9 2026-12-02)
+- `0x00c401c0` uHuman::createPartsForModel: thiscall uint(int weapon, int team) RET 8 (dll/src/lp1/lp1_chars.cpp, patch): on LP1 stages uHm43 / uHm42 / uHm40 wear LP1's hm40 / hm45 / hm62 parts (codes 100020 / 100021 / 110021); else the original (Pirate1 2026-12-23)
 
 ## Most-called named functions
 
@@ -79,7 +84,7 @@ From `rebuild\hooks.csv`:
 | `0x00c57c20` | `uHuman::uHuman` | 41 | 1647 | high |
 | `0x00c5f790` | `uHuman::eventAnchorReturn` | 26 | 124 | high |
 | `0x007e14d0` | `sGameManager::getDifficultyLevel` | 13 | 48 | low |
-| `0x00f5de10` | `cCustomParts::resetChains` | 11 | 56 | low |
+| `0x00f5de10` | `cCustomParts::resetChains` | 11 | 56 | medium |
 | `0x00c70660` | `uHuman::vfunc_53_update` | 7 | 4869 | high |
 | `0x00c54d00` | `uHuman::setHitNodeActive` | 6 | 141 | high |
 | `0x00c56b60` | `uHuman::vibrate` | 6 | 128 | high |
@@ -91,49 +96,49 @@ From `rebuild\hooks.csv`:
 | `0x00c47000` | `uHuman::stopArmMotions` | 5 | 309 | high |
 | `0x00c3fee0` | `uHuman::createCustomParts` | 4 | 511 | high |
 | `0x00c564e0` | `uHuman::isOutOfGrenades` | 4 | 42 | high |
+| `0x00c56be0` | `uHuman::getHeavyShotSeSlot` | 4 | 102 | high |
 | `0x00c613f0` | `uHuman::vfunc_94_mode2Steps` | 4 | 1341 | high |
 | `0x00f89d30` | `cPlayer::PlInfo::captureUnit` | 4 | 1839 | high |
 | `0x00c21ab0` | `uHuman::playActMotionOnce` | 3 | 140 | high |
+| `0x00c41c80` | `uHuman::resetChains` | 3 | 53 | high |
 | `0x00c52f30` | `uHuman::payEnergyWithAmmo` | 3 | 241 | high |
+| `0x00c55420` | `uHuman::isPartOfSuit29Or2D` | 3 | 53 | high |
 | `0x00c56770` | `uHuman::playWeaponSe` | 3 | 61 | high |
 | `0x00c56a00` | `uHuman::playDamageSeByWater` | 3 | 266 | high |
+| `0x00c56b10` | `uHuman::playMashObjectSe` | 3 | 75 | high |
 | `0x00c575f0` | `uHuman::setChainsLocal` | 3 | 58 | high |
 | `0x00c6fcc0` | `uHuman::vibrateOnMeleeHit` | 3 | 246 | high |
 | `0x00c870a0` | `uHuman::playGrappleAbilitySe` | 3 | 134 | high |
-| `0x007e4dd0` | `sGameManager::removeOptCamo` | 3 | 117 | medium |
-| `0x00abc3b0` | `uHuman::playMenuSeCE` | 2 | 39 | high |
-| `0x00c37930` | `uHuman::act2Step5_runToTarget` | 2 | 170 | high |
-| `0x00c500b0` | `uHuman::canAffordHeavyShot` | 2 | 113 | high |
 
 ## Biggest functions without a real name (start here)
 
 | address | name | size | callers | evidence |
 |---|---|---|---|---|
 | `0x0052faa0` | `FUN_0052faa0` | 5775 | 1 | job 02: all 1 callers are Player |
-| `0x00c64f20` | `uHuman::vfunc_596` | 2906 | 0 | class uHuman (subsystem_classes.csv) |
 | `0x00c6abe0` | `FUN_00c6abe0` | 1620 | 2 | job 02: all 2 callers are Player |
-| `0x008fdd40` | `FUN_008fdd40` | 1506 | 2 | job 02: all 2 callers are Player |
-| `0x00c536a0` | `uHuman::vfunc_648` | 1263 | 0 | class uHuman (subsystem_classes.csv) |
-| `0x00c554c0` | `uHuman::vfunc_327` | 853 | 0 | class uHuman (subsystem_classes.csv) |
-| `0x008fea30` | `FUN_008fea30` | 829 | 1 | job 02: all 1 callers are Player |
-| `0x00c70310` | `FUN_00c70310` | 792 | 1 | job 02: all 1 callers are Player |
-| `0x00c6fa00` | `FUN_00c6fa00` | 701 | 1 | job 02: all 1 callers are Player |
 | `0x008fd460` | `FUN_008fd460` | 515 | 1 | job 02: all 1 callers are Player |
 | `0x00c6cd30` | `FUN_00c6cd30` | 371 | 2 | job 02: all 2 callers are Player |
-| `0x00c4c8a0` | `uHuman::vfunc_556` | 361 | 0 | class uHuman (subsystem_classes.csv) |
-| `0x00c57690` | `FUN_00c57690` | 297 | 1 | job 02: all 1 callers are Player |
 | `0x00c4bd60` | `uHuman::vfunc_544` | 280 | 0 | class uHuman (subsystem_classes.csv) |
-| `0x00c4be80` | `uHuman::shared_c4be80` | 279 | 0 | class uHuman (subsystem_classes.csv) |
-| `0x00c4cc20` | `uHuman::vfunc_560` | 272 | 0 | class uHuman (subsystem_classes.csv) |
-| `0x00c4ce00` | `uHuman::vfunc_562` | 263 | 0 | class uHuman (subsystem_classes.csv) |
 | `0x00c512c0` | `uHuman::vfunc_619` | 240 | 0 | class uHuman (subsystem_classes.csv) |
-| `0x00c4ca10` | `uHuman::vfunc_558` | 237 | 0 | class uHuman (subsystem_classes.csv) |
-| `0x00c4cf10` | `uHuman::vfunc_563` | 229 | 0 | class uHuman (subsystem_classes.csv) |
+| `0x00c4aa70` | `uHuman::vfunc_553` | 217 | 0 | class uHuman (subsystem_classes.csv) |
+| `0x00c4ab50` | `uHuman::vfunc_554` | 217 | 0 | class uHuman (subsystem_classes.csv) |
+| `0x00c459f0` | `uHuman::vfunc_447` | 216 | 0 | class uHuman (subsystem_classes.csv) |
+| `0x00c45830` | `uHuman::vfunc_445` | 209 | 0 | class uHuman (subsystem_classes.csv) |
+| `0x00c45910` | `uHuman::vfunc_446` | 209 | 0 | class uHuman (subsystem_classes.csv) |
+| `0x00c4e5f0` | `uHuman::vfunc_605` | 185 | 0 | class uHuman (subsystem_classes.csv) |
+| `0x00c4fa80` | `uHuman::vfunc_477` | 185 | 0 | class uHuman (subsystem_classes.csv) |
+| `0x00c44bb0` | `uHuman::vfunc_437` | 179 | 0 | class uHuman (subsystem_classes.csv) |
+| `0x00c52d90` | `uHuman::vfunc_641` | 170 | 0 | class uHuman (subsystem_classes.csv) |
+| `0x007df4a0` | `FUN_007df4a0` | 167 | 3 | job 02: all 3 callers are Player |
+| `0x00f5dd70` | `FUN_00f5dd70` | 153 | 2 | job 02: all 2 callers are Player |
+| `0x00c42900` | `FUN_00c42900` | 152 | 3 | job 02: all 3 callers are Player |
+| `0x008f9190` | `FUN_008f9190` | 151 | 1 | job 02: all 1 callers are Player |
+| `0x00c6f440` | `uHuman::vfunc_423` | 95 | 0 | class uHuman (subsystem_classes.csv) |
 
 ## Open questions
 
 - (units-and-characters.md) Which flag says "AI partner" vs "remote human" on a party character (no AI flag found on `uCtrlPlayer` yet).
 - (units-and-characters.md) Many hundreds of uHuman / uVitalSuit step functions are only known by slot.
 - (units-and-characters.md) Motion events groups 1–3; the 0x40/0x20/0x10000000 cancel meanings.
-- 87 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 78 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.

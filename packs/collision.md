@@ -5,15 +5,15 @@ Full list: `collision.csv`. Decompiles of these functions from the main Ghidra p
 
 | | |
 |---|---|
-| Functions | 1594 (high 1424, medium 65, low 105) |
-| With a real name | 1434 |
-| Code size | 657.8 KB |
+| Functions | 1621 (high 1460, medium 55, low 106) |
+| With a real name | 1487 |
+| Code size | 665.7 KB |
 | Engine manual | `notes\engine\collision.md`, `notes\engine\physics-havok.md` |
-| Our DLL touches | 38 functions (9 hooked) |
+| Our DLL touches | 42 functions (11 hooked) |
 
 ## Classes (119)
 
-`sCollision` (182), `uCharacter` (101), `MtGeometry` (36), `MtGeomSphere` (36), `MtGeomCapsule` (36), `MtGeomLineSegment` (34), `uSimSoftBody` (33), `sHavok` (28), `cObjAdj` (25), `cHit` (24), `sCollision::NodeList` (23), `cHitTree::Node` (22), `cPlanetTree::Node` (22), `cBVHCollision` (20), `sPlanetCollision` (19), `sCollision::TriangleInfo` (18), `MtGeomOBB` (18), `cTraceManager` (18), `rCollision` (17), `MtGeomAABB` (17), `MtGeomTriangle` (17), `uDynamicSbc` (16), `uScrollCollisionGeometry` (16), `sCollision::SbcInfo` (15), `cAtckParam` (14), `uHavokModel` (13), `cScrAdj` (13), `sCollision::Sbc` (12), `MtGeomConvex` (12), `MtCollisionGjk` (12), `sCollision::Node` (11), `rCollisionHeightField` (11), `MtCollisionUtil::MtQuadTree` (11), `sPlanetHavok` (11), `cSlopeAdj` (11), `sCollision::cSbcMoveMatrix` (10), `sCollision::SbcObject` (10), `sCollision::Collider` (9), `uHavokToolVehicle` (9), `rDynamicSbc` (8), `rCollisionObj` (8), `HavokInfo` (8), `uHavokUnit` (8), `uHavokToolConstraint` (8), `rHavokConstraintLayout` (8), `rHit` (8), `sCollision::cColArrayBP` (7), `uSoftBody` (7), `rScrCollisionArea` (7), `cClothSim` (7), `cObjAdjTree::Node` (7), `rHavokLinkCollisionLayout` (7), `rHitParamLayout` (7), `rHitParamLayoutXml` (7), `sCollision::ScrColInfoCastConvex` (6), `uScrollCollisionGeometry::cGeometryInfo` (6), `rWaterBoundary` (6), `MtGeomLineSegment4` (6), `MtGeomAABB4` (6), `MtGeomCylinder` (6), `MtGeomMinkowskiDiffBase` (6), `rHavokVehicleData` (6), `rHavokVertexLayout` (6), `rHkCollision` (6), `sCollision::Sbc::Parts` (5), `rCollision::cPartsDeformInfo` (5), `uHavokToolVertex` (5), `cHitUniqueID` (5), `cHitTree` (5), `rHavokConstraintLayoutXml` (5), `rHavokLinkCollisionLayoutXml` (5), `rObjAdj` (5), `sCollision::ScrColInfoBasicBase` (4), `sCollision::cSbcMoveReserveInfo` (4), `sCollision::cColArray` (4), `sCollision::cSbcArrayBP` (4), `sCollision::cNodeListArrayBP` (4), `sCollision::SbcLockInfo` (4), `rCollisionObj::cPartsData` (4), `MtGeomMinkowskiDiff` (4), `MtGeomMinkowskiDiffLiner` (4), `uHavokToolLinkCollision` (4), `cClothSim::ClothSimVertex` (4), `rHit::Node` (4), `rHitXml` (4), `rObjAdj::Node` (4), `rObjAdjXml` (4), `uChain::CollisionWork` (3), `MtCollisionEpa` (3), `cSlopeAdjSp` (3), `cTraceAndPickManager` (3), `rHavokConstraintLayout::LayoutInfo` (3), `rHavokLinkCollisionLayout::LayoutInfo` (3), `rHavokVehicleData::TireData` (3), `rHavokVertexLayout::LayoutInfo` (3), `rHkMaterial` (3), `sCollision::ScrColInfoFind` (2), `sCollision::ScrColInfoGetAreaPoly` (2), `sCollision::ScrColInfoOriginal` (2), `sCollision::ScrColInfoPreTraverse` (2), `sCollision::ScrColInfoFind4` (2), `cBVHCollision::cNodeOptimizeWork` (2), `MtCollisionUtil::MtDataBuffer` (2), `MtCollisionUtil::MtUIElementFunc32` (2), `MtCollisionUtil::MtUIElementFunc32X2` (2), `uPlanetSoftBody` (2), `uPlanetSimSoftBody` (2), `cHitParam` (2), `cDmgParam` (2), `cObjAdjTree::Node::AdjUnit` (2), `rHitParamLayout::LayoutInfo` (2), `cFSMOM::ScrCollisionSetParameter` (2), `sCollision::ScrColInfoBasic` (1), `sCollision::ScrColInfoAdjustPosition` (1), `cHavokJobThreadMediator` (1), `cAtckParam::HitUnit` (1), `cObjAdjTree` (1), `MtCollisionUtil::MtArrayElement`, `uCollisionTest`
+`sCollision` (195), `uCharacter` (108), `MtGeometry` (38), `MtGeomSphere` (36), `MtGeomCapsule` (36), `MtGeomLineSegment` (34), `uSimSoftBody` (33), `sHavok` (29), `cObjAdj` (25), `cHit` (24), `sCollision::NodeList` (23), `cHitTree::Node` (23), `cPlanetTree::Node` (23), `cBVHCollision` (21), `sPlanetCollision` (21), `cTraceManager` (20), `sCollision::TriangleInfo` (19), `MtGeomOBB` (18), `rCollision` (17), `MtGeomAABB` (17), `MtGeomTriangle` (17), `uDynamicSbc` (16), `uScrollCollisionGeometry` (16), `sCollision::SbcInfo` (15), `cAtckParam` (14), `cScrAdj` (14), `uHavokModel` (13), `sCollision::Node` (12), `sCollision::Sbc` (12), `MtGeomConvex` (12), `MtCollisionGjk` (12), `rCollisionHeightField` (11), `MtCollisionUtil::MtQuadTree` (11), `sPlanetHavok` (11), `cSlopeAdj` (11), `sCollision::cSbcMoveMatrix` (10), `sCollision::SbcObject` (10), `sCollision::Collider` (9), `uHavokToolVehicle` (9), `rDynamicSbc` (8), `rCollisionObj` (8), `HavokInfo` (8), `uHavokUnit` (8), `uHavokToolConstraint` (8), `cObjAdjTree::Node` (8), `rHavokConstraintLayout` (8), `rHit` (8), `sCollision::cColArrayBP` (7), `uSoftBody` (7), `rScrCollisionArea` (7), `MtGeomAABB4` (7), `cClothSim` (7), `rHavokLinkCollisionLayout` (7), `rHitParamLayout` (7), `rHitParamLayoutXml` (7), `sCollision::ScrColInfoCastConvex` (6), `uScrollCollisionGeometry::cGeometryInfo` (6), `rWaterBoundary` (6), `MtGeomLineSegment4` (6), `MtGeomCylinder` (6), `MtGeomMinkowskiDiffBase` (6), `rHavokVehicleData` (6), `rHavokVertexLayout` (6), `rHkCollision` (6), `sCollision::Sbc::Parts` (5), `rCollision::cPartsDeformInfo` (5), `rCollisionObj::cPartsData` (5), `uHavokToolVertex` (5), `cHitUniqueID` (5), `cHitTree` (5), `rHavokConstraintLayoutXml` (5), `rHavokLinkCollisionLayoutXml` (5), `rObjAdj` (5), `sCollision::ScrColInfoBasicBase` (4), `sCollision::cSbcMoveReserveInfo` (4), `sCollision::cColArray` (4), `sCollision::cSbcArrayBP` (4), `sCollision::cNodeListArrayBP` (4), `sCollision::SbcLockInfo` (4), `MtGeomMinkowskiDiff` (4), `MtGeomMinkowskiDiffLiner` (4), `uHavokToolLinkCollision` (4), `cClothSim::ClothSimVertex` (4), `rHit::Node` (4), `rHitXml` (4), `rObjAdj::Node` (4), `rObjAdjXml` (4), `uChain::CollisionWork` (3), `MtCollisionEpa` (3), `cSlopeAdjSp` (3), `cTraceAndPickManager` (3), `rHavokConstraintLayout::LayoutInfo` (3), `rHavokLinkCollisionLayout::LayoutInfo` (3), `rHavokVehicleData::TireData` (3), `rHavokVertexLayout::LayoutInfo` (3), `rHkMaterial` (3), `sCollision::ScrColInfoFind` (2), `sCollision::ScrColInfoGetAreaPoly` (2), `sCollision::ScrColInfoOriginal` (2), `sCollision::ScrColInfoPreTraverse` (2), `sCollision::ScrColInfoFind4` (2), `cBVHCollision::cNodeOptimizeWork` (2), `MtCollisionUtil::MtDataBuffer` (2), `MtCollisionUtil::MtUIElementFunc32` (2), `MtCollisionUtil::MtUIElementFunc32X2` (2), `uPlanetSoftBody` (2), `uPlanetSimSoftBody` (2), `cHitParam` (2), `cDmgParam` (2), `cObjAdjTree::Node::AdjUnit` (2), `rHitParamLayout::LayoutInfo` (2), `cFSMOM::ScrCollisionSetParameter` (2), `sCollision::ScrColInfoBasic` (1), `sCollision::ScrColInfoAdjustPosition` (1), `cHavokJobThreadMediator` (1), `cAtckParam::HitUnit` (1), `cObjAdjTree` (1), `MtCollisionUtil::MtArrayElement`, `uCollisionTest`
 
 ## Singletons
 
@@ -48,9 +48,11 @@ Full list: `collision.csv`. Decompiles of these functions from the main Ghidra p
 | `0x00806090` | `HavokInfo::HavokInfo` | calls | src/lp1/lp1_ak10_body.cpp |
 | `0x009af090` | `uCharacter::vfunc_24_updateMaterial` | hooked | src/lp1/lp1_akfix.cpp, src/lp1/lp1_akglow.cpp, src/lp1/lp1_greeneye.cpp |
 | `0x009b1f00` | `uCharacter::vfunc_09_draw` | calls | src/feel/firstperson.cpp, src/lp1/lp1_pickuplook.cpp, src/lp1/lp1_squadlook.cpp |
+| `0x00fb8ea0` | `cTraceManager::startPath` | calls | src/lp1/lp1_akai.cpp |
 | `0x009a9d70` | `uCharacter::vfunc_58_setActionRequest` | hooked | src/feel/swapmove.cpp, src/lp1/lp1_audit.cpp, src/lp1/lp1_boss.cpp |
 | `0x0080aa40` | `sHavok::createSphereBody` | calls | src/lp1/lp1_ak10_body.cpp |
 | `0x0084b8e0` | `sPlanetHavok::unloadAll` | hooked | src/lp1_havok.cpp |
+| `0x009a8640` | `uCharacter::updateHitStop` | hooked | src/mods.cpp |
 | `0x009b1860` | `uCharacter::vfunc_52_lightGroupSetup` | calls | src/lp1/lp1_squadlook.cpp |
 | `0x009b35f0` | `uCharacter::setOutlineByType` | calls | src/lp1/lp1_datapost.cpp |
 | `0x009b3690` | `uCharacter::vfunc_05_initOnAdd` | calls | src/lp1/lp1_datapost.cpp |
@@ -60,10 +62,12 @@ Full list: `collision.csv`. Decompiles of these functions from the main Ghidra p
 | `0x009a9db0` | `uCharacter::vfunc_59_setActionRequest2` | hooked | src/feel/swapmove.cpp |
 | `0x009aaf50` | `uCharacter::setDrawTransparency` | calls | src/lp1/lp1_pickuplook.cpp |
 | `0x00f9e9c0` | `cHit::copyAttackData` | calls | src/lp1/lp1_break.cpp |
+| `0x00fb6f80` | `cTraceManager::aimAnchorLink` | hooked | src/lp1/lp1_grapple.cpp |
 | `0x006e8010` | `rScrCollisionArea::vfunc_09_load` | calls | src/lp1/lp1_ak10.cpp |
 | `0x00806740` | `sHavok::vfunc_06_stepWorld` | hooked | src/door/clock.cpp |
 | `0x008068f0` | `sHavok::contactPointAdded` | calls | src/lp1/lp1_unitsfx.cpp |
 | `0x00806d70` | `sPlanetHavok::onContact` | calls | src/lp1/lp1_unitsfx.cpp |
+| `0x009d8300` | `uFighter::vfunc_364_followPath` | calls | src/lp1/lp1_akai.cpp |
 
 From `rebuild\hooks.csv`:
 
@@ -73,6 +77,7 @@ From `rebuild\hooks.csv`:
 - `0x0084b8e0` sPlanetHavok::unloadAll (thiscall, ret 4) (dll/src/lp1_havok.cpp, patch): same, for all slots
 - `0x008cd260` uCharacter::vfunc_69 end status: __thiscall(lo hi) RET 8 (dll/src/feel/reloadcancel.cpp, observe): [Feel] Diagnostics: logs who ends a reload
 - `0x00806740` sHavok::vfunc_06 world step (thiscall, plain ret) (dll/src/door/clock.cpp, patch): door time pause: skipped on frozen frames (no hkpWorld step)
+- `0x009a8640` unit update top: fastcall (unit), plain RET (dll/src/mods.cpp, patch): ENEMY SPEED: scales the unit's own time step +0x14. [Rules] EnemySpeed (Mods1 2026-12-23)
 
 ## Most-called named functions
 
@@ -84,6 +89,7 @@ From `rebuild\hooks.csv`:
 | `0x007d68e0` | `uCharacter::testStatus` | 162 | 34 | high |
 | `0x008c5700` | `uCharacter::setControlStatus` | 159 | 59 | high |
 | `0x009b75f0` | `uCharacter::partBroken` | 126 | 34 | high |
+| `0x009ab830` | `uCharacter::vfunc_12_kill` | 121 | 56 | high |
 | `0x00facb70` | `cScrAdj::init` | 116 | 283 | high |
 | `0x0083f290` | `sPlanetCollision::loadCollisionSlot` | 106 | 249 | high |
 | `0x004b1950` | `sCollision::Node::set_mGroup` | 97 | 10 | high |
@@ -107,7 +113,6 @@ From `rebuild\hooks.csv`:
 | `0x009ba470` | `uCharacter::startIceCarcass` | 41 | 17 | high |
 | `0x009b74f0` | `uCharacter::partLife` | 39 | 34 | high |
 | `0x004be480` | `sCollision::setPartMatrixQueued` | 33 | 370 | high |
-| `0x00fa55a0` | `cHitList::getShapeCenter` | 32 | 330 | high |
 
 ## Biggest functions without a real name (start here)
 
@@ -115,24 +120,24 @@ From `rebuild\hooks.csv`:
 |---|---|---|---|---|
 | `0x009e1940` | `FUN_009e1940` | 11356 | 1 | all 1 callers are Collision/Havok glue |
 | `0x00707100` | `FUN_00707100` | 6995 | 1 | all 1 callers are Collision/Havok glue |
-| `0x004c9600` | `FUN_004c9600` | 2161 | 1 | all 1 callers are Collision/Havok glue |
-| `0x009e0fe0` | `uHavokToolConstraint::vfunc_53` | 1894 | 0 | class uHavokToolConstraint (class rule) |
-| `0x00fa2c60` | `FUN_00fa2c60` | 1124 | 1 | all 1 callers are Collision/Havok glue |
-| `0x009b9490` | `uCharacter::shared_9b9490` | 962 | 0 | class uCharacter (parent uHavokModel) |
-| `0x009b25b0` | `FUN_009b25b0` | 882 | 1 | all 1 callers are Collision/Havok glue |
-| `0x004d1da0` | `FUN_004d1da0` | 824 | 3 | all 3 callers are Collision/Havok glue |
 | `0x00bc87f8` | `FUN_00bc87f8` | 801 | 0 | all 2 callees are Collision/Havok glue |
-| `0x007a5bc0` | `FUN_007a5bc0` | 755 | 4 | 2 known callers are Collision/Havok glue |
 | `0x00bc8b28` | `FUN_00bc8b28` | 719 | 0 | all 2 callees are Collision/Havok glue |
 | `0x007b8740` | `FUN_007b8740` | 691 | 2 | all 2 callers are Collision/Havok glue |
-| `0x004d6470` | `FUN_004d6470` | 517 | 3 | all 3 callers are Collision/Havok glue |
 | `0x004d6880` | `FUN_004d6880` | 509 | 1 | all 1 callers are Collision/Havok glue |
-| `0x009e8070` | `uHavokToolConstraint::vfunc_27` | 491 | 0 | class uHavokToolConstraint (class rule) |
 | `0x00e61910` | `FUN_00e61910` | 470 | 0 | all 3 callees are Collision/Havok glue |
 | `0x0080afc0` | `FUN_0080afc0` | 437 | 1 | all 1 callers are Collision/Havok glue |
-| `0x004d62d0` | `FUN_004d62d0` | 406 | 5 | all 5 callers are Collision/Havok glue |
 | `0x004c78e0` | `FUN_004c78e0` | 379 | 1 | all 1 callers are Collision/Havok glue |
-| `0x004af920` | `FUN_004af920` | 336 | 3 | all 3 callers are Collision/Havok glue |
+| `0x007b8a30` | `FUN_007b8a30` | 323 | 2 | all 2 callers are Collision/Havok glue |
+| `0x004d5090` | `FUN_004d5090` | 296 | 3 | all 3 callers are Collision/Havok glue |
+| `0x0074eef0` | `FUN_0074eef0` | 221 | 2 | all 1 callers are Collision/Havok glue |
+| `0x004aa510` | `FUN_004aa510` | 182 | 3 | all 3 callers are Collision/Havok glue |
+| `0x0066f4e0` | `FUN_0066f4e0` | 156 | 2 | all 2 callers are Collision/Havok glue |
+| `0x00fcc100` | `FUN_00fcc100` | 150 | 2 | all 2 callers are Collision/Havok glue |
+| `0x0080d1d0` | `FUN_0080d1d0` | 135 | 2 | all 1 callers are Collision/Havok glue |
+| `0x004ab4e0` | `FUN_004ab4e0` | 121 | 4 | all 4 callers are Collision/Havok glue |
+| `0x007c3d50` | `FUN_007c3d50` | 120 | 3 | all 3 callers are Collision/Havok glue |
+| `0x009b8da0` | `FUN_009b8da0` | 119 | 1 | all 1 callers are Collision/Havok glue |
+| `0x004d5010` | `FUN_004d5010` | 113 | 3 | all 3 callers are Collision/Havok glue |
 
 ## Open questions
 
@@ -142,5 +147,5 @@ From `rebuild\hooks.csv`:
 - (physics-havok.md) Whether grenades are simulated per client in co-op.
 - (physics-havok.md) Whether the Havok visual debugger starts (`sHavok::mDebugDisp`).
 - (physics-havok.md) Effects/debris frame-rate behaviour at high fps (not checked).
-- 105 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 106 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.

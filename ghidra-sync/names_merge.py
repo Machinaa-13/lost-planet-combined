@@ -294,7 +294,7 @@ def naming_notes(path, comments):
                                  text="%s  (%s, not checked in the game)" % (m.group(2), how)))
 
 
-FIELD_TYPE = re.compile(r"^(u8|s8|bool|u16|s16|u32|s32|f32|vec3|vec4|quat|ptr|ptr:[A-Za-z_][\w:]*)$")
+FIELD_TYPE = re.compile(r"^(u8|s8|bool|u16|s16|u32|s32|f32|vec3|vec4|quat|ptr|(ptr|obj):[A-Za-z_][\w:]*)$")
 
 
 def named_fields(game, fields):
@@ -312,7 +312,7 @@ def named_fields(game, fields):
         except ValueError:
             bad.append("%d: offset or count" % i)
             continue
-        if not c or not re.match(r"^m[A-Za-z]\w*$", n) or not FIELD_TYPE.match(t) or cnt < 1:
+        if not c or not re.match(r"^(m[A-Za-z]|[A-Z]\w*_)\w*$", n) or not FIELD_TYPE.match(t) or cnt < 1:
             bad.append("%d: %s %s %s x %s" % (i, c, n, t, r["count"]))
         if (c, off) in at or (c, n) in names:
             bad.append("%d: double %s +0x%x %s" % (i, c, off, n))

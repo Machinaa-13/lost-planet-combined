@@ -572,6 +572,18 @@ Json DevRoomCommand(const std::string& cmdIn, const std::vector<std::string>& ar
                 e["group"] = group;
                 if (haveMe) e["dist_m"] = (double)(sqrtf((p[0] - mp[0]) * (p[0] - mp[0]) + (p[1] - mp[1]) * (p[1] - mp[1]) + (p[2] - mp[2]) * (p[2] - mp[2])) / 100.f);
                 if (u == me) e["you"] = true;
+                // CoopSync 2026-12-23: uCharacterBase::isNetPuppet 0x009AAF00 read the same way (Names1: +0xD7C bit 17 of
+                // the unit, or of its owner through +0x2334 while +0xD84 bit 22 is set): 1 = another PC runs this unit
+                if (cat <= 3) {
+                    u8* o = u;
+                    DWORD d84 = 0, d7c = 0;
+                    for (int k = 0; k < 8 && Rd(o + 0xD84, &d84) && ((d84 >> 22) & 1); k++) {
+                        u8* nx = nullptr;
+                        if (!Rd(o + 0x2334, &nx) || !nx) break;
+                        o = nx;
+                    }
+                    if (Rd(o + 0xD7C, &d7c)) e["puppet"] = (int)((d7c >> 17) & 1);
+                }
                 l.push(e);
                 return l.a.size() < 200;
             });

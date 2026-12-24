@@ -18,8 +18,11 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x008f9ec0,cThinkPlayer::addHitRecord,46,2,0,high,class cThinkPlayer (class rule),
 0x008fb130,uCtrlPlayer::spawnBody,2234,2,23,high,class uCtrlPlayer (class rule),hooked src/lp1/lp1_bandero.cpp;src/lp1/lp1_loadout.cpp;src/teng_supplier.cpp
 0x008fd230,uCtrlPlayer::checkQuickTurn,300,2,2,high,class uCtrlPlayer (class rule),hooked src/feel/feel.h;src/feel/quickturn.cpp
+0x008fdd40,uCtrlPlayer::startScreenFilter,1506,2,2,high,class uCtrlPlayer (class rule),
 0x008fe790,uCtrlPlayer::copyStickToCamera,631,2,9,high,class uCtrlPlayer (class rule),calls src/feel/mouse.cpp;src/feel/quickturn.cpp
 0x009210f0,cThinkPlHm::hitReactionStanding,1758,2,5,high,class cThinkPlHm (class rule),calls src/lp1/lp1_knock.cpp
+0x009217d0,cThinkPlHm::hitReactionWp34,292,2,4,high,class cThinkPlHm (class rule),
+0x00921990,cThinkPlHm::hitReactionInAir,1160,2,5,high,class cThinkPlHm (class rule),
 0x0093b830,cThinkPlayer::vfunc_07_update,2988,2,32,high,class cThinkPlayer (class rule),hooked src/feel/reloadcancel.cpp
 0x00f5bed0,cCommandCk::cCommandCk,116,2,0,high,class cCommandCk (class rule),
 0x00f97e70,cBtnActGetParam::getHitUnit,27,2,0,high,class cBtnActGetParam (class rule),
@@ -28,6 +31,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x008f9820,uCtrlPlayer::receiveSpareItem,251,1,2,high,class uCtrlPlayer (class rule),
 0x008f9940,uCtrlPlayer::applyStartAmmo,416,1,6,high,class uCtrlPlayer (class rule),
 0x008f9ae0,uCtrlPlayer::registerPlayerUnit,97,1,1,high,class uCtrlPlayer (class rule),
+0x008f9b50,uCtrlPlayer::clearStartGrenades,379,1,4,high,class uCtrlPlayer (class rule),
 0x008f9cd0,uCtrlPlayer::onMemberLeft,146,1,2,high,class uCtrlPlayer (class rule),
 0x008fa150,uCtrlPlayer::isLoadoutAwardSet,319,1,0,high,class uCtrlPlayer (class rule),
 0x008fa3b0,uCtrlPlayer::uCtrlPlayer,436,1,3,high,class uCtrlPlayer (class rule),
@@ -35,12 +39,14 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x008fbaf0,uCtrlPlayer::cameraReactions,4478,1,21,high,class uCtrlPlayer (class rule),calls src/lp1/lp1_vsboard.cpp
 0x008fd360,uCtrlPlayer::checkQuickTurnPad,254,1,4,high,class uCtrlPlayer (class rule),
 0x008fd670,uCtrlPlayer::initHeadLight,174,1,1,high,class uCtrlPlayer (class rule),
+0x008fd730,uCtrlPlayer::toggleUnitDraw,202,1,4,high,class uCtrlPlayer (class rule),
 0x008fd800,uCtrlPlayer::updateSpotLight,438,1,3,high,class uCtrlPlayer (class rule),
 0x008fd9c0,uCtrlPlayer::updateDofFilter,882,1,4,high,class uCtrlPlayer (class rule),
 0x008fe350,uCtrlPlayer::markEquipComboWp19Wp34,113,1,1,high,class uCtrlPlayer (class rule),
 0x008fe3d0,uCtrlPlayer::markEquipComboWp34Wp30,185,1,2,high,class uCtrlPlayer (class rule),
 0x008fe490,uCtrlPlayer::markEquipComboWp0CWp31,166,1,1,high,class uCtrlPlayer (class rule),
 0x008fe540,uCtrlPlayer::markEquipComboWp15Wp31,113,1,1,high,class uCtrlPlayer (class rule),
+0x008fea30,uCtrlPlayer::updateNightVision,829,1,7,high,class uCtrlPlayer (class rule),
 0x008fed70,uCtrlPlayer::updatePdaFilter,682,1,6,high,class uCtrlPlayer (class rule),
 0x008ff020,uCtrlPlayer::updateNickNameRecords,736,1,6,high,class uCtrlPlayer (class rule),
 0x00926e80,cThinkPlHm::hitReactionPick,1482,1,27,high,class cThinkPlHm (class rule),calls src/lp1/lp1_knock.cpp
@@ -105,7 +111,7 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x008fa140,uCtrlPlayer::vfunc_08,5,0,0,high,class uCtrlPlayer (class rule),
 0x008fa570,uCtrlPlayer::dtor,85,0,2,high,class uCtrlPlayer (class rule),
 0x008fa5d0,uCtrlPlayer::vfunc_12_kill,134,0,0,high,class uCtrlPlayer (class rule),
-0x008faa30,uCtrlPlayer::vfunc_21,1390,0,14,high,class uCtrlPlayer (class rule),
+0x008faa30,uCtrlPlayer::vfunc_21_die,1390,0,14,high,class uCtrlPlayer (class rule),
 0x008fb070,uCtrlPlayer::vfunc_14_createThink,179,0,3,high,class uCtrlPlayer (class rule),
 0x008fba50,uCtrlPlayer::vfunc_19,24,0,1,high,class uCtrlPlayer (class rule),
 0x008fba70,uCtrlPlayer::vfunc_56_updateKeyCommands,128,0,1,high,class uCtrlPlayer (class rule),
@@ -426,7 +432,6 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00888960,FUN_00888960,52,3,0,low,2 known callers are Player movement,
 0x00715e80,FUN_00715e80,4,1,0,low,all 1 callers are Player movement,
 0x007e2190,sGameManager::setFirstRespawnPointTeam,84,1,2,low,all 1 callers are Player movement,
-0x008f9b50,FUN_008f9b50,379,1,4,low,all 1 callers are Player movement,
 0x0091f5a0,FUN_0091f5a0,21,1,0,low,all 1 callers are Player movement,
 0x0091f5c0,FUN_0091f5c0,21,1,0,low,all 1 callers are Player movement,
 0x0099e0e0,cThinkActionTable::popHistory,71,1,0,low,all 1 callers are Player movement,

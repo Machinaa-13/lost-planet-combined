@@ -5,15 +5,15 @@ Full list: `sound.csv`. Decompiles of these functions from the main Ghidra proje
 
 | | |
 |---|---|
-| Functions | 1014 (high 884, medium 48, low 82) |
-| With a real name | 899 |
-| Code size | 222.0 KB |
+| Functions | 1026 (high 903, medium 47, low 76) |
+| With a real name | 921 |
+| Code size | 222.5 KB |
 | Engine manual | `notes\engine\sound.md` |
 | Our DLL touches | 47 functions (13 hooked) |
 
 ## Classes (64)
 
-`sSound` (221), `sPlanet2Sound` (121), `uSoundSubMixer` (34), `uSoundSeGenerator` (27), `uPlanet2SeGenerator` (23), `uSoundSequenceSe` (18), `sSound::MultiBandEQ` (16), `rSoundSeGenerator::LayoutInfo` (16), `rSoundSeGenerator` (16), `uSoundStream` (14), `rSoundSource` (12), `rSoundMotionSe` (12), `rSoundPackage` (11), `uSoundControl` (11), `rSoundRequest` (10), `sSectionList` (10), `uPlanet2Stream` (10), `rSoundStreamRequest` (9), `rSoundCurveSet` (9), `rSoundSourceOggVorbis` (9), `rSoundReverb` (9), `rSoundDirectionalCurveXml` (9), `uSoundSe` (9), `rPlanetEQ` (9), `rSoundPhysicalSe` (9), `rSoundSubMixer` (9), `rSoundRandom` (8), `rSoundSpeakerSetXml` (8), `uPlanet2SoundControl` (8), `uPlanet2SubMixer` (8), `rPlanetReverb` (8), `rSoundDirectionalSet` (7), `sSectionList::cNodeList` (7), `rSoundEQ` (6), `sSectionList::uSectionListUpdator` (6), `rSoundSequenceSe` (6), `rSoundEQ::cEQData` (5), `rSoundReverb::cSoundReverbData` (5), `uPlanet2SequenceSe` (5), `rPlanetReverb::cSoundReverbData` (5), `rSoundMotionSe::cSoundMotionSeData` (5), `rSoundSequenceSe::SequenceSe` (5), `rSoundDirectionalCurveXml::Curve` (4), `uPlanet2Se` (4), `rSoundPhysicalSe::RequestList` (4), `rSoundPhysicalSe::RequestPhysics` (4), `rSoundSourceADPCM` (3), `sPlanet2Sound::cSoundResource` (3), `uSoundSubMixer::SubMixer` (3), `rPlanetEQ::cEQData` (3), `rSoundPhysicalSe::RequestFix` (3), `rSoundSubMixer::Param` (3), `rSoundSourceMusic` (2), `rSoundSourceEnvironment` (2), `rSoundSourceSE` (2), `rSoundDirectionalCurveXml::Element` (2), `sSectionList::cSectionHeader` (2), `rPlanetReverb::cReverbParam` (2), `rSoundSeGenerator::BigBoxInfo` (2), `rSoundSequenceSe::SequenceSe::Command` (2), `rSoundSourceMusicInterMediate` (1), `rSoundSourceEnvironmentInterMediate` (1), `rSoundSourceSEInterMediate` (1), `sSectionList::cNode` (1)
+`sSound` (228), `sPlanet2Sound` (131), `uSoundSubMixer` (35), `uSoundSeGenerator` (27), `uPlanet2SeGenerator` (23), `uSoundSequenceSe` (18), `sSound::MultiBandEQ` (16), `rSoundSeGenerator::LayoutInfo` (16), `rSoundSeGenerator` (16), `uSoundStream` (14), `rSoundMotionSe` (13), `rSoundSource` (12), `rSoundPackage` (11), `uSoundControl` (11), `rSoundRequest` (10), `sSectionList` (10), `uPlanet2Stream` (10), `rSoundStreamRequest` (9), `rSoundCurveSet` (9), `rSoundSourceOggVorbis` (9), `rSoundReverb` (9), `rSoundDirectionalCurveXml` (9), `uSoundSe` (9), `rPlanetEQ` (9), `rSoundPhysicalSe` (9), `rSoundSubMixer` (9), `rSoundRandom` (8), `rSoundSpeakerSetXml` (8), `uPlanet2SoundControl` (8), `uPlanet2SubMixer` (8), `rPlanetReverb` (8), `rSoundDirectionalSet` (7), `sSectionList::cNodeList` (7), `rSoundEQ` (6), `sSectionList::uSectionListUpdator` (6), `rSoundSequenceSe` (6), `rSoundEQ::cEQData` (5), `rSoundReverb::cSoundReverbData` (5), `uPlanet2SequenceSe` (5), `rPlanetReverb::cSoundReverbData` (5), `rSoundMotionSe::cSoundMotionSeData` (5), `rSoundSequenceSe::SequenceSe` (5), `rSoundDirectionalCurveXml::Curve` (4), `uPlanet2Se` (4), `rSoundPhysicalSe::RequestList` (4), `rSoundPhysicalSe::RequestPhysics` (4), `rSoundSourceADPCM` (3), `sPlanet2Sound::cSoundResource` (3), `uSoundSubMixer::SubMixer` (3), `rPlanetEQ::cEQData` (3), `rSoundPhysicalSe::RequestFix` (3), `rSoundSubMixer::Param` (3), `rSoundSourceMusic` (2), `rSoundSourceEnvironment` (2), `rSoundSourceSE` (2), `rSoundDirectionalCurveXml::Element` (2), `sSectionList::cSectionHeader` (2), `rPlanetReverb::cReverbParam` (2), `rSoundSeGenerator::BigBoxInfo` (2), `rSoundSequenceSe::SequenceSe::Command` (2), `rSoundSourceMusicInterMediate` (1), `rSoundSourceEnvironmentInterMediate` (1), `rSoundSourceSEInterMediate` (1), `sSectionList::cNode` (1)
 
 ## Singletons
 
@@ -107,6 +107,7 @@ From `rebuild\hooks.csv`:
 | `0x0057d670` | `sSound::queueSe` | 28 | 198 | high |
 | `0x008342a0` | `sPlanet2Sound::getLocalListenerPos` | 28 | 25 | high |
 | `0x007e4490` | `sGameManager::entrySound` | 24 | 180 | medium |
+| `0x00832ba0` | `sPlanet2Sound::scaleUnitSeVolume` | 19 | 211 | high |
 | `0x00834220` | `sPlanet2Sound::playUnitMenuSe` | 19 | 126 | high |
 | `0x00582520` | `rSoundStreamRequest::findRequest` | 18 | 120 | high |
 | `0x0057d740` | `sSound::queueStream` | 17 | 198 | high |
@@ -115,13 +116,12 @@ From `rebuild\hooks.csv`:
 | `0x00834a90` | `sPlanet2Sound::playSeAtByName` | 14 | 146 | high |
 | `0x00ff9ee0` | `netUpdateVoiceTargets` | 14 | 345 | medium |
 | `0x0082c9c0` | `sPlanet2Sound::setSubMixer` | 12 | 100 | high |
+| `0x00832ad0` | `sPlanet2Sound::setUnitSeGain` | 12 | 205 | high |
+| `0x0082c270` | `sPlanet2Sound::setUnitSePitch` | 10 | 82 | high |
 | `0x00834e00` | `sPlanet2Sound::playMaterialSe` | 10 | 47 | high |
 | `0x00f4c6b0` | `uPlanet2SequenceSe::uPlanet2SequenceSe` | 10 | 18 | high |
 | `0x00f51850` | `uSoundSequenceSe::setResource` | 10 | 58 | high |
 | `0x00fe8040` | `rSoundSeGenerator::getInfo` | 10 | 35 | high |
-| `0x006de2f0` | `rSoundSource::rSoundSource` | 9 | 222 | high |
-| `0x0082b2a0` | `sPlanet2Sound::setEqPreset` | 9 | 290 | high |
-| `0x00832f70` | `sPlanet2Sound::playMenuSeByName` | 9 | 138 | high |
 
 ## Biggest functions without a real name (start here)
 
@@ -129,24 +129,24 @@ From `rebuild\hooks.csv`:
 |---|---|---|---|---|
 | `0x00579ff0` | `FUN_00579ff0` | 3065 | 2 | all 2 callers are Sound |
 | `0x012230c0` | `FUN_012230c0` | 1780 | 1 | all 1 callers are Sound |
-| `0x0056f5e0` | `FUN_0056f5e0` | 1585 | 1 | all 1 callers are Sound |
-| `0x007e5050` | `FUN_007e5050` | 993 | 1 | job 02: all 1 callers are Sound |
 | `0x0056e250` | `FUN_0056e250` | 827 | 6 | all 6 callers are Sound |
 | `0x01222d90` | `FUN_01222d90` | 807 | 2 | all 2 callers are Sound |
 | `0x012237c0` | `FUN_012237c0` | 801 | 2 | all 2 callers are Sound |
-| `0x00576500` | `FUN_00576500` | 778 | 4 | job 02: all 4 callers are Sound |
 | `0x012228c0` | `FUN_012228c0` | 719 | 2 | all 2 callers are Sound |
-| `0x007db630` | `FUN_007db630` | 628 | 1 | job 02: all 1 callers are Sound |
 | `0x00570d30` | `FUN_00570d30` | 600 | 2 | all 2 callers are Sound |
 | `0x0056d570` | `FUN_0056d570` | 454 | 1 | all 1 callers are Sound |
 | `0x012e9dd0` | `FUN_012e9dd0` | 365 | 6 | all 2 callers are Sound |
-| `0x0082c080` | `FUN_0082c080` | 349 | 2 | all 2 callers are Sound |
-| `0x007f3760` | `FUN_007f3760` | 347 | 1 | job 02: all 1 callers are Sound |
 | `0x01223ce0` | `FUN_01223ce0` | 265 | 1 | all 1 callers are Sound |
 | `0x01222b90` | `FUN_01222b90` | 245 | 4 | all 4 callers are Sound |
 | `0x01223bf0` | `FUN_01223bf0` | 229 | 1 | all 1 callers are Sound |
 | `0x0086a540` | `FUN_0086a540` | 152 | 1 | job 02: all 1 callers are Sound |
 | `0x0086a5e0` | `FUN_0086a5e0` | 152 | 1 | job 02: all 1 callers are Sound |
+| `0x01223b50` | `FUN_01223b50` | 150 | 1 | all 1 callers are Sound |
+| `0x007e2750` | `FUN_007e2750` | 144 | 1 | job 02: all 1 callers are Sound |
+| `0x00570aa0` | `FUN_00570aa0` | 138 | 5 | all 5 callers are Sound |
+| `0x01222d00` | `FUN_01222d00` | 131 | 2 | all 1 callers are Sound |
+| `0x005710c0` | `FUN_005710c0` | 111 | 3 | all 3 callers are Sound |
+| `0x012e9d00` | `FUN_012e9d00` | 106 | 5 | all 2 callers are Sound |
 
 ## Open questions
 
@@ -157,5 +157,5 @@ From `rebuild\hooks.csv`:
 - (sound.md) Who starts the timed stream fade (0x00833D80 with +0x42ACC > 0), and what the 5 "kept" stream request slots at +0x41B54 are besides Area (+0x41B54) and the Sound Menu (+0x41B5C).
 - (sound.md) The `rSoundSourceADPCM` variant; what each of the 4 update passes does.
 - (sound.md) Whether `mIsSnowArea` (sGameManager +0x2EE) footstep variants matter for LP1 stages.
-- 82 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 76 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.

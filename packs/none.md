@@ -5,11 +5,11 @@ Full list: `none.csv`. Decompiles of these functions from the main Ghidra projec
 
 | | |
 |---|---|
-| Functions | 4166 (high 0, medium 0, low 0) |
-| With a real name | 2172 |
-| Code size | 1020.3 KB |
+| Functions | 4123 (high 0, medium 0, low 0) |
+| With a real name | 2178 |
+| Code size | 1013.3 KB |
 | Engine manual | (none yet) |
-| Our DLL touches | 36 functions (11 hooked) |
+| Our DLL touches | 35 functions (10 hooked) |
 
 ## Already hooked / called by our DLL
 
@@ -17,7 +17,6 @@ Full list: `none.csv`. Decompiles of these functions from the main Ghidra projec
 |---|---|---|---|
 | `0x007e7ea0` | `sInfoManager::isEpisodeClearedAllDifficulties` | calls | src/ui/ui_map.cpp |
 | `0x0099e480` | `cThinkActionTable::setPickCount` | calls | src/lp1/lp1_teng.cpp |
-| `0x009a8640` | `FUN_009a8640` | hooked | src/mods.cpp |
 | `0x009bb350` | `uCharacterBase::checkAbyss` | hooked | src/dev.cpp |
 | `0x009bbbd0` | `uCharacterBase::stepFadeOut` | calls | src/lp1/lp1_tough.cpp, src/lp1/mission.cpp |
 | `0x00f5a420` | `cCharParam::inViewRange` | hooked | src/lp1/lp1_difficulty.cpp, src/ui/ui_hud.cpp |
@@ -37,7 +36,7 @@ Full list: `none.csv`. Decompiles of these functions from the main Ghidra projec
 | `0x007e1750` | `sGameManager::evSetGravity` | calls | src/dev/construct.cpp |
 | `0x00871d90` | `sSlipDamageManager::MyDTI::newInstance` | calls | src/lp1/lp1_tengland.cpp |
 | `0x008794d0` | `areaEventSchedulerSet` | calls | src/lp1/lp1_demo.cpp |
-| `0x008c2000` | `uPlanetModel::MyDTI::newInstance` | calls | src/dev/construct_kit.cpp, src/lp1/lp1_crumble_live.cpp |
+| `0x008c2000` | `uPlanetModel::MyDTI::newInstance` | calls | src/dev/construct_kit.cpp, src/lp1/lp1_crumble_live.cpp, src/lp1/lp1_doors.cpp |
 | `0x008cd2a0` | `uCharacterBase::vfunc_116` | calls | src/lp1/lp1_vsmove.cpp |
 | `0x008dbf90` | `uControl::vfunc_06_update` | calls | src/ui/ui_obit.cpp |
 | `0x0099d0f0` | `uTeamAI::update` | calls | src/lp1/lp1_squad.cpp |
@@ -57,7 +56,6 @@ From `rebuild\hooks.csv`:
 - `0x009bb350` uCharacterBase::checkAbyss(floorAttr): __thiscall, 1 arg, RET 4, AL (dll/src/dev.cpp, patch): [Dev] Enabled=1 only: while dev fly is on, answers no for the flying character (no abyss / fall-insurance death); otherwise the original
 - `0x00f73f90` cInfoGame::scaleEnemyDamage: thiscall (int dmg, attacker) RET 8 (dll/src/lp1/lp1_difficulty.cpp, patch): LP1 stages: LP1's damage per level instead of LP2's. [LP1Test] DifficultyDamage (Vs9 2026-12-22)
 - `0x009b7a60` Akrid weak-spot damage ratio: thiscall (float) RET 4; only caller uCharacterBase::vfunc_151 (dll/src/mods.cpp, patch): WEAK SPOTS (Akrid). [Rules] WeakSpots (Mods1 2026-12-23)
-- `0x009a8640` unit update top: fastcall (unit), plain RET (dll/src/mods.cpp, patch): ENEMY SPEED: scales the unit's own time step +0x14. [Rules] EnemySpeed (Mods1 2026-12-23)
 
 ## Most-called named functions
 
@@ -68,14 +66,19 @@ From `rebuild\hooks.csv`:
 | `0x00436e00` | `PatInterface::pushStack` | 19 | 275 |  |
 | `0x004423a0` | `PatInterface::getItemAny` | 17 | 229 |  |
 | `0x00442910` | `PatInterface::readIdValueList` | 17 | 226 |  |
+| `0x007de870` | `sGameManager::getNicknameState` | 14 | 34 |  |
 | `0x00442510` | `PatInterface::readLong` | 8 | 83 |  |
+| `0x00443070` | `PatInterface::readLayerInfo` | 8 | 630 |  |
+| `0x00443c00` | `PatInterface::readMessageInfo` | 7 | 330 |  |
 | `0x00f6acb0` | `initFixedString128` | 7 | 77 |  |
 | `0x00402cb0` | `NetworkSessionManager::release` | 6 | 64 |  |
 | `0x00443460` | `PatInterface::readLayerUserInfo` | 6 | 327 |  |
 | `0x004435d0` | `PatInterface::readLayerPath` | 6 | 208 |  |
+| `0x004437d0` | `PatInterface::readCircleInfo` | 6 | 575 |  |
 | `0x007c34c0` | `mt_cacheLocalTime` | 6 | 99 |  |
 | `0x0041d440` | `NetworkRanking::clear` | 5 | 103 |  |
 | `0x00553370` | `isEqualGuid` | 5 | 100 |  |
+| `0x00555330` | `uMovie::PlayerThread::close` | 5 | 203 |  |
 | `0x008c4860` | `uPlanetModel::updateDirtyMaterials` | 5 | 82 |  |
 | `0x004426c0` | `PatInterface::getFo` | 4 | 546 |  |
 | `0x00443d70` | `PatInterface::readSenderInfo` | 4 | 248 |  |
@@ -84,15 +87,10 @@ From `rebuild\hooks.csv`:
 | `0x007974a0` | `mt_testAABBAABB` | 4 | 78 |  |
 | `0x007ca460` | `mt_xmlWriteEscaped` | 4 | 838 |  |
 | `0x0080f320` | `sInfoManager::checkTotalCountAward` | 4 | 106 |  |
-| `0x0080ff70` | `pushAwardNotice` | 4 | 118 |  |
 | `0x009e8680` | `rGlobalProperty::addS16` | 4 | 164 |  |
 | `0x009e8940` | `rGlobalProperty::addU16` | 4 | 164 |  |
 | `0x00f48190` | `sprMap::init` | 4 | 176 |  |
-| `0x00f5cd30` | `cCustomParts::getPartIndex` | 4 | 91 |  |
 | `0x00fe0390` | `rSceneBox2::CONTENTS_DATA_FIELD::dtorBody` | 4 | 117 |  |
-| `0x0041d3a0` | `NetworkRanking::dtorBody` | 3 | 116 |  |
-| `0x004424b0` | `PatInterface::getItemWord` | 3 | 85 |  |
-| `0x00442ef0` | `PatInterface::readTextChunk` | 3 | 174 |  |
 
 ## Biggest functions without a real name (start here)
 

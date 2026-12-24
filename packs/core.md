@@ -5,15 +5,15 @@ Full list: `core.csv`. Decompiles of these functions from the main Ghidra projec
 
 | | |
 |---|---|
-| Functions | 1002 (high 889, medium 5, low 108) |
-| With a real name | 905 |
-| Code size | 198.4 KB |
+| Functions | 1009 (high 894, medium 4, low 111) |
+| With a real name | 923 |
+| Code size | 200.1 KB |
 | Engine manual | `notes\engine\mt-core.md`, `notes\engine\resources.md` |
-| Our DLL touches | 28 functions (7 hooked) |
+| Our DLL touches | 29 functions (8 hooked) |
 
 ## Classes (58)
 
-`sPlanetMain` (100), `sArchiveManager` (61), `cResMan` (59), `MtObject` (32), `sMain` (29), `sUnit` (20), `cUnit` (19), `cResource` (18), `sArchiveManager::Loader` (17), `sPlanetBenchmark` (17), `uScheduler` (16), `sPlanetUnit` (16), `sCapture` (14), `MtFileStream` (14), `MtFile` (13), `MtMemoryStream` (13), `sApp` (12), `MtArray` (12), `MtVirtualAllocator` (12), `sBenchmark` (11), `MtClipboardStream` (10), `MtMemoryCachedStream` (10), `MtHeapAllocator` (9), `uGlobalScheduler` (9), `sApp::Item` (8), `rScheduler` (8), `sSyncPoint` (8), `sCaptureModel` (8), `cSystem` (7), `sToolBase` (7), `MtBlockAllocator` (7), `sDesktopTrace` (7), `cResItem` (7), `MtAllocator` (6), `uPlanetScheduler` (6), `MtFile::FileInfo` (5), `MtThread` (5), `MtFCurve` (5), `uCustomFrameScheduler` (5), `LpDefaultAllocator` (5), `MtDefaultAllocator` (4), `MtStream` (4), `MtRegistry` (3), `MtPerformance` (3), `cTinyRandom` (3), `sUnit::MoveLine` (2), `sBenchmark::BenchmarkInfo` (2), `sTool` (2), `sSyncPoint::syncPointElement` (2), `MtFCurve::Key` (2), `sDesktopTrace::uDesktopLogUnit` (2), `sPlanetTool` (2), `uCustomFrameScheduler::CustomParam` (2), `uSchedulerEdit` (1), `MtHeapArray` (1), `MtPerformanceCounter` (1), `MtPerformanceTimer` (1), `U32Class` (1)
+`sPlanetMain` (100), `sArchiveManager` (61), `cResMan` (60), `MtObject` (32), `sMain` (29), `sUnit` (20), `cUnit` (19), `cResource` (18), `sArchiveManager::Loader` (17), `sPlanetBenchmark` (17), `uScheduler` (16), `sPlanetUnit` (16), `sCapture` (14), `MtFileStream` (14), `MtFile` (13), `MtMemoryStream` (13), `sApp` (12), `sBenchmark` (12), `MtArray` (12), `MtVirtualAllocator` (12), `MtClipboardStream` (10), `MtMemoryCachedStream` (10), `MtHeapAllocator` (9), `sCaptureModel` (9), `uGlobalScheduler` (9), `sApp::Item` (8), `rScheduler` (8), `sSyncPoint` (8), `cSystem` (7), `sToolBase` (7), `MtBlockAllocator` (7), `sDesktopTrace` (7), `cResItem` (7), `MtAllocator` (6), `uPlanetScheduler` (6), `MtFile::FileInfo` (5), `MtThread` (5), `MtFCurve` (5), `uCustomFrameScheduler` (5), `LpDefaultAllocator` (5), `MtDefaultAllocator` (4), `MtStream` (4), `MtRegistry` (3), `MtPerformance` (3), `cTinyRandom` (3), `sUnit::MoveLine` (2), `sBenchmark::BenchmarkInfo` (2), `sTool` (2), `sSyncPoint::syncPointElement` (2), `MtFCurve::Key` (2), `sDesktopTrace::uDesktopLogUnit` (2), `sPlanetTool` (2), `uCustomFrameScheduler::CustomParam` (2), `uSchedulerEdit` (1), `MtHeapArray` (1), `MtPerformanceCounter` (1), `MtPerformanceTimer` (1), `U32Class` (1)
 
 ## Singletons
 
@@ -52,6 +52,7 @@ Full list: `core.csv`. Decompiles of these functions from the main Ghidra projec
 | `0x004a1520` | `sUnit::vfunc_08_moveLine` | calls | src/dev/devroom.cpp, src/mods.cpp |
 | `0x0084d900` | `sPlanetMain::decideLanguage` | hooked | src/language.cpp |
 | `0x0084dac0` | `sPlanetMain::init` | calls | src/language.cpp |
+| `0x008535e0` | `sPlanetMain::updateTrueDeltaTime` | hooked | src/fpssafe.cpp |
 | `0x00854280` | `sPlanetMain::applyStopFlags` | hooked | src/door/clock.cpp, src/ui/ui_ingame.cpp |
 | `0x004a1460` | `sUnit::vfunc_10_allLinesLatePass` | calls | src/door/clock.cpp |
 | `0x00551660` | `uScheduler::vfunc_12_kill` | calls | src/lp1/lp1_demo.cpp |
@@ -59,7 +60,7 @@ Full list: `core.csv`. Decompiles of these functions from the main Ghidra projec
 | `0x007b2ac0` | `MtHeapAllocator::vfunc_06_free` | hooked | src/dev/quarantine.cpp |
 | `0x00854720` | `sPlanetMain::vfunc_06_frame` | calls | src/door/clock.cpp |
 | `0x0084dfd0` | `FUN_0084dfd0` | calls | src/door/clock.cpp |
-| `0x00f74e40` | `cInfoGame::updateAttackTickets` | hooked | src/lp1/lp1_attackwin.cpp |
+| `0x00f74e40` | `cInfoGame::updateAttackTickets` | hooked | src/lp1/lp1_akai.cpp, src/lp1/lp1_attackwin.cpp |
 | `0x00f74ee0` | `cInfoGame::countAttackers` | calls | src/lp1/lp1_attackwin.cpp |
 | `0x00f84900` | `activateMainWindow` | calls | src/dev/bgcopy.cpp |
 
@@ -69,6 +70,7 @@ From `rebuild\hooks.csv`:
 - `0x0045bd50` sMain::vfunc_06 frame timer (thiscall, plain ret) (dll/src/door/clock.cpp, patch): door time (Clock 2026-11-06): before: mMaxFps 10000 while uncapped; after: mDeltaTime x scale, 0 on frozen frames, step counting; idle / release / warp safety
 - `0x00854280` sPlanetMain::applyStopFlags (fastcall ecx = sPlanetMain, plain ret) (dll/src/door/clock.cpp, patch): door time pause: after the game, every move line gets the stop bit (+8 bit 2) on frozen frames, put back to the stop levels after; runs uCtrlCamera / uPlanetCamera by hand with dt 0
 - `0x004a1380` sUnit::vfunc_06_moveAllLines (thiscall, plain ret) (dll/src/dev/spikewatch.cpp, patch): spike watch ([Dev] SpikeWatch, copies): times the unit move pass (lp2: unit moves); calls the original unchanged
+- `0x008535e0` sPlanetMain::updateTrueDeltaTime: void(this), RET (dll/src/fpssafe.cpp, chain): after it: sets our 12 per-call values for this frame ([General] FpsSafe)
 
 ## Most-called named functions
 
@@ -109,7 +111,6 @@ From `rebuild\hooks.csv`:
 
 | address | name | size | callers | evidence |
 |---|---|---|---|---|
-| `0x004a6e60` | `sToolBase::vfunc_08` | 4454 | 0 | class sToolBase (class rule) |
 | `0x0066c380` | `FUN_0066c380` | 407 | 1 | all 1 callers are MT core/Resources |
 | `0x0077ce50` | `FUN_0077ce50` | 392 | 0 | all 2 callees are MT core/Resources |
 | `0x007d5380` | `FUN_007d5380` | 347 | 1 | all 1 callers are MT core/Resources |
@@ -119,7 +120,6 @@ From `rebuild\hooks.csv`:
 | `0x008cfa60` | `uEventModel2::vfunc_27` | 182 | 0 | all 2 callees are MT core/Resources |
 | `0x0066c710` | `FUN_0066c710` | 114 | 1 | all 1 callers are MT core/Resources |
 | `0x007d0d30` | `FUN_007d0d30` | 113 | 1 | all 1 callers are MT core/Resources |
-| `0x0066c6a0` | `FUN_0066c6a0` | 103 | 2 | all 2 callers are MT core/Resources |
 | `0x00791480` | `FUN_00791480` | 79 | 1 | all 1 callers are MT core/Resources |
 | `0x0049d5d0` | `FUN_0049d5d0` | 77 | 1 | all 1 callers are MT core/Resources |
 | `0x0084dfd0` | `FUN_0084dfd0` | 71 | 1 | all 1 callers are MT core/Resources |
@@ -128,7 +128,9 @@ From `rebuild\hooks.csv`:
 | `0x0066c580` | `FUN_0066c580` | 64 | 1 | all 1 callers are MT core/Resources |
 | `0x0066c630` | `FUN_0066c630` | 62 | 1 | all 1 callers are MT core/Resources |
 | `0x0066c5c0` | `FUN_0066c5c0` | 61 | 1 | all 1 callers are MT core/Resources |
-| `0x00793040` | `FUN_00793040` | 56 | 4 | 2 known callers are MT core/Resources |
+| `0x0086a6e0` | `FUN_0086a6e0` | 55 | 1 | all 1 callers are MT core/Resources |
+| `0x0066c520` | `FUN_0066c520` | 48 | 1 | all 1 callers are MT core/Resources |
+| `0x0066c550` | `FUN_0066c550` | 48 | 1 | all 1 callers are MT core/Resources |
 
 ## Open questions
 
@@ -143,5 +145,5 @@ From `rebuild\hooks.csv`:
 - (resources.md) Seen when** aArea_1_08 is requested before the boot archives are loaded (a `direct` warp in aInit / aPowerOn / aLogo). The area's resources that normally come from those archives are then asked for as files: `detail\windows\aArea_1_08.tde`, `flash\common\Icon_PC.arc`, `tool\FSM\aArea_1_08\areafsm.arc`, `flash\cockpit\radermap\rader_map_1_07.arc`. None of them exist loose, not even in Steam's install.
 - (resources.md) In test copies our DLL never shows that box (`crash.cpp`, `[Dev] SilentFatal`). It writes the report + dump and `crash\last-fatal.txt`, then exits with 0x4C504601. See `notes\door.md` (Hush, 2026-11-08).
 - (resources.md) Rule for our own loads (Safety, 2026-11-26):** `__try` doesn't help here: the fatal is `exit(1)`, not an exception. Before every `getResource(..., 1)` of an `lpc\` file a converter writes, check the file on disk (`GetFileAttributesW(g_gameDir + "\nativePC\" + path + ext)`), including each texture a `.mod` lists (`<path>.tex`), and skip the feature with one LPC.log line when it's missing. Done in lp1_casings.cpp (Tough2), lp1_voice.cpp, lp1_fx.cpp, lp1_doorsfx / lp1_objsfx / lp1_doorlamps / lp1_crumble*, ui_music.cpp, and now lp1_squadlook.cpp (LP1 VS models `lpc\vs\vs08\vs08_full`, `lpc\vs\vs00\vs00_full`: a copy without lp1_vs08.py's output died at the s223 warp; now `lp1 squadlook: lpc\vs\vs08\vs08_full.mod MISSING (run work\lp1-port\lp1_vs08.py): LP2's vs00 look stays`). Loads driven by a converter's own table (lp1_doors.cpp `doors.txt`, lp1_odds.cpp `spin.txt`) only name models the same converter run wrote next to the table, so they don't check each one.
-- 108 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 111 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.

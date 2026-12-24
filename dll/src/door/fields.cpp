@@ -17,6 +17,7 @@ namespace ui { bool ThemeDoorGet(const char* name, double* v); bool ThemeDoorSet
 #include "../dev/bgcopy.h"   // Gate 2026-11-06: background copies (input.*)
 #include "../lp1/lp1_difficulty.h"  // Diff1 2026-12-09: lp1.diff* fields
 #include "../lp1/lp1_attackwin.h"  // AttackWin 2026-12-23: lp1.attack* fields
+#include "../lp1/lp1_enemylife.h"  // EnemyLife 2026-12-23: lp1.enemyLife* fields
 #include "../lp1/lp1_demo.h"        // Diff3 2026-12-22: lp1.demoSkip* (cut-scene skip keys, test input)
 #include "../lp1/lp1_hints.h"  // Hint 2026-11-24: lp1.hint*
 #include "../ui/ui.h"          // Hint 2026-11-24: ui.capturing
@@ -252,12 +253,21 @@ bool GetLp1AttackGranted(double* v) { *v = (double)Lp1AttackWinCount(1, -1); ret
 bool GetLp1AttackDenied(double* v) { *v = (double)Lp1AttackWinCount(2, -1); return true; }
 bool GetLp1AttackClosed(double* v) { *v = (double)Lp1AttackWinCount(3, -1); return true; }
 bool GetLp1AttackGranted1(double* v) { *v = (double)Lp1AttackWinCount(1, 1); return true; }
+bool GetLp1EnemyLifeOn(double* v) { *v = Lp1EnemyLifeOn(); return true; }
+bool SetLp1EnemyLifeOn(double v) { Lp1EnemyLifeSetOn(v != 0); return true; }
+bool GetLp1EnemyLifeUnits(double* v) { *v = (double)Lp1EnemyLifeUnits(); return true; }
 bool GetLp1DiffLevel(double* v) { return Lp1DifficultyDoorGet("level", v); }
 bool GetLp1DiffFactor(double* v) { return Lp1DifficultyDoorGet("factor", v); }
 bool GetLp1DiffScaled(double* v) { return Lp1DifficultyDoorGet("scaled", v); }
 bool GetFpsSafe(double* v) { return FpsSafeDoorGet("safe", v); }   // Turbo3 2026-12-23: fpssafe.cpp
 bool GetFpsFactor(double* v) { return FpsSafeDoorGet("factor", v); }
 bool GetFpsSites(double* v) { return FpsSafeDoorGet("sites", v); }
+bool GetAreaExitSafe(double* v) { return AreaExitDoorGet("safe", v); }   // Cine14 2026-12-23: areaexit.cpp
+bool GetAreaExits(double* v) { return AreaExitDoorGet("exits", v); }
+bool GetAreaExitStale(double* v) { return AreaExitDoorGet("stale", v); }
+bool GetAreaExitReused(double* v) { return AreaExitDoorGet("reused", v); }
+bool GetAreaExitPoison(double* v) { return AreaExitDoorGet("poison", v); }
+bool GetAreaExitPoisoned(double* v) { return AreaExitDoorGet("poisoned", v); }
 bool GetLp1DiffForced(double* v) { return Lp1DifficultyDoorGet("forced", v); }
 bool GetLp1DiffCalls(double* v) { return Lp1DifficultyDoorGet("calls", v); }
 bool GetLp1DiffEnemyCalls(double* v) { return Lp1DifficultyDoorGet("enemyCalls", v); }
@@ -267,6 +277,12 @@ bool GetLp1DemoSkipKeys(double* v) { *v = Lp1DemoSkipKeys(); return true; }
 bool SetLp1DemoSkipKeys(double v) { Lp1DemoSetSkipKeys((int)v); return true; }
 bool GetLp1DemoSkipTest(double* v) { *v = Lp1DemoSkipTest(); return true; }
 bool SetLp1DemoSkipTest(double v) { Lp1DemoSetSkipTest((int)v); return true; }
+bool GetLp1DemoShadowSoft(double* v) { *v = Lp1DemoShadowSoft(); return true; }
+bool SetLp1DemoShadowSoft(double v) { Lp1DemoSetShadowSoft(v != 0); return true; }
+bool GetLp1DemoShadowTwins(double* v) { *v = Lp1DemoShadowTwins(); return true; }
+bool GetLp1ShadowClean(double* v) { *v = Lp1ShadowClean(); return true; }
+bool SetLp1ShadowClean(double v) { Lp1SetShadowClean((int)v); return true; }
+bool GetLp1ShadowCleaned(double* v) { *v = Lp1ShadowCleaned(); return true; }
 bool GetLp1DemoSkips(double* v) { *v = Lp1DemoSkipCount(); return true; }
 bool GetLp1DiffAimLp1(double* v) { return Lp1DifficultyDoorGet("aimLp1", v); }
 bool GetLp1DiffAimTable(double* v) { return Lp1DifficultyDoorGet("aimTable", v); }
@@ -401,6 +417,12 @@ const Field kFields[] = {
     {"main.delta", "main", 0x68, T::F32, 0, 0, false, "main", "sMain::mDeltaTime (x mGlobalSpeed)"},
     {"main.trueDelta", "main", 0x14810, T::F32, 0, 0, false, "main", "sPlanetMain::mTrueDeltaTime"},
     {"fps.safe", nullptr, 0, T::Fn, 0, 1, true, "main", "[General] FpsSafe: the exe's fixed values per call follow the frame time (Turbo3 2026-12-23; this run only)", GetFpsSafe, FpsSafeDoorSet},
+    {"area.exitSafe", nullptr, 0, T::Fn, 0, 1, true, "main", "[General] AreaExitSafe: a deleted area scheduler leaves its owner's list, no call into freed memory (this run only)", GetAreaExitSafe, AreaExitDoorSet},
+    {"area.exits", nullptr, 0, T::Fn, 0, 0, false, "main", "areas left so far (global schedulers deleted)", GetAreaExits, NoSet},
+    {"area.exitStale", nullptr, 0, T::Fn, 0, 0, false, "main", "deleted area schedulers still in their owner's list when it goes (0 with AreaExitSafe, 6 per area without)", GetAreaExitStale, NoSet},
+    {"area.exitReused", nullptr, 0, T::Fn, 0, 0, false, "main", "of those: memory used again and saying alive, LP2 crashes there without AreaExitSafe", GetAreaExitReused, NoSet},
+    {"area.exitPoison", nullptr, 0, T::Fn, 0, 1, true, "main", "TEST: a deleted area scheduler's memory holds the crash's words until its owner is gone; without AreaExitSafe the next area change crashes", GetAreaExitPoison, AreaExitPoisonSet},
+    {"area.exitPoisoned", nullptr, 0, T::Fn, 0, 0, false, "main", "deleted schedulers poisoned so far", GetAreaExitPoisoned, NoSet},
     {"fps.factor", nullptr, 0, T::Fn, 0, 0, false, "main", "this frame's time / a 60 fps frame's time (1 while fps.safe is 0)", GetFpsFactor, NoSet},
     {"fps.sites", nullptr, 0, T::Fn, 0, 0, false, "main", "values patched by fpssafe.cpp", GetFpsSites, NoSet},
     // Clock 2026-11-06: door time control (change with `time ...`; these are read-only)
@@ -716,6 +738,8 @@ const Field kFields[] = {
     {"lp1.attackGranted1", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 stages: tickets granted, kind 1 (attribute 0x17F77)", GetLp1AttackGranted1, NoSet},
     {"lp1.attackDenied", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 stages: tickets refused, both kinds", GetLp1AttackDenied, NoSet},
     {"lp1.attackClosed", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 stages: refused because the window was in its pause (LP1 rule only)", GetLp1AttackClosed, NoSet},
+    {"lp1.enemyLifeLevel", nullptr, 0, T::Fn, 0, 1, true, "lp1", "LP1 stages: 1 = enemy life x LP1's factor per level (0.7 / 1 / 1.15 / 1.35 of LP2's Normal), 0 = LP2's factors; units made from now on (EnemyLife)", GetLp1EnemyLifeOn, SetLp1EnemyLifeOn},
+    {"lp1.enemyLifeUnits", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 stages: enemy units whose life got LP1's level factor, since the start", GetLp1EnemyLifeUnits, NoSet},
     {"lp1.diffLevel", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 level from LP2's difficulty (0 Easy .. 3 Extreme)", GetLp1DiffLevel, NoSet},
     {"lp1.diffSenseFactor", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 enemy sight / hearing reach factor at this level (0.8 / 1 / 2 / 2)", GetLp1DiffFactor, NoSet},
     {"lp1.diffSenseScaled", nullptr, 0, T::Fn, 0, 0, false, "lp1", "enemy sense ranges / angles scaled by LP1's level so far", GetLp1DiffScaled, NoSet},
@@ -727,6 +751,10 @@ const Field kFields[] = {
     {"lp1.diffAimLp1", nullptr, 0, T::Fn, 0, 0, false, "lp1", "1 = the aim tables hold LP1's per-level values (an LP1 stage is up)", GetLp1DiffAimLp1, NoSet},
     {"lp1.demoSkipKeys", nullptr, 0, T::Fn, 0, 1, true, "lp1", "cut-scene skip keys: 0 = LP1's Esc / pad Start (real LP1 skips on nothing else), 1 = also Enter / Space / pad B ([LP1Test] DemoSkipKeys)", GetLp1DemoSkipKeys, SetLp1DemoSkipKeys},
     {"lp1.demoSkipTest", nullptr, 0, T::Fn, 0, 31, true, "lp1", "test input: skip keys held while set (1 Esc, 2 Enter, 4 Space, 8 pad Start, 16 pad B; 0 = the real keys / pad, which need focus)", GetLp1DemoSkipTest, SetLp1DemoSkipTest},
+    {"lp1.demoShadowSoft", nullptr, 0, T::Fn, 0, 1, true, "lp1", "LP1 cut-scenes: 1 = the cast shadow also dims the soft light on people, as in LP1 ([LP1Test] DemoShadowSoft)", GetLp1DemoShadowSoft, SetLp1DemoShadowSoft},
+    {"lp1.demoShadowTwins", nullptr, 0, T::Fn, 0, 0, false, "lp1", "shaders with an LP1 shadow twin (negative: so many got none)", GetLp1DemoShadowTwins, NoSet},
+    {"lp1.shadowClean", nullptr, 0, T::Fn, 0, 1, true, "lp1", "shadow passes start from LP2's default state, so hair and fur keep their shadow in every frame ([LP1Test] ShadowClean; 0 = LP2)", GetLp1ShadowClean, SetLp1ShadowClean},
+    {"lp1.shadowCleaned", nullptr, 0, T::Fn, 0, 0, false, "lp1", "shadow passes that had another job's leftover state so far", GetLp1ShadowCleaned, NoSet},
     {"lp1.demoSkips", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 cut-scenes skipped so far (any way)", GetLp1DemoSkips, NoSet},
     {"lp1.diffAimTable", nullptr, 0, T::Fn, 0, 0, false, "lp1", "aim threshold now (rand & 15 above it = miss): LP1 Easy 4, Normal 8, Hard 12, Extreme 16", GetLp1DiffAimTable, NoSet},
     // Hint 2026-11-24: LP1's hint screens

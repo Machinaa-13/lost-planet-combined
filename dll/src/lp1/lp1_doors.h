@@ -16,7 +16,8 @@
 //           [LP1Test] VsGateClear=1 = the old clear at boarding (Hatch's reading; tables with clear=1).
 //   lift / sink / near: uOm8318 modes 0 / 2 and uOm8300's proximity door (other stages; not used in Missions 0/1).
 // Switches: LPC.ini [LP1Test] Doors=1 (default; 0 = none drawn, no push), DoorMirror=1 (uOm8317 flag mirror),
-// DoorPush=1 (the closed-door push-out).
+// DoorPush=1 (the closed-door push-out), DoorLit=1 (Doors1 2026-12-23: doors with a lit= model are drawn as lit units on
+// line 26 that move by their position; 0 = the grey uScr stand-ins and flipbooks).
 // Hook: registered as an Lp1StageHook from Lp1DoorsInstall (called from Lp1MissionInstall).
 #pragma once
 #include <string>
@@ -34,3 +35,5 @@ bool Lp1DoorCommandNow(int n, const std::string& what, std::string* result, std:
 bool Lp1DoorIsOpen(int n);
 // door "mission board" (test): ask LP2 to put you into the nearest VS the way its AI boards partners
 bool Lp1DoorBoardNow(std::string* result, std::string* why);                                 // current state of door n of the loaded stage
+std::string Lp1DoorStatesText();                  // CoopSync 2026-12-23: "n:0|1,..." (the host's doors for its guests)
+int Lp1DoorFollowHost(const std::string& states);  // CoopSync 2026-12-23: a guest opens what the host opened; returns how many

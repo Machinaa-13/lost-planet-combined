@@ -5,8 +5,8 @@ briefing room and cave cut-scenes d11x00 / d70000:
 2. Door frames, doors: glowing white. s700_BM_HQ-01 is an "_HQ" base map (picture in alpha); lp1_demo_scenery bakes it.
 3. The stools (omc700) white-cyan: no mask in LP1 = no reflection; LP2 mirrored its cube. lp1_demo FLAT_MM_FILL.
 Checks: the converted data, then d11x00 paused at f916 (stool, door frame) and f1040 (cave) against LP1's own frames.
-4. Until LP1's cast shadow is in: people LP1 shades are dimmed in their cut (lp1_demo SHADE_UNTIL_BLOOM): f1221 Luka's face
-   was blown out white (224, LP1 140).
+4. People LP1 shades are not blown out: f1221 Luka's face (was 224, LP1 140); since 2026-12-23 by the shadow on the soft light
+   (DLL, [LP1Test] DemoShadowSoft), before that by fitted halves.
 5. The glow (Chris: "the other cutscene has no glow"), on s223: d70000's lantern lights the wall (LP1DEMO_POINT_LIGHT) and has
    its red halo (LP1DEMO_HOT_BLOOM), and d22x00's cockpit has LP1's brightness, which needs both LP1's bloom
    (LP1DEMO_BLOOM) and LP1's exposure (lp1_demo_look.json: lum 2.222, no fitted "pre" curve).

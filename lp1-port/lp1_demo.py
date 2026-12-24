@@ -352,31 +352,8 @@ LIGHT_ATTR = os.environ.get("LP1DEMO_LIGHT_ATTR", "1") == "1"
 # if a balance-aware path ever draws them). The Green Eye's matte look is AK_CUBE's (f712: 59.6 -> 62.2 mean).
 # LP1DEMO_ATTR2_K=0.5 = Cine11's halving.
 ATTR2_K = float(os.environ.get("LP1DEMO_ATTR2_K", "1.0"))
-# LP1'S SHADE ON PEOPLE BY CUT (Room1 2026-12-22, lead: "until the bloom step"; the bloom is in since, and with it these
-# halves give LP1's own values): people our lights hit about twice as hard as LP1's in a cut. NOT the cast shadow (Cine9 2026-12-23: with
-# LP1's shadows in, 1.0 is still too bright: d70000 f3028 mean 98 against LP1 75, halved 72; d11x00 f1483 166 / 106 / 149). Cause open;
-# at full light they are blown out white (d11x00 f1221 Luka: face 224, LP1 140; d70000 f2307, f4859, f6116).
-# (demo, light): [(first, last frame of the cut, factor)], on the light's colour. 
-# LP1DEMO_SHADE_UNTIL_BLOOM=0 = off.
-SHADE_UNTIL_BLOOM = {
-    # Luka 1171-1706 (two cuts), Yuri 114-195
-    ("d11x00", "hm_front_Light"): [(114, 195, 0.6), (1171, 1706, 0.5)],
-    ("d11x00", "hm_bakc_Light"): [(114, 195, 0.6)],
-    ("d11x00", "hm_sabu_Light"): [(114, 195, 0.6)],
-    ("d11x00", "yuri_G3_Light"): [(114, 195, 0.6), (1171, 1437, 0.5)],
-    # everybody 2263-2446, Wayne 2447-2644 / 5426-5915 / 6066-6373, Yuri 2983-3232 / 4810-5115
-    ("d70000", "hm_mainLight"): [(2263, 2446, 0.5), (2703, 2982, 0.6), (2983, 3232, 0.5)],
-    ("d70000", "hm_backLight"): [(2703, 2982, 0.6), (2983, 3232, 0.5)],
-    ("d70000", "hm_subLight"): [(2703, 2982, 0.6), (2983, 3232, 0.5)],
-    ("d70000", "yuri_mainLight"): [(2263, 2446, 0.5), (2983, 3232, 0.5), (4810, 5115, 0.5)],
-    ("d70000", "byon_mainLight"): [(2263, 2548, 0.5), (2703, 2982, 0.6), (6066, 6373, 0.5)],
-    ("d70000", "byon_backLight"): [(2263, 2446, 0.5), (2447, 2548, 0.6), (2549, 2644, 0.5), (2703, 2982, 0.6), (2983, 3232, 0.5), (5426, 5915, 0.5), (6066, 6373, 0.5)],
-    ("d70000", "byon_subLight"): [(2263, 2548, 0.5), (5426, 5915, 0.5), (6066, 6373, 0.5)],
-    ("d70000", "subLight"): [(2263, 2548, 0.5)],
-    ("d70000", "PointLight"): [(2263, 2446, 0.4), (2447, 2548, 0.5), (2549, 2644, 0.4), (2703, 2982, 0.5), (2983, 3232, 0.6)],   # the lantern on Yuri and the bed
-}
-if os.environ.get("LP1DEMO_SHADE_UNTIL_BLOOM", "1") != "1":
-    SHADE_UNTIL_BLOOM = {}
+# (Room1's fitted halves of the people's lights by cut, 2026-12-22 .. 12-23, are gone: the cause was LP2's shadow leaving out the
+# soft light, now the DLL's [LP1Test] DemoShadowSoft; rendering.md "LP1's cast shadows in the cut-scenes".)
 # End12 2026-12-22 (d22x06 f421, the opening: ours near black where LP1 shows the VS squad half faded in): LP1 blends its
 # black image-plane fades on the displayed picture, LP2 draws the plane into the scene before the tone curve, so a
 # fade at alpha a leaves (1 - a)^2.2 of the picture instead of 1 - a (measured d22x06 410-445: ours / full = 0.04, 0.21,
@@ -414,6 +391,11 @@ LM_SCALE_TOL = 0.03
 # LP1DEMO_SCENERY_LM= (empty) = off.
 SCENERY_LM = set(filter(None, os.environ.get("LP1DEMO_SCENERY_LM", "d22x06").split(",")))
 SCENERY_LM_UNIT = float(os.environ.get("LP1DEMO_SCENERY_LM_UNIT", "1.0"))
+# Room1 2026-12-23 (d22x00 f3119, the hall's ceiling lamps without LP1's star glows): the stage bake is 8-bit and clips LP1's
+# light at 1 (x 1.2). s222's lamp material 64 (Light222) has gXfLightMapScale 10: its light peaks at 13.1, all others of the
+# hall at 1.8. LP1's star filter takes what is above the demo's mStarThreshold (4.0), so these demos keep LP1's own light for
+# materials that peak above it. {demo: peak}; LP1DEMO_HOT_LM= (empty) = off.
+HOT_LM = {x.split("=")[0]: float(x.split("=")[1]) for x in os.environ.get("LP1DEMO_HOT_LM", "d22x00=4.0").split(",") if x}
 # d70000's sky dome (0.84 / 0.37 / 0.41): LP1's bloom lifts it back to a bright blue; ours has no such bloom yet, so scaled
 # it was dark grey (f3394, f3578). Left at 1 until the bloom is LP1's.
 LM_SCALE_SKIP = set(filter(None, os.environ.get("LP1DEMO_LM_SCALE_SKIP", "s131_8").split(",")))
@@ -1126,10 +1108,14 @@ def scaled_lightmaps(mod, scale):
     return m.encode()
 
 
-def demo_lightmaps(src, path, mod, rel, out_dir, files):
+_hot_done = {}   # HOT_LM: (out folder, set) -> the set's model or None
+
+
+def demo_lightmaps(src, path, mod, rel, out_dir, files, hot=None):
     """Cine9 2026-12-22 (SCENERY_LM): the LP2 scenery MOD with a lightmap per material baked by LP1's own formula,
     LM.rgb * LM.a * range * gXfLightMapScale (+0x50) * lerp(1, _OM, +0x6C), as files of this demo. Highlights above 1 go
-    into the material's scale (headroom)."""
+    into the material's scale (headroom). hot (HOT_LM): only the materials whose light peaks above it, with all of their
+    peak as headroom; None is returned when the set has none."""
     import lp1_mod, lp1_tex, stage_mod
     ttex, tmod = mtlib.lp1_type_id("rTexture"), mtlib.lp1_type_id("rModel")
     ents = src.arc.entries
@@ -1159,10 +1145,16 @@ def demo_lightmaps(src, path, mod, rel, out_dir, files):
             conv = lambda t: lp1_tex.convert(tex1[t.lower()], t)[0]
             occ = stage_mod.decode_grey(conv(om)) if om else None
             raw, k = conv(lm), stage_mod.lp1_tex_scale(tex1[lm.lower()]) * sc[0]
-            hr = min(4.0, max(1.0, stage_mod._lm_peak(raw, k, occ, bl)))
+            hr = max(1.0, stage_mod._lm_peak(raw, k, occ, bl))
+            if hot is not None and hr <= hot:
+                done[key] = None
+                continue
+            hr = hr if hot is not None else min(4.0, hr)
             t = "%sscr\\%s_%s" % (rel, lm.split("\\")[-1][:24], hashlib.md5(repr(key).encode()).hexdigest()[:4])
             files[os.path.join(out_dir, "scr", t.split("\\")[-1] + ".tex")] = stage_mod.bake_lightmap(raw, k / hr, occ, bl)
             done[key] = (t, hr)
+        if done[key] is None:
+            continue
         t, hr = done[key]
         if t not in m.textures:
             m.textures.append(t)
@@ -1170,6 +1162,12 @@ def demo_lightmaps(src, path, mod, rel, out_dir, files):
         for c in range(3):
             w[20 + c] = struct.unpack("<I", struct.pack("<f", hr * SCENERY_LM_UNIT * sc[c] / (sc[0] or 1.0)))[0]
         n += 1
+    if hot is not None:
+        if not n:
+            return None
+        print("    %s: %d material(s) with LP1's light above %.1f, peak %.1f" % (path.split("\\")[-1], n, hot, max(v[1] for v in done.values() if v)))
+        m.tex_raw = None
+        return m.encode()
     m.tex_raw = None
     print("    %s: %d materials, %d lightmaps by LP1's formula (occlusion, own scale)" % (path.split("\\")[-1], n, len(done)))
     return m.encode()
@@ -1432,6 +1430,13 @@ def build(name, models_done):
                 if vp not in files:
                     files[vp] = demo_lightmaps(src, path, moddata, rel, out_dir, files)
                 moddata = files[vp]
+            elif name in HOT_LM and "sky" not in path.lower():   # Room1 2026-12-23
+                if (out_dir, path) not in _hot_done:
+                    _hot_done[out_dir, path] = demo_lightmaps(src, path, moddata, rel, out_dir, files, HOT_LM[name])
+                hm = _hot_done[out_dir, path]
+                if hm:
+                    mrel = rel + "scr" + B + path.split(B)[-1]
+                    files[os.path.join(out_dir, "scr", path.split(B)[-1] + ".mod")] = moddata = hm
             if BLEND_MARKS:                            # Room1 2026-12-23
                 bm = blended_marks(moddata)
                 if bm:
@@ -1940,9 +1945,7 @@ def build(name, models_done):
             # (hm_bakc_Light as the key, half the face black) instead of from the front as in LP1.
             vals = b"".join(struct.pack("<4f", -a, -b, -c, d) for a, b, c, d in s.values(j))
         elif t == 7 and oc == "uPointLight" and nm == "mColor":   # Room1 2026-12-22 (POINT_LIGHT)
-            cuts = SHADE_UNTIL_BLOOM.get((name, s.name(s.recs[j][1])), ())   # its keys sit on the cuts
-            vals = b"".join(struct.pack("<4f", *([c * POINT_LIGHT_K * next((x for f0, f1, x in cuts if f0 <= f & 0xFFFFFF <= f1), 1.0)
-                                                  for c in v[:3]] + [LIGHT_ALPHA])) for v, f in zip(s.values(j), s.keys(j) or [0]))
+            vals = b"".join(struct.pack("<4f", *([c * POINT_LIGHT_K for c in v[:3]] + [LIGHT_ALPHA])) for v in s.values(j))
         elif t == 7 and oc in ("uInfiniteLight", "uHemiSphereLight") and nm in ("mColor", "mRevColor"):
             vals = b"".join(struct.pack("<4f", a * LIGHT_SCALE, b * LIGHT_SCALE, c * LIGHT_SCALE, LIGHT_ALPHA)
                             for a, b, c, d in s.values(j))
@@ -1961,18 +1964,6 @@ def build(name, models_done):
                     elif at_ & 2:
                         k = ATTR2_K   # End11 2026-12-22 (was 0.5, see ATTR2_K)
                     out.append(struct.pack("<4f", a * LIGHT_SCALE * k, b * LIGHT_SCALE * k, c * LIGHT_SCALE * k, LIGHT_ALPHA))
-                cuts = SHADE_UNTIL_BLOOM.get((name, s.name(obj)))
-                if cuts and keys:                      # Room1 2026-12-22: the cut's first and next frame get a key
-                    ks = {x & 0xFFFFFF: (x & 0xFF000000, struct.unpack("<4f", o)) for x, o in zip(s.keys(j), out)}
-                    for f in [f for f0, f1, _ in cuts for f in (f0, f1 + 1) if f not in ks and f < s.frames]:
-                        nx = min((x for x in ks if x > f), default=None)
-                        assert nx is None or not ks[nx][0], "SHADE_UNTIL_BLOOM: %s %d inside an interpolated stretch" % (s.name(obj), f)
-                        ks[f] = (0, ks[max(x for x in ks if x < f)][1])
-                    fs = sorted(ks)
-                    fac = [next((x for f0, f1, x in cuts if f0 <= f <= f1), 1.0) for f in fs]
-                    out = [struct.pack("<4f", *([c * x for c in ks[f][1][:3]] + [ks[f][1][3]])) for f, x in zip(fs, fac)]
-                    kind = (kind & 0xFFFF) | (len(fs) << 16)
-                    keys = struct.pack("<%dI" % len(fs), *[f | ks[f][0] for f in fs])
                 vals = b"".join(out)
         elif t == 8 and oc == "uInfiniteLight" and nm == "mDiffuseFactor" and LIGHT_ATTR:   # Cine11 2026-12-04
             av, af = s.field(s.recs[j][1], "mAttr")

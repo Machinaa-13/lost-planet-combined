@@ -5,15 +5,15 @@ Full list: `effects.csv`. Decompiles of these functions from the main Ghidra pro
 
 | | |
 |---|---|
-| Functions | 1207 (high 1094, medium 76, low 37) |
-| With a real name | 1066 |
-| Code size | 1028.5 KB |
+| Functions | 1214 (high 1123, medium 59, low 32) |
+| With a real name | 1129 |
+| Code size | 1035.7 KB |
 | Engine manual | `notes\engine\effects.md` |
 | Our DLL touches | 19 functions (8 hooked) |
 
 ## Classes (47)
 
-`uEffect` (453), `uEffect2D` (121), `uPlanetEffectVFR` (55), `sPlanetEffectVFR` (38), `uSimpleEffect` (35), `sEffect` (34), `rEffectStrip` (25), `uBaseEffect` (23), `rEffectList` (18), `uPlanetEffectVFRWeather` (17), `rEffect2D` (12), `uSampleBoidEffect` (12), `uEffectEmitter` (11), `uPlanetEffect2D` (11), `uPlanetEffectLaserSight` (11), `rEffectTessellation` (10), `uProjectionEffect` (10), `uPlanetEffectDoubleParentLine` (10), `uPlanetEffectTentacle` (9), `rEffectProvider` (8), `rEffectAnim` (7), `sPlanetEffectVFR::ImpactAreaFactor` (7), `cEfcMotSync` (7), `sPlanetEffectVFR::ImpactAreaCollection` (6), `uPlanetEffectEmitter` (5), `uPlanetEffectField` (5), `uPlanetEffectVFRWaterSurf` (5), `uPlanetSimpleEffect` (5), `uShellEffectLinear` (5), `rEffectProvider::EffectParam` (5), `rEffectProvider::EffectSet` (5), `rEffectProvider::INFO_EFFECT` (5), `uPlanetEffectFreezeCrush` (4), `uPlanetEffectUGenRandParent` (4), `rEffectProvider::EffectList` (4), `rEffectProvider::INFO_E2D` (4), `rEffectProvider::E2DGroup` (4), `uPlanetEffectVFRWeatherWaterSurfCol` (3), `rEffectProvider::E2DMaterial` (3), `rEffectProvider::INFO_PROV` (3), `cFSMCharacterBase::EffectSetParameter` (3), `cFSMCharacterBase::EffectSetResParameter` (3), `cEfcMotSync::SyncManageFactor` (2), `rEffectProvider::EffectMotSyncParam` (2), `rEffectProvider::EffectLODParam` (2), `cFSMCharacterBase::EffectSynchroSetParameter` (2), `rEffectProvider::INFO_BASE` (1)
+`uEffect` (477), `uEffect2D` (123), `uPlanetEffectVFR` (55), `sPlanetEffectVFR` (39), `uSimpleEffect` (35), `sEffect` (34), `rEffectStrip` (26), `uBaseEffect` (23), `rEffectList` (18), `uPlanetEffectVFRWeather` (18), `rEffect2D` (12), `uSampleBoidEffect` (12), `uEffectEmitter` (11), `uPlanetEffect2D` (11), `uPlanetEffectLaserSight` (11), `rEffectTessellation` (10), `uProjectionEffect` (10), `uPlanetEffectDoubleParentLine` (10), `uPlanetEffectTentacle` (9), `rEffectProvider` (8), `rEffectAnim` (7), `sPlanetEffectVFR::ImpactAreaFactor` (7), `cEfcMotSync` (7), `sPlanetEffectVFR::ImpactAreaCollection` (6), `uPlanetEffectEmitter` (5), `uPlanetEffectField` (5), `uPlanetEffectVFRWaterSurf` (5), `uPlanetSimpleEffect` (5), `uShellEffectLinear` (5), `rEffectProvider::EffectParam` (5), `rEffectProvider::EffectSet` (5), `rEffectProvider::INFO_EFFECT` (5), `uPlanetEffectFreezeCrush` (4), `uPlanetEffectUGenRandParent` (4), `rEffectProvider::EffectList` (4), `rEffectProvider::INFO_E2D` (4), `rEffectProvider::E2DGroup` (4), `uPlanetEffectVFRWeatherWaterSurfCol` (3), `rEffectProvider::E2DMaterial` (3), `rEffectProvider::INFO_PROV` (3), `cFSMCharacterBase::EffectSetParameter` (3), `cFSMCharacterBase::EffectSetResParameter` (3), `cEfcMotSync::SyncManageFactor` (2), `rEffectProvider::EffectMotSyncParam` (2), `rEffectProvider::EffectLODParam` (2), `cFSMCharacterBase::EffectSynchroSetParameter` (2), `rEffectProvider::INFO_BASE` (1)
 
 ## Singletons
 
@@ -40,7 +40,7 @@ Full list: `effects.csv`. Decompiles of these functions from the main Ghidra pro
 | `0x0067fa10` | `rEffectList::getDTI` | calls | src/dev/construct_fx.cpp, src/lp1/lp1_akrid.cpp, src/lp1/lp1_audit.cpp, src/lp1/lp1_break.cpp, src/lp1/lp1_crumble.cpp, src/lp1/lp1_datapost.cpp, src/lp1/lp1_demo.cpp, src/lp1/lp1_doorlamps.cpp, src/lp1/lp1_fx.cpp |
 | `0x00756080` | `rEffectAnim::getDTI` | calls | src/lp1/lp1_audit.cpp, src/lp1/lp1_crumble.cpp, src/lp1/lp1_datapost.cpp, src/lp1/lp1_demo.cpp, src/lp1/lp1_doorlamps.cpp, src/lp1/lp1_fx.cpp |
 | `0x00843120` | `sPlanetEffectVFR::lightLineA` | calls | src/dev/construct_fx.cpp |
-| `0x00ddfce0` | `uPlanetEffectVFR::vfunc_32` | calls | src/dev/tracer.cpp |
+| `0x00ddfce0` | `uPlanetEffectVFR::vfunc_32_newChildEffect` | calls | src/dev/tracer.cpp |
 | `0x009d2af0` | `uCharacterBase::hitEffect` | hooked | src/lp1/lp1_unitsfx.cpp |
 | `0x009c6cb0` | `uCharacterBase::updateWaterEffects` | calls | src/lp1/lp1_fxtwin.cpp |
 | `0x0086dcc0` | `sSceneBox2::effectColorAt` | hooked | src/lp1/lp1_zonecolor.cpp |
@@ -67,52 +67,52 @@ From `rebuild\hooks.csv`:
 | `0x009c61a0` | `uCharacterBase::requestGroundEffect` | 33 | 268 | medium |
 | `0x005aca10` | `uEffect::evalCurveFloat` | 32 | 51 | high |
 | `0x005f7610` | `uEffect::setPrimTexture` | 32 | 550 | high |
+| `0x00661570` | `retireListElement` | 30 | 108 | medium |
 | `0x005ac8c0` | `uEffect::fadeWeight` | 27 | 267 | high |
 | `0x005e9c60` | `uEffect::moveParticle` | 27 | 408 | high |
+| `0x0065d350` | `uEffect::applyViewConeFade` | 27 | 200 | high |
 | `0x009d2e90` | `uCharacterBase::jointGroundEffect` | 27 | 319 | medium |
 | `0x005acd90` | `uEffect::lerpAnimFrame` | 25 | 450 | high |
+| `0x005ed260` | `uEffect::tickFade` | 25 | 73 | high |
 | `0x0076e670` | `curveEvalColor` | 25 | 3278 | medium |
 | `0x00843c40` | `sPlanetEffect::requestProviderEffect` | 24 | 5316 | high |
 | `0x005a39b0` | `uEffect::axisFromIndex` | 22 | 297 | high |
+| `0x005a81f0` | `uEffect::lockMatrixToAxis` | 22 | 1032 | high |
 | `0x005aca50` | `uEffect::evalCurveColor` | 21 | 51 | high |
 | `0x005acbd0` | `uEffect::stepPatternFrame` | 20 | 217 | high |
 | `0x0054f730` | `sPlanetEffectVFR::getInstance` | 19 | 6 | high |
 | `0x005a8860` | `uEffect::randomColor` | 17 | 576 | high |
 | `0x00ddfa80` | `uPlanetEffectVFR::uPlanetEffectVFR` | 17 | 246 | high |
-| `0x005aca90` | `uEffect::curveVec3` | 15 | 55 | high |
-| `0x005afee0` | `uEffect::rotateToSlot` | 15 | 119 | high |
-| `0x005aec10` | `uEffect::lerpParticleVec` | 14 | 199 | high |
-| `0x005aece0` | `uEffect::lerpParticleDraw` | 14 | 674 | high |
 
 ## Biggest functions without a real name (start here)
 
 | address | name | size | callers | evidence |
 |---|---|---|---|---|
-| `0x0075b930` | `FUN_0075b930` | 9200 | 5 | 4 known callers are Effects |
 | `0x005d85e0` | `FUN_005d85e0` | 8476 | 24 | all 24 callers are Effects |
 | `0x005d6aa0` | `FUN_005d6aa0` | 6965 | 19 | all 19 callers are Effects |
-| `0x00663060` | `FUN_00663060` | 3671 | 4 | 3 of 4 callers are Effects |
-| `0x008431d0` | `sPlanetEffectVFR::vfunc_06` | 2656 | 0 | class sPlanetEffectVFR (class rule) |
 | `0x005c0ee0` | `FUN_005c0ee0` | 2498 | 3 | all 3 callers are Effects |
-| `0x005d6270` | `FUN_005d6270` | 2065 | 2 | all 2 callers are Effects |
-| `0x005d53d0` | `FUN_005d53d0` | 1921 | 2 | all 2 callers are Effects |
-| `0x005d5b60` | `FUN_005d5b60` | 1807 | 2 | all 2 callers are Effects |
-| `0x00de1f80` | `uPlanetEffectVFRWeather::vfunc_15` | 1730 | 0 | class uPlanetEffectVFRWeather (class rule) |
-| `0x00dde170` | `uPlanetEffectVFR::vfunc_07` | 1087 | 2 | class uPlanetEffectVFR (class rule) |
-| `0x005a81f0` | `FUN_005a81f0` | 1032 | 22 | all 22 callers are Effects |
-| `0x005d4910` | `FUN_005d4910` | 1024 | 2 | all 2 callers are Effects |
-| `0x005d41d0` | `FUN_005d41d0` | 960 | 2 | all 2 callers are Effects |
-| `0x005d45a0` | `FUN_005d45a0` | 871 | 2 | all 2 callers are Effects |
-| `0x00ddbad0` | `uPlanetEffectVFR::vfunc_57` | 867 | 0 | class uPlanetEffectVFR (class rule) |
-| `0x00ddb060` | `uPlanetEffectVFR::vfunc_15` | 826 | 1 | class uPlanetEffectVFR (class rule) |
-| `0x005e9e20` | `FUN_005e9e20` | 824 | 4 | all 4 callers are Effects |
 | `0x005dba00` | `FUN_005dba00` | 794 | 3 | all 3 callers are Effects |
-| `0x00ddde50` | `uPlanetEffectVFR::vfunc_06` | 786 | 7 | class uPlanetEffectVFR (class rule) |
+| `0x005ee840` | `uEffect::vfunc_49` | 581 | 0 | class uEffect (class rule) |
+| `0x00ddb960` | `FUN_00ddb960` | 358 | 1 | all 1 callers are Effects |
+| `0x005db370` | `FUN_005db370` | 337 | 2 | all 2 callers are Effects |
+| `0x008c6c50` | `FUN_008c6c50` | 299 | 1 | all 1 callers are Effects |
+| `0x006877a0` | `FUN_006877a0` | 281 | 5 | all 5 callers are Effects |
+| `0x005cd330` | `FUN_005cd330` | 274 | 18 | all 18 callers are Effects |
+| `0x005af1a0` | `FUN_005af1a0` | 271 | 2 | all 2 callers are Effects |
+| `0x005af0a0` | `FUN_005af0a0` | 256 | 2 | all 2 callers are Effects |
+| `0x005db270` | `FUN_005db270` | 245 | 2 | all 2 callers are Effects |
+| `0x00687910` | `FUN_00687910` | 200 | 5 | all 5 callers are Effects |
+| `0x005e5880` | `FUN_005e5880` | 194 | 18 | all 18 callers are Effects |
+| `0x00ddc1d0` | `FUN_00ddc1d0` | 164 | 1 | all 1 callers are Effects |
+| `0x005ae220` | `FUN_005ae220` | 140 | 27 | all 27 callers are Effects |
+| `0x00e62be0` | `FUN_00e62be0` | 137 | 0 | all 2 callees are Effects |
+| `0x004acf20` | `FUN_004acf20` | 134 | 2 | all 1 callers are Effects |
+| `0x00ddf9f0` | `FUN_00ddf9f0` | 132 | 2 | all 2 callers are Effects |
 
 ## Open questions
 
 - (effects.md) Effect lifetimes at high frame rate (not checked; frame-rate audit candidate).
 - (effects.md) The 46 element types by name; EFL format not decoded by us.
 - (effects.md) An LP1 → EFL converter or a second small runtime (estimated 60–220 h in the rewrite sizing).
-- 37 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
+- 32 functions here are only `low` confidence (call-graph guesses): check them before relying on the system.
 - Names you find: `work\function-map\NAMES.md` (add_names.py); they reach LPC.sym and Ghidra via `work\ghidra-sync\sync.ps1`.
