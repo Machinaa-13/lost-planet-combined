@@ -33,6 +33,7 @@
 #include <cstring>
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSettle after our frame work
 #include "../teng_supplier.h"  // Supplier 2026-11-26: T-ENG SUPPLIER rule, mid-game changes
+#include "../mods.h"   // Mods1 2026-12-23
 #include "construct.h"  // Forge1 2026-12-08
 #include "construct_profile.h"  // Forge9m 2026-12-22
 
@@ -1007,6 +1008,7 @@ void __fastcall hkAreaMove(BYTE* self, void* edx) {
     { DK_SCOPE("ours: Lp1InteriorFrame"); Lp1InteriorFrame(); }  // Lumen3 2026-11-06: LP1 filter inside interiors (src\lp1\lp1_interior.cpp), [LP1Look] InteriorFilter=1
     { DK_SCOPE("ours: Lp1SnowMoundFrame"); Lp1SnowMoundFrame(); }  // Cache 2026-11-02: snow-coloured dig mounds in LP1 stages (src\lp1_snowmound.cpp), [LP1Test] SnowMounds=1
     { DK_SCOPE("ours: CustomGameThread"); CustomGameThread(); }  // Tailor 2026-11-02: loadout screen commits + LP2 save request (ui\ui_custom.cpp)
+    { DK_SCOPE("ours: ModsFrame"); ModsFrame(); }  // Mods1 2026-12-23: gameplay modifiers (src\mods.cpp)
     { DK_SCOPE("ours: TengSupplierFrame"); TengSupplierFrame(); }  // Supplier 2026-11-26: [Rules] TEngSupplier changed mid-game (src\teng_supplier.cpp)
     { DK_SCOPE("ours: IngameGameThread"); IngameGameThread(); }  // Atrium 2026-11-02: in-game pause menu: pause/unpause, restarts, quit, stats (ui\ui_ingame.cpp)
     { DK_SCOPE("ours: MusicGameThread"); MusicGameThread(); }   // Chorus 2026-11-02: menu music (ui\ui_music.cpp)

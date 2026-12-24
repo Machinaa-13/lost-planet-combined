@@ -21,9 +21,9 @@ TAGS = ("lp1", "render", "look", "slow")
 NIGHTLY_ONLY = True
 XFAIL = None
 
-ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
-sys.path.insert(0, os.path.join(ROOT, "work", "lp1-port"))
-FIT = os.path.join(ROOT, "work", "lp1-port", "lp1_look_fit.json")
+PORT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "lp1-port"))   # this tree's
+sys.path.insert(0, PORT)   # (it read the main checkout's fit, so a branch's own values were never tested; Doors1 2026-12-23)
+FIT = os.path.join(PORT, "lp1_look_fit.json")
 # per view, game vs the fit's offline prediction: LP1's snow / blizzard effects differ from one moment to the next
 # (s104 a01 / a06 swing 15-25 % between runs), so the per-view check is a share, the zone means are the strict part
 PV_REL, PV_ABS, PV_SHARE = 0.12, 6.0, 0.85
@@ -31,7 +31,13 @@ PV_REL, PV_ABS, PV_SHARE = 0.12, 6.0, 0.85
 
 def shoot(s, I, ref):
     out = {}
-    for v, r in sorted(ref.items()):
+    at = None
+    # Doors1 2026-12-23: our player stands where LP1's stood in the reference picture ("player"): both games switch scenery
+    # effects by the distance to the game camera and keep the weather around it (notes\\lp1-look.md, last section)
+    for v, r in sorted(ref.items(), key=lambda x: (str(x[1].get("player")), x[0])):
+        if r.get("player") and r["player"] != at:
+            at = r["player"]
+            s.ok("freecam", "off"); s.teleport(*at, settle=5.0); s.ok("freecam", "on")
         s.ok("freecam", "pose", *[round(x) for x in r["pose"][:6]], r["pose"][6] if len(r["pose"]) > 6 else 50)
         s.sleep(2.5)
         f = s.shot()
@@ -71,6 +77,8 @@ def run(s):
         # Look9 2026-12-23: a stage on LP1's own exposure rule (lp1_look_exp.txt) no longer runs the fitted curve, so the fit's
         # predictions don't describe it. It is held against real LP1 instead: every view, each zone's mean, the same 8 %.
         own = bool(stt.get("lp1_exposure"))
+        s.call("cheat", "god", "on"); s.call("cheat", "notarget", "on")   # the player walks through the stage now
+        s.cleanups.append(lambda: (s.call("cheat", "god", "off"), s.call("cheat", "notarget", "off")))
         s.ok("freecam", "on")
         full = shoot(s, I, ref)
         zone = {}

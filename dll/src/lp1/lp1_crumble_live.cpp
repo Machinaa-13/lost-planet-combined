@@ -34,8 +34,11 @@
 //       body pushed x 120.53 (variant 4 only the odd ones); then as variant 4. Groups on: (i & 3) != 0, 2..122.
 //     variant 0 0x008A6900 (door 9): radius 3 m round C; push = (joint - C) x 30.5203 NOT normalised; the radius grows
 //       200 per frame to 1500 (later bodies pushed normalised x 25.53), at timer 200 it is 30 m and the rest get
-//       a body with angular velocity (C - unit pos) x 0.0025 (LP1 0x00660DB0 = motion slot 0x54 = LP2 slot 0x44)
-//       and no push. Groups as variant 1.
+//       a body with LINEAR velocity (C - unit pos) x 0.0025 towards C (LP1 0x00660DB0 = sHavok::setBodyLinearVelocity
+//       = LP1 motion slot 0x54 = LP2 slot 0x40, LP2's wrapper 0x00808670) and no push. Groups as variant 1. Doorpush
+//       2026-12-23: Break1 had this as an ANGULAR velocity (LP2 slot 0x44). LP1's recording of door 9 (work\scratch\
+//       doorpush\lp1_late2.py): late pieces drift towards C at ~85 cm/s (cos 0.65); ours with 0x44 48 cm/s any way
+//       (cos 0.05), with 0x40 95 cm/s (cos 0.98). Havok is in metres: 0.0025 x 363 cm = 0.91 m/s.
 //     variant 2 0x008A84C0 (doors 7 / 8 / 10): bones i % 8 == 0 (8..120) only, pushed x 30.53 from C, no radius; timer
 //       100, effect 0xCC under 95. Groups on: those 15.
 //     variant 3 (door 3): removed at once (lp1_crumble.cpp, no host).
@@ -54,6 +57,7 @@
 #include "lp1_crumble.h"
 #include "lp1_demo.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -118,7 +122,12 @@ struct Host {
     int n = 0, kind = 0;             // kind 0 = uOm863f, 1 = uOm8604 (variant below), 2 = uOm8637 (Crumble5), 3 = uOm8653 (Break1)
     int variant = 4;                 // Break1: uOm8604's LP1 break variant (0 / 1 / 2 / 4)
     bool fxWant = false, fxDone = false;   // Break1: LP1 effect 0xCC (om860403) due (line thread) / spawned (game thread)
-    int spins = 0;                   // Break1: variant 0's late bodies given LP1's angular velocity
+    int spins = 0;                   // Break1: variant 0's late bodies given LP1's velocity (Doorpush: linear, slot 0x40)
+    // Doorpush 2026-12-23: variant 0's late pieces measured 0.4 s after their body is made (door `mission crumble`)
+    double lateT0[kMaxBones] = {};
+    float lateP0[kMaxBones][3] = {}, lateQ0[kMaxBones][4] = {};
+    float lateSpeed[kMaxBones] = {}, lateCos[kMaxBones] = {}, lateTurn[kMaxBones] = {};   // horizontal cm/s, cos(drift, C - pos), deg/s
+    int nLate = 0;                   // (plain arrays: Host is assigned inside __try functions)
     bool haveHit = false, haveDir = false, blast = false;   // Break1: the breaking hit (uOm8653's push)
     float hitDir[3] = {};
     float u0[7] = {}, b0[7] = {};    // Break1: uOm8653: the unit's and the body's first pose (pos + quaternion)
@@ -145,6 +154,7 @@ SRWLOCK g_lock = SRWLOCK_INIT;      // the hosts: game thread + the move line's 
 void* g_vt[kVtSlots];
 bool g_vtReady = false;
 int g_on = -1, g_line = 26;
+int g_lateSlot = 0x40;              // Doorpush: motion slot for variant 0's late pieces (0x40 linear = LP1; [LP1Test] CrumbleLateSlot=68 = Break1's spin)
 std::string g_stage;
 double g_now = 0;
 int g_made = 0, g_removed = 0;
@@ -168,6 +178,7 @@ void ReadIni() {
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_on = GetPrivateProfileIntW(L"LP1Test", L"CrumbleLive", 1, ini.c_str());
     g_line = GetPrivateProfileIntW(L"LP1Test", L"CrumbleLiveLine", 26, ini.c_str());
+    g_lateSlot = GetPrivateProfileIntW(L"LP1Test", L"CrumbleLateSlot", 0x40, ini.c_str()) == 0x44 ? 0x44 : 0x40;
 }
 
 bool FileThere(const std::string& rel, const wchar_t* ext) {
@@ -325,13 +336,17 @@ void RemoveBody(void** body) {
     *body = nullptr;
 }
 
-// Break1 2026-12-09: LP1 0x00660DB0 (variant 0's late pieces): body's motion vtable slot 0x54 in LP1's Havok = slot
-// 0x44 in LP2's (LP1's push 0x00660ED0 calls 0x68, LP2's 0x00808880 0x58; LP2's 0x00808670 calls 0x40 the same way),
-// vector unscaled. LP2 has no wrapper for 0x44, so this is 0x00808670's body with that slot: sHavok's lock (+4) when
-// +0x1C or 0x018DE3A5, +0x6911 = 1, hkpEntity::activate 0x01066AD0 (fastcall body), the call on body +0xE0.
+// Break1 2026-12-09 / Doorpush 2026-12-23: LP1 0x00660DB0 (variant 0's late pieces) = sHavok::setBodyLinearVelocity:
+// motion vtable slot 0x54 in LP1's Havok. sHavok's three one-vector setters sit in the same order in both exes:
+// LP1 0x00660D20 / 0x00660DB0 / 0x00660E40 call 0x58 / 0x54 / 0x5C, LP2 0x008085C0 / 0x00808670 / 0x00808720 call
+// 0x44 / 0x40 / 0x4C (angular velocity / LINEAR velocity / impulse; LP2's motion vtable has one slot more after the
+// angular setter), so LP1 0x54 = LP2 0x40, not 0x44 as Break1 took it from the +0x10 shift of the push (LP1 0x68,
+// LP2 0x58). LP1's recording agrees (lp1_late2.py: late pieces drift towards C). Vector unscaled (m/s in both).
+// Same body as 0x00808670 with the slot as a parameter: sHavok's lock (+4) when +0x1C or 0x018DE3A5, +0x6911 = 1,
+// hkpEntity::activate 0x01066AD0 (fastcall body), the call on body +0xE0.
 constexpr uintptr_t kActivate = 0x01066AD0;
-constexpr int kAngVelSlot = 0x44;
-bool SpinBody(void* body, const float v[3]) {
+constexpr int kLinVelSlot = 0x40, kAngVelSlot = 0x44;
+bool SetBodyVelocity(void* body, const float v[3], int slot) {
     u8* hk = (u8*)Hk();
     if (!hk || !body) return false;
     __declspec(align(16)) float vv[4] = {v[0], v[1], v[2], 0};
@@ -345,15 +360,31 @@ bool SpinBody(void* body, const float v[3]) {
         *(hk + 0x6911) = 1;
         ((void(__fastcall*)(void*))kActivate)(body);
         u8* motion = (u8*)body + 0xE0;
-        void* fn = (*(void***)motion)[kAngVelSlot / 4];
+        void* fn = (*(void***)motion)[slot / 4];
         ((void(__fastcall*)(void*, void*, const float*))fn)(motion, nullptr, vv);
         *(hk + 0x6911) = 0;
         if (lock) LeaveCriticalSection((LPCRITICAL_SECTION)(hk + 4));
         ok = true;
-    } __except (Lp2LockFault(GetExceptionCode(), lp2snapSpin, "lp1_crumble_live.cpp:SpinBody")) {
+    } __except (Lp2LockFault(GetExceptionCode(), lp2snapSpin, "lp1_crumble_live.cpp:SetBodyVelocity")) {
         __try { *(hk + 0x6911) = 0; if (lock) LeaveCriticalSection((LPCRITICAL_SECTION)(hk + 4)); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     }
     return ok;
+}
+
+// Doorpush 2026-12-23: one late piece of variant 0, 0.4 s after its body was made: horizontal speed, the drift's
+// cosine with (C - unit pos), turn rate (LP1 door 9: median 85 cm/s, cos 0.65, 26 deg/s)
+void LateSample(Host& h, int i, const float p[4], const float q[4]) {
+    double dt = g_now - h.lateT0[i];
+    h.lateT0[i] = -1;
+    float dx = p[0] - h.lateP0[i][0], dz = p[2] - h.lateP0[i][2];
+    float hx = h.centre[0] - h.pos[0], hz = h.centre[2] - h.pos[2];
+    float hl = sqrtf(dx * dx + dz * dz), cl = sqrtf(hx * hx + hz * hz);
+    float dot = fabsf(q[0] * h.lateQ0[i][0] + q[1] * h.lateQ0[i][1] + q[2] * h.lateQ0[i][2] + q[3] * h.lateQ0[i][3]);
+    float turn = 2.f * acosf(dot > 1.f ? 1.f : dot) * 57.29578f;
+    if (h.nLate >= kMaxBones) return;
+    h.lateSpeed[h.nLate] = (float)(hl / dt);
+    h.lateCos[h.nLate] = hl > 1e-3f && cl > 1e-3f ? (dx * hx + dz * hz) / (hl * cl) : 0.f;
+    h.lateTurn[h.nLate++] = (float)(turn / dt);
 }
 
 // ---------------------------------------------------------------- joints (uModel +0x250 count, +0x254 array 0x90 each, +0x258 bone ID -> index)
@@ -618,17 +649,20 @@ void Step(Host& h) {
                 if (!j || !JointPos(j, jp) || !within(jp, h.radius)) continue;
                 if (v != 0) { Piece(h, i, 90.53f, h.centre); continue; }
                 if (h.timer > 200.f) { Piece(h, i, 25.53f, h.centre); continue; }
-                // variant 0 at / after timer 200: a body, no push, LP1's angular velocity (C - unit pos) x 0.0025
+                // variant 0 at / after timer 200: a body, no push, LP1's linear velocity (C - unit pos) x 0.0025
                 void* b = MakeBody(h, i, jp);
                 if (!b) { h.failed++; continue; }
                 h.bodies[i] = b; h.nBodies++; memcpy(h.start[i], jp, 12);
                 float w[3] = {(h.centre[0] - h.pos[0]) * 0.0025f, (h.centre[1] - h.pos[1]) * 0.0025f, (h.centre[2] - h.pos[2]) * 0.0025f};
-                if (SpinBody(b, w)) h.spins++;
+                if (SetBodyVelocity(b, w, g_lateSlot)) h.spins++;
+                float p0[4], q0[4];
+                if (ReadBody(b, p0, q0)) { h.lateT0[i] = g_now; memcpy(h.lateP0[i], p0, 12); memcpy(h.lateQ0[i], q0, 16); }
             } else {
                 float p[4], q[4];
                 u8* j = Joint(h.unit, i);
                 if (j && ReadBody(h.bodies[i], p, q)) {
                     WriteJoint(j, p, q);
+                    if (h.lateT0[i] > 0 && g_now - h.lateT0[i] >= 0.4) LateSample(h, i, p, q);
                     float d = sqrtf((p[0] - h.start[i][0]) * (p[0] - h.start[i][0]) + (p[1] - h.start[i][1]) * (p[1] - h.start[i][1]) +
                                     (p[2] - h.start[i][2]) * (p[2] - h.start[i][2]));
                     if (d > h.spread) h.spread = d;
@@ -857,7 +891,7 @@ void Lp1CrumbleLiveInstall() {
     done = true;
     ReadIni();
     Lp1MissionAddHook(&kHook);
-    Log("lp1 crumble live: [LP1Test] CrumbleLive=%d (LP1's break pieces in LP2's Havok), line %d", g_on, g_line);
+    Log("lp1 crumble live: [LP1Test] CrumbleLive=%d (LP1's break pieces in LP2's Havok), line %d, CrumbleLateSlot=0x%X", g_on, g_line, g_lateSlot);
 }
 
 void Lp1CrumbleLiveJson(Json& j) {
@@ -882,6 +916,13 @@ void Lp1CrumbleLiveJson(Json& j) {
         e["t"] = g_now - h.t0; e["frames"] = h.frames; e["bodies"] = h.nBodies; e["pushes"] = h.pushes; e["failed"] = h.failed;
         e["dt"] = h.dt; e["spread_cm"] = h.spread; e["finished"] = h.finished;
         if (h.kind == 1) { e["variant"] = h.variant; e["spins"] = h.spins; e["fx_cc"] = h.fxDone; }
+        if (h.kind == 1 && h.variant == 0) {   // Doorpush: the late pieces' motion (medians)
+            auto med = [&h](const float* a) { if (!h.nLate) return 0.0; std::vector<float> v(a, a + h.nLate); std::sort(v.begin(), v.end()); return (double)v[v.size() / 2]; };
+            Json lt = Json::Object();
+            lt["slot"] = g_lateSlot; lt["n"] = h.nLate;
+            lt["speed_cm_s"] = med(h.lateSpeed); lt["cos_to_c"] = med(h.lateCos); lt["turn_deg_s"] = med(h.lateTurn);
+            e["late"] = lt;
+        }
         Json pcs = Json::Array();
         if (!h.finished && h.unit)
             for (int id = 0; id < kMaxBones; id++) {
