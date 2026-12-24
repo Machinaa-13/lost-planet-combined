@@ -1,8 +1,9 @@
 """Hive2 2026-11-24 (parity s223-OB01 / OB02, WP-K): s223's doors as LP1 (lp1-missions.md "Doors and the hive, as LP1
 (Hive2)"): the uOm8317 doors light LP1's lamp effects while LP2's port sets their synchro bits (om831700 / om831701,
-src/lp1/lp1_doorlamps.cpp), and the end gate uOm8318 rises (flipbook, lp1_iris.py frames) instead of vanishing.
+src/lp1/lp1_doorlamps.cpp), and the end gate uOm8318 rises instead of vanishing (Doors1 2026-12-23: a lit unit that moves;
+with [LP1Test] DoorLit=0 Hive2's flipbook, lp1_iris.py frames).
 The gate's flow (boarding, 13/8, the clear) is End0's; this only fires it with the door command."""
-NAME = "s223: LP1 door lamps on the uOm8317 doors, the end gate rises (flipbook)"
+NAME = "s223: LP1 door lamps on the uOm8317 doors, the end gate rises"
 TAGS = ("lp1", "mission", "s223")
 XFAIL = None
 
@@ -34,8 +35,9 @@ def run(s):
     s.ok("mission", "door", str(n), "fire")
     o = s.wait_event("lp1_log", since=seq, timeout=4, text="*door %d open*" % n)
     s.check("gate opens 1.5 s after the trigger (LP1)", o.get("ok"))
-    top = s.wait_event("lp1_log", since=seq, timeout=4, text="*door %d (uOm8318) shows frame 17 of 18 (open)*" % n)
-    s.check("gate flipbook reaches the top frame (rises 5 m)", top.get("ok"))
+    top = s.wait_event("lp1_log", since=seq, timeout=4,
+                       text=("*door %d (uOm8318) is all the way open*" if gate[0].get("lit") else "*door %d (uOm8318) shows frame 17 of 18 (open)*") % n)
+    s.check("gate reaches the top (rises 5 m)", top.get("ok"), lit=gate[0].get("lit"))
     if o.get("ok") and top.get("ok"):
         s.number("rise_s", top["event"]["t"] - o["event"]["t"], " s (LP1 0.55)")
     d1 = [d for d in s.ok("mission", "doors").get("doors", []) if d.get("n") == n]
