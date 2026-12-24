@@ -23,6 +23,7 @@ Idempotent; re-running rewrites the same outputs. The texture .tex files themsel
 import argparse, hashlib, json, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_mod
 
 SRC1 = os.path.join(mtlib.ROOT, "source-files", "LP1")
@@ -32,10 +33,8 @@ GAME_LPC = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc")
 
 def write(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "wb") as f:
+    with lpcio.open(path, "wb") as f:
         f.write(data)
-    os.replace(tmp, path)
 
 
 # ------------------------------------------------------------------ neutral textures (LP2 TEX v0x87)

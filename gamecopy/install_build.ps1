@@ -24,24 +24,49 @@ if (Test-Path $claimFile) {
 if ($live.Count -and -not $Running) {
     throw "game\$Copy is running (pid $($live[0].ProcessId)): someone is using it. Pick a copy nobody runs, or pass -Running if it is your own."
 }
-try { Copy-Item "$Build\dinput8.dll" "$g\dinput8.dll" -ErrorAction Stop; $how = "copied" }
-catch {
-    $n = 1; while (Test-Path "$g\dinput8.dll.old$n") { $n++ }
-    Rename-Item "$g\dinput8.dll" "dinput8.dll.old$n"
-    Copy-Item "$Build\dinput8.dll" "$g\dinput8.dll"
-    Add-Content "$g\LPC.installed" "dinput8.dll.old$n" -Encoding ascii
-    $how = "previous one in use, renamed to dinput8.dll.old$n"
+# Turbo3 2026-12-24: never write into the file that is there. It can be one file with game\LP2's (a hard link): the plain
+# Copy-Item here put Squad7's test build into Chris's game through LP2f\dinput8.dll. The new file is written next to it,
+# the old NAME is moved away (that works for a loaded DLL too, and never touches the other names) and the new one takes its place.
+function SharedWith([string]$File) {
+    $me = (Resolve-Path $File).Path
+    @(fsutil hardlink list $me 2>$null | Where-Object { $_ -and -not $me.EndsWith($_, [StringComparison]::OrdinalIgnoreCase) })
 }
-if (Test-Path "$Build\LPC.sym") { Copy-Item "$Build\LPC.sym" "$g\LPC.sym" -ErrorAction SilentlyContinue }
-# Smooth 2026-11-06: LPC.types used to be a hard link into game\LP2 in every copy (make_second_instance.ps1 didn't list it), so
-# this Copy-Item wrote through into Chris's file: drop the copy's name first (deleting a link never touches the other names)
-if ($Copy -ne 'LP2' -and (Test-Path "$Build\LPC.types") -and (Test-Path "$g\LPC.types")) { Remove-Item "$g\LPC.types" -Force -ErrorAction SilentlyContinue }  # Smooth 2026-11-06
-if (Test-Path "$Build\LPC.types") { Copy-Item "$Build\LPC.types" "$g\LPC.types" -ErrorAction SilentlyContinue }  # Probe 2026-11-06
-foreach ($m in Get-ChildItem "$Build\lpc_*.dll" -ErrorAction SilentlyContinue) { Copy-Item $m.FullName (Join-Path $g $m.Name) -ErrorAction SilentlyContinue }
+function Put([string]$Src, [string]$Name, [string]$Aside) {   # "" or the name the old file, still in use, has now
+    $dst = Join-Path $g $Name
+    Copy-Item $Src "$dst.new" -Force -ErrorAction Stop
+    if ((Get-Item "$dst.new").Length -ne (Get-Item $Src).Length) { Remove-Item "$dst.new" -Force; throw "$dst.new is not whole: $Name left as it was" }
+    if (-not (Test-Path $dst)) { Move-Item "$dst.new" $dst -ErrorAction Stop; return "" }
+    $other = @(SharedWith $dst)
+    if ($other.Count) {
+        $chris = @($other | Where-Object { $_ -match '\\game\\LP2\\' }).Count
+        Write-Host ("NOTE: game\$Copy\$Name was the same file as " + ($other[0..2] -join ', ') + $(if ($other.Count -gt 3) { ", ... ($($other.Count) in all)" }) +
+            $(if ($chris -and $Copy -ne 'LP2') { ": CHRIS'S GAME. Not written through; this copy has its own file now. Tell the lead how the link got there." }
+              else { ": not written through, this one has its own file now." }))
+    }
+    Rename-Item $dst $Aside -ErrorAction Stop
+    try { Move-Item "$dst.new" $dst -ErrorAction Stop }
+    catch { Rename-Item (Join-Path $g $Aside) $Name; Remove-Item "$dst.new" -Force -ErrorAction SilentlyContinue; throw }
+    try { Remove-Item (Join-Path $g $Aside) -Force -ErrorAction Stop; return "" } catch { return $Aside }
+}
+function PutOther([string]$Src, [string]$Name) {   # the files beside the DLL: a failure is said, the install goes on
+    try {
+        $n = 0; while (Test-Path (Join-Path $g "$Name.swap$n")) { Remove-Item (Join-Path $g "$Name.swap$n") -Force -ErrorAction SilentlyContinue; $n++ }
+        [void](Put $Src $Name "$Name.swap$n")
+    } catch { Write-Host "WARN: $Name not installed: $($_.Exception.Message)" }
+}
+$n = 1; while (Test-Path "$g\dinput8.dll.old$n") { $n++ }
+$inUse = Put "$Build\dinput8.dll" "dinput8.dll" "dinput8.dll.old$n"
+if ($inUse) {
+    Add-Content "$g\LPC.installed" $inUse -Encoding ascii
+    $how = "previous one in use, renamed to $inUse"
+} else { $how = "swapped in" }
+if (Test-Path "$Build\LPC.sym") { PutOther "$Build\LPC.sym" "LPC.sym" }
+if (Test-Path "$Build\LPC.types") { PutOther "$Build\LPC.types" "LPC.types" }  # Probe 2026-11-06
+foreach ($m in Get-ChildItem "$Build\lpc_*.dll" -ErrorAction SilentlyContinue) { PutOther $m.FullName $m.Name }
 # Tracer 2026-11-29: our PDBs next to the DLLs, so door `who` / `quarantine sweep` / watch --stack name our own frames and
 # globals (dev\tracer.cpp loads them from the game folder, never from the build folder: a PDB held open there would
 # make the next build fail). The module's PDB has a per-build name (mod\lpc_game_HHMMSS.pdb): the newest one.
-if (Test-Path "$Build\dinput8.pdb") { Copy-Item "$Build\dinput8.pdb" "$g\dinput8.pdb" -ErrorAction SilentlyContinue }
+if (Test-Path "$Build\dinput8.pdb") { PutOther "$Build\dinput8.pdb" "dinput8.pdb" }
 $modPdb = Get-ChildItem "$Build\mod\lpc_game_*.pdb" -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
-if ($modPdb) { Copy-Item $modPdb.FullName (Join-Path $g $modPdb.Name) -ErrorAction SilentlyContinue }
+if ($modPdb) { PutOther $modPdb.FullName $modPdb.Name }
 "installed $Build into game\$Copy ($how)"

@@ -24,6 +24,7 @@ import argparse, json, os, struct, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio  # noqa: E402
 import mtlib  # noqa: E402
 
 GAME_LPC = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc")
@@ -253,9 +254,8 @@ def main():
         return
     p = os.path.join(a.out, "lp1_events.json")
     os.makedirs(a.out, exist_ok=True)
-    with open(p + ".tmp", "wb") as f:
+    with lpcio.open(p, "wb") as f:
         f.write(json.dumps(j, indent=0).encode("utf-8"))
-    os.replace(p + ".tmp", p)
     print("wrote", p)
 
 

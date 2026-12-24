@@ -120,8 +120,10 @@ class Ini:
                       if not (s < i < e and re.match(r"^\s*%s\s*=" % re.escape(key), l, re.I))]
 
     def save(self, path=None):
-        with open(path or self.path, "wb") as f:
+        p = path or self.path
+        with open(p + ".new", "wb") as f:      # a new file, swapped in: never through a hard link
             f.write(("\r\n".join(self.lines) + "\r\n").encode("latin-1"))
+        os.replace(p + ".new", p)
 
 
 def _match(rules, sect, key):

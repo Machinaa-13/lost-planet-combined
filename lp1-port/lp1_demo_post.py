@@ -35,15 +35,17 @@ Lines (a line holds from its frame; lerp 1 = toward the next line of its kind, L
   fb <index> <frame> <lerp> <on> start width cx cy alpha reset
   hz <frame> <lerp> <on> noiseTexScale hazeScale dirx diry dirz speed moveScale   (uHazeFilter, d22x00's film weave)
   vn <frame> <lerp> <on> r g b a texScale bias easeX easeY depthCenter dirx diry dirz speed moveScale   (d22x01)
-  gl <frame> <lerp> 1 star threshold offset rgb scale inclination bloom threshold offset rgb scale   (LP1's uToneMapFilter
+  gl <frame> <lerp> 1 star threshold offset rgb scale inclination bloom threshold offset rgb scale starSat   (LP1's uToneMapFilter
       glare, Room1 2026-12-23: the star filter and the soft bloom, drawn by src\\lp1\\lp1_glare.cpp before our grade;
-      star / bloom = 1 where LP1 has it on and GLARE below uses it)
+      star / bloom = 1 where LP1 has it on and GLARE below uses it;
+      starSat = mStarHSV's saturation shift, d70000 0.168)
   lcg <frame> <lerp> inBlack rgb inWhite rgb gamma rgb outBlack rgb outWhite rgb   (LP1 units; only in a demo with a
       pass before its level correct: the DLL then draws the level correct at Present, in LP1's order)
 """
 import argparse, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_demo, lp1_demo_fog
 
 B = "\\"
@@ -73,11 +75,17 @@ FIELDS = {
 # The bloom only where LP1's makes the picture more like LP1's; elsewhere our cut-scenes are as bright as LP1's without it, and
 # LP2's bloom stays (d22x00 f6451 corridor floor 80 with it, LP1 65; d22x02 f126 monitor green 226, LP1 133: so not in d22x02).
 # Spans are LP1's own keys: the hall (f1041-5666) and its lamps again from f6559.
-GLARE = {"d22x00": ("star", "bloom")}
-BLOOM_SPANS = {"d22x00": ((1041, 5667), (6559, 1 << 30))}
+GLARE = {"d22x00": ("star", "bloom"), "d70000": ("star", "bloom")}
+# d70000 (Room1 2026-12-24): the lantern room only (f0-2032, LP1's own star key): red bars and an orange rim round the glass as in LP1;
+# and the cup on the table (f5056-5115, one shot: distance to LP1 f5086 27.7 -> 19.6). Farther from LP1 in the other shots.
+BLOOM_SPANS = {"d22x00": ((1041, 5667), (6559, 1 << 30)), "d70000": ((0, 2033), (5056, 5116))}
+# LP1 keys the star on in f3528-3571 too (Gale at the open capsule, threshold 1.2). Our sky is brighter than LP1's there and passes the threshold:
+# thin white crosses beside his coat and a yellow capsule, both not in LP1's f3549 / f3564. Off until the sky is LP1's.
+STAR_OFF = {"d70000": ((3528, 3572),)}
 GLARE_FIELDS = [("EnableStar", 0), ("mStarThreshold", 0.0), ("mStarOffset", 1.0), ("mStarColor", (1.0, 1.0, 1.0, 1.0)),
                 ("StarScale", 1.0), ("StarInclination", 0.0), ("EnableBloom", 0), ("mBloomThreshold", 0.0),
-                ("mBloomOffset", 1.0), ("mBloomColor", (1.0, 1.0, 1.0, 1.0)), ("BloomScale", 1.0)]
+                ("mBloomOffset", 1.0), ("mBloomColor", (1.0, 1.0, 1.0, 1.0)), ("BloomScale", 1.0),
+                ("mEnableStarHSV", 0), ("mStarHSV", (0.0, 0.0, 0.0, 0.0))]
 INDEXED = {"rb", "fb"}            # a demo may have several (d22x01: two feedback blurs)
 DEFAULT_PRIO = {"rb": 4100}       # d22x00's RadialBlur_efc keys no mPriority (the other demos' radial blurs: 4100 / 16)
 VEC = {"mAngle": 3, "mScale": 3, "mCenter": 2, "mDirection": 3, "mColor": 4, "mEaseCurve": 2}
@@ -96,9 +104,13 @@ def glare_keys(name, s, i):
         g = {n: v.get(n, d) for n, d in GLARE_FIELDS}
         if not any(a <= f < b for a, b in BLOOM_SPANS.get(name, ((0, 1 << 30),))):
             g["EnableBloom"] = 0
+        if any(a <= f < b for a, b in STAR_OFF.get(name, ())):
+            g["EnableStar"] = 0
         vals = [float(bool(g["EnableStar"]) and "star" in use), g["mStarThreshold"], g["mStarOffset"], *g["mStarColor"][:3],
                 g["StarScale"], g["StarInclination"], float(bool(g["EnableBloom"]) and "bloom" in use), g["mBloomThreshold"],
-                g["mBloomOffset"], *g["mBloomColor"][:3], g["BloomScale"]]
+                g["mBloomOffset"], *g["mBloomColor"][:3], g["BloomScale"], g["mStarHSV"][1] if g["mEnableStarHSV"] else 0.0]
+        if g["mEnableStarHSV"] and (g["mStarHSV"][0] or g["mStarHSV"][2]):
+            print("WARNING: %s: star hue / value shift %s is not drawn" % (name, g["mStarHSV"]))
         if prev and not prev[0] and not lerp and prev[1] == vals:
             continue
         prev = (lerp, vals)
@@ -201,9 +213,8 @@ def main(argv=None):
             continue
         p = os.path.join(d, "lp1_post.txt")
         body = ("# LP1 post filter keys of %s (lp1_demo_post.py; src\\lp1\\lp1_demopost.cpp)\n" % n) + "\n".join(lines) + "\n"
-        with open(p + ".tmp", "w", newline="\n") as f:
+        with lpcio.open(p, "w", newline="\n") as f:
             f.write(body)
-        os.replace(p + ".tmp", p)   # a new file identity: never write through a hard link into another copy
         print("%s: %d post keys -> %s" % (n, len(lines), p))
     return 0
 

@@ -30,6 +30,7 @@ of the door's box while it is closed (own push-out; LP2's object collision isn't
 import argparse, collections, hashlib, json, math, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_geo, lp1_mod, lp1_tex, lp1_osf, qa_inventory, lp1_shade
 
 SRC1 = os.path.join(mtlib.ROOT, "source-files", "LP1")
@@ -720,17 +721,36 @@ def lp1_obj_lights(stage, group=LP1_OBJ_GROUP, area=False):
 # uOm8637: LP1's group is 0x8002, the DLL gives them all 0x2000. uOm8300 (s111): SUN_PROPS above.
 # uOm863f: its constructor 0x0087CA30 leaves only group 0 on (the whole pane); 1..4 are the pieces of the break.
 LIT_UNITS = {"uOm8318": (0x2B, None), "uOm8200": (0x27, None), "uOm863f": (0x27, (0,))}
-LIT_UNIT_STAGES = ("s223", "s104", "s111")
+# Mission 2, read live in LP1d 2026-12-23, all group 0x2002. s102 / s105: uOm861x shop signs, uOm862x street lamps and street
+# signs (the PROPS texts below call them wall pieces and poles), all mesh groups on.
+LIT_UNITS.update({"uOm861" + c: (0x27, None) for c in "bcde"})
+LIT_UNITS.update({"uOm862" + c: (0x2F, None) for c in "0123456789"})
+# s124's windows stay flat stand-ins for now: measured 2026-12-24 lit is further from LP1 (gap 92..120 levels) than flat
+# (79..102), because all of s124 is far too bright in ours. LP1's values for later: uOm864a (0x27, (0, 5, 6, 7, 8)), uOm864b (0x27,
+# (0, 10 .. 17)), uOm864c (0x27, None), light points right; LP1 hides the break pieces (uOm864a groups 1..4, uOm864b 1..9).
+LIT_UNIT_STAGES = ("s223", "s104", "s111", "s102", "s105")
+# Doors1 2026-12-24: units LP1 makes but never draws. When it sets a unit up it looks for ground from 2 m above the unit's
+# position down to just under it (updateAreaStageNo 0x006FFDA0); none there -> area number +0xD8D 0xFF, not the stage's, and
+# updateDrawRange 0x007144C0 leaves the unit undrawn for good. Read live in LP1d for every stand-in of s102, s105, s104, s111, s223,
+# s123, s124: only these. Om record numbers: street lamps uOm8620, signs uOm8621 / 8625 / 8626.
+LP1_NEVER_DRAWN = {"s102": (110, 111, 113, 116, 117, 118, 121, 122)}
 
 
 def lit_model(lp1_data, groups=None):
-    """(LP2 one-joint object MOD, report, LP1's light point in model space). LP1 lights a unit at the middle of the box round
-    its joints' spheres (uModel::updateBounds 0x005C5530: every joint's place and its parent's, each +- the joint's own
-    radius) = unit +0x2A0. Read live: uOm8318 342.6 to the side, uOm8653 (-98.3, 176.5, -9.7), uOm8604 (0, 134.7, 0)."""
+    """(LP2 one-joint object MOD, report, [(place, radius)]: LP1's joint spheres in model space, for light_point)."""
     import lp1_casing
     data, rep, skin = lp1_casing.convert(lp1_data, "lpc" + B, lp1_words=True, groups=groups)
-    w = [(skin.world[j], b[4]) for i, b in enumerate(skin.binfo) for j in (i, b[1]) if j != 255]
-    return data, rep, [(min(p[a] - r for p, r in w) + max(p[a] + r for p, r in w)) / 2 for a in range(3)]
+    return data, rep, [(skin.world[j], b[4]) for i, b in enumerate(skin.binfo) for j in (i, b[1]) if j != 255]
+
+
+def light_point(spheres, mat):
+    """Where LP1 lights a unit from (unit +0x2A0, uModel::updateBounds 0x005C5530), in model space: the middle of the box
+    round its joints' spheres (every joint's place and its parent's, each +- the joint's own radius). The box runs along the
+    WORLD's axes, so it depends on how the object lies (s102's leaning poles: up to 1 m). mat = lp1_matrix. Read live:
+    uOm8318 342.6 to the side, uOm8653 (-98.3, 176.5, -9.7), uOm8604 (0, 134.7, 0), all 37 of s102 within 1 cm."""
+    w = [([sum(p[i] * mat[4 * i + a] for i in range(3)) for a in range(3)], r) for p, r in spheres]
+    c = [(min(p[a] - r for p, r in w) + max(p[a] + r for p, r in w)) / 2 for a in range(3)]
+    return [sum(c[a] * mat[4 * i + a] for a in range(3)) for i in range(3)]
 
 
 def _nrm(v):
@@ -1117,10 +1137,8 @@ def write(path, data, dry):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if os.path.exists(path) and open(path, "rb").read() == data:
         return
-    tmp = path + ".tmp"
-    with open(tmp, "wb") as f:
+    with lpcio.open(path, "wb") as f:
         f.write(data)
-    os.replace(tmp, path)
 
 
 # ------------------------------------------------------------------ one stage
@@ -1149,6 +1167,8 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
     for cls, r in recs:
         kind, extra = door_rule(stage, cls, r)
         extra = props2_extra(stage, cls, r, kind, extra)   # Props2 2026-11-08
+        if r["index"] in LP1_NEVER_DRAWN.get(stage, ()):
+            kind, extra = None, "LP1 never draws it (no ground under it, LP1_NEVER_DRAWN)"
         if kind is None:
             rep["left_out"].append(dict(cls=cls, rec="Om[%d]" % r["index"], pos=[round(x) for x in r["pos"]], why=extra))
             lines.append("# left out: %s Om[%d] at %s: %s" % (cls, r["index"], ",".join("%.0f" % x for x in r["pos"]), extra))
@@ -1194,11 +1214,11 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
             rep["files"] += [mpath + ".mod", lm + ".tex"]
             if cls in LIT_UNITS and stage in LIT_UNIT_STAGES:
                 trans, groups = LIT_UNITS[cls]
-                ldata, lrep, joint = lit_model(e.data, groups)
+                ldata, lrep, spheres = lit_model(e.data, groups)
                 write(_lpc(out_root, mpath + "_lit.mod"), ldata, dry)
                 rep["files"].append(mpath + "_lit.mod")
-                lit[cls] = dict(lit=mpath + "_lit", trans="0x%02X" % trans, joint=",".join("%.1f" % x for x in joint))
-                mrep["lit_unit"] = dict(lrep, joint=joint)
+                lit[cls] = (dict(lit=mpath + "_lit", trans="0x%02X" % trans), spheres)
+                mrep["lit_unit"] = lrep
             conv = {}
             for t in mrep["textures"]:
                 if not t.startswith("lpc\\model\\") and not props2_texture_wanted(t, nat):   # Props2 2026-11-08
@@ -1259,8 +1279,9 @@ def convert_stage(stage, out_root, dry=False, lm_grey=0.55):
         write(_lpc(out_root, wpath + ".mod"), bake(local, mat, lit_fn, sun and sun["bake"]), dry)
         rep["files"].append(wpath + ".mod")
         extra = hive2_anim(stage, packs, cls, kind, extra, n, mname, local, mat, nat, scr, rep, dry, out_root, suns)   # Hive2 2026-11-24
-        extra = dict(extra, **lit.get(cls, {}))
         f = lambda v: ",".join("%.1f" % x for x in v)
+        if cls in lit:
+            extra = dict(extra, **lit[cls][0], joint=f(light_point(lit[cls][1], mat)))
         ex = " ".join("%s=%s" % (k, v) for k, v in extra.items())
         lines.append("door %d kind=%s cls=%s rec=Om[%d] model=%s pos=%s ang=%s box=%s,%s mat=%s ud=%s %s" % (
             n, kind, cls, r["index"], wpath, f(r["pos"]), f(r["angle"]), f(box[0]), f(box[1]),

@@ -19,6 +19,7 @@ Writes (new file only) lpc\s111\sound\drips.txt. Stdlib + mtlib, under a second.
 import argparse, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio  # noqa: E402
 import mtlib  # noqa: E402
 import lp1_effects as E  # noqa: E402
 
@@ -51,9 +52,8 @@ def main():
         d = os.path.join(a.out, stage, "sound")
         os.makedirs(d, exist_ok=True)
         f = os.path.join(d, "drips.txt")
-        with open(f + ".tmp", "w", newline="\n") as fh:
+        with lpcio.open(f, "w", newline="\n") as fh:
             fh.write("\n".join(lines) + "\n")
-        os.replace(f + ".tmp", f)
         print("%s: %d drop emitters -> %s" % (stage, len(s.instances), f))
 
 

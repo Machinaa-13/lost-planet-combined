@@ -35,6 +35,7 @@ How LP2 loads unit resources (LP2DX11 0x007D4420, called for aAreaEpisodeBase fr
 import argparse, collections, copy, hashlib, json, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, qa_inventory
 sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "osf"))
 sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "xfs"))
@@ -943,8 +944,7 @@ def convert_stage(stage, out_root, dry=False, no_arc=False, keep_lp1_only=False,
         if not no_arc:
             arc = build_units_arc(need, avail, rep)
             arcp = os.path.join(d, "lp1_units.arc")
-            arc.save(arcp + ".tmp", version=8)
-            os.replace(arcp + ".tmp", arcp)
+            arc.save(arcp, version=8)
             rep["units_arc_mb"] = round(os.path.getsize(arcp) / 1048576, 1)
             manifest["replace"]["39"] = sub + "\\lp1_units"
         manifest["notes"] = [
@@ -960,9 +960,8 @@ def convert_stage(stage, out_root, dry=False, no_arc=False, keep_lp1_only=False,
 
 def qa_write(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".tmp", "wb") as f:
+    with lpcio.open(path, "wb") as f:
         f.write(data)
-    os.replace(path + ".tmp", path)
 
 
 def main():

@@ -44,6 +44,7 @@ through).
 import argparse, collections, json, os, struct, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio  # noqa: E402
 import mtlib, lp1_char, lp1_ak10_model as A, lp1_ak10  # noqa: E402
 sys.path.insert(0, os.path.join(mtlib.WORK, "motion"))
 import lmt  # noqa: E402
@@ -204,9 +205,8 @@ def write_new(path, data, stamp, out_root, dry):
     if dry:
         return "would write %d" % len(data)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".tmp", "wb") as f:
+    with lpcio.open(path, "wb") as f:
         f.write(data)
-    os.replace(path + ".tmp", path)    # a new file: never writes through a hard link
     return "written %d" % len(data)
 
 

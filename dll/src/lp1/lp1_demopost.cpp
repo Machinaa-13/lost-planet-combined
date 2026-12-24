@@ -283,6 +283,7 @@ void Glare(const float* v) {
     s.star = v[0] != 0.f; s.starThreshold = v[1]; s.starOffset = v[2];
     s.starScale = v[6]; s.starInclination = v[7];
     s.bloom = v[8] != 0.f; s.bloomThreshold = v[9]; s.bloomOffset = v[10]; s.bloomScale = v[14];
+    s.starSat = v[15];
     for (int c = 0; c < 3; c++) { s.starColor[c] = v[3 + c]; s.bloomColor[c] = v[11 + c]; }
     Lp1GlareSet(&s);
 }

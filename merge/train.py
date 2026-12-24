@@ -47,6 +47,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scenarios"))  # depmap.py
 import mergelib as ml  # noqa: E402
 import hooks  # noqa: E402
+import notes_snapshot  # noqa: E402
 
 QUEUE = os.path.join(ml.SCRATCH, "queue")
 TRAIN_DIR = os.path.join(ml.SCRATCH, "train")
@@ -2929,6 +2930,18 @@ def _chris_runs():
         return False
 
 
+def run_train_guarded(a):
+    """run_train between two looks at Chris's lpc data (Turbo3 2026-12-24, gamecopy\\saveguard.py): no train starts while
+    game\\LP2\\nativePC\\lpc holds something install.py did not write, and a train during which that happened ends with
+    exit 9: its copies are hard links to those files, so its results stand on data nobody installed."""
+    g = _saveguard().lpc_guard
+    if g("before the train"):
+        print("REFUSED: no train starts (LPC ALARM above)")
+        return 9
+    rc = run_train(a)
+    return 9 if g("after the train, exit %s" % rc) else rc
+
+
 def _run_train(a):
     t = Train(a)
     try:
@@ -2951,6 +2964,7 @@ def _run(t):
     if not t.main:
         print("gate.py --train: base %s not found" % a.base)
         return 2
+    notes_snapshot.auto(t.say)   # Doors1 2026-12-24: notes is in no repo
     t.step("1. members (main %s)" % t.main[:7])
     t.members, skipped = pick_members(a, t.main)
     for s in skipped:
