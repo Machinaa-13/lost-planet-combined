@@ -20,7 +20,7 @@
 //   EnemyAggression Normal | Calm | Very calm  one attack start in 2.5 / 6 s for all enemies together
 //   VsEnergy     Normal | Half | Free         what a Vital Suit of yours spends (detour in lp1\lp1_teng.cpp)
 //   HoverTime    Normal | Long | Very long    x2 / x4 on the time a Vital Suit of yours can hover
-//   EnemyAim     Normal | Poor | Stormtrooper  x4 / x12 on the spread enemy soldiers aim with (called from fpssafe.cpp's aim detour)
+//   EnemyAim     Normal | Poor | Stormtrooper  x7 / x16 on the spread enemy soldiers aim with (called from fpssafe.cpp's aim detour)
 //   EnemyDodge   Normal | Off                  enemy soldiers on the move don't leave your line of fire
 //   FreeHealing  Off | On                      healing costs no thermal energy (lp1\lp1_teng.cpp has both detours)
 #include "lpc.h"
@@ -62,7 +62,7 @@ const Rule kRule[rN] = {
     {"EnemyAggression", {"Normal", "Calm", "Very calm"}, {0.f, 2.5f, 6.f}},   // seconds between two attack starts
     {"VsEnergy", {"Normal", "Half", "Free"}, {1.f, 0.5f, 0.f}},
     {"HoverTime", {"Normal", "Long", "Very long"}, {1.f, 2.f, 4.f}},
-    {"EnemyAim", {"Normal", "Poor", "Stormtrooper"}, {1.f, 4.f, 12.f}},
+    {"EnemyAim", {"Normal", "Poor", "Stormtrooper"}, {1.f, 7.f, 16.f}},
     {"EnemyDodge", {"Normal", "Off", nullptr}, {0.f, 1.f, 0.f}},
     {"FreeHealing", {"Off", "On", nullptr}, {0.f, 1.f, 0.f}},
 };

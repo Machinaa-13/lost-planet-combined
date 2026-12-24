@@ -46,8 +46,9 @@ uint64_t HoldMashBrain(uint8_t* think, uint8_t* unit) {   // sprint.cpp, before 
         uint8_t* pl = *(uint8_t**)kLocalPlayer;
         uint8_t* ctrl = pl ? *(uint8_t**)(pl + 0x480) : nullptr;
         if (!ctrl || *(uint8_t**)(ctrl + 0x40) != unit || think[0x98] != 1) return 0;
-        if (think[0x27] == 8) return Press(pl, 1, 0);
-        if (think[0x27] == 0xC) return Press(pl, 4 | 0x1000 | 0x100000, 0);   // by key set / input device
+        // +0x9C = the task it runs now, +0x98 = that task's step (1 = working); +0x27 is only the next one
+        if (think[0x9C] == 8) return Press(pl, 1, 0);
+        if (think[0x9C] == 0xC) return Press(pl, 4 | 0x1000 | 0x100000, 0);   // by key set / input device
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
     return 0;
 }
