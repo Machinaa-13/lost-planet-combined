@@ -37761,7 +37761,6 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x00f31060,347,configTopFlashCallback,uIdPdaGFx,USER_DEFINED,0,1,6,0,,IGame.mouseSelectMc.onRollOut,game,default (no library evidence),Input,string 'mouse'
 0x00f31230,1069,configControlFlashCallback,uIdPdaGFx,USER_DEFINED,0,1,24,0,,listIndex | offControl.mc_txtSubMenu0%d.mc_arrow%s.gotoAndStop | MsgPDA,game,default (no library evidence),UI/Flash,string 'Menu'
 0x00f31700,1012,configScreenSoundFlashCallback,uIdPdaGFx,USER_DEFINED,0,1,22,0,,MsgPDA,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
-0x00f31b20,85,FUN_00f31b20,,DEFAULT,0,0,0,1,,,game,"found in wave 11: used, was never made a function",,
 0x00f31b80,648,configPadLayoutFlashCallback,uIdPdaGFx,USER_DEFINED,0,1,13,0,,MsgPDA | mc_main.mc_config.mc_vs.mc_vstext._alpha,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
 0x00f31e90,613,changePage,uIdPdaGFx,USER_DEFINED,0,5,18,0,,MsgPDA | offCoTxt.%d.txt_subItem.textColor | offCoTxt.%d.txt_subMenu.textColor | _root.mc_main.mc_pc.unSelectAll,game,default (no library evidence),UI/Flash,string 'Menu'
 0x00f32110,50,onKeyListCallback,uIdPdaGFx,USER_DEFINED,0,1,1,0,,,game,default (no library evidence),UI/Flash,all 1 callers are UI/Flash
@@ -50619,9 +50618,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x01219aa2,6,D3DDisassemble,D3DCOMPILER_42.DLL,DEFAULT,1,1,0,0,,,dx_other,import thunk D3DCOMPILER_42.DLL!D3DDisassemble,,
 0x01219aa8,6,D3D11CreateDeviceAndSwapChain,D3D11.DLL,DEFAULT,1,1,0,0,,,dx_other,import thunk D3D11.DLL!D3D11CreateDeviceAndSwapChain,,
 0x01219aae,6,CreateDXGIFactory,DXGI.DLL,DEFAULT,1,2,0,0,,,dx_other,import thunk DXGI.DLL!CreateDXGIFactory,,
-0x01219ac0,9,FUN_01219ac0,,DEFAULT,0,0,0,1,,,dx_other,"found in wave 11: used, was never made a function",,
 0x0121a500,6,DirectInput8Create,DINPUT8.DLL,DEFAULT,1,3,0,0,,,dx_other,import thunk DINPUT8.DLL!DirectInput8Create,,
-0x0121a510,9,FUN_0121a510,,DEFAULT,0,0,0,1,,,dx_other,"found in wave 11: used, was never made a function",,
 0x0121b5c0,10,DelayLoad_Ordinal_3,,IMPORTED,0,0,1,0,,,dx_other,import DelayLoad_Ordinal_3,,
 0x0121b5ca,17,FUN_0121b5ca,,DEFAULT,0,3,1,0,,,dx_other,all 3 callers are dx_other,,
 0x0121b5db,6,XInputSetState,XINPUT1_3.DLL,DEFAULT,1,4,0,0,,,dx_other,import thunk XINPUT1_3.DLL!XInputSetState,,

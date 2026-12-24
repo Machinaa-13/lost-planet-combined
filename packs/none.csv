@@ -3468,7 +3468,6 @@ address,name,size,callers,callees,confidence,evidence,dll
 0x00e59e30,set_0x1520,13,0,0,,,
 0x00e616c0,forwardToOwnSlot109,10,0,0,,,
 0x00f0f640,uUnk_016376C8::dtor,35,0,2,,,
-0x00f31b20,FUN_00f31b20,85,0,0,,,
 0x00f48240,uSprLayout::get_mpData,16,0,0,,,
 0x00f48250,uSprLayout::getNum_mpData,5,0,0,,,
 0x00f482c0,uSprLayout::getDTI,6,0,0,,,

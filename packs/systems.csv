@@ -37290,7 +37290,6 @@ address,name,size,callers,callees,system,confidence,evidence,dll,lp1_glue
 0x00f31060,uIdPdaGFx::configTopFlashCallback,347,1,6,hud,high,class uIdPdaGFx (class rule),,0
 0x00f31230,uIdPdaGFx::configControlFlashCallback,1069,1,24,hud,high,class uIdPdaGFx (class rule),,0
 0x00f31700,uIdPdaGFx::configScreenSoundFlashCallback,1012,1,22,hud,high,class uIdPdaGFx (class rule),,0
-0x00f31b20,FUN_00f31b20,85,0,0,,,,,0
 0x00f31b80,uIdPdaGFx::configPadLayoutFlashCallback,648,1,13,hud,high,class uIdPdaGFx (class rule),,0
 0x00f31e90,uIdPdaGFx::changePage,613,5,18,hud,high,class uIdPdaGFx (class rule),,0
 0x00f32110,uIdPdaGFx::onKeyListCallback,50,1,1,hud,high,class uIdPdaGFx (class rule),,0

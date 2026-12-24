@@ -1595,7 +1595,6 @@ LP2,0x00eafac0,new,used (code)
 LP2,0x00ec5e20,new,used (code)
 LP2,0x00ee2f50,new,used (table)
 LP2,0x00f1b6a0,new,used (call)
-LP2,0x00f31b20,new,used (code)
 LP2,0x00f48240,new,used (code)
 LP2,0x00f48250,new,used (code)
 LP2,0x00f4dce0,new,used (code)
@@ -2276,8 +2275,6 @@ LP2,0x01203a00,new,used (table)
 LP2,0x01203f80,new,used (table)
 LP2,0x012058e0,new,used (table)
 LP2,0x01206bb0,new,used (table)
-LP2,0x01219ac0,new,used (table)
-LP2,0x0121a510,new,used (table)
 LP2,0x012302a0,new,used (table)
 LP2,0x01234980,new,used (table)
 LP2,0x01248830,new,used (table)
@@ -2532,6 +2529,7 @@ LP2,0x00dfc760,left out,"a jump table, not code"
 LP2,0x00e40400,left out,"a jump table, not code"
 LP2,0x00ec31b0,left out,"a jump table, not code"
 LP2,0x00f0f0f0,left out,"a jump table, not code"
+LP2,0x00f31b20,left out,"data, not code"
 LP2,0x00f35140,left out,"a jump table, not code"
 LP2,0x01002500,left out,"a jump table, not code"
 LP2,0x0103e2a0,left out,"library or start-up stub, only its address is taken"
@@ -2998,6 +2996,8 @@ LP2,0x0120a0b0,left out,"library or start-up stub, only its address is taken"
 LP2,0x0120a0c0,left out,"library or start-up stub, only its address is taken"
 LP2,0x0120a0e0,left out,"library or start-up stub, only its address is taken"
 LP2,0x0120a100,left out,"library or start-up stub, only its address is taken"
+LP2,0x01219ac0,left out,"data, not code"
+LP2,0x0121a510,left out,"data, not code"
 LP2,0x01235f50,left out,only used by code nobody uses
 LP2,0x0124acd0,left out,"library or start-up stub, only its address is taken"
 LP2,0x0124acf0,left out,"library or start-up stub, only its address is taken"
@@ -4984,8 +4984,6 @@ LP1,0x00ad6160,new,used (table)
 LP1,0x00ad6c30,new,used (table)
 LP1,0x00ad7380,new,used (table)
 LP1,0x00ad73e0,new,used (table)
-LP1,0x00ad76c0,new,used (table)
-LP1,0x00ad86d0,new,used (table)
 LP1,0x00af6bf0,new,used (table)
 LP1,0x00af78c0,new,used (table)
 LP1,0x00af78f0,new,used (table)
@@ -5179,6 +5177,8 @@ LP1,0x00ac4720,left out,"library or start-up stub, only its address is taken"
 LP1,0x00ac47f0,left out,"library or start-up stub, only its address is taken"
 LP1,0x00ac4820,left out,"library or start-up stub, only its address is taken"
 LP1,0x00accd30,left out,only used by code nobody uses
+LP1,0x00ad76c0,left out,"data, not code"
+LP1,0x00ad86d0,left out,"data, not code"
 LP1,0x00ae6570,left out,only used by code nobody uses
 LP1,0x00ae8230,left out,part of ___set_fpsr_sse2
 LP1,0x00ae8cd0,left out,"library or start-up stub, only its address is taken"

@@ -43083,7 +43083,6 @@ uCtrlCamera,0x008f82e0,uCtrlCamera::vfunc_06_frameUpdate,971,0,37,logic,todo,,,C
 ,0x00f28b90,uIdPcSetting::GraphicsPage::stepWaitRestored,46,1,0,logic,capcom,,,untagged,
 ,0x00f28ea0,uIdPcSetting::GraphicsPage::stepKeepCountdown,429,1,0,logic,capcom,,,untagged,
 ,0x00f29050,uIdPcSetting::GraphicsPage::stepLeaveQuestion,33,1,0,logic,capcom,,,untagged,
-,0x00f31b20,FUN_00f31b20,85,0,0,logic,capcom,,,untagged,
 ,0x00f48240,uSprLayout::get_mpData,16,0,0,logic,capcom,,,untagged,
 ,0x00f48250,uSprLayout::getNum_mpData,5,0,0,logic,capcom,,,untagged,
 ,0x00f4dce0,rSoundSeGenerator::LayoutInfo::get_SEOut_Resource,7,0,0,logic,capcom,,,untagged,

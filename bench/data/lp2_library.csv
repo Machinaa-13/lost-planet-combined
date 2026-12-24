@@ -1374,3 +1374,6 @@ address,library,how
 0x00455f70,camellia,"standard Camellia cipher with a 256-bit key, used by the PAT server code"
 0x00457450,camellia,"standard Camellia cipher with a 256-bit key, used by the PAT server code"
 0x004581b0,camellia,"standard Camellia cipher with a 256-bit key, used by the PAT server code"
+0x00403a40,msvc,"C++ standard library exception, destructor (naming wave 11)"
+0x004067b0,msvc,"C++ standard library exception, copy constructor (naming wave 11)"
+0x00809f70,havok,"Havok base object, deleting destructor (naming wave 11)"

@@ -3,7 +3,7 @@
 Chris 2026-11-06: group all the functions in sections and pass them to whoever works on what. A teammate gets its pack instead of hunting through Ghidra. Regenerate: `python work\packs\packs.py` (after names change).
 Decompiles for a pack: `work\packs\pack.ps1 -System <slug> -For <teammate>` (main project, read-only, into scratch).
 
-Coverage: **37993 of 42985** game functions (88%) have a system, 562 are shared utility code, 4430 have none yet (before: 22064 by class namespace, 22040 with function_map.csv's subsystem column).
+Coverage: **37993 of 42984** game functions (88%) have a system, 562 are shared utility code, 4429 have none yet (before: 22064 by class namespace, 22040 with function_map.csv's subsystem column).
 
 | pack | system | functions | high | medium | low | named | DLL touches | engine note |
 |---|---|---|---|---|---|---|---|---|
@@ -30,7 +30,7 @@ Coverage: **37993 of 42985** game functions (88%) have a system, 562 are shared 
 | [core](core.md) | MT core/Resources | 1100 | 1003 | 3 | 94 | 1098 | 34 | mt-core.md, resources.md |
 | [lp1-glue](lp1-glue.md) | LP1 port glue | 507 | 381 | 31 | 28 | 507 | 507 | lp1.md |
 | [shared](shared.md) | Shared utility code | 562 | 0 | 0 | 0 | 559 | 54 |  |
-| [none](none.md) | No system yet | 4430 | 0 | 0 | 0 | 3165 | 38 |  |
+| [none](none.md) | No system yet | 4429 | 0 | 0 | 0 | 3165 | 38 |  |
 
 Confidence: high = the function's class (namespace / vtable) is in the system; medium = its name, a singleton it uses or its strings say so, or 2+ callers all in the system; low = one caller, callee-only or majority guesses.
 Method and rules: `classify.py` (CLASS_RULES / NAME_RULES / STRING_RULES). `systems.csv` = one row per function.

@@ -5780,7 +5780,7 @@ address,size,bucket
 0x0069b010,306,game
 0x0069b150,215,game
 0x0069b230,34,game
-0x0069b260,11,game
+0x0069b260,11,msvc
 0x0069b270,31,msvc
 0x0069b290,62,msvc
 0x0069b2d0,21,msvc
@@ -18814,7 +18814,7 @@ address,size,bucket
 0x00a052e0,34,game
 0x00a05310,41,game
 0x00a05340,516,game
-0x00a05570,36,game
+0x00a05570,36,havok
 0x00a055a0,256,havok
 0x00a056b0,227,havok
 0x00a057a0,156,havok
@@ -19294,7 +19294,7 @@ address,size,bucket
 0x00a15d40,126,havok
 0x00a15dc0,113,library
 0x00a15e40,8,library
-0x00a15e50,57,game
+0x00a15e50,57,havok
 0x00a15e90,31,havok
 0x00a15ee0,101,library
 0x00a15f50,15,havok
@@ -21607,7 +21607,7 @@ address,size,bucket
 0x00ad1a10,50,library
 0x00ad1a50,50,library
 0x00ad1a90,8,library
-0x00ad1aa0,57,game
+0x00ad1aa0,57,havok
 0x00ad1ae0,42,library
 0x00ad1b10,201,library
 0x00ad1be0,7,library
@@ -21714,9 +21714,7 @@ address,size,bucket
 0x00ad76aa,6,dx_other
 0x00ad76b0,6,dx_other
 0x00ad76b6,6,dx_other
-0x00ad76c0,3,dx_other
 0x00ad86c0,6,dx_other
-0x00ad86d0,22,dx_other
 0x00ad91c0,6,msvc
 0x00ad91c6,10,library
 0x00ad91d0,17,dx_other

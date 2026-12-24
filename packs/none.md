@@ -5,9 +5,9 @@ Full list: `none.csv`. Decompiles of these functions from the main Ghidra projec
 
 | | |
 |---|---|
-| Functions | 4430 (high 0, medium 0, low 0) |
+| Functions | 4429 (high 0, medium 0, low 0) |
 | With a real name | 3165 |
-| Code size | 990.5 KB |
+| Code size | 990.4 KB |
 | Engine manual | (none yet) |
 | Our DLL touches | 38 functions (8 hooked) |
 
