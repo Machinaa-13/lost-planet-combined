@@ -107,9 +107,28 @@ Json LightsCommand(const std::vector<std::string>& args, const std::string& agen
     if (sub == "shadows") {   // Lumen10 2026-12-02: LP1 shadow lights (lp1_shadowlights.cpp)
         std::string Lp1ShadowLightsStatus();
         Json j = Json::Object(); j["ok"] = true; j["status"] = Lp1ShadowLightsStatus();
+        if (args.size() >= 4) {   // Doors1 2026-12-23: every light that reaches units (0x2000), for an object centred at x y z
+            float Lp1ShadowLightsAt(const uint8_t* light, int kind, const float* p, uint32_t* own);
+            const float p[3] = {(float)atof(args[1].c_str()), (float)atof(args[2].c_str()), (float)atof(args[3].c_str())};
+            static const char* kCls[] = {"uInfiniteLight", "uHemiSphereLight", "uPointLight"};
+            Json a = Json::Array();
+            for (int k = 0; k < 3; k++) {
+                std::vector<std::pair<uint8_t*, int>> us;
+                Lp1LightsFind(kCls[k], us);
+                for (auto& [u, line] : us) {
+                    uint32_t own = 0;
+                    float keep = Lp1ShadowLightsAt(u, k, p, &own);
+                    if (keep < 0.f || !(*(uint32_t*)(u + 0x28) & 0x2000)) continue;
+                    char b[96];
+                    _snprintf_s(b, _TRUNCATE, "0x%08X %s own 0x%X keeps %.4f", (unsigned)(uintptr_t)u, kCls[k], own, keep);
+                    a.push(Json(b));
+                }
+            }
+            j["lights"] = a;
+        }
         return j;
     }
-    Json e = Json::Object(); e["ok"] = false; e["error"] = "lights units <class> | shadows";
+    Json e = Json::Object(); e["ok"] = false; e["error"] = "lights units <class> | shadows [x y z]";
     return e;
 }
 

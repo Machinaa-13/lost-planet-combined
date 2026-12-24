@@ -16,6 +16,7 @@ namespace ui { bool ThemeDoorGet(const char* name, double* v); bool ThemeDoorSet
 #include "../ui/ui_keys.h"    // Keys 2026-11-02: settings pages / keybinds fields (keys.*)
 #include "../dev/bgcopy.h"   // Gate 2026-11-06: background copies (input.*)
 #include "../lp1/lp1_difficulty.h"  // Diff1 2026-12-09: lp1.diff* fields
+#include "../lp1/lp1_attackwin.h"  // AttackWin 2026-12-23: lp1.attack* fields
 #include "../lp1/lp1_demo.h"        // Diff3 2026-12-22: lp1.demoSkip* (cut-scene skip keys, test input)
 #include "../lp1/lp1_hints.h"  // Hint 2026-11-24: lp1.hint*
 #include "../ui/ui.h"          // Hint 2026-11-24: ui.capturing
@@ -235,6 +236,14 @@ bool NoSet(double) { return false; }
 // Diff1 2026-12-09: difficulty now (LP2's value) and LP1's per-level enemy senses (lp1\lp1_difficulty.cpp)
 bool GetGameDifficulty(double* v) { int d = WarpDifficultyNow(); *v = d; return d >= 0; }
 bool SetGameDifficulty(double v) { return WarpApplyDifficulty((int)v); }
+// AttackWin 2026-12-23: LP1 attack tickets (lp1_attackwin.cpp)
+bool GetLp1AttackOn(double* v) { *v = Lp1AttackWinOn(); return true; }
+bool SetLp1AttackOn(double v) { Lp1AttackWinSetOn(v != 0); return true; }
+bool GetLp1AttackAsks(double* v) { *v = (double)Lp1AttackWinCount(0, -1); return true; }
+bool GetLp1AttackGranted(double* v) { *v = (double)Lp1AttackWinCount(1, -1); return true; }
+bool GetLp1AttackDenied(double* v) { *v = (double)Lp1AttackWinCount(2, -1); return true; }
+bool GetLp1AttackClosed(double* v) { *v = (double)Lp1AttackWinCount(3, -1); return true; }
+bool GetLp1AttackGranted1(double* v) { *v = (double)Lp1AttackWinCount(1, 1); return true; }
 bool GetLp1DiffLevel(double* v) { return Lp1DifficultyDoorGet("level", v); }
 bool GetLp1DiffFactor(double* v) { return Lp1DifficultyDoorGet("factor", v); }
 bool GetLp1DiffScaled(double* v) { return Lp1DifficultyDoorGet("scaled", v); }
@@ -630,6 +639,12 @@ const Field kFields[] = {
     {"lp1.marks", nullptr, 0, T::Fn, 0, 65535, false, "lp1", "LP1 target marks found in this mission run so far (bit n = letter n)", GetUiMarksNow, NoSet},
     // Diff1 2026-12-09: difficulty (takes effect for what the game reads from now on; LP1 sets come at the next stage load)
     {"game.difficulty", nullptr, 0, T::Fn, 0, 3, true, "rules", "LP2 difficulty: 3 Easy, 0 Normal, 1 Hard, 2 Extreme (write = all three copies, as a title start)", GetGameDifficulty, SetGameDifficulty},
+    {"lp1.attackWindow", nullptr, 0, T::Fn, 0, 1, true, "lp1", "LP1 stages: 1 = LP1's attack tickets for condition 0x40000008, 0 = LP2's (AttackWin)", GetLp1AttackOn, SetLp1AttackOn},
+    {"lp1.attackAsks", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 stages: enemy asks for an attack ticket (condition 0x40000008), both kinds, since the start", GetLp1AttackAsks, NoSet},
+    {"lp1.attackGranted", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 stages: tickets granted (attack starts), both kinds", GetLp1AttackGranted, NoSet},
+    {"lp1.attackGranted1", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 stages: tickets granted, kind 1 (attribute 0x17F77)", GetLp1AttackGranted1, NoSet},
+    {"lp1.attackDenied", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 stages: tickets refused, both kinds", GetLp1AttackDenied, NoSet},
+    {"lp1.attackClosed", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 stages: refused because the window was in its pause (LP1 rule only)", GetLp1AttackClosed, NoSet},
     {"lp1.diffLevel", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 level from LP2's difficulty (0 Easy .. 3 Extreme)", GetLp1DiffLevel, NoSet},
     {"lp1.diffSenseFactor", nullptr, 0, T::Fn, 0, 0, false, "lp1", "LP1 enemy sight / hearing reach factor at this level (0.8 / 1 / 2 / 2)", GetLp1DiffFactor, NoSet},
     {"lp1.diffSenseScaled", nullptr, 0, T::Fn, 0, 0, false, "lp1", "enemy sense ranges / angles scaled by LP1's level so far", GetLp1DiffScaled, NoSet},

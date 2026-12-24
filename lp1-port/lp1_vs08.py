@@ -29,7 +29,7 @@ LP1's tan vs00; [LP1Test] Lp1Vs00Model=1).
 import argparse, collections, json, math, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import mtlib, lp1_tex, stage_mod
+import mtlib, lp1_tex, stage_mod, lp1_shade
 import lp1_char as K
 
 B = chr(92)
@@ -230,13 +230,13 @@ def build_rigid(skin, ref, tris, vert, tex_prefix, mat_mode="lp1", one=False):
             if one:
                 buf += struct.pack("<3hH", *qq, j0) + nrm + (b"\xff" if shadow else b"\x7f")
                 if not shadow:
-                    tan = bytes(v["t"][:3]) + b"\xff" if v["t"][:3] != b"\xff\xff\xff" else b"\xc8\xc8\xc8\xff"
+                    tan = (bytes(v["t"][:3]) if v["t"][:3] != b"\xff\xff\xff" else b"\xc8\xc8\xc8") + bytes([v["shade"]])
                     buf += tan + struct.pack("<HH", K.f16(v["uv"][0]), K.f16(v["uv"][1]))
             elif shadow:
                 buf += struct.pack("<3hBB", *qq, j0, j1) + nrm + b"\0"
                 buf += struct.pack("<HH", K.f16(w[0][1]), K.f16(w[1][1]))
             else:
-                tan = bytes(v["t"][:3]) + b"\xff" if v["t"][:3] != b"\xff\xff\xff" else b"\xc8\xc8\xc8\xff"
+                tan = (bytes(v["t"][:3]) if v["t"][:3] != b"\xff\xff\xff" else b"\xc8\xc8\xc8") + bytes([v["shade"]])
                 w0 = 0x7FFF if w[1][1] == 0 else int(round(w[0][1] * 32767))
                 buf += struct.pack("<3hh", *qq, w0) + nrm + b"\x7f" + tan
                 buf += struct.pack("<HHHH", K.f16(v["uv"][0]), K.f16(v["uv"][1]), K.f16(float(j0)), K.f16(float(j1)))
@@ -328,6 +328,10 @@ def build_rigid(skin, ref, tris, vert, tex_prefix, mat_mode="lp1", one=False):
 # effect on the VS is a near-neutral white at about 1.2 x: legs LP1 (77, 96, 105) / ours (74, 89, 100) (no cube: (48,
 # 63, 75)), torso (68, 80, 80) / (71, 82, 90) (no cube (46, 58, 67)). BC3 alpha = 1 / scale (the shader divides by a).
 ENV_CUBE = (255, 255, 255, 1.2)       # r, g, b, scale
+# Paint1 2026-12-22: LP1's per-vertex shade = the tangent's 4th byte (vs04 mean 150 of 255, 124 on dark machinery, 193 on
+# bright armour; vse3 all 255). LP1's XfMaterialStandard multiplies specular, reflection and the per-pixel lights by it
+# (blob 0x11809c, v1.w), not the SH light; LP2's VS pixel shader (695ad245d7f2a18d, v2.w) does the same and the SH light
+# too. We used to write 255 (lp1_shade.py).
 
 
 def env_cube_tex(r=255, g=255, b=255, scale=1.2, size=8):
@@ -424,6 +428,7 @@ def convert(lp1_data, prefix, rigid=True, mat_mode="lp1", model="vs08", layout=N
                 acc[bmap[b]] += w / 255.0
             tot = sum(acc.values()) or 1.0
             v["w"] = sorted(((bid, w / tot) for bid, w in acc.items()), key=lambda x: -x[1])[:4]
+            v["shade"] = lp1_shade.of(v, "vs")
             vcache[(mi, k)] = v
         return vcache[(mi, k)]
 
@@ -440,7 +445,7 @@ def convert(lp1_data, prefix, rigid=True, mat_mode="lp1", model="vs08", layout=N
     if layout in ("rigid", "rigid1"):
         data, rep = build_rigid(skin, ref, tris, vert, prefix, mat_mode, one=layout == "rigid1")
     else:
-        data, rep = K.build_model(skin, ref, tris, vert, prefix, True, all_bones=True)
+        data, rep = K.build_model(skin, ref, tris, vert, prefix, True, all_bones=True, shade="vs")
         rep["layout"] = "skin4"
     rep["dropped_meshes"] = bad
     rep["bind_offsets"] = {str(b): o for b, o in bind_off.items() if o > 0.05}
