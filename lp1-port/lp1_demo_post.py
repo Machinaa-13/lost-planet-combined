@@ -92,7 +92,14 @@ def glare_keys(name, s, i):
     use = GLARE.get(name, ())
     tr = {n: lp1_demo_fog.track(s, i, n) for n, _ in GLARE_FIELDS}
     out, prev = [], None
-    for f, lerp, v in lp1_demo_fog.merge(tr, s.frames):
+    keys = list(lp1_demo_fog.merge(tr, s.frames))
+    for e in sorted({x for span in BLOOM_SPANS.get(name, ()) for x in span if 0 < x < s.frames}):   # Cine14: a span may start between LP1's keys
+        at = max(k for k in range(len(keys)) if keys[k][0] <= e)
+        if keys[at][0] != e:
+            if keys[at][1]:
+                raise ValueError("%s: bloom span edge %d inside a sliding key" % (name, e))
+            keys.insert(at + 1, (e, keys[at][1], keys[at][2]))
+    for f, lerp, v in keys:
         g = {n: v.get(n, d) for n, d in GLARE_FIELDS}
         if not any(a <= f < b for a, b in BLOOM_SPANS.get(name, ((0, 1 << 30),))):
             g["EnableBloom"] = 0
