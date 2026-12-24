@@ -37007,7 +37007,7 @@ uCtrlCamera,0x008f82e0,uCtrlCamera::vfunc_06_frameUpdate,971,0,37,logic,todo,,,C
 ,0x00f73ce0,cInfoGame::scaleBossLife,129,2,0,logic,capcom,,,untagged,
 ,0x00f73d80,cInfoGame::getEnergyDrainInterval,105,1,0,logic,capcom,,,untagged,
 ,0x00f73e00,cInfoGame::scaleEnergyDrain,94,1,0,logic,capcom,,,untagged,
-,0x00f73e70,cInfoGame::addAttackInterval,129,2,0,logic,capcom,,,untagged,
+,0x00f73e70,cInfoGame::addTengDecInterval,129,2,0,logic,capcom,,,untagged,
 ,0x00f73f10,cInfoGame::scaleEnergyLoss,94,1,0,logic,capcom,,,untagged,
 ,0x00f73f80,cInfoGame::scaleViewAngle,8,5,0,logic,capcom,,,untagged,
 ,0x00f73f90,cInfoGame::scaleEnemyDamage,942,1,1,logic,capcom,,,untagged,

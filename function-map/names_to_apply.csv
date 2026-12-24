@@ -102981,6 +102981,9 @@ address,kind,namespace,name,confidence,evidence
 0x00462450,function,nDraw,Texture_blockSize,medium,"decompiled: bytes per row / rows by format word, 16 or 8 byte blocks (Look7)"
 0x00462b60,function,nDraw,Texture_isGammaFormat,medium,decompiled: true for the format words read as gamma (Look7)
 0x00462bb0,function,nDraw,Texture_upload,medium,decompiled: creates the D3D11 texture and its view from the mip data (Look7)
+0x008081a0,function,sHavok,setWorldGravity,high,"Forge7 2026-12-10: thiscall (char own, float g[4]) RET 8: own 0 = sGameManager mHavokGravity (+0x511D0), else g; writes the hkpWorld gravity via 0x01067E10 (notes/engine/physics-havok.md)"
+0x007e1750,function,sGameManager,evSetGravity,high,"Forge7 2026-12-10: reflected event Set Gravity (createProperty seq 11): calls 0x008081A0(0, zero)"
+0x01067e10,function,hkpWorld,setGravity,medium,"Forge7 2026-12-10: writes 4 floats at this+0x10, RET 4; only caller sHavok 0x008081A0"
 0x00c39bd0,function,,isPistolHoldWeapon,medium,"Bandero 2026-12-22: fastcall(weapon): true when the FULL type id at +0x1C is 0x040C0000 (handgun), 0x04310002/05 or 0x04330002/05; uHuman's hold / walk / run / reload motion code uses it, so a variant byte on a handgun unit (0x040C000B) gives the two-hand rifle hold"
 0x00c7ce40,function,uWeapon,spendShot,medium,"Bandero 2026-12-10: fastcall(weapon), plain RET, callers keep ECX: after each shot addBullets(-row +0x4E, or -1 with row byte +5 bit 1)"
 0x00c7b470,function,uWeapon,vfunc_406_getMuzzlePos,medium,"Bandero 2026-12-22: thiscall(float out[4]): world position of joint mMuzzleJntNo (+0x2102; joint table +0x258, matrices +0x254 x 0x90, translation +0x80), else the unit position +0x30; uWp0C sets joint 2"
@@ -105646,6 +105649,7 @@ address,kind,namespace,name,confidence,evidence
 0x00f9d0e0,function,cHitList,addShape,medium,"from the LP1 twin 0x009B5420 cHitList::addShape (pair high, callgraph 1.000; Names1 2026-12-23, the LP2 code itself was not read)"
 0x00facee0,function,cScrAdj,vfunc_03_createProperty,medium,"from the LP1 twin 0x009C0AA0 cScrAdj::createProperty (pair high, unique_string 0.240; Names1 2026-12-23, the LP2 code itself was not read)"
 0x00ff1200,function,,yawAngleTo,medium,"from the LP1 twin 0x009F1190 ::yawAngleTo (pair high, bsim 0.925; Names1 2026-12-23, the LP2 code itself was not read)"
+0x00f73e70,function,cInfoGame,addTengDecInterval,high,"Tuning / Guns1 2026-12-23: corrects addAttackInterval; extra seconds between two T-ENG losses (TengDecEnergyInterval per difficulty), caller 0x00F591A0 is the drain timer"
 0x00401780,function,sNetworkLibraryXbox,vfunc_32_dateToUsec,medium,"NamesT 2026-12-23 (code only, not checked in game): converts a date and time into microseconds [slot 32, file time arithmetic (code only, not checked in the game)]"
 0x00403bd0,function,NetworkXboxMediator,NetworkXboxMediator,high,"NamesT 2026-12-23 (code only, not checked in game): constructor [sets the class table, creates mutex and voice object (code only, not checked in the game)]"
 0x00404150,function,NetworkXboxMediator,updateSigninState,high,"NamesT 2026-12-23 (code only, not checked in game): reads the sign-in state of the user and follows sign-in and sign-out [own name in the log texts (code only, not checked in the game)]"
