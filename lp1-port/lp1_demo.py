@@ -414,6 +414,11 @@ LM_SCALE_TOL = 0.03
 # LP1DEMO_SCENERY_LM= (empty) = off.
 SCENERY_LM = set(filter(None, os.environ.get("LP1DEMO_SCENERY_LM", "d22x06").split(",")))
 SCENERY_LM_UNIT = float(os.environ.get("LP1DEMO_SCENERY_LM_UNIT", "1.0"))
+# Room1 2026-12-23 (d22x00 f3119, the hall's ceiling lamps without LP1's star glows): the stage bake is 8-bit and clips LP1's
+# light at 1 (x 1.2). s222's lamp material 64 (Light222) has gXfLightMapScale 10: its light peaks at 13.1, all others of the
+# hall at 1.8. LP1's star filter takes what is above the demo's mStarThreshold (4.0), so these demos keep LP1's own light for
+# materials that peak above it. {demo: peak}; LP1DEMO_HOT_LM= (empty) = off.
+HOT_LM = {x.split("=")[0]: float(x.split("=")[1]) for x in os.environ.get("LP1DEMO_HOT_LM", "d22x00=4.0").split(",") if x}
 # d70000's sky dome (0.84 / 0.37 / 0.41): LP1's bloom lifts it back to a bright blue; ours has no such bloom yet, so scaled
 # it was dark grey (f3394, f3578). Left at 1 until the bloom is LP1's.
 LM_SCALE_SKIP = set(filter(None, os.environ.get("LP1DEMO_LM_SCALE_SKIP", "s131_8").split(",")))
@@ -1126,10 +1131,14 @@ def scaled_lightmaps(mod, scale):
     return m.encode()
 
 
-def demo_lightmaps(src, path, mod, rel, out_dir, files):
+_hot_done = {}   # HOT_LM: (out folder, set) -> the set's model or None
+
+
+def demo_lightmaps(src, path, mod, rel, out_dir, files, hot=None):
     """Cine9 2026-12-22 (SCENERY_LM): the LP2 scenery MOD with a lightmap per material baked by LP1's own formula,
     LM.rgb * LM.a * range * gXfLightMapScale (+0x50) * lerp(1, _OM, +0x6C), as files of this demo. Highlights above 1 go
-    into the material's scale (headroom)."""
+    into the material's scale (headroom). hot (HOT_LM): only the materials whose light peaks above it, with all of their
+    peak as headroom; None is returned when the set has none."""
     import lp1_mod, lp1_tex, stage_mod
     ttex, tmod = mtlib.lp1_type_id("rTexture"), mtlib.lp1_type_id("rModel")
     ents = src.arc.entries
@@ -1159,10 +1168,16 @@ def demo_lightmaps(src, path, mod, rel, out_dir, files):
             conv = lambda t: lp1_tex.convert(tex1[t.lower()], t)[0]
             occ = stage_mod.decode_grey(conv(om)) if om else None
             raw, k = conv(lm), stage_mod.lp1_tex_scale(tex1[lm.lower()]) * sc[0]
-            hr = min(4.0, max(1.0, stage_mod._lm_peak(raw, k, occ, bl)))
+            hr = max(1.0, stage_mod._lm_peak(raw, k, occ, bl))
+            if hot is not None and hr <= hot:
+                done[key] = None
+                continue
+            hr = hr if hot is not None else min(4.0, hr)
             t = "%sscr\\%s_%s" % (rel, lm.split("\\")[-1][:24], hashlib.md5(repr(key).encode()).hexdigest()[:4])
             files[os.path.join(out_dir, "scr", t.split("\\")[-1] + ".tex")] = stage_mod.bake_lightmap(raw, k / hr, occ, bl)
             done[key] = (t, hr)
+        if done[key] is None:
+            continue
         t, hr = done[key]
         if t not in m.textures:
             m.textures.append(t)
@@ -1170,6 +1185,12 @@ def demo_lightmaps(src, path, mod, rel, out_dir, files):
         for c in range(3):
             w[20 + c] = struct.unpack("<I", struct.pack("<f", hr * SCENERY_LM_UNIT * sc[c] / (sc[0] or 1.0)))[0]
         n += 1
+    if hot is not None:
+        if not n:
+            return None
+        print("    %s: %d material(s) with LP1's light above %.1f, peak %.1f" % (path.split("\\")[-1], n, hot, max(v[1] for v in done.values() if v)))
+        m.tex_raw = None
+        return m.encode()
     m.tex_raw = None
     print("    %s: %d materials, %d lightmaps by LP1's formula (occlusion, own scale)" % (path.split("\\")[-1], n, len(done)))
     return m.encode()
@@ -1432,6 +1453,13 @@ def build(name, models_done):
                 if vp not in files:
                     files[vp] = demo_lightmaps(src, path, moddata, rel, out_dir, files)
                 moddata = files[vp]
+            elif name in HOT_LM and "sky" not in path.lower():   # Room1 2026-12-23
+                if (out_dir, path) not in _hot_done:
+                    _hot_done[out_dir, path] = demo_lightmaps(src, path, moddata, rel, out_dir, files, HOT_LM[name])
+                hm = _hot_done[out_dir, path]
+                if hm:
+                    mrel = rel + "scr" + B + path.split(B)[-1]
+                    files[os.path.join(out_dir, "scr", path.split(B)[-1] + ".mod")] = moddata = hm
             if BLEND_MARKS:                            # Room1 2026-12-23
                 bm = blended_marks(moddata)
                 if bm:
