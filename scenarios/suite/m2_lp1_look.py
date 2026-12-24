@@ -56,10 +56,22 @@ STAGES = {
 }
 
 
+def picture(s):
+    f = s.shot()
+    for _ in range(200):        # the file is written a moment later: wait for its end mark
+        if os.path.exists(f) and os.path.getsize(f) > 12:
+            with open(f, "rb") as fh:
+                fh.seek(-12, 2)
+                if fh.read(12)[4:8] == b"IEND" or not f.lower().endswith(".png"):
+                    break
+        s.sleep(0.1)
+    s.sleep(0.3)
+    return I.metrics(I.small(f))
+
+
 def shot(s, pos, pose):
     s.ok("freecam", "off"); s.teleport(*pos, settle=2.0); s.ok("freecam", "on"); s.ok("freecam", "pose", *pose); s.sleep(5.0)
-    f = s.shot(); s.sleep(1.2)
-    return I.metrics(I.small(f))
+    return picture(s)
 
 
 def run(s):
@@ -85,7 +97,7 @@ def run(s):
             a = s.read("sea.draws"); s.sleep(1.0); b = s.read("sea.draws")
             s.check("%s: the water is drawn by LP1's shader" % st, b > a, before=a, after=b)
             s.ok("freecam", "pose", *WATER[st]); s.read("sea.gpuMs"); s.sleep(5.0)
-            m = I.metrics(I.small(s.shot())); ms = s.read("sea.gpuMs")
+            m = picture(s); ms = s.read("sea.gpuMs")
             s.number("%s_water_gpu" % st, round(ms, 2), "ms")
             s.check("%s: the town stands in the water (dark and bright parts)" % st, m["p95"] - m["p5"] > 100, dark=m["p5"], bright=m["p95"])
             s.check("%s: the water costs less than %g ms on the graphics card" % (st, GPU_MS), 0 <= ms < GPU_MS, ms=round(ms, 2))

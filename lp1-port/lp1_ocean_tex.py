@@ -64,9 +64,10 @@ SEA_LOOK = dict(fresnel=(0.1, 0.0, 0.05, 0.1),            # F.x, F.y, horizon ba
 # Look9 2026-12-24: Mission 2's water (m20_s100: s102 s105 s106). LP1: mDeepColor / mShallowColor black, mFresnelPower 2 (s104: 10),
 # mReflectionAmount x (1 + Hdr) 0.4 x 3 of a cube LP1 renders live (system\texture\XfEnvCube), so the buildings are mirrored in it:
 # ours traces them (sea_map). haze = LP1's mFogStart / mFogEnd and the density of its mFogColor (0.70 0.72 0.74, 0.3). The fresnel
-# factor (s104's 0.1 x 2 / 10) and the two reflected colours and the walls' gain are fitted by eye (s102 views s14, s7).
+# factor (s104's 0.1 x 2 / 10) and the two reflected colours and the walls' gain are fitted to LP1's pictures there
+# (s105 s6, s102 s14 / s7: mirrored walls 41 69 88 at that level, the mirrored sky white).
 SEA_LOOK_CITY = dict(fresnel=(0.02, 0.0, 0.05, 0.0), deep=(0.01, 0.015, 0.02), shallow=(0.01, 0.015, 0.02),
-                     sky=(1.0, 1.06, 1.12), low=(0.05, 0.075, 0.11), haze=(2500, 17500, 0.3), wall=(0.25,))
+                     sky=(1.0, 1.06, 1.12), low=(0.015, 0.016, 0.018), haze=(2500, 17500, 0.3), wall=(0.4,))
 
 
 def sea_files(waves, oc):
