@@ -9,6 +9,7 @@ directed neighbour edges and attribute (0x800 = grapple link). New file only; ne
 import argparse, math, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import lp1_lnv
 
 ROOT = os.path.dirname(os.path.dirname(HERE))     # BuildAll 2026-12-04: was a hard-coded D:\Lost Planet Combined (build_all's --out never reached it)
@@ -385,7 +386,7 @@ def run(stage, root, walls=True):
         os.remove(p)
     links = 0
     jumps = jump_links(V, P, col=col)
-    with open(p + ".tmp", "w", newline="\r\n") as f:
+    with lpcio.open(p, "w", newline="\r\n") as f:
         f.write("# Squad3 2026-11-24: %s walk graph for lp1_squadnav.cpp (lp1_squadnav.py, from %s%s)\n" % (
             stage, _rel(src, root), "; cut by LP1's walk-collision walls, Squad4" if col else ""))
         f.write("# V x y z  |  T v0 v1 v2 attr n (neighbour localEdge) x n   (edge e = v[e] -> v[e+1]; directed)\n")
@@ -401,7 +402,6 @@ def run(stage, root, walls=True):
         f.write("# J lower edge upper edge  takeoff x y z  landing x y z   (a 60..160 cm step: LP1 act 0x0400 jump)\n")
         for (ti, ei, tj, ej, take, land) in jumps:
             f.write("J %d %d %d %d %.1f %.1f %.1f %.1f %.1f %.1f\n" % ((ti, ei, tj, ej) + tuple(take) + tuple(land)))
-    os.replace(p + ".tmp", p)
     print("wrote %s: %d vertices, %d triangles (%d grapple-link triangles, %d jump steps) from %s" % (
         _rel(p, root), len(V), len(P), links, len(jumps), _rel(src, root)))
 

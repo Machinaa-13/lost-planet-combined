@@ -39,6 +39,7 @@ Step conditions (evaluated by lp1_objectives.cpp every 0.25 s while the stage's 
 import argparse, json, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_mission
 
 LPC = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc")
@@ -256,8 +257,8 @@ def main():
     print("%d stages; rundown languages: %s" % (len(stages), ", ".join(languages)))
     if not a.dry:
         if os.path.exists(a.out):
-            os.replace(a.out, a.out + ".bak")
-        with open(a.out, "w", encoding="utf-8") as f:
+            lpcio.copy2(a.out, a.out + ".bak")
+        with lpcio.open(a.out, "w", encoding="utf-8") as f:
             json.dump(out, f, indent=1, ensure_ascii=False)
         print("wrote", a.out)
 

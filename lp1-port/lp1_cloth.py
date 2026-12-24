@@ -27,6 +27,7 @@ Lines written:
 import os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_demo, lp1_demo_fog
 
 B = "\\"
@@ -133,9 +134,8 @@ def main(argv):
             continue
         p = os.path.join(d, "cloth.txt")
         body = ("# LP1 cloth of %s (lp1_cloth.py; src\\lp1\\lp1_cloth.cpp)\n" % n) + "\n".join(lines) + "\n"
-        with open(p + ".tmp", "w", newline="\n") as f:
+        with lpcio.open(p, "w", newline="\n") as f:
             f.write(body)
-        os.replace(p + ".tmp", p)   # a new file identity: never write through a hard link into another copy
         print("%s: %d cloth lines -> %s" % (n, len(lines), p))
     return 0
 

@@ -25,6 +25,7 @@ Output (new files, never Capcom's):
 import argparse, math, os, struct, sys, time, zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_geo, env_mod
 
 SRC1 = os.path.join(mtlib.ROOT, "source-files", "LP1")
@@ -326,9 +327,8 @@ def write_bin(path, g, entries, outside=0):
     for y, w, _ in flat:
         out += struct.pack("<fB3x", y, w)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    open(tmp, "wb").write(out)
-    os.replace(tmp, path)
+    with lpcio.open(path, "wb") as f:
+        f.write(out)
     return len(out)
 
 
@@ -355,7 +355,7 @@ def write_filter(path, stage):
              "# curve <R|G|B> x0..x7 y0..y7 (0-1 display; the DLL blends it with the scheduler's curve by the interior weight)"]
     for c, (xs, ys) in zip("RGB", curves):
         lines.append("curve %s %s %s" % (c, " ".join("%.5f" % x for x in xs), " ".join("%.5f" % y for y in ys)))
-    open(path, "w", newline="\r\n").write("\n".join(lines) + "\n")
+    lpcio.write(path, "\n".join(lines) + "\n", newline="\r\n")
 
 
 def write_png(path, g, entries, scale=3, level=0):
@@ -378,7 +378,7 @@ def write_png(path, g, entries, scale=3, level=0):
         return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
     png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + \
         chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
-    open(path, "wb").write(png)
+    lpcio.write(path, png)
 
 
 def main():

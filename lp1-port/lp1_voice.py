@@ -31,6 +31,7 @@ banks when work\\STOP exists.
 import json, math, os, struct, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib
 import lp1_sound_fmt as F
 
@@ -223,10 +224,8 @@ def build_bank(bank, man):
         rows.append(dict(no=r["no"], wave=wi, seconds=round(sec, 3), silent=wi is None or silent[wi], kind=r["kind"]))
     os.makedirs(OUT, exist_ok=True)
     for ext, data in ((".spc", spac.save()), (".srq", q.save())):
-        tmp = os.path.join(OUT, bank + ext + ".tmp")
-        with open(tmp, "wb") as f:
+        with lpcio.open(os.path.join(OUT, bank + ext), "wb") as f:
             f.write(data)
-        os.replace(tmp, os.path.join(OUT, bank + ext))
     # check what we wrote reads back
     assert F.Spac(open(os.path.join(OUT, bank + ".spc"), "rb").read()).save() == spac.save()
     assert F.Sreq(open(os.path.join(OUT, bank + ".srq"), "rb").read()).save() == q.save()
@@ -320,9 +319,8 @@ def build_cues(man):
         if me is None:
             man.setdefault("missing", []).append(sname)
             continue
-        with open(os.path.join(OUT, nm + ".sngw.tmp"), "wb") as f:
+        with lpcio.open(os.path.join(OUT, nm + ".sngw"), "wb") as f:
             f.write(me.data)
-        os.replace(os.path.join(OUT, nm + ".sngw.tmp"), os.path.join(OUT, nm + ".sngw"))
         si = len(s.streams)
         s.streams.append([REL + nm, len(me.data), samples, ch, ls, le])
         secs.append(S.play_section(play_t, 10 + i, si, k, fade_ms=0))
@@ -344,9 +342,8 @@ def build_cues(man):
     s.sections = secs
     data = s.save()
     assert Strq(data).save() == data
-    with open(os.path.join(OUT, "cues.stq.tmp"), "wb") as f:
+    with lpcio.open(os.path.join(OUT, "cues.stq"), "wb") as f:
         f.write(data)
-    os.replace(os.path.join(OUT, "cues.stq.tmp"), os.path.join(OUT, "cues.stq"))
     man["cues_stq"] = dict(path=REL + "cues", requests={"1": "fade all LP1 music 2 s", "2": "stop all LP1 music",
                                                        "3": "fade all LP1 music 0.5 s",
                                                        "10": "play BGM00036 (results)",
@@ -355,9 +352,8 @@ def build_cues(man):
 
 def save_text(path, text):
     """New file + rename (game copies hard-link generated files; a rename never changes what a copy has open)."""
-    with open(path + ".tmp", "w", encoding="utf-8", newline="\n") as f:
+    with lpcio.open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
-    os.replace(path + ".tmp", path)
 
 
 def page_seconds(no):

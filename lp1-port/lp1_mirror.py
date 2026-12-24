@@ -36,6 +36,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio  # noqa: E402
 import mtlib  # noqa: E402
 
 GAME_LPC = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc")
@@ -232,10 +233,8 @@ def build(stage, out, size=256, blur=0.6, gamma=1.8, sh_from_path=None, sat=None
         data, peak = build_cube(d, sh_from, size, blur, gamma, sat=sat)
         dst = os.path.join(root, cube_path(stage, rt) + ".tex")
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        tmp = dst + ".tmp"
-        with open(tmp, "wb") as f:
+        with lpcio.open(dst, "wb") as f:
             f.write(data)
-        os.replace(tmp, dst)      # never writes through a hard link into another copy
         rep[rt] = dict(file=cube_path(stage, rt) + ".tex", bytes=len(data), linear_peak=round(peak, 4), size=size,
                        blur=blur, gamma=gamma, saturation=sat)
     return rep

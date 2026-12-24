@@ -13,6 +13,7 @@ manifest_se3d.json there. Stdlib only, a few seconds; stops before a bank when w
 import argparse, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio  # noqa: E402
 import mtlib  # noqa: E402
 import lp1_hivesound as HS  # noqa: E402
 
@@ -77,9 +78,8 @@ def main():
         man["banks"][name] = dict(m.get("se_banks", {}).get(name, {}), lp1=path, arc=arcname, package=p)
         print("%s: %s -> %s (%d requests)" % (name, path, p, len(man["banks"][name].get("requests", []))))
     os.makedirs(out, exist_ok=True)
-    with open(os.path.join(out, "manifest_se3d.json.tmp"), "w") as f:
+    with lpcio.open(os.path.join(out, "manifest_se3d.json"), "w") as f:
         json.dump(man, f, indent=1)
-    os.replace(os.path.join(out, "manifest_se3d.json.tmp"), os.path.join(out, "manifest_se3d.json"))
 
 
 if __name__ == "__main__":

@@ -38,6 +38,7 @@ import argparse, json, math, os, struct, sys, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_texdec, lp1_hints
 
 T_LAYOUT, T_SPRITES, T_TEX = 0x34A8C353, 0x55A8FB34, 0x3CAD8076
@@ -676,9 +677,9 @@ def main():
         return
     os.makedirs(folder, exist_ok=True)
     for st, (w, h, rgba) in pics.items():
-        with open(os.path.join(folder, st + ".png"), "wb") as f:
+        with lpcio.open(os.path.join(folder, st + ".png"), "wb") as f:
             f.write(lp1_hints.png_bytes(w, h, rgba))
-    with open(os.path.join(folder, "hud1.json"), "w", encoding="utf-8", newline="\n") as f:
+    with lpcio.open(os.path.join(folder, "hud1.json"), "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
     print("wrote %s (%d KB json)" % (folder, len(text) // 1024))
 

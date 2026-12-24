@@ -26,6 +26,8 @@ import argparse, csv, os, re, struct, sys, zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = os.path.dirname(HERE)
 ROOT = os.path.dirname(WORK)
+sys.path.append(os.path.join(WORK, "lp1-port"))
+import lpcio  # noqa: E402
 
 TEXTURE = 0x241F5DEB  # CRC-based MT type ID of rTexture (LP2)
 
@@ -96,11 +98,9 @@ def write_png(path, w, h, px, ch):
     def chunk(t, b):
         return struct.pack(">I", len(b)) + t + b + struct.pack(">I", zlib.crc32(t + b) & 0xFFFFFFFF)
 
-    tmp = path + ".tmp"
-    with open(tmp, "wb") as f:
+    with lpcio.open(path, "wb") as f:
         f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, ct, 0, 0, 0)) +
                 chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
-    os.replace(tmp, path)
 
 
 def read_bmp(path):
@@ -248,7 +248,7 @@ def main():
         index.append((key, title, "LP1 title movie frame %s.bmp (%s)" % (fr[1], fr[2]), size[0], size[1], "lp1-movie-frame"))
         print(" ", key, "<-", fr[1])
 
-    with open(os.path.join(out, "chapters.csv"), "w", newline="", encoding="utf-8") as f:
+    with lpcio.open(os.path.join(out, "chapters.csv"), "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["key", "title", "source", "width", "height", "kind"])
         w.writerows(index)

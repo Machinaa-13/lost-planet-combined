@@ -26,6 +26,7 @@ import argparse, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "motion"))
+import lpcio
 import mtlib, lp1_lmt
 import lmt as lmt2
 import lp1_char as K
@@ -161,9 +162,8 @@ def main():
     os.makedirs(out_dir, exist_ok=True)
     for fn, data in files.items():
         p = os.path.join(out_dir, fn)
-        with open(p + ".tmp", "wb") as f:
+        with lpcio.open(p, "wb") as f:
             f.write(data)
-        os.replace(p + ".tmp", p)
     print("written to", out_dir)
     return 0
 

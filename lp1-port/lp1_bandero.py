@@ -34,6 +34,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "tools", "blender", "io_lostplanet", "formats"))
+import lpcio  # noqa: E402
 import mtlib  # noqa: E402
 import mod1  # noqa: E402  (the Blender add-on's pure-Python readers / writer; no bpy)
 import mod2  # noqa: E402
@@ -279,9 +280,8 @@ def build_bank(spc, srq):
 def write(out, rel, data):
     path = os.path.join(out, *rel.split(B))
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".tmp", "wb") as f:   # a new file (never written through a hard link into game\LP2)
+    with lpcio.open(path, "wb") as f:   # a new file (never written through a hard link into game\LP2)
         f.write(data)
-    os.replace(path + ".tmp", path)
 
 
 def main():

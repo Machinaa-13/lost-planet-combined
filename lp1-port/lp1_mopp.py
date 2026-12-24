@@ -30,6 +30,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio  # noqa: E402
 
 FULL = (1 << 24) - 1
 TOL = 0.1    # metres each triangle's box grows by (shape radius, queries' own slack)
@@ -356,9 +357,8 @@ def main():
     if f != n:
         raise SystemExit(f"MOPP check failed: {f} of {n} triangles found")
     os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
-    tmp = dst + ".tmp"
-    open(tmp, "wb").write(out)
-    os.replace(tmp, dst)   # never writes through a hard link into game\LP2
+    with lpcio.open(dst, "wb") as f:
+        f.write(out)
     print(f"{dst}: {len(verts)} vertices, {len(tris)} triangles, MOPP {len(code)} bytes ({f} of {n} found), {len(out)} bytes")
 
 

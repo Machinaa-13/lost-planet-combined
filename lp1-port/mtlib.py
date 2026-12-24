@@ -6,6 +6,7 @@
 - dti tables for both games, with resource extensions (class vtable slot 6 = mov eax, "ext"; ret).
 """
 import csv, functools, os, struct, zlib
+import lpcio
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = os.path.dirname(HERE)
@@ -192,7 +193,7 @@ class Arc:
             hdr += nm.ljust(64, b"\0")
             hdr += struct.pack("<IIII", e.type, len(comp), len(e.data) | (e.flags << 29), off)
         hdr = hdr.ljust(start, b"\0")
-        with open(path, "wb") as f:
+        with lpcio.open(path, "wb") as f:   # a new file: never through a game copy's hard link
             f.write(hdr)
             f.write(body)
 

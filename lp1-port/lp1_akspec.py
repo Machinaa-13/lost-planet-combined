@@ -36,6 +36,7 @@ _MM (<out>\\lpc\\akrid\\spec\\<name>, bound in the model's texture list). Models
 import argparse, glob, math, os, struct, sys, zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio  # noqa: E402
 import mtlib, lp1_char, lp1_vs08, lp1_shade  # noqa: E402
 
 B = chr(92)
@@ -217,10 +218,8 @@ def write(path, data, dry):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if os.path.exists(path) and open(path, "rb").read() == data:
         return "same"
-    tmp = path + ".tmp"
-    with open(tmp, "wb") as fh:
+    with lpcio.open(path, "wb") as fh:
         fh.write(data)
-    os.replace(tmp, path)   # never written through a hard link
     return "written"
 
 

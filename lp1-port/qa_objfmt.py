@@ -22,6 +22,7 @@ Reads LP2 archives from game\LP2\nativePC (never from the Steam folder).
 """
 import argparse, collections, glob, json, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_tex, qa_objmask
 from stage_mod import _dxt1_block, _dxt5_block, _dxt1_encode
 sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "osf")); import osf
@@ -151,19 +152,18 @@ def main():
                     if not a.dry:
                         p = os.path.join(a.out, "objfmt", t.name + ".tex")      # (was ROOT\game\LP2: ignored --out)
                         os.makedirs(os.path.dirname(p), exist_ok=True)
-                        with open(p + ".tmp", "wb") as fh:
+                        with lpcio.open(p, "wb") as fh:
                             fh.write(transcode(t.data, new))
-                        os.replace(p + ".tmp", p)
                     lines.append("rTexture\t%s\t%s" % (t.name, rel))
     head = ["# LP2 unit textures re-encoded to the formats LP2's object shader draws (_NM 31, _MM 25) for classes our LP1",
             "# stages place and LP2 never places (Shell, work" + B + "lp1-port" + B + "qa_objfmt.py). Scope = RedirectScene (aArea_1_08).",
             "# Also appended as a block to redirect_lp1_objmasks.txt, which every LP1 stage loads (ExtraRedirect)."]
     if not a.dry:
-        with open(os.path.join(a.out, "redirect_lp1_objfmt.txt"), "wb") as fh:
+        with lpcio.open(os.path.join(a.out, "redirect_lp1_objfmt.txt"), "wb") as fh:
             fh.write(("\r\n".join(head + lines) + "\r\n").encode())
         append_block(a.out, lines)
         os.makedirs(os.path.join(a.out, "objfmt"), exist_ok=True)
-        json.dump(report, open(os.path.join(a.out, "objfmt", "objfmt_report.json"), "w"), indent=1)
+        lpcio.dump(report, os.path.join(a.out, "objfmt", "objfmt_report.json"), indent=1)
     print("textures re-encoded:", len(lines), "| classes:", sorted({r["cls"] for r in report}))
     for r in report:
         print("  %-8s %3d placed  %s mat %d (%s) slot %d  %s  %d -> %d" % (r["cls"], r["placements"], r["model"].split(B)[-1],
@@ -185,9 +185,8 @@ def append_block(out, lines):
     keep = old.split(BLOCK_START)[0].rstrip("\r\n")
     text = (keep + "\r\n" if keep else "") + "\r\n".join([BLOCK_START] + lines) + "\r\n"
     if text != old:
-        with open(p + ".tmp", "wb") as fh:
+        with lpcio.open(p, "wb") as fh:
             fh.write(text.encode("latin1"))
-        os.replace(p + ".tmp", p)
 
 
 if __name__ == "__main__":

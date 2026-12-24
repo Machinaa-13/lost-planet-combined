@@ -21,6 +21,7 @@ marks (letter, level mask, position) as our ObjSet_lp1.osf places them.
 import argparse, csv, json, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib
 sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "osf"))
 import osf
@@ -169,7 +170,7 @@ def main():
             lv["Hm"], lv["Ak"], lv["Vs"], lv["posts"], lv["potential"]))
     if not a.dry:
         p = os.path.join(a.out, "lp1_marks.json")
-        with open(p, "w", encoding="utf-8") as f:
+        with lpcio.open(p, "w", encoding="utf-8") as f:
             json.dump(j, f, indent=1)
         print("wrote", p)
 
