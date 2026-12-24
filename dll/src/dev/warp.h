@@ -28,6 +28,7 @@ bool WarpToLp2(int episode, int chapter, std::string* why = nullptr);  // e.g. W
 bool WarpToLp1(int stage, std::string* why = nullptr);                 // e.g. WarpToLp1(104) = s104 (stages.txt)
 bool WarpToLp1Table(const std::string& table, std::string* why = nullptr);  // any table, "lpc\\redirect_x.txt" or file name
 bool WarpTo(const WarpLevel& level, std::string* why = nullptr);
+bool WarpTitle(std::string* why);                  // out of LP2's campaign menus back to the title (door "warp title")
 bool WarpReload(std::string* why = nullptr);       // the last level warped to (or the current LP1 table / area)
 bool WarpCanStart(std::string* why = nullptr);     // would a warp be accepted right now (title screen or gameplay)?
 enum class WarpState { Idle, Menus, Loading, Done, Failed };  // Menus = quick-start macro driving LP2's menus

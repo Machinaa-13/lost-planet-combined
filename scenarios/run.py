@@ -288,6 +288,53 @@ def start_state(copy, agent):
     return out
 
 
+# ---------------------------------------------------------------- Turbo3 2026-12-24: a copy stuck in LP2's menus
+# Train 37, LP2p: mods1_respawn emptied the battle gauge, "mission failed" ended in the campaign lobby (scene aCampaign),
+# and the next 19 scenarios failed at once with "only from gameplay ... or the title screen". The runner takes the copy
+# back into the game itself, notes it on the scenario that left it there, and runs a refused scenario once more.
+REFUSED = "only from gameplay (a campaign area) or the title screen"
+
+
+def off_the_game(scene):
+    """a scene warps are refused in (warp.cpp WarpCanStart): LP2's menus, not the title, an area or its end screens"""
+    return bool(scene) and scene.startswith("a") and not scene.startswith("aArea_") and \
+        scene not in ("aTitle", "aEvent", "aCampaignResult", "aGameOver")
+
+
+def refused(r):
+    """this scenario never got to run: its first warp was refused, before any check or load"""
+    return REFUSED in str(r.get("error")) and not r.get("checks") and len(r.get("warp_times") or []) <= 1
+
+
+def scene_of(copy, agent):
+    try:
+        return door.call("warp", "status", instance=copy, agent=agent).get("scene") or ""
+    except ConnectionError:
+        return ""
+
+
+def back_to_game(copy, agent):
+    """From the menus to the title (door "warp title") and into LP2 1-08, where start_copy puts a fresh copy.
+    None when the copy is there, else why not."""
+    try:
+        w = door.call("warp", "title", instance=copy, agent=agent)
+        if not w.get("ok"):
+            return "warp title: %s" % w.get("error")
+        t0 = time.time()
+        while scene_of(copy, agent) != "aTitle":
+            if time.time() - t0 > 40:
+                return "no title 40 s after warp title (scene %s)" % scene_of(copy, agent)
+            time.sleep(0.5)
+        lib.door.wait_settled(timeout=30.0, instance=copy, agent=agent)
+        w = door.call("warp", "lp2", "1", "8", instance=copy, agent=agent)
+        if not w.get("ok"):
+            return "warp lp2 1 8: %s" % w.get("error")
+        w = lib.door.wait_load(timeout=90.0, instance=copy, agent=agent)
+        return None if w.get("ok") else "warp lp2 1 8: %s" % w.get("error")
+    except ConnectionError as e:
+        return "door: %s" % e
+
+
 LOG_TAG = re.compile(r"^\[[\d:.]+\]\s+([A-Za-z][A-Za-z0-9 _/.-]{1,30}?):\s")
 
 
@@ -774,6 +821,32 @@ def main():
                 os._exit(4)
         wd = Watchdog(a.copy, a.agent, hung)
     bad_run = 0   # suspicious failures in a row
+
+    def recover(scene):
+        """out of the menus: through the title, else a fresh start of a copy this run started. "" = back in the game,
+        else why not. The scenario before it gets the note."""
+        nonlocal pid
+        before = res["results"][-1] if res["results"] else None
+        name = before["scenario"] if before else "a run before this one"
+        t0, how = time.time(), "through the title"
+        why = back_to_game(a.copy, a.agent)
+        if why and pid:
+            say("    recover: %s: a fresh start" % why)
+            how = "fresh start (%s)" % why
+            quit_copy(a.copy, pid)
+            pid = None
+            time.sleep(6)
+            try:
+                pid, why = start_copy(a.copy), None
+            except Exception as e:  # noqa: BLE001
+                why = "%s; fresh start: %s" % (why, e)
+        note = "%s from the lobby after %s: scene %s, %s, %.0f s" % (
+            "NOT recovered" if why else "recovered", name, scene, why or how, time.time() - t0)
+        say("  " + note)
+        res.setdefault("recovered", []).append(note)
+        if before:
+            before["left_in_menus"] = note
+        return why or ""
     bypath = {os.path.basename(p): p for p in (paths if q else [])}
     if q and not bypath:
         bypath = {os.path.basename(p): p for p in find(a.target)}
@@ -814,11 +887,34 @@ def main():
                     r["scenario"], rc_["verdict"], rc_["seconds"], r["startcheck"]["how"], r["verdict"], r["seconds"],
                     "same checks" if same else "CHECKS DIFFER", "; numbers differ: %s" % diff if diff else ""))
             else:
-                if wd:
-                    wd.cur = (os.path.basename(p), item, time.time())
-                r = run_one(p, a.copy, a.agent, a.speed)
-                if wd:
-                    wd.cur = None
+                r = None
+                for again in (False, True):
+                    scene = scene_of(a.copy, a.agent)
+                    stuck = recover(scene) if off_the_game(scene) else ""
+                    if stuck and a.bail and not a.no_bail:   # the train starts this copy again; the item goes back
+                        break
+                    first = r
+                    if wd:
+                        wd.cur = (os.path.basename(p), item, time.time())
+                    r = run_one(p, a.copy, a.agent, a.speed)
+                    if wd:
+                        wd.cur = None
+                    if first:
+                        r["refused_first"] = first["error"]
+                    if again or not refused(r):
+                        break
+                    say("    refused in the menus, not the scenario's fault: once more")
+                if stuck and a.bail and not a.no_bail:
+                    why = "in LP2's menus (scene %s): %s" % (scene, stuck)
+                    res["wedged"] = {"after": res["results"][-1]["scenario"] if res["results"] else None, "why": why}
+                    say("  COPY WEDGED: %s -> stopping this copy" % why)
+                    if item:
+                        q.give_back(item)
+                    for p2 in ([p] + todo if not q else []):
+                        res["results"].append({"scenario": os.path.basename(p2), "name": os.path.basename(p2),
+                                               "verdict": "NOTRUN", "error": "copy wedged before it: " + why,
+                                               "seconds": 0, "checks": [], "numbers": {}})
+                    break
             res["results"].append(r)
             history_add(a.copy, a.agent, r)
             if item:

@@ -463,7 +463,8 @@ Json Handle(const Json& req) {
             else if (sub == "reload") ok = WarpReload(why);
             else if (sub == "dev") ok = DevRoomWarp(a.size() >= 2 ? a[1] : "", why);  // Lab 2026-11-03: the dev room
             else if (sub == "cancel") { WarpCancel(); ok = true; }
-            else *why = "warp lp1 <stage> | lp2 <ep> <ch> | table <file> | dev [preset] | reload | cancel | status | levels";
+            else if (sub == "title") ok = WarpTitle(why);   // Turbo3 2026-12-24: out of the campaign menus
+            else *why = "warp lp1 <stage> | lp2 <ep> <ch> | table <file> | dev [preset] | title | reload | cancel | status | levels";
             if (!ok) return Step::Failed;
             ap.newv = "requested (door warp status)";
             return Step::Done;

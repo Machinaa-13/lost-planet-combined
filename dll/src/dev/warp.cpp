@@ -1257,6 +1257,31 @@ bool WarpCanStart(std::string* why) {
     return false;
 }
 
+static bool SceneToTitle() {   // sPlanetArea vtable +0x24 (0x0083C6D0, __thiscall, MtDTI*): the pause menu's quit uses it too
+    __try {
+        void* pa = *(void**)0x018D0CD4;
+        if (!pa) return false;
+        ((void(__thiscall*)(void*, void*))0x0083C6D0)(pa, (void*)0x01855294);   // aTitle::DTI
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+// Turbo3 2026-12-24: out of LP2's campaign menus (a lost mission ends there) back to the title, where warps work again.
+// For the test runner (door "warp title"); game thread.
+bool WarpTitle(std::string* why) {
+    std::string scene = CurrentScene();
+    if (scene == "aTitle") return true;
+    static const char* from[] = {"aCampaign", "aCampaignList", "aCampaignLobby", "aCampaignLobbySplit", "aMainMenu"};
+    for (auto* f : from)
+        if (scene == f) {
+            bool ok = SceneToTitle();
+            Log("warp: %s -> title %s (door)", f, ok ? "requested" : "FAILED");
+            if (!ok) *why = "the scene change failed";
+            return ok;
+        }
+    *why = "warp title: only from the campaign menus; now in " + scene;
+    return false;
+}
+
 bool Lp1StageReady(int stage) {
     AcquireSRWLockExclusive(&g_readyLock);
     ReadyRefresh();
