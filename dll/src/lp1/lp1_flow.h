@@ -22,6 +22,7 @@
 void Lp1FlowInstall();                 // Lp1MissionInstall (mission.cpp, one marked call)
 
 // ---- partners
+void Lp1PartnersForget();              // Turbo3 2026-12-24: LP2's campaign menu or a start from the title has set the partner slots anew
 bool Lp1PartnersRule();                // [Rules] Lp1Partners (true = AI partners on LP1 stages)
 int Lp1PartnersMade();                 // AI partners the last area set-up built (-1 = none seen yet)
 

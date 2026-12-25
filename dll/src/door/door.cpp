@@ -4,6 +4,7 @@
 // Commands: notes\door.md (and "help").
 #include "door_internal.h"
 #include "../dev/warp.h"
+#include "../dev/quickstart.h"
 #include "../dev/freecam.h"  // Lens 2026-11-02
 #include "../dev/shotcam.h"  // Lens 2026-11-02
 #include "../dev/spawn.h"    // Armory 2026-11-02
@@ -463,8 +464,13 @@ Json Handle(const Json& req) {
             else if (sub == "reload") ok = WarpReload(why);
             else if (sub == "dev") ok = DevRoomWarp(a.size() >= 2 ? a[1] : "", why);  // Lab 2026-11-03: the dev room
             else if (sub == "cancel") { WarpCancel(); ok = true; }
+            else if (sub == "keys") {   // Turbo3 2026-12-24: warp keys RETURN 2, DOWN 0.5 ... (quickstart.cpp's script; tests)
+                std::string t;
+                for (size_t i = 1; i < a.size(); i++) t += (i > 1 ? " " : "") + a[i];
+                ok = QuickStartKeys(t, why);
+            }
             else if (sub == "title") ok = WarpTitle(why);   // Turbo3 2026-12-24: out of the campaign menus
-            else *why = "warp lp1 <stage> | lp2 <ep> <ch> | table <file> | dev [preset] | title | reload | cancel | status | levels";
+            else *why = "warp lp1 <stage> | lp2 <ep> <ch> | table <file> | dev [preset] | title | keys <script> | reload | cancel | status | levels";
             if (!ok) return Step::Failed;
             ap.newv = "requested (door warp status)";
             return Step::Done;
