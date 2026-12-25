@@ -19,7 +19,7 @@ TAGS = ("lp1", "s104", "s105", "difficulty", "damage", "vs9")
 XFAIL = None
 ORDER = (2, 3, 0, 1)   # Hard first
 HEAD = 1   # hit shape: bullets there cost x1.2, the same on Hard and Extreme, source not found: logged, not compared
-BULLET, FALL = 4.0, 0.1   # the s105 pirates' MG shell (uShell00): 4 a hit, x (1 - 0.1 x m / 100) beyond 10 m
+BULLET, FALL = 5.5, 0.1   # the s105 pirates' MG shell (uShell00): LP1's enemy row 55 since 2026-12-24 (lp1_guns.cpp; LP2 4), x (1 - 0.1 x m / 100) beyond 10 m
 
 
 def living(s, cls):
