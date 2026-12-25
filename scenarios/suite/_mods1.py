@@ -19,8 +19,6 @@ SHORT = {"EnemySenses": "senses", "EnemySpeed": "speed", "EnemyDamage": "damage"
 def setup(s, god=True):
     for k, v in RULES.items():
         s.ini("Rules." + k, v)
-    # Guns 2026-12-24 (Mods1 agreed): the door forgets old changes, so the undo alone left Triple / Bottomless on
-    s.cleanups.append(lambda: [s.call("write", "ini:Rules." + k, v) for k, v in RULES.items()])
     s.cleanups.append(lambda: s.write("dev.fire", 0, undo=False))
     s.cleanups.append(lambda: s.call("cheat", "notarget", "off"))
     s.cleanups.append(lambda: s.call("cheat", "god", "off"))
