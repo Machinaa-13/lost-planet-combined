@@ -189,6 +189,12 @@ LATE = os.environ.get("LP1FX_LATE", "d22")
 # white); ours is clamped before pass 16, the cloud greyed the core (d22x01 f305: 137, LP1 234, without the cloud 235). Such a
 # cloud is drawn first instead (pass 11, behind the breath), its brightness divided by the scene's exposure: file -> factor
 LATE_UNDER = {"d22x01_15_s_g3": 1 / 2.59}   # building_smk1, f175-365
+# Cine14 2026-12-24 (demo_flat_quads f484, m01-CS28): sets that stay before the grade for the same reason. The frozen soldier's glow
+# (11_h) lies over the white haze: after the clamp it greyed haze and glow (ice 129, floor 176; before the grade 177 / 211; LP1 185 / 214)
+LATE_SKIP = tuple(x for x in os.environ.get("LP1FX_LATE_SKIP", "d22x01_11_h").lower().split(",") if x)
+# ... and breath sets that keep motion kind 1: 08b_a (G_eye_breath3 / 4, f431-646) matched LP1's own particles within 3 cm with it
+# (Cine9, effects.md); with kind 4 the haze on the back wall was thin (f484 173-183, LP1 224)
+M7_PLAIN = tuple(x for x in os.environ.get("LP1FX_M7_PLAIN", "d22x01_08b_a").lower().split(",") if x)
 
 
 def late_under(name, lst):
@@ -202,8 +208,8 @@ def late_under(name, lst):
             el.lp1_layer = 3   # LP1's first pass: X.draw_order's farthest band
 
 
-def late_pass(demo, lst):
-    if LATE == "0" or (LATE != "all" and not demo.startswith(LATE)):
+def late_pass(demo, lst, name=""):
+    if LATE == "0" or (LATE != "all" and not demo.startswith(LATE)) or name.lower().startswith(LATE_SKIP or ("?",)):
         return
     for el in lst:
         if getattr(el, "lp1_layer", None) == 1 and el.blocks[1] and len(el.blocks[1]) >= 0x18 and el.kinds[1] != 10:
@@ -248,7 +254,7 @@ def convert_demo(demo, game, log=print, lpc_out=None):
     def put(name, lst):  # one demo .efl (+ its gpu line: lp1_fx sizes these flakes by [Display] WeatherParticles)
         late_under(name, lst)
         lst = X.draw_order(lst)
-        late_pass(demo, lst)
+        late_pass(demo, lst, name)
         cv.write(X.PREFIX + "demo" + B + demo + B + name, L.build(lst))
         idx = [str(i) for i, e in enumerate(lst) if getattr(e, "lp1_gpu", False)]
         if idx:
@@ -286,6 +292,7 @@ def convert_demo(demo, game, log=print, lpc_out=None):
             # joint's full matrix); zero-offset ones (d22x01's joint-50 breath, where +0x3C lost it) stay as before
             cv.element_joints = set_ej or (oj_set and joints[k_inst] >= 0
                                            and sum(c * c for c in inst["pos"]) > 1.0)
+            cv.m7_plain = esl.split(B)[-1].lower() in M7_PLAIN
             try:
                 el2, w = cv.element(inst, s.elements[inst["elem"]], world_pos=False)
             except Exception as ex:      # noqa: BLE001 - one odd element must not stop the set
