@@ -43,6 +43,7 @@
 #include "../ui/ui_internal.h"  // the LPC UI fonts (ui::GetFont), when [UI] NewMenus loaded them
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include "../dev/construct_profile.h"   // Forge9m 2026-12-22: Construct's EMPTY / MISSION profile
+#include <array>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
@@ -116,7 +117,7 @@ struct Zone {
     bool hasF1 = false, hasF2 = false, hasOp = false;
     FlagRef f1, f2, op;
     int msgKind = -1, msgNo = -1;
-    bool hasJump = false; std::string jumpStage; int jumpCode = 0; float jumpPos[3] = {}, jumpAngle = 0;
+    bool hasJump = false; std::string jumpStage; int jumpCode = 0; float jumpPos[3] = {}, jumpAngle = 0; bool jumpSet = true;
     bool hasCont = false; float contPos[3] = {}, contAngle = 0;
     int preload = -1, eventNo = -1, puppet = -1, filter[2] = {0, 0};
     std::vector<int> groups; int objCtrl = 0;
@@ -193,11 +194,16 @@ bool g_spentOn = true;   // [LP1Test] ContinueSpentGroups (0 = every group can w
 bool g_rearmOn = true;   // [LP1Test] ContinueRearm (0 = no exceptions: every group awake at the checkpoint stays spent)
 std::set<int> g_rearmedAtContinue;   // re-armed at the last continue (door mission status groups_rearmed)
 Checkpoint g_cp;
-struct Jump { bool active = false; std::string stage; float pos[3] = {}, angle = 0; bool hasPos = false; double at = 0; std::string why; } g_jump;
+struct Jump { bool active = false; std::string stage; float pos[3] = {}, angle = 0; bool hasPos = false; double at = 0; std::string why;
+              bool keep = false; std::vector<std::array<float, 3>> nearAt; } g_jump;   // Mods1: you stay where you are; partners that were near
 double g_teleportAt;             // pending teleport (after a load / respawn) to g_tpPos
 double g_settleAt;               // check that the teleport held (LP2's respawn drop keeps its fall speed)
 int g_settleTries;
 float g_tpPos[3], g_tpAngle;
+bool g_keepPos = true;     // [LP1Test] StageJumpKeepPos
+bool g_startNet = true;    // [LP1Test] StageStartNet
+bool g_tpKeep;                   // Mods1: this teleport is a stage change that keeps your place
+bool g_tpLoad;                   // Mods1: this teleport follows a stage load (change, Retry, restart): far partners come along
 bool g_tpHasAngle;
 bool g_dead;
 bool t_hostZone;   // CoopSync 2026-12-23: a co-op guest runs one of the host's zones / takes its groups (game thread only)
@@ -260,6 +266,8 @@ void InitOnce() {
     g_inited = true;
     std::wstring ini = g_gameDir + L"\\LPC.ini";
     g_on = GetPrivateProfileIntW(L"LP1Test", L"Mission", 1, ini.c_str()) != 0;
+    g_keepPos = GetPrivateProfileIntW(L"LP1Test", L"StageJumpKeepPos", 1, ini.c_str()) != 0;
+    g_startNet = GetPrivateProfileIntW(L"LP1Test", L"StageStartNet", 1, ini.c_str()) != 0;
     g_autoRespawnTp = GetPrivateProfileIntW(L"LP1Test", L"MissionRespawnAtCheckpoint", 1, ini.c_str()) != 0;
     g_spentOn = GetPrivateProfileIntW(L"LP1Test", L"ContinueSpentGroups", 1, ini.c_str()) != 0;   // Flow4 2026-11-26
     g_respawnDelay = GetPrivateProfileIntW(L"LP1Test", L"MissionRespawnDelayMs", 150, ini.c_str()) / 1000.f;
@@ -305,6 +313,7 @@ Zone ZoneOf(const Json& z) {
     if (const Json* j = z.get("jump")) {
         o.hasJump = true; o.jumpStage = j->str("stage"); o.jumpCode = (int)j->num("code");
         Vec3(j->get("pos"), o.jumpPos); o.jumpAngle = (float)j->num("angle");
+        if (j->get("set")) o.jumpSet = j->num("set") != 0;
     }
     if (const Json* c = z.get("cont")) { o.hasCont = true; Vec3(c->get("pos"), o.contPos); o.contAngle = (float)c->num("angle"); }
     if (const Json* p = z.get("preload")) o.preload = (int)p->num("code");
@@ -409,6 +418,116 @@ bool Teleport(const float pos[3], bool hasAngle, float angleDeg) {
         WrQuat(me + 0x40, q);
     }
     return true;
+}
+
+// ---- Mods1 2026-12-24: stage changes that leave you where you are, and the net under every arrival
+int g_netSaves;            // arrivals the net moved (door mission status)
+float g_floorNow = -1.f;   // cm from your feet to the floor below (-1 = none within 40 m; door mission status)
+double g_floorAt;
+int g_camBehind;           // frames until the camera goes behind you again
+constexpr float kNetDepth = 4000.f, kNear = 1500.f;
+
+bool FloorRay(const float p[3], float depth, float* y) {   // sHavok::castRayHit, as construct.cpp's RayHit
+    float from[3] = {p[0], p[1] + 100.f, p[2]}, to[3] = {p[0], p[1] - depth, p[2]}, out[4] = {};
+    u8* hv = Ptr(0x01852190);
+    if (!hv) return false;
+    Lp2LockSnap snap;
+    __try {
+        if (!((char(__fastcall*)(void*, void*, float*, const float*, const float*))0x00808F90)(hv, nullptr, out, from, to)) return false;
+    } __except (Lp2LockFault(GetExceptionCode(), snap, "mission.cpp:FloorRay")) { return false; }
+    *y = out[1];
+    return true;
+}
+bool ZeroPos(const float p[3]) { return fabsf(p[0]) < 1.f && fabsf(p[1]) < 1.f && fabsf(p[2]) < 1.f; }
+float Dist(const float a[3], const float b[3]) { return sqrtf((a[0]-b[0])*(a[0]-b[0]) + (a[1]-b[1])*(a[1]-b[1]) + (a[2]-b[2])*(a[2]-b[2])); }
+
+bool LookYaw(float* deg) {   // where the gameplay camera looks, in a unit's yaw (0 = +z)
+    u8* cam = (u8*)rb::CameraIfFresh();
+    u8* uc = nullptr;
+    float a[3], t[3];
+    if (!cam || !Rd(cam + 0x50, &uc) || !uc) return false;
+    for (int i = 0; i < 3; i++) if (!Rd(uc + 0x40 + 4 * i, &a[i]) || !Rd(uc + 0x60 + 4 * i, &t[i])) return false;
+    if (fabsf(t[0] - a[0]) + fabsf(t[2] - a[2]) < 1.f) return false;
+    *deg = atan2f(t[0] - a[0], t[2] - a[2]) * 180.f / 3.14159265f;
+    return true;
+}
+bool OnlineNow() {
+    u8* net = Ptr(0x01852144);
+    DWORD f = 0;
+    return net && Rd(net + 0x20, &f) && (f & 2);
+}
+std::vector<u8*> Partners() {   // AI partners (offline only: online the others may be people)
+    std::vector<u8*> v;
+    if (OnlineNow()) return v;
+    u8* me = Me();
+    for (auto& h : SpawnHumans()) {
+        DWORD f = 0;
+        if (h.line == 13 && h.unit != me && Rd((u8*)h.unit + 4, &f) && (f & 0x400)) v.push_back((u8*)h.unit);   // 0x400: not frozen (party off)
+    }
+    return v;
+}
+// g_jump's place = where you stand and look now
+void JumpKeepPlace() {
+    u8* me = Me();
+    float at[3], q[3], yaw, qy = 0, qw = 1;
+    if (!MePos(me, at)) return;   // no character: the stored position; the net catches a bad one
+    if (!LookYaw(&yaw)) { Rd(me + 0x44, &qy); Rd(me + 0x4C, &qw); yaw = 2.f * atan2f(qy, qw) * 180.f / 3.14159265f; }
+    memcpy(g_jump.pos, at, 12);
+    g_jump.angle = yaw;
+    g_jump.keep = true;
+    for (u8* u : Partners()) if (MePos(u, q) && Dist(q, at) <= kNear) g_jump.nearAt.push_back({q[0], q[1], q[2]});
+}
+// A free place next to at: behind first, then the sides; on the floor there. n = which one (0, 1, 2 ...)
+void PlaceBeside(const float at[3], float yawDeg, int n, float out[3]) {
+    for (int k = 0; k < 8; k++) {
+        float a = (yawDeg + 180.f + ((k + n) % 2 ? 45.f : -45.f) * (float)((k + n + 1) / 2)) * 3.14159265f / 180.f, y;
+        float t[3] = {at[0] + sinf(a) * 200.f, at[1] + 50.f, at[2] + cosf(a) * 200.f};
+        if (FloorRay(t, 300.f, &y) && fabsf(y - at[1]) < 150.f) { out[0] = t[0]; out[1] = y + 10.f; out[2] = t[2]; return; }
+    }
+    memcpy(out, at, 12);
+    out[1] += 10.f;
+}
+std::vector<std::array<float, 3>> g_partnerAt;   // where the partners that were near you stood before the stage change
+void GatherPartnersTo(const float at[3], float yaw) {
+    int n = 0;
+    size_t i = 0;
+    for (u8* u : Partners()) {
+        float q[3], to[3], y;
+        if (!MePos(u, q)) continue;
+        if (Dist(q, at) <= kNear) { i++; continue; }
+        bool own = i < g_partnerAt.size() && FloorRay(g_partnerAt[i].data(), 300.f, &y);
+        if (own) memcpy(to, g_partnerAt[i].data(), 12); else PlaceBeside(at, yaw, n++, to);
+        i++;
+        WrVec(u + 0x30, to);
+        Event("partner %.0f m away: put %s at %.0f %.0f %.0f", Dist(q, at) / 100.f, own ? "where it stood" : "next to you", to[0], to[1], to[2]);
+    }
+}
+// The net: an arrival at 0 0 0 or with no floor below goes to the nearest checkpoint (or the start) of the stage that
+// has one. A place with no floor stays when the stage has nothing better (s622's fight is in the air).
+void ArrivalNet(float pos[3], float* angle) {
+    float y;
+    const bool zero = ZeroPos(pos);
+    if (!g_startNet || (!zero && FloorRay(pos, kNetDepth, &y))) return;
+    struct C { const float* p; float a; std::string n; };
+    std::vector<C> c;
+    if (g_st.hasStart) c.push_back({g_st.start, 0.f, "stage start"});
+    for (auto& z : g_st.hit) if (z.hasCont) c.push_back({z.contPos, z.contAngle, z.Name()});
+    const C* best = nullptr;
+    float bd = 1e30f;
+    for (auto& k : c) {
+        if (ZeroPos(k.p) || !FloorRay(k.p, kNetDepth, &y)) continue;
+        float d = zero ? (float)(&k - c.data()) : Dist(k.p, pos);
+        if (d < bd) { bd = d; best = &k; }
+    }
+    if (!best && zero) for (auto& k : c) if (!ZeroPos(k.p)) { best = &k; break; }
+    if (!best) { Event("arrival at %.0f %.0f %.0f: %s, and no better place in %s", pos[0], pos[1], pos[2], zero ? "the world's origin" : "no floor below", g_st.name.c_str()); return; }
+    Event("NET: arrival at %.0f %.0f %.0f %s: you go to %s at %.0f %.0f %.0f instead", pos[0], pos[1], pos[2],
+          zero ? "is the world's origin" : "has no floor below", best->n.c_str(), best->p[0], best->p[1], best->p[2]);
+    const bool cp = g_cp.valid && g_cp.stage == g_st.name && Dist(g_cp.pos, pos) < 1.f;
+    memcpy(pos, best->p, 12);
+    *angle = best->a;
+    if (cp) { memcpy(g_cp.pos, pos, 12); g_cp.angle = *angle; }   // Retry comes back here too
+    g_netSaves++;
 }
 
 // ---------------------------------------------------------------- units (sPlanetUnit move lines)
@@ -762,13 +881,18 @@ bool Execute(Zone& z, const char* how) {
         g_jump.stage = z.jumpStage;
         memcpy(g_jump.pos, z.jumpPos, 12);
         g_jump.angle = z.jumpAngle;
-        g_jump.hasPos = true;
+        g_jump.keep = false;
+        g_jump.nearAt.clear();
+        // Mods1 2026-12-24: LP1 0x009A0D60: JUMP SET 0 = only the stage changes, you stay where you are (0x009A0C00 sets
+        // the system flag that makes teleportPlayer 0x009ACFC0 do nothing once; the stored position isn't used, and 29
+        // of LP1's jumps have 0 0 0 there: s121 -> s124 dropped you into the void)
+        if (!z.jumpSet && g_keepPos) JumpKeepPlace();
         g_jump.at = Now();
         g_jump.why = z.Name();
         std::string why;
         int code = z.jumpCode ? z.jumpCode : (int)strtol(z.jumpStage.c_str() + 1, nullptr, 16);
         int dec = (code >> 8) * 100 + ((code >> 4) & 0xF) * 10 + (code & 0xF);  // 0x111 -> 111 (WarpToLp1 takes the name's digits)
-        if (WarpToLp1(dec, &why)) Event("%s: stage jump to %s at %.0f %.0f %.0f (%.0f deg): warp requested", who, z.jumpStage.c_str(), z.jumpPos[0], z.jumpPos[1], z.jumpPos[2], z.jumpAngle);
+        if (WarpToLp1(dec, &why)) Event("%s: stage jump to %s at %.0f %.0f %.0f (%.0f deg): warp requested", who, z.jumpStage.c_str(), g_jump.pos[0], g_jump.pos[1], g_jump.pos[2], g_jump.angle);
         else { Event("%s: stage jump to %s FAILED: %s", who, z.jumpStage.c_str(), why.c_str()); g_jump.active = false; }
         return false;
     }
@@ -1014,6 +1138,9 @@ void OnStageLoaded(const std::string& stage, unsigned exits, double now) {
     if (g_jump.active && g_jump.stage == stage) {
         memcpy(g_tpPos, g_jump.pos, 12);
         g_tpAngle = g_jump.angle;
+        g_tpKeep = g_jump.keep;
+        g_tpLoad = true;
+        g_partnerAt = g_jump.nearAt;
         g_tpHasAngle = true;
         g_teleportAt = now + 0.5;
         g_settleTries = 0;
@@ -1245,6 +1372,9 @@ void Lp1MissionFrame() {
     float p[3];
     if (!MePos(me, p)) return;
 
+    if (g_camBehind && !--g_camBehind) Lp1ExtraCameraBehind();   // the view goes where you looked before the stage change
+    if (now - g_floorAt > 0.25) { float y; g_floorAt = now; g_floorNow = FloorRay(p, kNetDepth, &y) ? p[1] - y : -1.f; }
+
     // death -> respawn at the last continue point (LP2 respawns you at its start / data post; we move you after)
     if (MeCategory(me) == 1) {
         float life = 1.f;
@@ -1257,6 +1387,7 @@ void Lp1MissionFrame() {
                     memcpy(g_tpPos, g_cp.pos, 12);
                     g_tpAngle = g_cp.angle;
                     g_tpHasAngle = true;
+                    g_tpKeep = g_tpLoad = false;
                     g_teleportAt = now + g_respawnDelay;   // lead 2026-11-02: was 2 s at LP2's respawn point
                     g_settleTries = 0;
                     Event("respawned (LP2) at %.0f %.0f %.0f: moving you to checkpoint %s in %.2f s", p[0], p[1], p[2], g_cp.from.c_str(), g_respawnDelay);
@@ -1266,7 +1397,10 @@ void Lp1MissionFrame() {
     }
     if (g_teleportAt && now >= g_teleportAt) {
         g_teleportAt = 0;
+        ArrivalNet(g_tpPos, &g_tpAngle);   // Mods1 2026-12-24
         if (Teleport(g_tpPos, g_tpHasAngle, g_tpAngle)) {
+            if (g_tpKeep) g_camBehind = 3;
+            if (g_tpLoad) GatherPartnersTo(g_tpPos, g_tpAngle);
             Event("teleported to %.0f %.0f %.0f", g_tpPos[0], g_tpPos[1], g_tpPos[2]);
             MePos(me, p);
             g_settleAt = now + 1.5;
@@ -1275,6 +1409,7 @@ void Lp1MissionFrame() {
     }
     if (g_settleAt && now >= g_settleAt) {   // LP2's respawn drop can carry you off a ledge: put you back (twice at most)
         g_settleAt = 0;
+        if (g_tpLoad) GatherPartnersTo(p, g_tpAngle);   // the ones that came later
         float dx = p[0] - g_tpPos[0], dy = p[1] - g_tpPos[1], dz = p[2] - g_tpPos[2];
         // lead 2026-11-06 (Chris: "it teleports me back 3 times when I try to walk"): only a fall counts. Walking or
         // sprinting away (8-9 m in 1.5 s) used to look like a failed teleport and pulled him back twice.
@@ -1501,6 +1636,8 @@ Json Lp1MissionJson(const std::string& what) {
     j["deaths"] = g_deaths;
     j["respawns"] = g_respawns;
     j["dead"] = g_dead;
+    j["floor"] = g_floorNow;
+    j["net_saves"] = g_netSaves;
     j["jump_pending"] = g_jump.active ? g_jump.stage : std::string();
     j["subtitle"] = g_curUntil ? g_cur.text : std::string();
     j["subtitle_key"] = g_curUntil ? g_cur.key : std::string();
@@ -1707,6 +1844,13 @@ bool Lp1MissionRestartMissionNow(std::string* why) {
 // continue rules); after a test that left s223's checkpoint at h31 (13/23 carried) the next scenario's "fresh" s223
 // came up with the doors shut and no h30. This forgets the checkpoint and the mission, so the next LP1 load (any
 // stage) is a mission start: flags, checkpoint and gauge reset, as after a warp from another mission.
+bool Lp1MissionBadCheckpoint(float x, float y, float z) {   // Mods1 2026-12-24: door "mission badcp x y z" (test)
+    std::lock_guard<std::recursive_mutex> l(g_lock);
+    if (!g_cp.valid) return false;
+    g_cp.pos[0] = x; g_cp.pos[1] = y; g_cp.pos[2] = z;
+    Event("test: checkpoint %s moved to %.0f %.0f %.0f", g_cp.from.c_str(), x, y, z);
+    return true;
+}
 void Lp1MissionForget() {
     std::lock_guard<std::recursive_mutex> l(g_lock);
     g_cp = Checkpoint();
@@ -1920,6 +2064,7 @@ std::string Lp1MissionCoopState() {
         kv("jump.stage", g_jump.stage);
         kv("jump.pos", Fl(g_jump.pos[0]) + "," + Fl(g_jump.pos[1]) + "," + Fl(g_jump.pos[2]) + "," + Fl(g_jump.angle));
         kv("jump.haspos", g_jump.hasPos ? "1" : "0");
+        kv("jump.keep", g_jump.keep ? "1" : "0");
         kv("jump.why", g_jump.why);
     }
     return s;
@@ -1954,6 +2099,18 @@ void Lp1MissionCoopApply(const std::map<std::string, std::string>& m, const char
         g_jump.hasPos = get("jump.haspos") == "1";
         g_jump.at = Now();
         g_jump.why = get("jump.why");
+        if (get("jump.keep") == "1") {   // Mods1 2026-12-24: near the host you keep your own place, further off you go next to him
+            float host[3] = {g_jump.pos[0], g_jump.pos[1], g_jump.pos[2]}, mine[3];
+            const float ha = g_jump.angle;
+            g_jump.keep = true;
+            if (MePos(Me(), mine) && Dist(mine, host) <= kNear) { JumpKeepPlace(); Event("co-op: you stay where you are (%.0f m from the host)", Dist(mine, host) / 100.f); }
+            else {   // no floor check: this is still the old stage
+                static int s_n = (int)(GetCurrentProcessId() % 3);
+                float a = (ha + 135.f + 45.f * s_n) * 3.14159265f / 180.f;
+                g_jump.pos[0] = host[0] + sinf(a) * 100.f; g_jump.pos[2] = host[2] + cosf(a) * 100.f; g_jump.pos[1] = host[1] + 10.f;
+                Event("co-op: you go next to the host");
+            }
+        }
     }
     Event("co-op: the host's mission state for %s: mission %d, checkpoint %s, jump %s", why, g_missionNo,
           g_cp.valid ? g_cp.from.c_str() : "none", g_jump.active ? g_jump.why.c_str() : "none");
