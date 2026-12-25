@@ -112,6 +112,7 @@ namespace feel {
 // feel.cpp is in the host (it owns g_set and LoadSettings); its FeelInstall is never called in the split host, the
 // module runs its own. These keep the host linking.
 void MouseInstall() {}
+void VsTurnInstall() {}  // Mods1 2026-12-24
 void QuickTurnInstall() {}
 void BlurInstall() {}
 void SwapMoveInstall() {}

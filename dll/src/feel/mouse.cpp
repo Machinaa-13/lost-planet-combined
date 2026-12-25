@@ -149,7 +149,7 @@ static float Lp1VsStickYaw(SightControl* sc, uint8_t* cam) {
     return yaw;
 }
 
-static void __fastcall hkSight(SightControl* sc, void* edx, float* basis, float* sight, float* p4, float* center,
+static void Sight(SightControl* sc, void* edx, float* basis, float* sight, float* p4, float* center,
                                float tgtDist, float zoom, uint8_t* cam) {
     if (!sc || !cam || !sight || !center || !basis) {
         oSight(sc, edx, basis, sight, p4, center, tgtDist, zoom, cam);
@@ -221,6 +221,21 @@ static void __fastcall hkSight(SightControl* sc, void* edx, float* basis, float*
     g_set.sightYaw += yawDeg;
     oSight(sc, edx, basis, sight, p4, center, tgtDist, zoom, cam);  // zero stick: limits, distance, flags
     if (dx != 0.f || dy != 0.f) sc->padMoveFlag = 1;  // the player is turning (stops auto-centering)
+}
+
+// Mods1 2026-12-24: how far the mouse turned the view, for the Vital Suits' turning sound (vsturnse.cpp)
+static void __fastcall hkSight(SightControl* sc, void* edx, float* basis, float* sight, float* p4, float* center,
+                               float tgtDist, float zoom, uint8_t* cam) {
+    int32_t* m = (int32_t*)PlanetMouse();
+    bool moved = g_set.devMouseRaw || g_set.devMouseDx || g_set.devMouseDy || (m && (m[0x2C / 4] || m[0x30 / 4]));
+    V3 a{};
+    if (moved && sight && center) a = Norm(V3{sight[0] - center[0], sight[1] - center[1], sight[2] - center[2]});
+    Sight(sc, edx, basis, sight, p4, center, tgtDist, zoom, cam);
+    if (!moved || !sight || !center) return;
+    V3 b = Norm(V3{sight[0] - center[0], sight[1] - center[1], sight[2] - center[2]});
+    float dx = b.x - a.x, dy = b.y - a.y;
+    float dz = b.z - a.z, chord = sqrtf(dx * dx + dy * dy + dz * dz);
+    if (chord < 1.9f) VsTurnNote(2.f * asinf(chord * 0.5f) / kDegToRad);
 }
 
 void MouseInstall() {

@@ -25,6 +25,12 @@ struct Settings {
     bool quickTurnPad = true;      // QuickTurnController
     float quickTurnTime = 0.f;     // QuickTurnTime: seconds per quick turn, 0 = the game's (5 game frames)
     bool swapWhileMoving = true;   // SwapWhileMoving: keep your momentum through weapon / T-ENG swaps (swapmove.cpp)
+    bool vsTurnSound = true;       // VsTurnSound: a Vital Suit's turning sound with the mouse too (vsturnse.cpp, Mods1 2026-12-24)
+    float vsTurnSpeed = 0.f;       // read-only: degrees a second the mouse turns the view
+    uint32_t vsTurnStarts = 0, vsTurnEnds = 0;   // read-only: the sound's starts and ends (every input)
+    uint32_t vsTurnLp1 = 0;        // read-only: LP1's own turning loops started / ended on LP1 stages (lp1_unitsfx.cpp)
+    uint32_t vsTurnLp1End = 0;
+    int32_t devMouseHw = 0;        // door dev.mouseHw: mouse x counts a frame as LP2 reads them
     bool swapUpperAnim = true;     // SwapUpperAnim: play the swap motion on layer 4 (0 = instant change, an experiment)
     bool swapUpperBody = true;     // SwapUpperBody: gun swap on the upper body while moving (swapmove.cpp v3)
     bool swapUpperTeng = true;     // SwapUpperTeng: T-ENG swap on the upper body too (needs [Redirect] Always=lpc\redirect_motion.txt)
@@ -249,5 +255,8 @@ constexpr int kRotRate = 0x2C0;        // mRot.Rad: quick-turn angular rate (rad
 constexpr int kRotTime = 0x2C4;        // mRot.Time: quick-turn time left (game frames)
 
 double Now();  // seconds (QPC)
+
+void VsTurnNote(float deg);   // vsturnse.cpp: the mouse turned the view this far (mouse.cpp)
+void VsTurnInstall();
 
 }  // namespace feel

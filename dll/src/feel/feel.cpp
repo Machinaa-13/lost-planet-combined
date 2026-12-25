@@ -50,6 +50,7 @@ void LoadSettings() {
     s.quickTurnPad = Flag(L"Feel", L"QuickTurnController", s.quickTurnPad);
     s.quickTurnTime = Num(L"Feel", L"QuickTurnTime", s.quickTurnTime);
     s.diagnostics = Flag(L"Feel", L"Diagnostics", s.diagnostics);
+    s.vsTurnSound = Flag(L"Feel", L"VsTurnSound", s.vsTurnSound);  // Mods1 2026-12-24
     s.swapWhileMoving = Flag(L"Feel", L"SwapWhileMoving", s.swapWhileMoving);
     s.swapUpperBody = Flag(L"Feel", L"SwapUpperBody", s.swapUpperBody);
     s.swapUpperAnim = Flag(L"Feel", L"SwapUpperAnim", s.swapUpperAnim);
@@ -181,6 +182,7 @@ bool MouseCounts(float* dx, float* dy) {
 void FeelInstall() {
     feel::LoadSettings();
     feel::MouseInstall();
+    feel::VsTurnInstall();  // Mods1 2026-12-24
     feel::QuickTurnInstall();
     feel::BlurInstall();
     feel::SwapMoveInstall();
