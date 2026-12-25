@@ -111,7 +111,7 @@ bool PatchSpawnWp(bool lp1gun) {
     return ok;
 }
 // The ARSENAL host rule (Modifiers: Full / LP1 only / LP2 only; [Rules] Arsenal, a co-op guest gets the host's): the
-// energy gun is an LP1 weapon, so "LP2 only" places LP2's plasma gun uWp34 instead (the closest LP2 weapon, the old
+// energy gun is an LP1 weapon, so "LP2 only" places LP2's plasma gun instead (uWp32 variant 2, lp1_match.cpp PlasmaGun; the closest LP2 weapon, the old
 // stand-in). Read at install and once a second on LP1 stages: it applies to the pickups the next stage load makes.
 bool WantLp1Gun() {
     if (!g_on) return false;
@@ -670,7 +670,7 @@ void OnUnload(const char*) {
 void OnLoad(const char* stage) {
     g_tables = WriteTables();
     Lp1MissionLog("wp03: %s: energy gun %s (spawnWp patch %s, LP1 tables %s); so far %ld lock-ons, %ld shots, %ld dry",
-                  stage, g_lp1gun ? "LP2's uWp03 with LP1's rules" : "stand-in uWp34 (EnergyGun=0 or ARSENAL LP2 only)", g_patched ? "on" : "FAILED",
+                  stage, g_lp1gun ? "LP2's uWp03 with LP1's rules" : "LP2's plasma gun uWp32/2 (EnergyGun=0 or ARSENAL LP2 only)", g_patched ? "on" : "FAILED",
                   g_tables ? "written" : "FAILED", g_locks, g_fires, g_dry);
 }
 const Lp1StageHook kHook = {"wp03", nullptr, OnLoad, OnFrame, nullptr, OnUnload};
@@ -690,6 +690,7 @@ std::string Lp1Wp03Tables() {
     return t;
 }
 
+bool Lp1Wp03IsLp1Gun() { return g_lp1gun; }   // lp1_match.cpp PlasmaGun: off = the energy gun's pickups become LP2's plasma gun (uWp32 variant 2)
 bool Lp1Wp03Pin() { PinArchive(); return g_pin != nullptr; }
 
 bool Lp1Wp03DoorGet(const char* name, double* v) {

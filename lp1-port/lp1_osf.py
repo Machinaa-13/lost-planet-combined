@@ -75,11 +75,12 @@ PICKUP_REMAP = {"uWp01": "uWp30",   # Machine Gun -> LP2 machine gun: same weapo
                 # uWp03 Energy Gun: NOT remapped any more (Wp03 2026-12-02). LP2's exe still has Capcom's own port of
                 # LP1's energy gun (class uWp03 + homing shell uShell04; autoArc uWp03.arc: model, collision,
                 # vibration, effect provider). LP2's spawnWp remap 3 -> 0x14 is patched out by lp1\lp1_wp03.cpp.
-                # --energy-gun-standin puts the old uWp34 stand-in back.
+                # --energy-gun-standin puts the old stand-in (LP2's plasma gun) back.
                 "uWp04": "uWp33",   # Rocket Launcher -> LP2 rocket launcher: same weapon
-                "uWp06": "uWp34"}   # Plasma Gun -> LP2 plasma gun: same weapon
+                "uWp06": "uWp32"}   # Plasma Gun -> LP2 plasma gun = uWp32 variant 2 (EnemyGuns 2026-12-24; uWp34 is LP2's Shield)
+PLASMA_VARIANT = 2                  # unit.kind of those pickups; lp1_match.cpp PlasmaGun does the same at the spawn
 REMAP_USERDATA_ZERO = {"uWp30", "uWp31", "uWp32", "uWp33", "uWp34"}   # LP2's own pickups of these use userData 0
-ENERGY_GUN_STANDIN = {"uWp03": "uWp34"}   # --energy-gun-standin (the stand-in before Wp03 2026-12-02)
+ENERGY_GUN_STANDIN = {"uWp03": "uWp32"}   # --energy-gun-standin: LP2's plasma gun (variant 2), as before Wp03 2026-12-02
 ENERGY_STANDIN = False
 
 
@@ -540,6 +541,8 @@ def lp2_fixups(stage, j, log):
             lk = kinds.get(cid)
             if name in HM40_KINDS_KEPT:   # Squad7 2026-12-23: LP1's start / idle kind, LP2's cThinkEmHm40 reads it the same
                 out["%s kind %d kept (start / idle)" % (name, kd)] += 1
+            elif name == "uWp32" and kd == PLASMA_VARIANT:
+                pass   # the plasma gun: LP2 has it, but none of its own sets place one
             elif lk:
                 if kd not in lk:
                     new = lk.most_common(1)[0][0]
@@ -791,6 +794,8 @@ def convert_stage(stage, out_root, dry=False, no_arc=False, keep_lp1_only=False,
             rm = {**remap, **pickup_remap} if k == "Wp" else remap
             if r["cls"] in rm:
                 remapped["%s -> %s" % (name_of(r["cls"]), name_of(rm[r["cls"]]))] += 1
+                if k == "Wp" and name_of(r["cls"]) in ("uWp06", "uWp03"):
+                    r["variant"] = PLASMA_VARIANT
                 r["cls"] = rm[r["cls"]]
                 if name_of(r["cls"]) in REMAP_USERDATA_ZERO:
                     dig = r["userData"][2:4]
@@ -989,7 +994,7 @@ def main():
     ap.add_argument("--no-car-settle", action="store_true",   # SnowCover2 2026-11-28
                     help="leave wrecks at their LP1 record (LP1 settles them onto the walk surface)")
     ap.add_argument("--energy-gun-standin", action="store_true",   # Wp03 2026-12-02
-                    help="place LP1's energy gun pickups as LP2's plasma gun uWp34 (the stand-in before Wp03's port)")
+                    help="place LP1's energy gun pickups as LP2's plasma gun (the stand-in before Wp03's port)")
     a = ap.parse_args()
     stages = a.stages or [s for s, _ in qa_inventory.stage_list()]
     global ENERGY_STANDIN

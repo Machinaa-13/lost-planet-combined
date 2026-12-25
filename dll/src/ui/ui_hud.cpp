@@ -34,6 +34,7 @@
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
 #include "../liveunit.h"
 #include "../lp1/lp1_bandero.h"   // Bandero 2026-12-10: Bandero's pistol name
+bool Lp1PlasmaIs(const void* w);     // EnemyGuns 2026-12-24, lp1_match.cpp: LP1's plasma gun on an LP1 stage
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -359,18 +360,21 @@ const GetLife_t GetLife = (GetLife_t)0x009B6F80;
 bool IsUnit(BYTE* u) { return u && ((*(uint32_t*)(u + 4) & 7) == 1 || (*(uint32_t*)(u + 4) & 7) == 2); }
 
 // display names LP2 itself used: learned from its "Equipped / <name>" notices (model byte -> name)
-char g_learned[256][32];
+int g_handPlasma;              // door hud.handPlasma: the HUD names the gun in your hand PLASMA GUN
+char g_learned[256][16][32];   // [model][variant]: uWp32 is the rifle, its variant 2 the plasma gun (EnemyGuns 2026-12-24)
 const char* WeaponName(BYTE* w) {
     if (!w) return "";
     if (w[0x1E] == 0x0C && Lp1BanderoIs(w)) return "BANDERO'S PISTOL";   // before the learned name (LP2 calls it Handgun)
-    if (g_learned[w[0x1E]][0]) return g_learned[w[0x1E]];
+    if (Lp1PlasmaIs(w)) return "PLASMA GUN";   // the same: LP2's notice goes by your loadout and says Rifle
+    if (g_learned[w[0x1E]][w[0x1C] & 15][0]) return g_learned[w[0x1E]][w[0x1C] & 15];
     switch (w[0x1E]) {
         case 0x41: return "VS GATLING GUN";
         case 0x10: case 0x30: case 0x01: return "MACHINE GUN";
         case 0x11: case 0x31: return "SHOTGUN";
-        case 0x12: case 0x32: return "RIFLE";
+        case 0x12: case 0x32: return w[0x1C] == 2 ? "PLASMA GUN" : "RIFLE";
         case 0x13: case 0x33: return "ROCKET LAUNCHER";
-        case 0x14: case 0x34: return "PLASMA GUN";
+        case 0x34: if (w[0x1C] == 0) return "SHIELD";   // then as uWp14
+        case 0x14: return "PLASMA GUN";
         case 0x03: return "ENERGY GUN";   // Wp03 2026-12-02: LP1's energy gun (LP2's uWp03 on LP1 stages)
         case 0x0A: return "T-ENG";
         default: break;
@@ -457,6 +461,8 @@ State Read() {
                 sl[k]->unit = w;
                 sl[k]->has = w != nullptr || (sl[k]->count >= 0 && sl[k]->icon != 0);
                 strncpy_s(sl[k]->name, WeaponName(w), _TRUNCATE);
+                if (i == 0 && k == 0) g_handPlasma = !strcmp(sl[k]->name, "PLASMA GUN");
+                if (i == 2 && w && Lp1PlasmaIs(w)) sl[k]->count = -1;   // it fires on T-ENG: no "200" rounds in the pickup prompt
             }
         }
         s.magShown = *(int*)(c + 0x100) != 0;
@@ -662,7 +668,8 @@ void DrawVitals(const State& s, float dt) {
 }
 
 void LearnName(BYTE* unit) {  // plain C under __try
-    __try { strncpy_s(g_learned[unit[0x1E]], g_noticeName, _TRUNCATE); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    if (Lp1PlasmaIs(unit)) return;
+    __try { strncpy_s(g_learned[unit[0x1E]][unit[0x1C] & 15], g_noticeName, _TRUNCATE); } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }
 
 void ArmAmmo(BYTE* w, int* count, bool* inf) {  // plain C under __try
@@ -2447,6 +2454,7 @@ int UiHudPlates(int what) {
         case 7: return g_lp1BossShown && Now() - g_bossTick < 300;     // HudFeel 2026-12-02: LP1's boss gauge on screen
         case 8: return g_lp2BossSkipped && Now() - g_bossTick < 300;   // HudFeel: LP2's own gauge left out on an LP1 stage
         case 9: return (int)g_msg2Skipped;                              // HudFeel: uMessage2 draws skipped on LP1 stages
+        case 10: return g_handPlasma;                                   // EnemyGuns 2026-12-24
         default: return 0;
     }
 }

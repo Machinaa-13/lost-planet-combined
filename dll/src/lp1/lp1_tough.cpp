@@ -962,6 +962,10 @@ void OnFrame(const char* stage, double now, float) {
                 auto it = g_units.find(u);
                 DWORD type = 0;
                 Rd(u + 0x1C, &type);
+                if (float mx = 0.f; it != g_units.end() && it->second.type != type && (it->second.type >> 8) == (type >> 8) && Rd(u + 0x18D4, &mx) &&
+                    std::fabs(mx - (std::max)(1.f, it->second.baseMax * it->second.ttk * it->second.applied)) <= 0.5f)
+                    it->second.type = type;   // Guns 2026-12-24: the same one, still at our max: LP2 only changed its variant byte (a waiting
+                                              // pirate 0x10 -> 0 at its group's wake); as a new unit it got every factor twice (50 -> 20.8, co-op x3.06)
                 if (it != g_units.end() && it->second.type != type) { g_units.erase(it); it = g_units.end(); g_partLeft.erase(u); g_partLife.erase(u); g_ge.erase(u); }   // slot reused
                 if (it == g_units.end()) {
                     Tracked t;

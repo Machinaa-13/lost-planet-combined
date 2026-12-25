@@ -130,10 +130,11 @@ DWORD ClassId(const char* s, std::string* why) {
     while (!n.empty() && isspace((u8)n.back())) n.pop_back();
     static const std::map<std::string, std::string> nick = {
         {"mg", "uwp30"}, {"machinegun", "uwp30"}, {"machine-gun", "uwp30"}, {"shotgun", "uwp31"},
-        {"rifle", "uwp32"}, {"sniper", "uwp32"}, {"rocket", "uwp33"}, {"launcher", "uwp33"}, {"plasma", "uwp34"},
+        {"rifle", "uwp32"}, {"sniper", "uwp32"}, {"rocket", "uwp33"}, {"launcher", "uwp33"}, {"shield", "uwp34"},
         {"grenade", "uwp15"}, {"gatling", "uwp41"}};
     auto k = nick.find(n);
     if (k != nick.end()) n = k->second;
+    if (n == "plasma" || n == "0x04320002") return 0x04320002;   // EnemyGuns 2026-12-24: LP2's plasma gun = the rifle's class, variant 2 (uWp34 is its shield)
     if (n == "bandero" || n == "0x040c000b") return kBanderoId;   // Bandero's pistol: LP2's handgun class + variant 0x0B
     if (n.size() > 2 && n[0] == '0' && n[1] == 'x') {
         DWORD id = strtoul(n.c_str(), nullptr, 16);
@@ -150,12 +151,13 @@ DWORD ClassId(const char* s, std::string* why) {
 }
 std::string NameOf(DWORD id) {
     if (Lp1BanderoIsId(id)) return "bandero";
+    if (id == 0x04320002) return "plasma (uWp32 variant 2)";
     std::lock_guard<std::mutex> l(g_classLock);
     auto it = g_names.find(id);
     if (it != g_names.end()) return it->second;
     char b[16]; _snprintf_s(b, _TRUNCATE, "0x%08X", id); return b;
 }
-bool Resident(DWORD id) { std::lock_guard<std::mutex> l(g_classLock); return g_resident.count(id) != 0; }
+bool Resident(DWORD id) { if (id == 0x04320002) id = 0x04320000; std::lock_guard<std::mutex> l(g_classLock); return g_resident.count(id) != 0; }
 
 DWORD RecClass(const u8* r) { return (DWORD)r[0x19] << 24 | (DWORD)r[0x1A] << 16 | (DWORD)r[0x1B] << 8; }
 DWORD ArmClass(const u8* a) { return (DWORD)a[1] << 24 | (DWORD)a[2] << 16 | (DWORD)a[3] << 8; }  // 5-byte arm param
@@ -414,7 +416,7 @@ bool SpawnUnitNow(const char* cls, float x, float y, float z, float yawDeg, int 
     } else {
         *(int*)rec = kind;
         rec[0x18] = 1;
-        rec[0x19] = (u8)(id >> 24); rec[0x1A] = (u8)(id >> 16); rec[0x1B] = (u8)(id >> 8);
+        rec[0x19] = (u8)(id >> 24); rec[0x1A] = (u8)(id >> 16); rec[0x1B] = (u8)(id >> 8); rec[0x1C] = (u8)id;
         float one[3] = {1.f, 1.f, 1.f};
         memcpy(rec + 0x60, one, 12);
         *(int*)(rec + 0x2C) = -1;   // parent joint none
