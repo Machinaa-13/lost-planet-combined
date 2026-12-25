@@ -67,14 +67,26 @@ def run(s):
     if hand != a:
         return
     s.check("the HUD calls it PLASMA GUN (LP2's own notice says Rifle)", s.read("hud.handPlasma") == 1, value=s.read("hud.handPlasma"))
+    # LP1: 600 a shot every 30 ticks, no factor of its own on weak spots (LP2 65, 25 and x3)
+    row, shot = int(s.read("@0x%X:u32" % (a + 0x2184))), 0x01897340
+    num = (s.read("@0x%X:f32" % shot), s.read("@0x%X:f32" % (shot + 0x34)), s.read("@0x%X:u8" % (row + 0x1A)))
+    s.check("LP1's damage 60, one shot in 30 ticks, x1 on weak spots", num == (60, 1, 30), got=num)
+    cd = "@0x%X:f32" % (a + 0x2104)
+    top = 0.0
     e0 = s.read("@player+0x18E4:f32")
     s.write("dev.fire", 1, undo=False)
     s.cleanups.append(lambda: s.write("dev.fire", 0, undo=False))
     g0 = s.gnow()
     while s.gnow() - g0 < 1.0:
-        s.sleep(0.05)
+        top = max(top, s.read(cd) or 0.0)
+        s.sleep(0.02)
     s.write("dev.fire", 0, undo=False)
     s.sleep(0.5)
     e1 = s.read("@player+0x18E4:f32")
     s.number("teng_for_a_1_s_burst", round(e0 - e1, 1))
     s.check("it fires on thermal energy", e0 - e1 > 5, before=e0, after=e1)
+    s.check("the pause after a shot is LP1's 30 ticks", 25.5 < top <= 30.5, longest_seen=round(top, 1))
+    s.warp("lp2 1 1")
+    s.sleep(2.0)
+    num = (s.read("@0x%X:f32" % shot), s.read("@0x%X:f32" % (shot + 0x34)), s.read("@0x%X:u8" % (ROW + 0x1A)))
+    s.check("LP2's stage: LP2's own plasma gun", num == (65, 3, 25), got=num)

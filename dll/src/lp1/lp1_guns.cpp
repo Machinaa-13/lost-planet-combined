@@ -261,9 +261,53 @@ void EnemyMissiles(bool on) {
         } __except (EXCEPTION_EXECUTE_HANDLER) {}
     }
 }
+// Single values in LP2's own tables that hold LP1's while an LP1 stage runs (Guns 2026-12-24); LP2's come back after it.
+//  - a walking suit's legs (hit row 0 of uVs04 / uVs05 / uVs06): LP1 350 / 300 / 200 (0x00CACD50, CACEB8, CACFF8), LP2 0. The
+//    other suits' legs, the ram, the stomp and the landing are the same in both games.
+//  - VS missiles uWp4E of an enemy: 105 ticks between shots (LP1 0x00CB1820), LP2's reload takes 135
+//  - plasma gun: LP1 600 / 450 every 30 ticks (0x00CB5D58 rows 6 / 7, 0x00CAFFB0), LP2 65 / 45 every 25 and x3 on weak spots
+//    of its own (LP1 has only the victim's factor, as for the rifle)
+//  - VS laser uWp42 (LP1 0x00CB5658, three levels x you / online / enemy): uncharged 1000 / 900 / 900 (LP2 50 / 50 / 40), full
+//    2000 / 1800 / 900 (180 / 150 / 120); the middle level is the same in both. No enemy of Mission 2 has one
+struct TableFix { uintptr_t at; int size; float v; bool yours; };   // size 2 = a whole number, 4 = float
+constexpr TableFix kFixes[] = {
+    {0x0186E140, 4, 35.f, false}, {0x0186DD10, 4, 30.f, false}, {0x01870C30, 4, 20.f, false},
+    {0x0187A308 + 0x36, 2, 105.f, false},
+    {0x01897340, 4, 60.f, true}, {0x01897340 + 0x34, 4, 1.f, true}, {0x018973A8 + 0x34, 4, 1.f, true},
+    {0x01880668 + 0x1A, 2, 30.f, true}, {0x018806BC + 0x1A, 2, 30.f, true},
+    {0x01898520, 4, 100.f, true}, {0x01898578, 4, 90.f, true}, {0x018985D0, 4, 90.f, false},
+    {0x01898730, 4, 200.f, true}, {0x01898788, 4, 180.f, true}, {0x018987E0, 4, 90.f, false},
+};
+constexpr int kNFixes = sizeof(kFixes) / sizeof(kFixes[0]);
+u8 g_fixWas[kNFixes][4];
+bool g_fixIn[2];   // [0] the enemies' (EnemyGunsLp1), [1] yours (GunsLp1)
+void TableFixes(bool yours, bool on) {
+    if (on == g_fixIn[yours]) return;
+    g_fixIn[yours] = on;
+    for (int i = 0; i < kNFixes; i++) {
+        const TableFix& f = kFixes[i];
+        if (f.yours != yours) continue;
+        __try {
+            if (!on) { memcpy((void*)f.at, g_fixWas[i], f.size); continue; }
+            memcpy(g_fixWas[i], (void*)f.at, f.size);
+            if (f.size == 2) *(WORD*)f.at = (WORD)f.v; else *(float*)f.at = f.v;
+        } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    }
+}
+// a rifle nobody has touched holds LP2's 20 rounds: LP1's has 25, 6 of them in the magazine. Only when its row changes for the
+// first time and the count is still the table's: a dropped one keeps the rounds left in it
+void RifleRounds(u8* w, const u8* lp2Row) {
+    short all = 0, fresh = 0, mag = 0, freshMag = 0;
+    if (!Rd(w + 0x20FE, &all) || !Rd(w + 0x20FC, &mag) || !Rd(lp2Row + 0x30, &fresh) || !Rd(lp2Row + 0x32, &freshMag)) return;
+    if (mag != freshMag) return;
+    if (all == fresh) Wr<short>(w + 0x20FE, all = 250);
+    if (all >= 60) Wr<short>(w + 0x20FC, 60);   // LP2 fills its own 3 again when you pick one up; the total stays
+}
 void EnemyFrame(bool on) {   // every weapon in the world: an enemy's one points at our row (on) or LP2's (off)
     u8* su = nullptr;
     EnemyMissiles(on);
+    TableFixes(false, on);
+    TableFixes(true, g_stage && g_on);
     if (!g_enemyMem || !Rd((void*)0x018D0CD0, &su) || !su) return;
     for (int line = 0; line < 64; line++) {
         u8* u = nullptr;
@@ -275,7 +319,11 @@ void EnemyFrame(bool on) {   // every weapon in the world: an enemy's one points
                     if (kEnemyGuns[i].type != ty || !Rd(u + kRow, &row)) continue;
                     const bool side = Rd(u + kSide, &cs);
                     const bool mine = kEnemyGuns[i].yours ? g_stage && g_on && side && cs != 3 : on && side && cs == 3;
-                    if (mine && row == (u8*)kEnemyGuns[i].row) { Wr<u8*>(u + kRow, EnemyRow(i)); g_enemyGuns++; }
+                    if (mine && row == (u8*)kEnemyGuns[i].row) {
+                        if (kEnemyGuns[i].yours) RifleRounds(u, row);
+                        Wr<u8*>(u + kRow, EnemyRow(i));
+                        g_enemyGuns++;
+                    }
                     if (!mine && row == EnemyRow(i)) Wr<u8*>(u + kRow, (u8*)kEnemyGuns[i].row);
                 }
             }

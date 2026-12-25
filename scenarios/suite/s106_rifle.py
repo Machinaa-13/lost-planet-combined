@@ -95,6 +95,8 @@ def run(s):
     row = int(s.read("@0x%X:u32" % (a + 0x2184)))
     s.check("18 ticks between shots, 6 rounds in the magazine (LP2 25 and 3)", u16(s, row + 0x1A) == 18 and
             u16(s, row + 0x32) == 60, interval=u16(s, row + 0x1A), magazine=u16(s, row + 0x32))
+    s.check("LP1's 25 rounds are in it, 6 of them in the magazine (LP2 20 and 3)", (u16(s, a + 0x20FE), u16(s, a + 0x20FC)) == (250, 60),
+            rounds=u16(s, a + 0x20FE), magazine=u16(s, a + 0x20FC))
     s.sleep(2.0)
     lf = sorted({round(u["lifeMax"], 1) for u in s.units("list", "--class", "uHm43", "--raw", "--limit", "100") if (u.get("life") or 0) > 1})
     s.check("every pirate has 50 life, the woken ones too (LP1 500; a second factor made them 20.8)", lf == [50], lives=lf)
