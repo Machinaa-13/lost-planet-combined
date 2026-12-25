@@ -308,7 +308,7 @@ class Lp1Element:
             return None
         return keys
 
-    def size_curve_lp2(self, grow):
+    def size_curve_lp2(self, grow, idx=6):
         """Room1 2026-12-24: LP1 key curve 6 (sprite size) as an LP2 curve block, or None. LP1 header: u16 count, u8 loop, u8
         interpolation (0 linear, 1 three-point, 2 spline, 3 hold), u8 id, u8 clock (0 / 1 = particle age), u8 "only at birth"; LP2 packs the
         same into one u32 (0x005B0BB0, 0x0076E1C0). Keys (u32 tick, value, spread): LP1 value +- spread, LP2 value + rnd01 x spread.
@@ -318,11 +318,11 @@ class Lp1Element:
             return None
         q = (o + E.TYPE_SIZE[self.type] + E.FADE_SIZE[self.fk] + E.MOTION_SIZE[self.mk] + 0x10 * b[o + 0xC]
              + 0xC0 * b[o + 0xB0])
-        x = R(b, q + 4 * 6, "I")
+        x = R(b, q + 4 * idx, "I")
         if not x or q + x + 8 > len(b):
             return None
         n, loop, interp, cid, clock, birth, _ = R(b, q + x, "H6B")
-        if not 1 <= n <= 255 or cid != 6 or interp > 3 or clock > 1 or q + x + 8 + 12 * n > len(b):
+        if not 1 <= n <= 255 or cid != idx or interp > 3 or clock > 1 or q + x + 8 + 12 * n > len(b):
             return None
         out = struct.pack("<I", n | interp << 27 | (1 << 30 if loop else 0) | (1 << 31 if birth else 0))
         for k in range(n):
@@ -522,6 +522,11 @@ TRAIL_BLOCK = 0x1C0
 # (stage sets too: s223 lamp glows, s111 hive, s123, ak1040) | 0 (skipped as before).
 # Lumen10 2026-12-02: default all (s223 / s111 stage sets checked in game; static beams: lp1_fxtypes.trail_mode2_fixed)
 TRAIL2 = os.environ.get("LP1FX_TRAIL2", "all")
+# Cine14 2026-12-24: a mode-2 ribbon whose particle starts at the element's own offset p0 (d22x02's gun flame, 238 cm):
+# LP1's ribbon ends at the instance point, without p0. The converter leaves p0 at draw +0x1B8, the DLL takes it off.
+SWAP_UV = os.environ.get("LP1FX_SWAP", "1") != "0"   # Cine14 2026-12-24: muzzle flash petals, blood, breath (LP1 +0x114 bit 2, never carried over before)
+RIBBON_TAIL = os.environ.get("LP1FX_RIBBON_TAIL", "demo")   # demo | all | 0
+TYPE6 = os.environ.get("LP1FX_TYPE6", "demo")   # Cine14 2026-12-24: LP1 type 6 as LP2's chain ribbon: demo = cut-scene sets | all | 0 = off
 # Cine9 2026-12-02 (d22x06 bolt colour): LP1 blend SRC_COLOR / ONE = out = src.rgb x src.rgb + dst (the element colour
 # x texture, squared: (255, 210, 192) x a white bolt cell -> orange-red, white where it clips). LP2 index 2 names the
 # same D3D blend, but our bolt came out pale pink-white. LP1FX_SRCCOLOR = demo (cut-scene sets) | all: such elements
@@ -957,6 +962,9 @@ class Converter:
         if t == 13 and TYPE13_TRAIL and not force_sprite:   # Lumen10 2026-12-02: LP1 type 13 = type 1 + a 0x20 glare block (init / tick are
             t = 1                      # type 1's, Puff2): its trail as type 1 (the glare-pass halo: lp1_demo_fx GLARE_HALO)
         trails_lp2 = TRAILS_LP2 and not trail_sprite
+        chain6 = t == 6 and trails_lp2 and not force_sprite and (TYPE6 == "all" or (TYPE6 == "demo" and getattr(self, "demo_sets", False)))
+        if chain6:   # Cine14 2026-12-24: hanging ribbons (PT.type6_chain)
+            t = 1
         if t not in (0, 9, 1, 2, 12, 14) + PT.TYPES and not force_sprite:   # Puff 2026-11-24: + PT.TYPES
             return None, "type %d" % t
         if t != 1 and not force_sprite and el.f(0x78, "I") & 0x400 and PT.REFRACT_SPRITES_SKIP:   # Puff 2026-11-24
@@ -1090,6 +1098,7 @@ class Converter:
             anim |= 1
             anim |= 8 if (efa and efa.oneshot(seq)) else 2
         if sf & 0x01: anim |= 4
+        if sf & 0x02 and SWAP_UV: anim |= 0x1000   # Cine14 2026-12-24: both games: primitive flag 0x8000 = the picture turned 90 degrees
         if sf & 0x04: anim |= 0x100
         if sf & 0x08: anim |= 0x200
         if rm & 0x04: anim |= 0x400
@@ -1261,7 +1270,9 @@ class Converter:
             warn = (warn + "; " if warn else "") + "type %d drawn as sprites" % t
         if t == 1 and trails_lp2 and not force_sprite:   # Flake4 2026-11-08
             d = trail_block(d, b, o)
-            if b[o + 0xB1] == 1:   # Puff 2026-11-24: build mode 1 (fixed polyline) -> LP2 history mode 1
+            if chain6:
+                d = PT.type6_chain(el, d)
+            elif b[o + 0xB1] == 1:   # Puff 2026-11-24: build mode 1 (fixed polyline) -> LP2 history mode 1
                 d, c, why = PT.trail_mode1(self, inst, el, d, c)
                 if d is None:
                     return None, why
@@ -1271,6 +1282,10 @@ class Converter:
                     d, c, why = r2
                     if d is None:
                         return None, why
+                elif el.points and (RIBBON_TAIL == "all" or (RIBBON_TAIL == "demo" and getattr(self, "demo_sets", False))):
+                    d = bytearray(d)
+                    if max(abs(v) for v in el.points[0]) >= 1.0:   # DLL RibbonInitDetour takes it off the tail again
+                        L.setf(d, 0x1B8, "H3h", 0x4C50, *(max(-32767, min(32767, int(round(v)))) for v in el.points[0]))
             warn = "; ".join(w for w in (warn or "").split("; ") if w and "drawn as sprites" not in w) or None
             el2 = L.Element([2, 1, ek, lk], [bytes(c), bytes(d), bytes(env) if ek else None, bytes(m)])
             return el2, warn

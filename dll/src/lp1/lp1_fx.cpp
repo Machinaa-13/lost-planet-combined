@@ -1293,6 +1293,33 @@ __declspec(naked) void ElemUpdateDetour() {
         ret 4
     }
 }
+// Cine14 2026-12-24: LP1's last sprite pass. LP1 0x004D86F0 puts an element with header layer 1 into draw pass 10, and its screen
+// filters (tone map, level correct, ...) all run in pass 9 (uFilter mPass 5, table 0x00C57404), so those sprites are drawn AFTER
+// the exposure and the grade: their colours are screen colours. LP2 0x005B4EA0 knows 9 / 15 / 11 / 7 (draw block byte 1 = other /
+// 1 / 2 / 3 -> instance +0x1DB), 15 is still before our cut-scene filters; pass 16 (uFilter mPass 7) comes after them. Our converter
+// writes byte 1 = 4 (no LP2 set uses it; LP2 itself would take pass 9). [LP1Test] FxLatePass=0 = pass 11 as before.
+// thiscall-like: EDX = element number, one stack argument (the unit), RET 4. Instance +0x14 = draw block.
+using InitState_t = void(__fastcall*)(void* ecx, uint32_t no, u8* unit);
+InitState_t oInitState; int g_latePass = 1; volatile LONG g_lateSeen;
+void __fastcall InitStateDetour(void* ecx, uint32_t no, u8* unit) {
+    oInitState(ecx, no, unit);
+    u8* el = *(u8**)(unit + 0x1CC) + no * 0x230; const u8* draw = *(const u8**)(el + 0x14);
+    if (draw && draw[1] == 4) { el[0x1DB] = g_latePass ? 16 : 11; InterlockedIncrement(&g_lateSeen); }
+}
+// Cine14 2026-12-24: LP1's mode-2 ribbon ends at the instance point WITHOUT the element's own offset p0 (0x004DA4A0 gives
+// 0x004E3920 the shape sample only); LP2's end point is the spawn point, which has p0 in it: d22x02's gun flame started
+// twice as far from the gun. The converter leaves p0 at draw +0x1B8 (u16 0x4C50 "PL", 3 x s16 cm); taken off here.
+// historyInitMode2 0x005CDD90: ecx = emitter, stack (unit, particle, draw + 0x1B0, end point), ret 0x10.
+using RibbonInit_t = void(__fastcall*)(void* ecx, void* edx, void* unit, void* part, const u8* blk, const float* end);
+RibbonInit_t oRibbonInit; int g_ribbonTail = 1; volatile LONG g_ribbonSeen;
+void __fastcall RibbonInitDetour(void* ecx, void* edx, void* unit, void* part, const u8* blk, const float* end) {
+    if (blk && g_ribbonTail && *(const uint16_t*)(blk + 8) == 0x4C50) {
+        float e[8]; memcpy(e, end, sizeof e); const int16_t* p0 = (const int16_t*)(blk + 10);
+        for (int i = 0; i < 3; i++) e[i] -= p0[i];
+        InterlockedIncrement(&g_ribbonSeen); oRibbonInit(ecx, edx, unit, part, blk, e); return;
+    }
+    oRibbonInit(ecx, edx, unit, part, blk, end);
+}
 using Submit_t = int(__fastcall*)(void* ctx, void* edx, uint32_t* recs, int n);
 Submit_t oSubmit;
 u8* g_probeUnit; FILE* g_probeFile; int g_probeFrame;
@@ -1827,6 +1854,10 @@ void Lp1FxInstall() {
         GetPrivateProfileStringW(L"LP1Test", L"FxFlareRefHeight", L"1440", w, 32, ini.c_str()); g_flareRefH = (float)_wtof(w);
         if (!(g_flareRefH >= 240.f && g_flareRefH <= 8640.f)) g_flareRefH = 1440.f;
     }
+    g_ribbonTail = GetPrivateProfileIntW(L"LP1Test", L"FxRibbonTail", 1, (g_gameDir + L"\\LPC.ini").c_str());   // Cine14 2026-12-24
+    g_latePass = GetPrivateProfileIntW(L"LP1Test", L"FxLatePass", 1, (g_gameDir + L"\\LPC.ini").c_str());   // Cine14 2026-12-24
+    HookCode((void*)0x005CDD90, (void*)RibbonInitDetour, (void**)&oRibbonInit, "lp1 fx: mode-2 ribbon end point (LP1 leaves the element's own offset out)");
+    HookCode((void*)0x005B4EA0, (void*)InitStateDetour, (void**)&oInitState, "lp1 fx: element init (LP1 layer 1 = after the grade)");
     g_tlsPrim = TlsAlloc();
     Lp1MissionAddHook(&kHook);
     HookCode((void*)0x00712560, (void*)PrimChunkDetour, (void**)&oPrimChunk, "lp1 fx: prim chunk counter");
@@ -2051,7 +2082,7 @@ Json FxCommand(const std::vector<std::string>& args, const std::string& agent) {
         j["prim_chunk_calls"] = (double)g_chunkCalls;
         j["prim_chunk_failed"] = (double)g_chunkFails;
         j["draw_records"] = (double)g_submitRecs; j["draw_records_rejected"] = (double)g_submitRejectedRecs; j["draw_record_rejects"] = (double)g_submitRejects;
-        j["temp_vb_size"] = (double)g_tvbSize; j["temp_vb_peak_use"] = (double)g_tvbPeak; j["temp_vb_full_frames"] = (double)g_tvbFull; j["temp_vb_frames"] = (double)g_tvbFrames; g_tvbPeak = g_tvbFull = g_tvbFrames = 0;   // Flake2 2026-11-06
+        j["ribbon_tails"] = (double)g_ribbonSeen; j["late_pass"] = (double)g_latePass; j["late_elements"] = (double)g_lateSeen; j["temp_vb_size"] = (double)g_tvbSize; j["temp_vb_peak_use"] = (double)g_tvbPeak; j["temp_vb_full_frames"] = (double)g_tvbFull; j["temp_vb_frames"] = (double)g_tvbFrames; g_tvbPeak = g_tvbFull = g_tvbFrames = 0;   // Flake2 2026-11-06
         j["draw_record_capacity"] = (double)g_submitCap; j["draw_record_peak_use"] = (double)g_submitPeak; g_submitPeak = 0;   // > 0: sprites were skipped for lack of primitive buffer
         j["gpu_flake_size"] = (double)g_gpuOn; j["gpu_flake_k"] = (double)g_gpuLastK; j["gpu_flake_submits"] = (double)InterlockedExchange(&g_gpuScaled, 0);   // Blizzard 2026-11-24
         j["weather_particles"] = std::string(g_gpuOn == 1 ? "LP1" : g_gpuOn == 2 ? "Small" : "Off"); j["weather_opacity"] = (double)g_flakeOpacity; j["gpu_flake_lp1_scale"] = (double)g_flakeLp1;j["gpu_flake_near_faded"] = (double)InterlockedExchange(&g_gpuFadedNear, 0);   // Flake 2026-11-25

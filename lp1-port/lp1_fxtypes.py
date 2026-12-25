@@ -355,8 +355,77 @@ M7_POSMODE = int(os.environ.get("LP1FX_M7_POSMODE", "0"))   # attach posMode for
 # the floor: a white-out over the f540-600 'Retreat!' shot that LP1 doesn't have, though f424 is a bit denser)
 
 
+# Cine14 2026-12-24: LP2's motion kind 4 IS LP1's kind 7 (one chain of points per element, moved with the emitter and stepped
+# every tick; a particle sits at the emitter's CURRENT place + the chain point at its distance). Motion kind 1 leaves each particle
+# where it was born: d22x01's attacking breath (08_a) hung in a 29 m column under the diving head (f392) instead of a
+# cloud at its mouth.
+M7_KIND = os.environ.get("LP1FX_M7_KIND", "demo")   # demo = kind 4 for cut-scene sets | 4 = everywhere (ak10_fx too: not checked in play) | 1
+M7_SIZE = 0x120   # kind-4 motion block: motion 0x80 + chain 0x80 + its curve offsets (+0x104..0x10C)
+
+
+def chain_block(t, c, b, q, points, k=1.0):
+    """Cine14 2026-12-24: LP1 path parameters (motion 7 at motion +0x30, type 6 at element +0x150; read by 0x004E4340) -> LP2 chain
+    parameters (chainInit 0x005D2210) at t[c]. LP2: +0 flags (1 / 2 = the first / second direction does not turn with the emitter),
+    +4 axis, order << 4, second axis << 8, second order << 12, steps before the first frame << 16; pairs (base, random part) +8
+    length, +0x10 length per tick, +0x18 weight of the second direction, +0x20 push, +0x28 damping, +0x30 spring, +0x38 / +0x40 /
+    +0x48 angles, +0x50 / +0x58 / +0x60 second angles; +0x84 u16 length curve. Axis and order numbers are the same in both games.
+    LP1 runs as many steps as points on a bent path and none on a straight one; LP2 needs one (its length is 0 on frame 1)."""
+    X = _X()
+    bent = b[q + 0x38] != 0
+    ax = b[q + 0x2C] & 0xF | (b[q + 0x2D] & 0xF) << 4 | (points if bent else 1) << 16
+    fl = 0 if b[q + 0x2F] else 1
+    if bent:
+        ax |= (b[q + 0x4C] & 0xF) << 8 | (b[q + 0x4D] & 0xF) << 12
+        fl |= 0 if b[q + 0x4F] else 2
+        L.setf(t, c + 0x18, "ff", *X.pair(b, q + 0x30))
+        L.setf(t, c + 0x50, "6f", *X.ang_pair(b, q + 0x40), *X.ang_pair(b, q + 0x44), *X.ang_pair(b, q + 0x48))
+    L.setf(t, c + 0x00, "II", fl, ax)
+    ln = X.pair(b, q + 0x00)
+    L.setf(t, c + 0x08, "ff", ln[0] * k, ln[1] * k)
+    L.setf(t, c + 0x20, "ff", *X.pair(b, q + 0x18))
+    L.setf(t, c + 0x28, "ff", *X.pair(b, q + 0x08))
+    L.setf(t, c + 0x30, "ff", *X.pair(b, q + 0x10))
+    L.setf(t, c + 0x38, "6f", *X.ang_pair(b, q + 0x20), *X.ang_pair(b, q + 0x24), *X.ang_pair(b, q + 0x28))
+
+
+def type6_chain(el, d):
+    """Cine14 2026-12-24: LP1 type 6 (a ribbon along a straight or bent path that hangs from the emitter: drool, blood strings; init
+    0x004E3FF0) -> LP2 type 1 with history mode 3 (0x005CE0F0). d = trail_block's 0x1C0 bytes; chain at +0x1B0, LP1's length curve
+    (key curve 16) behind it."""
+    t = bytearray(d[:0x1B0]) + bytearray(0x90)
+    t[0x170] = 3
+    chain_block(t, 0x1B0, el.b, el.o + 0x150, t[0x171])
+    cv = el.size_curve_lp2(0.0, 16)
+    if cv:
+        L.setf(t, 0x1B0 + 0x84, "H", len(t))
+        t += cv[0]
+        t += bytes(-len(t) % 16)
+    return bytes(t)
+
+
+def motion7_path(el):
+    """LP1 motion kind 7 -> LP2 motion kind 4 (init 0x005BD900, move 0x005EBA30, place 0x005BF620; chain 0x005D2120 /
+    0x005E8790 = LP1 0x004E42C0 / 0x004EA150). LP2 block: +0x28 speed, +0x40 byte what happens after the ticks at +0x44
+    (0 stays on the path for ever, 1 last step, 2 flies on, 3 stops), +0x48 speed per tick, +0x68 scale, +0x70 start
+    distance, +0x78 points; the chain at +0x80 (chain_block)."""
+    X = _X()
+    b, mo = el.b, el.motion
+    m = bytearray(M7_SIZE)
+    L.setf(m, 0x00, "I", 4)
+    L.setf(m, 0x28, "ff", *X.pair(b, mo + 0x00))
+    L.setf(m, 0x40, "I", {0: 2, 1: 1}.get(b[mo + 0x1C], 3))
+    L.setf(m, 0x44, "HH", *struct.unpack_from("<HH", b, mo + 0x18))
+    L.setf(m, 0x48, "ff", *X.pair(b, mo + 0x08))
+    L.setf(m, 0x68, "ff", 1.0, 0.0)
+    L.setf(m, 0x70, "ff", *X.pair(b, mo + 0x10))
+    L.setf(m, 0x78, "I", max(2, b[mo + 0x1D]))
+    chain_block(m, 0x80, b, mo + 0x30, max(2, b[mo + 0x1D]), 1.0 / math.sqrt(3.0))   # LP2: length x |scale vector| = sqrt(3) at scale 1
+    warn = "motion kind 7 (path) -> LP2 motion kind 4"
+    return m, 4, warn
+
+
 def motion7(cv, el, tpl_motion1):
-    """LP1 motion kinds 7 / 10 (10 = 7 + collision sub-block at +0x80) -> LP2 motion kind 1.
+    """LP1 motion kinds 7 / 10 (10 = 7 + collision sub-block at +0x80) -> LP2 motion kind 1 (kind 7 in cut-scenes: motion7_path).
     LP1 (init 0x004DD050, path 0x004E42C0 / 0x004E4340, position 0x004DDAE0, tick 0x004EC0D0): the element builds one
     path when it starts (buffer at element instance +0xB8, +0x1D points): a line of +0x30 (base, +-r) cm split into
     n - 1 segments, from the emitter along the base axis of the angle header at +0x50 (angles +0x50 / +0x54 / +0x58 s16
@@ -375,6 +444,8 @@ def motion7(cv, el, tpl_motion1):
     X = _X()
     if not MOTION7:
         return None
+    if el.mk == 7 and (M7_KIND == "4" or (M7_KIND == "demo" and getattr(cv, "demo_sets", False))):   # Cine14 2026-12-24
+        return motion7_path(el)
     b, mo = el.b, el.motion
     m = bytearray(tpl_motion1)
     ax, order = b[mo + 0x5C], b[mo + 0x5D]
