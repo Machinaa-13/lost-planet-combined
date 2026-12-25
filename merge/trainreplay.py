@@ -183,7 +183,7 @@ def run_lab(spec, tool=None):
         assert ml.WORK == os.path.normpath(w), ml.WORK
         clock = VClock()
         T.time = clock
-        state = {"runs": [], "starts": 0, "hooks": 0, "n": {}, "placed": None}
+        state = {"runs": [], "starts": 0, "hooks": 0, "n": {}, "by": {}, "placed": None}
         lock = threading.Lock()
         inside = {}
 
@@ -224,6 +224,11 @@ def run_lab(spec, tool=None):
             def run(self):
                 t = clock.time()
                 state["starts"] += 1
+                with lock:
+                    n = state["by"][self.copy] = state["by"].get(self.copy, 0) + 1
+                if n in spec.get("refused_starts", ()):   # every copy's n-th start (Turbo3 2026-12-24)
+                    self.res.update(verdict="REFUSED", reason="refused: already runs (lab)")
+                    return 2
                 if self.copy in spec.get("broken_copies", []):
                     self.res["reason"] = "start-up failed (lab)"
                     return 2

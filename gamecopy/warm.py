@@ -180,7 +180,7 @@ def stop(copy, log=log_default, pid=None):
         return "pid check failed: %d processes run from game\\%s" % (len(pids), copy)
     subprocess.run(["taskkill", "/PID", str(pids[0]), "/F"], capture_output=True)
     t = time.time()
-    while time.time() - t < 10 and copy_pids(copy):
+    while time.time() - t < 20 and copy_pids(copy):
         time.sleep(0.3)
     st = read_state(copy)
     st["pid"] = None

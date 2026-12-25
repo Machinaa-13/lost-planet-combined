@@ -1192,6 +1192,9 @@ class Train:
         plan = stp.plan(members)
         self.say("  install steps of %s: %d (%s), from the clean checkout %s" % (
             commit[:7], len(plan), ", ".join("%s %s" % (s.kind, s.key) for s in plan)[:400], sdir))
+        import install
+        for t in install.order_warnings([(m.branch, c) for m in members for c in (m.data, m.manual)], plan):
+            self.say("  WARN " + t)
         out = os.path.join(ml.GAME, prim, "nativePC", "lpc-train-data")
         fails = {}
         failed_br = set()
@@ -1899,6 +1902,7 @@ class Train:
         names = lambda i: list(i["scens"]) + ["stop:" + x for x in i["stops"]]  # noqa: E731
         left = lambda i: [n for n in names(i) if n not in i["ok"]]  # noqa: E731
         broken = []
+        misses = {}             # (item, copy): starts that didn't come up
 
         def settled(i):
             if once and i["runs"]:
@@ -2026,6 +2030,7 @@ class Train:
                     except Exception:  # noqa: BLE001
                         pass
                 sm.res["events"] = sm.events
+                later = False
                 with lock:
                     i["live"].remove(copy)
                     if again:
@@ -2040,11 +2045,25 @@ class Train:
                     _write_json(jp, sm.res)
                     if note(i, copy, sm, rc):
                         continue
+                    # Turbo3 2026-12-24: a second run that didn't start says nothing about the scenario: the same copy
+                    # tries twice more (train 20261224-145113 lost a retry to its own game that wasn't gone yet)
+                    k = (i["name"], copy)
+                    misses[k] = misses.get(k, 0) + (rc == 2)
+                    later = rc == 2 and i["runs"] and not broken and misses[k] < 3
+                    if later:
+                        self.say("  %s on game\\%s: couldn't start (%s): tried again" % (
+                            i["name"], copy, sm.res.get("reason") or sm.res.get("verdict")))
+                if later:
+                    time.sleep(10.0)
+                    continue
+                with lock:
                     self.say("  %s on game\\%s: couldn't run (%s)%s" % (
                         i["name"], copy, sm.res.get("reason") or sm.res.get("verdict"),
-                        ": the first result counts" if i["runs"] else ""))
-                    if i["runs"] and not i["live"] and (rc != 2 or len(self.acquire_copies()) <= 1):
-                        i["dead"] = True      # its one failure stands, as before Turbo3
+                        ": no result" if i["runs"] and rc == 2 else ": the first result counts" if i["runs"] else ""))
+                    if rc == 2:
+                        i["unstarted"] = True   # nothing said yet: another copy, or the train stops without blaming a branch
+                    elif i["runs"] and not i["live"]:
+                        i["dead"] = True      # it ran without a result: its one failure stands, as before Turbo3
                     elif rc != 2:
                         i["blank"] = i.get("blank", 0) + 1
                         if i["blank"] >= 3:
@@ -2065,7 +2084,7 @@ class Train:
         open_ = []
         for i in items:         # one failure and no second run possible: it counts (never a silent pass)
             for n in left(i):
-                if i["runs"]:
+                if i["runs"] and (once or len(i["runs"]) > 1 or i.get("dead") or not i.get("unstarted")):
                     self.unit.setdefault(ukey(n if n.startswith("stop:") else "scen:" + n),
                                          (False, i.get("text", {}).get(n, n)))
                 elif i["name"] not in open_:
