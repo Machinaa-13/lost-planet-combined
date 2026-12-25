@@ -607,6 +607,8 @@ def _args():
     t3.add_argument("--no-confirm", action="store_true", help="--train: drop the last branch of a bisect without running "
                     "the failure on the tip again")
     t3.add_argument("--no-twins", action="store_true", help="--train: a re-check's second run waits for its first")
+    t2.add_argument("--no-keep-passes", action="store_true", help="--train: after a drop run every scenario again, also where "
+                    "DLL, data, runner and scenario file are the same as in this train's earlier round")
     t2.add_argument("--unit-cache", action="store_true", help="--train: reuse passes from "
                     "scratch\\merge\\train\\unit-cache.json (a speculation's / an earlier run's of the same tree + data)")
     a = ap.parse_args()

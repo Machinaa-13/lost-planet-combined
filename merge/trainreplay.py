@@ -149,13 +149,13 @@ def make_repo(root, spec):
             if text is None:
                 text = (open(old, encoding="utf-8").read() if os.path.exists(old) else "") + "%s\n" % m["name"]
             put(w, f, text)
-        if not m.get("plain"):            # the lab reads who is in a commit from members\\
-            put(w, "members/" + m["name"], "x\n")
+        if not m.get("plain"):            # the lab reads who is in a commit from notes\\members\\ (no game run reads notes)
+            put(w, "notes/members/" + m["name"], "x\n")
         git(w, "add", "-A")
         git(w, "commit", "-q", "-m", "%s: work" % m["name"])
         m["_sha"] = git(w, "rev-parse", "HEAD").strip()
         if m.get("wip"):                  # a commit after the queue request
-            put(w, "members/" + m["wip"], "x\n")
+            put(w, "notes/members/" + m["wip"], "x\n")
             git(w, "add", "-A")
             git(w, "commit", "-q", "-m", "%s: work in progress" % m["name"])
         git(w, "checkout", "-q", "main")
@@ -189,8 +189,8 @@ def run_lab(spec, tool=None):
 
         def members_of(commit):
             if commit not in inside:
-                inside[commit] = {l.split("/", 1)[1] for l in git(w, "ls-tree", "-r", "--name-only", commit,
-                                                                  "members/").splitlines()}
+                inside[commit] = {l.split("/", 2)[2] for l in git(w, "ls-tree", "-r", "--name-only", commit,
+                                                                  "notes/members/").splitlines()}
             return inside[commit]
 
         def verdict(unit, commit, copy):
@@ -226,7 +226,7 @@ def run_lab(spec, tool=None):
                 state["starts"] += 1
                 with lock:
                     n = state["by"][self.copy] = state["by"].get(self.copy, 0) + 1
-                if n in spec.get("refused_starts", ()):   # every copy's n-th start (Turbo3 2026-12-24)
+                if n in spec.get("refused_starts", ()) or n in spec.get("refused", {}).get(self.copy, ()):   # n-th start (Turbo3)
                     self.res.update(verdict="REFUSED", reason="refused: already runs (lab)")
                     return 2
                 if self.copy in spec.get("broken_copies", []):
@@ -300,7 +300,7 @@ def run_lab(spec, tool=None):
                 clock.sleep(spec.get("build_s", 20.0))
             os.makedirs(out, exist_ok=True)
             bad = [m["name"] for m in spec["members"] if m.get("bad_build") and os.path.exists(os.path.join(
-                checkout, "members", m["name"]))]
+                checkout, "notes", "members", m["name"]))]
             if not bad:
                 open(os.path.join(out, "dinput8.dll"), "w").close()
             return not bad, spec.get("build_s", 20.0), "error C2059: lab" if bad else "built"
@@ -323,6 +323,9 @@ def run_lab(spec, tool=None):
 
             def release_copies(self):
                 pass
+
+            def copy_data(self, c):
+                return 0, 0, 0
 
             def scenario_list(self, tree, tags, stage_, commit=None):
                 key = (tree, tags)
@@ -378,7 +381,7 @@ def run_lab(spec, tool=None):
                           for m in t.members}, "warnings": t.warns, "flaky": t.flaky, "lane": getattr(t, "lane", None),
                 "starts": state["starts"], "stop_notes": getattr(t, "stop_notes", []), "main_fails": sorted(t.main_fails),
                 "runs": state["runs"], "merge_ps1": open(mp, encoding="utf-8").read() if os.path.exists(mp) else "",
-                "flakes_json": (T._read_json(T.FLAKES, {}) or {}).get("scenarios", {}), "log": t.log}
+                "kept": getattr(t, "kept", []), "flakes_json": (T._read_json(T.FLAKES, {}) or {}).get("scenarios", {}), "log": t.log}
     finally:
         os.chdir(HERE)
         wipe(root)
@@ -472,10 +475,16 @@ def recorded(tid):
     data = {}             # data steps: seconds per member, from the tip's first plan
     for br, sec in re.findall(r"step \d+/\d+ \(team/([^,)]+)[^)]*\): .*? -> exit \S+ in (\d+) s", part):
         data[br] = data.get(br, 0.0) + float(sec) + 1.0
+    names = [m["name"] for m in tj["members"]]
+    for m in tj["members"]:               # 20261224-145113: two branches of one teammate (Squad7): the branch names tell them apart
+        if names.count(m["name"]) > 1:
+            m["name"] = m["branch"][5:].capitalize()
     for m in tj["members"]:
         rc, out, _ = ml.git_rc(ml.WORK, "diff", "--name-only", "--no-renames", "%s...%s" % (main, m["sha"]))
         fs = [f for f in out.splitlines() if f]
         texts = {f: show(m["sha"], f) for f in fs if f.startswith("scenarios/suite/")}
+        # (the train runs these for real; a placeholder line in one failed and dropped Flakes in the replay of 20261224-145113)
+        texts.update({f: "print('ok')\n" for f in fs if re.match(r"merge/test_\w+\.py$", f)})
         spec["members"].append({"name": m["name"], "files": fs, "texts": {k: v for k, v in texts.items() if v is not None},
                                 "tags": m.get("scenarios") or "", "data": m.get("data") or [], "manual": m.get("manual") or [],
                                 "data_s": data.get(m["branch"][5:], 0.0)})
