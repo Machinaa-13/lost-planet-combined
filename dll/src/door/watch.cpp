@@ -16,6 +16,7 @@
 // stack, as memwatch / the tracer do) in each line as "stack", named with LPC.sym / our PDB.
 #include "door_internal.h"
 #include "MinHook.h"
+#include "hooklock.h"  // Starthang 2026-12-24
 #include <cstdio>
 #include <algorithm>
 #include <map>
@@ -337,7 +338,7 @@ void Finish(Watch* w) {  // game thread
     if (!w->active) return;
     w->active = false;
     Slot& sl = g_slots[w->slot];
-    MH_DisableHook((void*)sl.hookAt);  // kept created: the next watch of this function re-enables it
+    LpcMhDisable((void*)sl.hookAt);  // kept created: the next watch of this function re-enables it
     sl.current = nullptr;
     w->finished = true;
     w->seconds = Now() - w->started;
@@ -471,7 +472,7 @@ Json WatchStart(const std::string& agent, const Json& req, std::string* why) {
         sl.current = w;
         w->active = true;
         w->viaTrampoline = sl.hookAt != sl.target;
-        MH_STATUS s = MH_EnableHook((void*)sl.hookAt);
+        MH_STATUS s = LpcMhEnable((void*)sl.hookAt);
         if (s != MH_OK) { w->active = false; sl.current = nullptr; *why = std::string("enable failed: ") + MH_StatusToString(s); return Step::Failed; }
         char b[64];
         _snprintf_s(b, _TRUNCATE, "recording %.1f s", w->seconds);

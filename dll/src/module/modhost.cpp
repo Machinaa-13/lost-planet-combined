@@ -23,6 +23,7 @@
 #include "../dev/freecam.h"
 #include "../dev/shotcam.h"
 #include "MinHook.h"
+#include "../hooklock.h"  // Starthang 2026-12-24
 #include <intrin.h>
 #include <map>
 bool Lp1DemoBlurAllowed(void* self);   // Cine9 2026-12-02: lp1\lp1_demopost.cpp (feel\blur.cpp through the shim)
@@ -159,7 +160,7 @@ bool HostHookSlot(void* target, void* detour, void** original, const char* what)
         *(DWORD*)(s.thunk + 6) = (DWORD)&ModEntry - (DWORD)(s.thunk + 10);
         FlushInstructionCache(GetCurrentProcess(), s.thunk, 16);
         MH_STATUS st = MH_CreateHook(target, s.thunk, &s.tramp);
-        if (st == MH_OK) st = MH_EnableHook(target);
+        if (st == MH_OK) st = LpcMhEnable(target);   // Starthang 2026-12-24: under the hook / suspend lock
         if (st != MH_OK) {
             LeaveCriticalSection(&g_lock);
             Log("module: ERROR hook %s at %p failed: %s", what, target, MH_StatusToString(st));
@@ -231,6 +232,8 @@ bool CheatGetC(const char* n) { return CheatGet(n); }
 const char* SymbolNearC(DWORD a, DWORD* o) { return SymbolNear(a, o); }
 bool RedirectAlwaysC(const char* c, const char* p) { return RedirectAlways(c, p); }
 unsigned AreaExitCountC() { return AreaExitCount(); }
+bool LpcSuspendTryForC(DWORD ms) { return LpcSuspendTryFor(ms); }   // Starthang 2026-12-24
+void LpcSuspendDoneC() { LpcSuspendDone(); }
 bool HostSetActVetoC(BYTE* u, int m, int st, void* c) { return HostSetActVeto(u, m, st, c); }   // Foes 2026-12-02   // LiveUnit 2026-11-30: LiveUnit in the module (liveunit.h)
 feel::Settings* SharedSettingsC() { return &feel::g_set; }
 int StashC(const char* key, int* v, int set) {
@@ -263,6 +266,8 @@ const HSym kHostSyms[] = {
     {"SymbolNear", (void*)&SymbolNearC},
     {"RedirectAlways", (void*)&RedirectAlwaysC},
     {"AreaExitCount", (void*)&AreaExitCountC},
+    {"LpcSuspendTryFor", (void*)&LpcSuspendTryForC},   // Starthang 2026-12-24 (feel\sprint.cpp)
+    {"LpcSuspendDone", (void*)&LpcSuspendDoneC},
     {"HostSetActVeto", (void*)&HostSetActVetoC},   // Foes 2026-12-02 (swapmove.cpp -> lp1_akreact.cpp)
 };
 

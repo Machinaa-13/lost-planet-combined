@@ -118,8 +118,10 @@ DWORD Dr7() {
 }
 
 void ApplyAll() {
+    // Starthang 2026-12-24: the hook / suspend lock (hooks.cpp) for up to 1 s, never an open wait
+    if (!LpcSuspendTryFor(1000)) { Log("memwatch: debug registers not applied: the hook / suspend lock stayed busy"); return; }
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-    if (snap == INVALID_HANDLE_VALUE) return;
+    if (snap == INVALID_HANDLE_VALUE) { LpcSuspendDone(); return; }
     DWORD pid = GetCurrentProcessId(), me = GetCurrentThreadId();
     DWORD dr7 = Dr7();
     THREADENTRY32 te = {sizeof te};
@@ -141,6 +143,7 @@ void ApplyAll() {
         CloseHandle(h);
     }
     CloseHandle(snap);
+    LpcSuspendDone();
 }
 
 std::string Sym(DWORD a) {

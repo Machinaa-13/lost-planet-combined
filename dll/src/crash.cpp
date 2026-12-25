@@ -6,6 +6,7 @@
 #include "door/door.h"
 bool ModuleFaultRecover(EXCEPTION_POINTERS* ep);  // module\modhost.cpp (split host) / module\nomodule.cpp (single DLL)
 #include "MinHook.h"
+#include "hooklock.h"  // Starthang 2026-12-24
 #include <intrin.h>
 #include <dbghelp.h>
 #include <cstdio>
@@ -461,6 +462,10 @@ void CrashHangReport(const char* detail) {
     static T th[256];
     int nt = 0;
     DWORD me = GetCurrentThreadId(), pid = GetCurrentProcessId();
+    // Starthang 2026-12-24: the hook / suspend lock (hooks.cpp) for up to 2 s; then the stacks are taken without it (a
+    // MinHook call that never ends must not cost the report) and the report says who holds it
+    DWORD lockOwner = LpcHookLockOwner();
+    bool locked = LpcSuspendTryFor(2000);
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
     THREADENTRY32 te{sizeof(te)};
     if (snap != INVALID_HANDLE_VALUE && Thread32First(snap, &te)) {
@@ -495,12 +500,17 @@ void CrashHangReport(const char* detail) {
         } while (Thread32Next(snap, &te));
     }
     if (snap != INVALID_HANDLE_VALUE) CloseHandle(snap);
+    if (locked) LpcSuspendDone();
 
     std::string r;
     char line[1024];
     _snprintf_s(line, _TRUNCATE, "Lost Planet Combined %s hang report\r\nreason: hang\r\ndetail: %s\r\nthreads: %d\r\n",
                 LPC_VERSION, detail ? detail : "", nt);
     r += line;
+    if (!locked) {
+        _snprintf_s(line, _TRUNCATE, "hook / suspend lock: held by thread %lu for 2 s+ (stacks taken without it)\r\n", lockOwner ? lockOwner : LpcHookLockOwner());
+        r += line;
+    }
     for (int i = 0; i < nt; i++) {
         T& x = th[i];
         _snprintf_s(line, _TRUNCATE, "\r\nthread %lu  EIP %s  ESP %08lX\r\n", x.tid, Describe(x.eip).c_str(), x.esp); r += line;

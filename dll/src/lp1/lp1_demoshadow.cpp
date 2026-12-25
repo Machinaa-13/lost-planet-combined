@@ -18,6 +18,7 @@
 #include <cstring>
 #include <vector>
 #include "../../third_party/minhook/include/MinHook.h"
+#include "../hooklock.h"  // Starthang 2026-12-24
 #include "../d3d11hooks.h"
 #include "../lpc.h"
 #include "lp1_demo.h"
@@ -420,7 +421,7 @@ void Lp1DemoShadowPresent() {
         if (s != MH_OK) { Log("ERROR: lp1 demoshadow: PSSetShader hook: %s", MH_StatusToString(s)); g_want = 0; return; }
         g_target = t;
     }
-    MH_STATUS s = on ? MH_EnableHook(g_target) : MH_DisableHook(g_target);
+    MH_STATUS s = on ? LpcMhEnable(g_target) : LpcMhDisable(g_target);
     if (s != MH_OK) { Log("ERROR: lp1 demoshadow: %s: %s", on ? "enable" : "disable", MH_StatusToString(s)); g_want = 0; return; }
     g_live = on;
     LARGE_INTEGER f;
