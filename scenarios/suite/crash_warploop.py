@@ -346,7 +346,7 @@ def run(s):
     s.number("stale_inner_words", L.inner, "")   # `sweep all` words into a freed unit's middle (listed, not judged)
     if L.sweeps:
         s.check("0 raw pointers to a freed unit in our DLLs after every stage change (tracer sweeps, LiveUnit = safe)",
-                L.raw == 0, holders=sorted(L.holders)[:20])
+                L.raw == 0, holders=["%s -> %s" % kv for kv in sorted(L.holders.items())])   # Squad7 2026-12-24: all, not 20
     if hg_on:   # old builds: no heapguard command, not judged
         hg = s.call("heapguard")
         hits = int(hg.get("hits", 0) or 0) - hg0

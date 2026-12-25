@@ -87,7 +87,7 @@ void __fastcall hkGlobalDtor(uint8_t* unit, void* edx) {
             Log("areaexit: area scheduler %d (%p) was deleted and its memory used again (first word 0x%08X): %s", i, o.child[i],
                 first, g_on ? "LP2 would have crashed here" : "LP2 calls it now (AreaExitSafe=0)");
         }
-        o.unit = nullptr;
+        o = Owner{};   // Squad7 2026-12-24: the children too (crash_warploop's sweep: g_owner +0x4..+0x18 held them after the free)
     }
     oGlobalDtor(unit, edx);
     for (uint8_t* p : held) if (p) FreeUnit(p);

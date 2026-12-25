@@ -2,7 +2,7 @@ r"""Nightly 2026-11-29: the short form of crash_warploop.py for the post-merge c
 the same stage-change checks (door free quarantine: 0 stale writes into freed units, the game answers, no new crash
 report after every stage change), with fewer loads: s104 <-> s223 <-> s111 twice (boarding the stage's VS before
 most of the warps: Crash's crash path), then a door-spawned VS boarded and the same stage reloaded (LP2p's path).
-~8 stage loads. The full loop (death in a VS -> Retry, Mission 0 end -> InterMission -> s104, ~30 loads) stays in
+~8 stage loads, plus the stale-pointer sweep check (raw holders). The full loop (death in a VS -> Retry, Mission 0 end -> InterMission -> s104, ~30 loads) stays in
 crash_warploop.py (nightly). Opt-in (tags warploop_lite, regress)."""
 import importlib.util
 import os
@@ -61,6 +61,15 @@ def run(s):
             ok = L.warp("lp1 104", fresh=False)
     s.number("stage_changes", L.n, "")
     s.number("vs_boarded", L.boarded, "")
+    # Squad7 2026-12-24: the stale-pointer check of the full loop here too (lite is a CORE scenario, every train runs it;
+    # the full loop hadn't run in a train from 12-03 to 12-24 while five new raw holders came in). The sweeps already ran
+    # in every step (Loop.sweep_check); this only judges them.
+    s.number("stale_sweeps", L.sweeps, "")
+    s.number("stale_holders_raw", L.raw, "")
+    s.number("stale_holders_liveunit", L.lu, "")
+    if L.sweeps:
+        s.check("0 raw pointers to a freed unit in our DLLs after every stage change (tracer sweeps, LiveUnit = safe)",
+                L.raw == 0, holders=["%s -> %s" % kv for kv in sorted(L.holders.items())])
     s.check("the VSs were boarded (the crash path ran)", L.boarded >= 3, boarded=L.boarded)
     s.check("about 8 stage changes ran", L.n >= 7, steps=L.n)
     s.check("no stale write into a freed unit, no crash, the game answers after every stage change", not L.bad and ok,

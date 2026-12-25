@@ -2083,7 +2083,9 @@ void DrawBoss(const State& s, float dt, float top) {
 // From the mLife setter (dev\cheats.cpp hook, game thread): life drops of enemies (Akrid, enemy humans and VS: not
 // you, not your partners). Hits on one unit within 250 ms add up. "Big" = one hit of 15 % of its max life or more
 // (orange, larger: Akrid thermal weak spots land there); a kill shows "KILL".
-struct DmgNum { BYTE* unit; float pos[3]; float amount; bool big, kill; ULONGLONG tick; };
+// Squad7 2026-12-24: unit is a LiveRef: hits land in the old area's last frames after HudAreaExit and on enemies freed
+// mid-stage (the sweep found raw pointers here); only compared (merge hits within 250 ms), never read through
+struct DmgNum { LiveRef unit; float pos[3]; float amount; bool big, kill; ULONGLONG tick; };
 DmgNum g_dmg[48];
 SRWLOCK g_dmgLock = SRWLOCK_INIT;
 bool IsPlayerUnit(BYTE* u) {  // plain C under __try
@@ -2277,7 +2279,7 @@ void HudLifeChanged(BYTE* u, float before, float after) {
     ULONGLONG now = Now();
     AcquireSRWLockExclusive(&g_dmgLock);
     DmgNum* slot = nullptr;
-    for (auto& d : g_dmg) if (d.unit == u && now - d.tick < 250 && !d.kill) { slot = &d; break; }
+    for (auto& d : g_dmg) if ((BYTE*)d.unit == u && now - d.tick < 250 && !d.kill) { slot = &d; break; }
     if (slot) { slot->amount += amount; memcpy(slot->pos, pos, 12); }
     else {
         slot = &g_dmg[0];
