@@ -16,7 +16,8 @@ REL, ABS = 0.12, 6.0        # as lp1_look_match
 GPU_MS = 2.0                # several copies share the card in a train
 WATER = {"s102": (21800, -16000, 9800, 17860, -17600, 3000, 50), "s105": (1500, -16000, 12000, -3000, -17300, 4000, 50),
          "s106": (9500, -15500, 21000, 5500, -17500, 15000, 50)}
-# stage -> mMiddleGray, {view: (player, camera position + target, LP1's mean)}
+# stage -> mMiddleGray, {view: (player, camera position + target, LP1's mean[, part of the picture's width that counts])}
+# s124 s14: LP1's picture has gun turrets left and right (enemy groups, removed here): both means without those columns
 STAGES = {
     "s102": (0.5, {
         "start": ((32454, -15609, 13034), (33054, -15209, 13634, 32454, -15609, 13034, 50), 55),
@@ -49,7 +50,7 @@ STAGES = {
         "h7": ((-16616, -12420, 84698), (-16016, -11977, 85298, -16616, -12377, 84698, 50), 183),
         "s3": ((-16002, -11616, 88073), (-15402, -11514, 88673, -16002, -11914, 88073, 50), 179),
         "s15": ((-19682, -11524, 86614), (-19082, -11034, 87214, -19682, -11434, 86614, 50), 183),
-        "s14": ((-20302, -11244, 87147), (-19702, -10786, 87747, -20302, -11186, 87147, 50), 180),
+        "s14": ((-20302, -11244, 87147), (-19702, -10786, 87747, -20302, -11186, 87147, 50), 205, (0.37, 0.91)),
         "s7": ((-16407, -10780, 93849), (-15807, -10281, 94449, -16407, -10681, 93849, 50), 148),
         "s6": ((-16421, -10780, 93924), (-15821, -10291, 94524, -16421, -10691, 93924, 50), 150),
     }),
@@ -62,12 +63,11 @@ OPEN = {
     ("s121", "start"): (21, 37, "M2-LK3: stage 5-9 too dark, cause not found (22)"),
     ("s121", "s18"): (26, 41, "M2-LK3 (28)"),
     ("s121", "s20"): (28, 44, "M2-LK3 (29)"),
-    ("s124", "s14"): (165, 210, "LP1's picture has a gun turret over a quarter of it, ours not (the enemy groups are removed here): not a fair pair; drifting snow (190..206)"),
     ("s124", "s7"): (130, 170, "M2-LK4: snow too light, perhaps LP1's base-map scale our converter drops (163..168)"),
 }
 
 
-def picture(s):
+def picture(s, part=(0.0, 1.0)):
     f = s.shot()
     for _ in range(200):        # the file is written a moment later: wait for its end mark
         if os.path.exists(f) and os.path.getsize(f) > 12:
@@ -77,12 +77,17 @@ def picture(s):
                     break
         s.sleep(0.1)
     s.sleep(0.3)
-    return I.metrics(I.small(f))
+    px = I.small(f)
+    m = I.metrics(px)
+    if part != (0.0, 1.0):
+        q = [I.luma(p) for i, p in enumerate(px) if I.MASK[i] and part[0] <= (i % I.W + 0.5) / I.W < part[1]]
+        m["luma"] = sum(q) / len(q)
+    return m
 
 
-def shot(s, pos, pose):
+def shot(s, pos, pose, part=(0.0, 1.0)):
     s.ok("freecam", "off"); s.teleport(*pos, settle=2.0); s.ok("freecam", "on"); s.ok("freecam", "pose", *pose); s.sleep(5.0)
-    return picture(s)
+    return picture(s, part)
 
 
 def run(s):
@@ -97,8 +102,8 @@ def run(s):
         s.warp("lp1 " + st[1:]); s.sleep(3.0); s.ok("interior", "reload")
         for g in range(80):
             s.call("mission", "kill", g, "hard")
-        for v, (pos, pose, lp1) in views.items():
-            y = shot(s, pos, pose)["luma"]; lim = max(ABS, REL * lp1); known = OPEN.get((st, v))
+        for v, (pos, pose, lp1, *part) in views.items():
+            y = shot(s, pos, pose, *part)["luma"]; lim = max(ABS, REL * lp1); known = OPEN.get((st, v))
             s.number("%s_%s" % (st, v), round(y, 1))
             if not known:
                 s.check("%s %s: %d levels or less from LP1's %d" % (st, v, round(lim), lp1), abs(y - lp1) <= lim, ours=round(y, 1))
