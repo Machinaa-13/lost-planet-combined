@@ -34,6 +34,7 @@
 #include "lp1/lp1_nades.h"
 #include "lpc.h"
 #include "teng_supplier.h"
+#include "dev/warp.h"   // Mods1 2026-12-24: WarpLeavesLp1
 #include "lp1/lp1_teng.h"
 #include "lp1/lp1_bandero.h"   // Bandero 2026-12-22: Lp1BanderoBeforeSpawn
 #include "lp2_locks.h"
@@ -165,6 +166,18 @@ void LogSpawn(const char* what, u8* ctrl, int idx, char keep, u8* rec) {
         (int)((fl >> 17) & 1), slots[0], slots[1], slots[2], slots[3], slots[4], slots[5], slots[6], slots[7]);
 }
 
+// Mods1 2026-12-24: LP2 carries the Vital Suit you sit in over to the next area (PlInfo::captureUnit 0x00F89D30 -> record
+// +0xC), which only works where that suit's class is loaded. Our dev warp also goes from LP1 stages and the dev room to
+// LP2 maps: LP2 made an empty shell there and the mission ran without a player. Then the record starts over
+// (resetPlayerInfo 0x00FF9720, cdecl (player): LP2's own at a mission's start) and you arrive on foot. Dev warps only.
+void LeaveForeignSuit(int idx, u8* rec) {
+    DWORD id = 0;
+    u8* pl = nullptr;
+    if (!rec || !Rd(rec + 0xC, &id) || (id >> 24) != 2 || !WarpLeavesLp1()) return;
+    if (!Rd((u8**)0x01852078 + idx, &pl) || !pl) return;
+    ((void(__cdecl*)(u8*))0x00FF9720)(pl);
+    Log("spawn: player %d warped to an LP2 map in Vital Suit %08X: on foot", idx, id);
+}
 char __fastcall hkSpawn(u8* ctrl, void* edx, char keep, u8* hand, u8* left) {
     u8 idx8 = 0xFF;
     Rd(ctrl + 0xB0, &idx8);
@@ -173,6 +186,7 @@ char __fastcall hkSpawn(u8* ctrl, void* edx, char keep, u8* hand, u8* left) {
     long n = ++g_spawns;
     bool on = ReadRule();
     bool player = IsPlayerSlot(idx);
+    if (!keep && player) LeaveForeignSuit(idx, rec);
     if (n <= 40) LogSpawn("spawn", ctrl, idx, keep, rec);
     if (!keep) Lp1BanderoBeforeSpawn(idx, rec);   // Bandero 2026-12-22: Bandero's pistol carried (lp1\lp1_bandero.cpp)
     if (!player || !rec) return oSpawn(ctrl, edx, keep, hand, left);

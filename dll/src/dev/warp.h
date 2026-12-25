@@ -34,6 +34,7 @@ bool WarpCanStart(std::string* why = nullptr);     // would a warp be accepted r
 enum class WarpState { Idle, Menus, Loading, Done, Failed };  // Menus = quick-start macro driving LP2's menus
 WarpState WarpStatus(std::string* text = nullptr);
 void WarpCancel();                                 // drops a queued request / stops the menu macro
+bool WarpLeavesLp1();                             // Mods1 2026-12-24: a warp from an LP1 stage / the dev room to an LP2 map is loading
 // WarpSafe 2026-11-30: LP2 changing area (a scene switch pending, or a scene on sPlanetArea's stack still loading:
 // a chapter end's NEXT LEVEL, a restart, a warp). A request taken then is held (state Loading, text "held: ...") and
 // runs once LP2 has been settled for 0.5 s: a requestArea mid-change gave the loading area the new area's numbers
