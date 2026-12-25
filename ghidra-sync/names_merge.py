@@ -286,17 +286,23 @@ def harvested_extras(game, conflicts):
 NOTE_RE = re.compile(r"^\w+ 2026-[\d-]+ \((code only|automatic by its slot|only what it does)[^)]*\): (.+?)(?: \[[^\[\]]*\])?$")
 
 
-def naming_notes(path, comments):
+def naming_notes(path, comments, funcs=None):
     """The one-line notes of the naming batches (Names1 and the others, 2026-12-23) as plate comments, so they show in every
-    decompile, in ask.py where and in the search index. ApplySync only sets them where there is no comment yet."""
+    decompile, in ask.py where and in the search index. ApplySync only sets them where there is no comment yet.
+    One note per address: the one that came with the valid name, else the last."""
     have = {(int(c["address"], 16), c["type"]) for c in comments}
+    at = {}
     for r in _rows(path):
         m = NOTE_RE.match(" ".join((r.get("evidence") or "").split()))
         a = int(r["address"], 16) if m else 0
         if m and (a, "plate") not in have:
             how = {"code only": "read from the code", "only what it does": "only what the code does, purpose not known"}
-            comments.append(dict(address="0x%08x" % a, type="plate", origin="names", text="%s  (%s, not checked in the game)" % (
+            valid = bool(funcs) and a in funcs and funcs[a].evidence == r.get("evidence")
+            if a in at and at[a][0] and not valid:
+                continue
+            at[a] = (valid, dict(address="0x%08x" % a, type="plate", origin="names", text="%s  (%s, not checked in the game)" % (
                 m.group(2), how.get(m.group(1), "automatic, by its slot"))))
+    comments += [c for _, c in at.values()]
 
 
 FIELD_TYPE = re.compile(r"^(u8|s8|bool|u16|s16|u32|s32|f32|vec3|vec4|quat|ptr|(ptr|obj):[A-Za-z_][\w:]*)$")
@@ -335,7 +341,7 @@ def write():
     for game in ("LP2", "LP1"):
         funcs, labels, conflicts, stats = merge(game)
         comments, fields = harvested_extras(game, conflicts)
-        naming_notes(os.path.join(FMAP, "names_to_apply.csv" if game == "LP2" else "lp1_names.csv"), comments)
+        naming_notes(os.path.join(FMAP, "names_to_apply.csv" if game == "LP2" else "lp1_names.csv"), comments, funcs)
         _write(os.path.join(SYNC, "comments_%s.csv" % game.lower()), comments, ["address", "type", "text", "origin"])
         named_fields(game, fields)
         _write(os.path.join(SYNC, "fields_%s.csv" % game.lower()), fields,

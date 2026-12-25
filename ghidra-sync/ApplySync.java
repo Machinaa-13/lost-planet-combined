@@ -101,9 +101,10 @@ public class ApplySync extends GhidraScript {
                 String txt = c.get(2).replace("\\n", "\n").replace("\\t", "\t").replace("\\\\", "\\");
                 String old = li.getComment(t, a);
                 // one of our own notes that has changed since is replaced; every other comment stays
-                String mark = "(read from the code, not checked in the game)";
+                String mark = ", not checked in the game)";  // read from the code / only what the code does / automatic, by its slot
                 boolean ours = old != null && old.endsWith(mark) && txt.endsWith(mark);
                 if (old != null && !old.isEmpty() && (!ours || old.equals(txt))) { cSkip++; continue; }
+                if (old != null && !old.isEmpty()) println("LPC_NOTE " + a + "\t" + old.replace("\n", "\\n") + "\t" + txt.replace("\n", "\\n"));
                 li.setComment(a, t, txt);
                 cSet++;
             }

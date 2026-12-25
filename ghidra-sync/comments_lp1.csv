@@ -4906,19 +4906,19 @@ address,type,text,origin
 0x009fdb50,plate,"makes the byte substitution table and its reverse from a 16-bit seed  (read from the code, not checked in the game)",names
 0x009fdeb0,plate,"sends a packet to everyone in the local network  (read from the code, not checked in the game)",names
 0x00678d90,plate,"destructor body: frees its array  (read from the code, not checked in the game)",names
-0x006d0e20,plate,"no name: the earlier name came from a wrong LP2 twin: LP1 slots 35 to 41 and 44 to 53 of cThinkPlayer match LP2 slots 126 to 132 and 133 to 142 by act numbers, not 136 and on  (read from the code, not checked in the game)",names
+0x006d0e20,plate,"Asks for act (0, 0x4A): a grenade while hanging on the anchor.  (read from the code, not checked in the game)",names
 0x006d0e60,plate,"Starts aiming with a carried weapon (mode 1 act 6) [act 6 is uHuman slot 483 act1CarryAimStart]; the earlier name came from a wrong LP2 twin: LP1 slots 35 to 41 and 44 to 53 of cThinkPlayer match LP2 slots 126 to 132 and 133 to 142 by act numbers, not 136 and on  (read from the code, not checked in the game)",names
-0x006d0ea0,plate,"no name: the earlier name came from a wrong LP2 twin: LP1 slots 35 to 41 and 44 to 53 of cThinkPlayer match LP2 slots 126 to 132 and 133 to 142 by act numbers, not 136 and on  (read from the code, not checked in the game)",names
+0x006d0ea0,plate,"Asks for act (1, 0x12), the other melee; used when the weapon has parameter flag 1.  (read from the code, not checked in the game)",names
 0x006d0ec0,plate,"Shoots while hanging or anchored (mode 1 act 10) [act 10 is uHuman slot 462 act1TurnToShootTarget; LP2 slot 130 asks for the same act]; the earlier name came from a wrong LP2 twin: LP1 slots 35 to 41 and 44 to 53 of cThinkPlayer match LP2 slots 126 to 132 and 133 to 142 by act numbers, not 136 and on  (read from the code, not checked in the game)",names
-0x006d0ee0,plate,"no name: the earlier name came from a wrong LP2 twin: LP1 slots 35 to 41 and 44 to 53 of cThinkPlayer match LP2 slots 126 to 132 and 133 to 142 by act numbers, not 136 and on  (read from the code, not checked in the game)",names
-0x006d0f40,plate,"no name: the earlier name came from a wrong LP2 twin: LP1 slots 35 to 41 and 44 to 53 of cThinkPlayer match LP2 slots 126 to 132 and 133 to 142 by act numbers, not 136 and on  (read from the code, not checked in the game)",names
+0x006d0ee0,plate,"Asks for act (0, 0xE).  (read from the code, not checked in the game)",names
+0x006d0f40,plate,"Asks for act (0, 0x25).  (read from the code, not checked in the game)",names
 0x006d0f60,plate,"Starts the dash of a Vital Suit (mode 0 act 5) [controlUpdate calls it on pad action 0x1000; LP2 slot 133 asks for the same act]; the earlier name came from a wrong LP2 twin: LP1 slots 35 to 41 and 44 to 53 of cThinkPlayer match LP2 slots 126 to 132 and 133 to 142 by act numbers, not 136 and on  (read from the code, not checked in the game)",names
-0x006d0f80,plate,"no name: the earlier name came from a wrong LP2 twin: LP1 slots 35 to 41 and 44 to 53 of cThinkPlayer match LP2 slots 126 to 132 and 133 to 142 by act numbers, not 136 and on  (read from the code, not checked in the game)",names
+0x006d0f80,plate,"Asks for act (1, 0).  (only what the code does, purpose not known, not checked in the game)",names
 0x006d0fa0,plate,"Blade attack of VS07 with button 0x200, no charge (mode 1 act 0) [controlUpdate calls it when the charge level released is 0]; the earlier name came from a wrong LP2 twin: LP1 slots 35 to 41 and 44 to 53 of cThinkPlayer match LP2 slots 126 to 132 and 133 to 142 by act numbers, not 136 and on  (read from the code, not checked in the game)",names
-0x006d0fc0,plate,"no name: the earlier name came from a wrong LP2 twin: LP1 slots 35 to 41 and 44 to 53 of cThinkPlayer match LP2 slots 126 to 132 and 133 to 142 by act numbers, not 136 and on  (read from the code, not checked in the game)",names
+0x006d0fc0,plate,"Asks for act (1, 2).  (only what the code does, purpose not known, not checked in the game)",names
 0x006d0fe0,plate,"Charged blade attack of VS07 with button 0x200 (mode 1 act 4) [controlUpdate calls it when the charge level released is 1]; the earlier name came from a wrong LP2 twin: LP1 slots 35 to 41 and 44 to 53 of cThinkPlayer match LP2 slots 126 to 132 and 133 to 142 by act numbers, not 136 and on  (read from the code, not checked in the game)",names
-0x006d1000,plate,"no name: the earlier name came from a wrong LP2 twin: LP1 slots 35 to 41 and 44 to 53 of cThinkPlayer match LP2 slots 126 to 132 and 133 to 142 by act numbers, not 136 and on  (read from the code, not checked in the game)",names
-0x006d1080,plate,"no name: the earlier name came from a wrong LP2 twin: LP1 slots 35 to 41 and 44 to 53 of cThinkPlayer match LP2 slots 126 to 132 and 133 to 142 by act numbers, not 136 and on  (read from the code, not checked in the game)",names
+0x006d1000,plate,"Asks for act (1, 1).  (only what the code does, purpose not known, not checked in the game)",names
+0x006d1080,plate,"Asks for act (1, 3). Only cThinkPlVs20 calls it; there the act plays motion 0x30 with an effect.  (only what the code does, purpose not known, not checked in the game)",names
 0x00404190,plate,"colour from red-green-blue to hue-saturation-lightness  (read from the code, not checked in the game)",names
 0x00422470,plate,"merge sort of the draw command list by key  (read from the code, not checked in the game)",names
 0x00443e90,plate,"by rule  (read from the code, not checked in the game)",names
@@ -7597,8 +7597,6 @@ address,type,text,origin
 0x0083ae10,plate,"hit act: staggers and is pushed away  (read from the code, not checked in the game)",names
 0x0083b240,plate,"hit act: held by an AC shell  (read from the code, not checked in the game)",names
 0x0083b3f0,plate,"hit act: stunned  (read from the code, not checked in the game)",names
-0x0083b850,plate,"hit on the raised weapon: slides back flat  (read from the code, not checked in the game)",names
-0x0083b9f0,plate,"hard hit on the raised weapon: slides back flat  (read from the code, not checked in the game)",names
 0x0083bbc0,plate,"damage to a human is 1.5 times as high in some motions  (read from the code, not checked in the game)",names
 0x0083c940,plate,"death act: fades out over 90 ticks  (read from the code, not checked in the game)",names
 0x00841800,plate,"runs the flinch of the upper body beside the act  (read from the code, not checked in the game)",names
@@ -9112,16 +9110,8 @@ address,type,text,origin
 0x006d0a70,plate,"Returns the ability bits mSpec.  (read from the code, not checked in the game)",names
 0x006d0a80,plate,"Flips bits of mSpec.  (read from the code, not checked in the game)",names
 0x006d0a90,plate,"destructor  (read from the code, not checked in the game)",names
-0x006d0e20,plate,"Asks for act (0, 0x4A): a grenade while hanging on the anchor.  (read from the code, not checked in the game)",names
 0x006d0e80,plate,"Asks for act (1, 0x10), the melee of uHuman.  (read from the code, not checked in the game)",names
-0x006d0ea0,plate,"Asks for act (1, 0x12), the other melee; used when the weapon has parameter flag 1.  (read from the code, not checked in the game)",names
-0x006d0ee0,plate,"Asks for act (0, 0xE).  (read from the code, not checked in the game)",names
 0x006d0f00,plate,"Asks for act (0, 0xF).  (read from the code, not checked in the game)",names
-0x006d0f40,plate,"Asks for act (0, 0x25).  (read from the code, not checked in the game)",names
-0x006d0f80,plate,"Asks for act (1, 0).  (only what the code does, purpose not known, not checked in the game)",names
-0x006d0fc0,plate,"Asks for act (1, 2).  (only what the code does, purpose not known, not checked in the game)",names
-0x006d1000,plate,"Asks for act (1, 1).  (only what the code does, purpose not known, not checked in the game)",names
-0x006d1080,plate,"Asks for act (1, 3). Only cThinkPlVs20 calls it; there the act plays motion 0x30 with an effect.  (only what the code does, purpose not known, not checked in the game)",names
 0x006d13c0,plate,"true when bit 0 of the pressed buttons (+0xcc) of the local player is set  (read from the code, not checked in the game)",names
 0x006d15a0,plate,"Button 0x400 for weapon slot 0, 0x800 for slot 1.  (read from the code, not checked in the game)",names
 0x006d15f0,plate,"Button 0x80000000 was pressed.  (read from the code, not checked in the game)",names
