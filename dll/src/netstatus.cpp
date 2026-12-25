@@ -80,6 +80,7 @@ static std::string NoteText(const std::string& kind, const std::string& detail) 
     }
     if (kind == "create_failed") return "Couldn't create the co-op game on Steam: check that Steam is online.";
     if (kind == "join_failed") return "Couldn't join: the host's game is full, closed or gone.";
+    if (kind == "qm_hosting") return "No game found. You're hosting now, and friends can join you here.";
     if (kind == "search_failed") return "The Steam game search failed: check that Steam is online.";
     return detail.empty() ? kind : detail;
 }

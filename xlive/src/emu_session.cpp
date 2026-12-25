@@ -259,6 +259,11 @@ DWORD SessionCreate(DWORD flags, DWORD user, DWORD pub, DWORD priv, ULONGLONG* n
         RandomBytes(&s->nonce, 8);
         *info = s->info;
         s->wantLobby = true;
+        if (g_qmSearchTick && GetTickCount() - g_qmSearchTick < 8000) {   // QmNotice: Quick Match found nothing
+            g_qmSearchTick = 0;
+            NetNote("qm_hosting", s->syslink ? "syslink" : "online");
+            Logf("emu: Quick Match found no game; LP2 made this player the host of a new one");
+        }
         p->LobbyCreate((int)(pub + priv ? pub + priv : 4));
     } else {
         s->info = *info;  // the host's session (from a search, an invite or a System Link answer)

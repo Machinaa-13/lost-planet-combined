@@ -43,6 +43,7 @@ void LogSummary(const char* why);
 // LPC_NET_STATUS = "<off|starting|ok|fail>|<reason>|<detail>", LPC_NET_NOTE = "<seq>|<kind>|<detail>" (one event).
 void NetStatus(const char* state, const char* reason, const char* detail = "");
 void NetNote(const char* kind, const char* detail = "");
+extern volatile DWORD g_qmSearchTick;   // LP2 logged its matchmaking search ("MM[..]: Search"), GetTickCount
 const char* OrdName(int ord);
 #define CALLLOG(ord, res, ...) do { if (g_cfg.log && LogWant(ord, (uint32_t)(res))) LogCall(ord, (uint32_t)(res), __VA_ARGS__); } while (0)
 
