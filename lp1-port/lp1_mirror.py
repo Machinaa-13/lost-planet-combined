@@ -68,15 +68,18 @@ MIRRORS = {
     # corridor is the demo's own set scr\stage2\s222\s222 (lp1_demo_scenery.py), its four mirrors are d22x00's uMirror
     # records (mFar 5000, mBlur 0.002). Captured in our game during d22x00 (paused at f1598, s222 on screen, `interior
     # raw on` so the cube holds the ungraded picture): capture <copy> --stage s222 --keep-time.
+    # Doors1 2026-12-24: hot = the ceiling lamps' own light (Light222's lightmap x its scale 10: 8.2 over the lamps' area, peak 13.1, x base map 0.95;
+    # the capture stops at white; 2.5 is FITTED on the streaks of LP1's picture 4057 = f4067: 2.0 none, 2.5 747 bright pixels, 3.0 2560, LP1 619): LP1's floor mirrors them as sharp white streaks. size / blur: LP1's mirror is a
+    # 512 target over one screen with mBlur 0.002 (1 of its pixels), a cube face covers 90 degrees.
     "s222": {
         "mirror512_AM": dict(lp1_pos=(19142.3, -1000.0, -33097.5), rect=(2300, 20000), centre=(19142.3, -985.0, -33097.5),
-                             floor_y=-1000.0, what="corridor floor (wall_A / wall_B / wall_Gate)"),
+                             floor_y=-1000.0, what="corridor floor (wall_A / wall_B / wall_Gate)", size=1024, blur=0.5, hot=2.5),
         "mirror512b_AM": dict(lp1_pos=(19176.3, -480.0, -22069.5), rect=(2350, 2300), centre=(19142.3, -600.0, -22069.5),
-                              floor_y=None, what="slanted corridor walls, far end (wall_Gate)"),
+                              floor_y=None, what="slanted corridor walls, far end (wall_Gate)", size=512, blur=0.6, hot=2.5),
         "mirror512d_AM": dict(lp1_pos=(19176.3, -506.0, -44076.5), rect=(2350, 2300), centre=(19142.3, -600.0, -44076.5),
-                              floor_y=None, what="slanted corridor walls, gate end (wall_Do)"),
+                              floor_y=None, what="slanted corridor walls, gate end (wall_Do)", size=512, blur=0.6, hot=2.5),
         "mirror512c_AM": dict(lp1_pos=(19142.3, 1.1, -34849.5), rect=(2300, 30500), centre=(19142.3, 16.0, -34849.5),
-                              floor_y=1.1, what="upper floors (ko-roomA / wall_Do / wall_Gate)"),
+                              floor_y=1.1, what="upper floors (ko-roomA / wall_Do / wall_Gate)", size=512, blur=0.6, hot=2.5),
     },
 }
 
@@ -169,6 +172,31 @@ def _bc3_face(rgb):
     return bytes(out)
 
 
+def _bc3_face_hdr(rgb):
+    """rgb: HxWx3 float, may be above 1 -> BC3 blocks, colour / m with alpha 1 / m (m = the pixel's brightest channel, at
+    least 1): the scenery shader divides by alpha, so the pixel comes back at its full light."""
+    import numpy as np
+    m = np.maximum(1.0, rgb.max(2))
+    q = np.clip(np.rint(rgb / m[..., None] * 255.0), 0, 255).astype(np.uint8)
+    al = np.clip(np.rint(255.0 / m), 1, 255).astype(int)
+    h, w = m.shape
+    out = bytearray()
+    for by in range(0, h, 4):
+        for bx in range(0, w, 4):
+            a = al[by:by + 4, bx:bx + 4].reshape(-1)
+            hi, lo = int(a.max()), int(a.min())
+            if hi == lo:
+                out += bytes((hi, hi)) + bytes(6)
+            else:       # hi > lo: 8 steps, index 0 = hi, 1 = lo, 2..7 between
+                pal = np.array([hi, lo] + [((7 - k) * hi + k * lo) / 7.0 for k in range(1, 7)])
+                bits = 0
+                for i, k in enumerate(np.abs(a[:, None] - pal[None]).argmin(1)):
+                    bits |= int(k) << (3 * i)
+                out += bytes((hi, lo)) + bits.to_bytes(6, "little")
+            out += _bc1([tuple(int(v) for v in p) for p in q[by:by + 4, bx:bx + 4].reshape(-1, 3)])
+    return bytes(out)
+
+
 def oriented_faces(d):
     """Shots -> D3D cube faces. Side faces: the shot has the next face clockwise on its right (+z shot: -x on the
     right), D3D wants +x's right edge to be -z: mirror them. Up face (shot aimed 0.001 toward -z): its top edge
@@ -180,10 +208,25 @@ def oriented_faces(d):
             "py": f["py"][::-1, :], "ny": f["ny"][::-1, :]}
 
 
-def build_cube(d, sh_from, size=256, blur=0.6, gamma=1.8, down_rgb=None, sat=1.0):
+def _blur(a, sigma):
+    """Gaussian blur of one float channel, edges repeated."""
+    import numpy as np
+    if sigma <= 0:
+        return a
+    n = max(1, int(3 * sigma + 0.5))
+    k = np.exp(-0.5 * (np.arange(-n, n + 1) / sigma) ** 2)
+    k /= k.sum()
+    for ax in (0, 1):
+        p = np.pad(a, [(n, n) if x == ax else (0, 0) for x in (0, 1)], mode="edge")
+        a = np.apply_along_axis(lambda v: np.convolve(v, k, "valid"), ax, p)
+    return a
+
+
+def build_cube(d, sh_from, size=256, blur=0.6, gamma=1.8, down_rgb=None, sat=1.0, hot=None):
     """Face shots (display colours) -> LP2 cube TEX. Colours go back to linear with gamma (the shader adds the cube
     to albedo x light before the tone map) and are stored as they are (alpha 1: rgb / a = rgb); the strength is
-    the material's fEnvMapPower (stage_mod.MIRROR_GAIN). blur = Gaussian sigma in output texels (LP1's mBlur 0.002-0.0025 of its 512
+    the material's fEnvMapPower (stage_mod.MIRROR_GAIN). hot (Doors1 2026-12-24): what the capture shows as white (all channels
+    from 243 up, full from 253: the lamps have a bright rim) is a lamp with this much light; kept above 1 in the cube (_bc3_face_hdr). blur = Gaussian sigma in output texels (LP1's mBlur 0.002-0.0025 of its 512
     target, plus its normal-map distortion). The down face (never seen by a floor) is the mean of the side faces'
     lower halves. SH block (+0x14, 0x6C bytes) from sh_from (the stage's lpc_area_CM: the scenery ambient)."""
     import numpy as np
@@ -191,10 +234,18 @@ def build_cube(d, sh_from, size=256, blur=0.6, gamma=1.8, down_rgb=None, sat=1.0
     faces = oriented_faces(d)
     out = []
     for n in FACES:
-        im = Image.fromarray(np.ascontiguousarray(faces[n])).resize((size, size), Image.LANCZOS)
-        if blur > 0:
-            im = im.filter(ImageFilter.GaussianBlur(blur))
-        a = (np.asarray(im).astype(np.float64) / 255.0) ** gamma
+        if hot:     # the light is blurred, not the picture of it
+            f = faces[n].astype(np.float64)
+            k = np.clip((f.min(2) - 243.0) / 10.0, 0.0, 1.0)[..., None]
+            f = (f / 255.0) ** gamma * (1.0 + k * (hot - 1.0))
+            chans = [Image.fromarray(np.ascontiguousarray(f[..., c]).astype(np.float32), "F").resize((size, size), Image.BILINEAR)
+                     for c in range(3)]
+            a = np.stack([_blur(np.asarray(c).astype(np.float64), blur) for c in chans], 2)
+        else:
+            im = Image.fromarray(np.ascontiguousarray(faces[n])).resize((size, size), Image.LANCZOS)
+            if blur > 0:
+                im = im.filter(ImageFilter.GaussianBlur(blur))
+            a = (np.asarray(im).astype(np.float64) / 255.0) ** gamma
         if sat != 1.0:   # Map223: towards the pixel's luminance (linear), keeping its brightness
             y = (a[..., :3] @ np.array([0.2126, 0.7152, 0.0722]))[..., None]
             a[..., :3] = y + (a[..., :3] - y) * sat
@@ -204,6 +255,9 @@ def build_cube(d, sh_from, size=256, blur=0.6, gamma=1.8, down_rgb=None, sat=1.0
     peak = max(float(a.max()) for a in out) or 1.0      # reported only: values are stored as they are (<= 1)
     blocks = []
     for a in out:
+        if hot:
+            blocks.append(_bc3_face_hdr(a))
+            continue
         q = np.clip(np.rint(a * 255.0), 0, 255).astype(np.uint8)
         blocks.append(_bc3_face(q))
     hdr = b"TEX\0" + struct.pack("<I", 0x87) + struct.pack("<I", 6 | (1 << 4) | (6 << 9) | (size << 17))
@@ -218,7 +272,9 @@ def cube_path(stage, rt):
     return "lpc\\scr\\stage2\\%s\\lpc_%s_CM" % (stage, rt)
 
 
-def build(stage, out, size=256, blur=0.6, gamma=1.8, sh_from_path=None, sat=None):
+def build(stage, out, size=None, blur=None, gamma=1.8, sh_from_path=None, sat=None):
+    """out: an lpc folder, or the merge train's data folder beside it (then the files go there, inputs come from the lpc
+    folder). size / blur: None = the mirror's own (MIRRORS), else 256 / 0.6."""
     sat = SATURATION.get(stage, 1.0) if sat is None else sat
     root = os.path.dirname(out)
     sh_src = sh_from_path or os.path.join(root, "lpc", "scr", "stage2", stage, "lpc_area_CM.tex")
@@ -230,13 +286,15 @@ def build(stage, out, size=256, blur=0.6, gamma=1.8, sh_from_path=None, sat=None
         d = os.path.join(faces_root(stage), stage, rt)
         if not all(os.path.exists(os.path.join(d, n + ".png")) for n in FACES):
             raise RuntimeError("faces missing in %s (run: lp1_mirror.py capture <copy> --stage %s)" % (d, stage))
-        data, peak = build_cube(d, sh_from, size, blur, gamma, sat=sat)
-        dst = os.path.join(root, cube_path(stage, rt) + ".tex")
+        mr = MIRRORS[stage][rt]
+        sz, bl = size or mr.get("size", 256), mr.get("blur", 0.6) if blur is None else blur
+        data, peak = build_cube(d, sh_from, sz, bl, gamma, sat=sat, hot=mr.get("hot"))
+        dst = os.path.join(out, cube_path(stage, rt)[4:] + ".tex")
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         with lpcio.open(dst, "wb") as f:
             f.write(data)
-        rep[rt] = dict(file=cube_path(stage, rt) + ".tex", bytes=len(data), linear_peak=round(peak, 4), size=size,
-                       blur=blur, gamma=gamma, saturation=sat)
+        rep[rt] = dict(file=cube_path(stage, rt) + ".tex", bytes=len(data), linear_peak=round(peak, 4), size=sz,
+                       blur=bl, gamma=gamma, saturation=sat)
     return rep
 
 
@@ -246,8 +304,8 @@ def main():
     ap.add_argument("copy", nargs="?")
     ap.add_argument("--stage", default="s223")
     ap.add_argument("--out", default=GAME_LPC)
-    ap.add_argument("--size", type=int, default=256)
-    ap.add_argument("--blur", type=float, default=0.6)
+    ap.add_argument("--size", type=int, default=None, help="build: cube size (default: the mirror's own in MIRRORS, or 256)")
+    ap.add_argument("--blur", type=float, default=None, help="build: default the mirror's own, or 0.6")
     ap.add_argument("--gamma", type=float, default=1.8)
     ap.add_argument("--keep-time", action="store_true", help="capture: don't resume the game (a paused cut-scene set)")
     ap.add_argument("--sat", type=float, default=None, help="build: colour saturation (default SATURATION[stage] or 1)")

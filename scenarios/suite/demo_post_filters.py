@@ -53,9 +53,9 @@ def _play_to(s, demo, frame):
     return fr
 
 
-def _on_to(s, frame):
+def _on_to(s, frame, speed=8):
     """the running cut-scene on to `frame` (fast), paused there"""
-    s.call("time", "scale", 8)
+    s.call("time", "scale", speed)
     t0, fr = time.time(), 0
     while time.time() - t0 < 120:
         d = s.call("mission", "demo", "status")
@@ -83,11 +83,19 @@ def corridor(s):
     _, y, sd = G.region(G.picture(f), (900, 0, 1280, 720))
     s.number("f1598_right_wall", y, " (LP1 66)")
     s.call("time", "resume")
-    fr = _on_to(s, 6451)
+    # Doors1 2026-12-24: LP1's picture "f6451" is our frame 6457 (6448..6460 shot; the picture above the floor matches 0.77 there, 0.44 at 6451, where
+    # our camera still stands lower). Cine14's time table, made without the floor, gives 6 to 14 frames there too (LP1 6416 = ours
+    # 6421-6423, 6529 = 6542-6544). With LP1's darker floor (lp1_scnshine.apply_mirror) the strip is 64-67 at 6457, 45 at 6451:
+    # the check fails at the old frame. The old frame's level stays recorded, without a bar.
+    _on_to(s, 6451)
+    s.number("f6451_same_number_floor", G.region(G.picture(s.shot()), (0, 650, 1280, 720))[1], " (not LP1's moment, no bar)")
+    s.call("time", "scale", 1)
+    s.call("time", "resume")
+    fr = _on_to(s, 6457, speed=1)
     f = s.shot()
     rgb, y, sd = G.region(G.picture(f), (0, 650, 1280, 720))
-    s.number("f6451_floor", y)
-    s.check("m01-CS12: the corridor floor reflects the lights as in LP1 (f6451: 64.9, +-10 %%; %d before)" % 48,
+    s.number("f6457_floor", y, " (LP1 f6451: 64.9)")
+    s.check("m01-CS12: the corridor floor reflects the lights as in LP1 (LP1 f6451 = ours 6457: 64.9, +-10 %%; %d before)" % 48,
             abs(y - 64.9) <= 0.10 * 64.9, luma=y, spread=sd, rgb=rgb, frame=fr, file=f)
     s.call("time", "resume")
 

@@ -20,6 +20,8 @@ import mtlib, lp1_tex, lp1_mod, stage_mod, lp1_demo
 
 B = "\\"
 MIRROR_SETS = os.environ.get("LP1DEMO_MIRRORS", "1") == "1"   # Cine9 2026-12-02: 0 = matte mirror materials (old)
+# Doors1 2026-12-24: the mirror materials' reflection and light by LP1's formula (lp1_scnshine.apply_mirror); 0 = MIRROR_GAIN (old)
+MIRROR_LP1 = os.environ.get("LP1DEMO_MIRROR_LP1", "1") == "1"
 
 
 def main(argv):
@@ -147,6 +149,15 @@ def main(argv):
             mf = stage_mod.mirror_floor_materials(mdl, rep, st.lower(), root)
             for mr in rep["materials"]:
                 mr.pop("lp1_raw", None)
+            if mf and MIRROR_LP1:
+                import lp1_scnshine
+
+                def conv(p):
+                    p = dst(p + ".tex")
+                    return open(p, "rb").read() if os.path.exists(p) else None
+                for d in lp1_scnshine.apply_mirror(mdl, e.data, conv, lambda p: struct.unpack_from("<3f", lp1tex[p], 24) if p in lp1tex
+                                                   else (1.0, 1.0, 1.0), flat_nm):
+                    print("   mirror material %2d %-12s reflection %.2f -> %.2f, light x %.2f" % d)
             if mf:
                 mdl.tex_raw = None
                 data = mdl.encode()

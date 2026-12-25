@@ -381,6 +381,20 @@ SUB_SCHEDULERS = os.environ.get("LP1DEMO_SUB_SCHED", "1") == "1"
 # cube changes per cut in LP1, one colour can't follow it. LP1DEMO_AK_CUBE=0 = none (LP2's area cube).
 _akc = os.environ.get("LP1DEMO_AK_CUBE", "144,148,152,1.0")
 AK_CUBE = tuple(int(v) for v in _akc.split(",")[:3]) + (float(_akc.split(",")[3]),) if _akc != "0" else None
+# Doors1 2026-12-24 (d22x00 199-202 s, d22x06 17 s: the VS armour shone like wet foil, LP1's is matt): the same for the VS bodies
+# and arms (model\vs\..., model\wp\wp4x). It was LP2's area cube, a bright room with hard edges, crumpled by the normal map, not
+# the lights: with the reflection off the foil is gone and the plates are far darker than LP1's. {demo: r,g,b,scale}, fitted on
+# LP1's pictures: d22x00 has no uEnvMap, LP1 reflects a bright neutral cube (7 plates of f5960 / f6045: 0.4 .. 1.9 white, middle
+# 1.2, as in play: lp1_vs08.py); d22x06 re-renders its dusk (about 0.05). These demos draw their own copies of the
+# models (<model>_<demo>.mod, the textures shared). d22x02 is close to LP1 as it is: not listed, its files stay. LP1DEMO_VS_CUBE= = off.
+VS_CUBE = {e.split(":")[0]: tuple(int(v) for v in e.split(":")[1].split(",")[:3]) + (float(e.split(":")[1].split(",")[3]),)
+           for e in os.environ.get("LP1DEMO_VS_CUBE", "d22x00:255,255,255,1.0;d22x06:16,16,16,1.0").split(";") if e}
+
+
+def model_key(demo, path):
+    """The name of a demo model's file: the model's own, or <model>_<demo> for a VS with this demo's cube (VS_CUBE)."""
+    n = path.split(B)[-1]
+    return n + "_" + demo if demo in VS_CUBE and path.lower().startswith(("model\\vs\\", "model\\wp\\wp4")) else n
 
 # Room1 2026-12-22 (Chris, d11x00: "a little too blue"; m01-CS11 / CS27): LP1 keys a set's mLightMapScale (gXfLightMapScale
 # of the whole model: x the material's own) per cut: d11x00's cave s111_s (0.56, 0.46, 0.31) and (0.68, 0.58, 0.44), the
@@ -986,6 +1000,11 @@ def convert_model(src, path, out_dir, rel_dir):
         cube_rel = rel_dir + B + "ak_env_CM"
         mods = [lp1_vs08.add_env_cube(m, cube_rel) for m in mods]
         files[os.path.join(out_dir, "ak_env_CM.tex")] = lp1_vs08.env_cube_tex(*AK_CUBE)
+    if model_key(src.name, path) != path.split(B)[-1]:   # Doors1 2026-12-24 (see VS_CUBE)
+        import lp1_vs08
+        cube = "env_%s_CM" % src.name
+        mods = [lp1_vs08.add_env_cube(m, rel_dir + B + cube) for m in mods]
+        files[os.path.join(out_dir, cube + ".tex")] = lp1_vs08.env_cube_tex(*VS_CUBE[src.name])
     return mods, files, dict(bone_ids=list(ref), vertices=verts, parts=len(mods))
 
 
@@ -1475,11 +1494,11 @@ def build(name, models_done):
                     return cls, rel + vn
             return cls, mrel
         if cls == "rModel" and path.lower().startswith("model" + B):
-            mname = path.split(B)[-1]
-            mrel = REL + "model" + B + mname
+            tname, mname = path.split(B)[-1], model_key(name, path)
+            trel, mrel = REL + "model" + B + tname, REL + "model" + B + mname
             if mname not in models_done:
                 try:
-                    mods, texs, mrep = convert_model(src, path, os.path.join(OUT, "model", mname), mrel)
+                    mods, texs, mrep = convert_model(src, path, os.path.join(OUT, "model", tname), trel)
                 except Exception as ex:          # noqa: BLE001 - report and drop the actor
                     print("    model %s not converted: %r" % (path, ex))
                     models_done[mname] = None
@@ -1490,7 +1509,7 @@ def build(name, models_done):
                     files[os.path.join(OUT, "model", pp.split(B)[-1] + ".mod")] = mod
                     parts.append(pp)
                 files.update(texs)
-                models_done[mname] = dict(textures=[mrel + B + os.path.basename(f)[:-4] for f in texs], parts=parts,
+                models_done[mname] = dict(textures=[trel + B + os.path.basename(f)[:-4] for f in texs], parts=parts,
                                           bones=len(mrep["bone_ids"]), vertices=mrep["vertices"])
             if models_done[mname] is None:
                 return None
@@ -1592,7 +1611,7 @@ def build(name, models_done):
     def parts_of(i):
         vals, _ = s.field(i, "mpModel")
         if vals and isinstance(vals[0], tuple) and vals[0][0] == "rModel":   # Cine2 2026-11-06: uFacial's mpModel is a record
-            md = models_done.get(vals[0][1].split(B)[-1])
+            md = models_done.get(model_key(name, vals[0][1]))
             if md:
                 return len(md["parts"])
         return 1

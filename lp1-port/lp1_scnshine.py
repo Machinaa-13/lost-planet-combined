@@ -99,6 +99,63 @@ def apply(mdl, lp1_data, read_tex, lm_range):
     return done
 
 
+def apply_mirror(mdl, lp1_data, read_tex, base_scale, flat_nm=None):
+    """Doors1 2026-12-24 (d22x00's corridor floor, bright grey where LP1's is nearly black): the words 19 (reflection strength)
+    and 20..22 (light) of materials that already reflect an lpc_mirror cube, by LP1's formula, nothing fitted:
+      LP1: base map x its header scale x light + mirror x mask x fresnel x _SM x _OM x env power (+0x4C)
+      LP2: base map x L + cube x mask x fresnel x L.g x word 19,  L = lightmap x words 20..22
+      -> words 20..22 = what they were x the base map's header scale (LP2's texture header has none: Metal_BM-04 0.71)
+         word 19      = sum(_SM x _OM x E1) / sum(L.g) over the material's vertices, as in apply().
+    LP1 bends the mirror picture by normal.xy x gXfDetailFactor.xy. INFERRED, not traced: next to nothing, as material +0x64 is
+    0.0002 on the mirror materials only (10 on all others) and LP1's pictures show whole streaks across the grooves. LP2 turns the cube by the whole normal map (lamps glittered in the floor's grooves), and on lightmapped scenery
+    the normal map does nothing else: with flat_nm (a texture path) these materials get that one.
+    read_tex(path) -> bytes of a converted texture; base_scale(LP1 path) -> its header scale rgb. Returns
+    [(material, base map, strength before, now, base scale)]."""
+    m1 = lp1_geo.Lp1Model(lp1_data)
+    mats1 = lp1_mod.lp1_materials(m1)
+    if len(mats1) != len(mdl.materials):
+        raise ValueError("material count LP1 %d vs LP2 %d" % (len(mats1), len(mdl.materials)))
+    done, px = [], {}
+
+    def tex(p):
+        if p not in px:
+            t = read_tex(p)
+            px[p] = pixels(t) if t else None
+        return px[p]
+    for i, (w, m) in enumerate(zip(mdl.materials, mats1)):
+        cube = mdl.textures[w[3 + lp1_mod.SLOT_CM] - 1] if w[3 + lp1_mod.SLOT_CM] else ""
+        if "lpc_mirror" not in cube or not w[3 + lp1_mod.SLOT_LM]:
+            continue
+        n1 = lp1_mod.fix_slots([m1.textures[k - 1] if k else None for k in m["slots"]])
+        n1 += [None] * (9 - len(n1))
+        sm = tex("lpc\\" + n1[lp1_mod.SLOT_SM]) if n1[lp1_mod.SLOT_SM] else None
+        om = tex("lpc\\" + n1[8]) if n1[8] else None
+        lm = tex(mdl.textures[w[3 + lp1_mod.SLOT_LM] - 1])
+        if sm is None or lm is None:
+            continue
+        uv = []
+        for me in mdl.meshes:
+            if (me["packed"] >> 12) & 0xFFF != i:
+                continue
+            st, uo = me["stride"], {lp1_mod.VF_LM: 24, lp1_mod.VF_LM_AM: 28}[me["vfmt"]]
+            base = me["voff"] + st * (me["vstart"] + me["ibase"])
+            uv += [struct.unpack_from("<2e", mdl.vb, base + st * k + uo) for k in range(me["vcount"])]
+        if not uv:
+            continue
+        uv = np.array(uv, float)
+        r = sample(sm, uv)[:, 0] * (sample(om, uv)[:, 0] if om is not None else 1.0) * f32(m["raw"][0x4C // 4])
+        bs = base_scale(n1[0]) if n1[0] else (1.0, 1.0, 1.0)
+        light = [f32(w[20 + c]) * bs[c] for c in range(3)]
+        p = float(min(P_MAX, r.sum() / max(1e-3, sample(lm, uv)[:, 1].sum() * light[1])))
+        done.append((i, n1[0].split("\\")[-1], round(f32(w[19]), 3), round(p, 3), round(bs[1], 3)))
+        w[19:23] = [u32(p)] + [u32(x) for x in light]
+        if flat_nm and w[3 + lp1_mod.SLOT_NM] and f32(m["raw"][0x64 // 4]) < 0.01:
+            if flat_nm not in mdl.textures:
+                mdl.textures.append(flat_nm)
+            w[3 + lp1_mod.SLOT_NM] = mdl.textures.index(flat_nm) + 1
+    return done
+
+
 def run(stage, game, out, log=print):
     """Rewrite the stage's converted scenery models from lpc root game into out. Returns {model: [materials]}."""
     import stage_mod
