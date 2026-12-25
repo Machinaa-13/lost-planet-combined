@@ -233,6 +233,13 @@ def run_lab(spec, tool=None):
                     self.res["reason"] = "start-up failed (lab)"
                     return 2
                 clock.sleep(START_S)
+                if state["starts"] > spec.get("stop_from", 1 << 30):     # work\\STOP, gone again when the train looks
+                    if spec.get("stop_in_level"):
+                        sys.exit(3)                                     # smoke.run_stop's check_stop
+                    self.res["stops"].append({"stop": "scenarios", "verdict": "STOPPED", "stopped": True, "results": [],
+                                              "reasons": ["stopped by work\\STOP"]})
+                    self.res.update(verdict="STOPPED", reason="stopped (lab)")
+                    return 3
                 dead = False
                 for x in self.stops:
                     if dead:
@@ -372,7 +379,10 @@ def run_lab(spec, tool=None):
             for k, d in t.build_dirs(tr).items():
                 build(w, d, wait=False)
                 t.cache.setdefault(tr, {})["build-" + k] = {"ok": True, "at": "lab", "s": 1}
-        rc = T._run(t)
+        try:
+            rc = T._run(t)
+        except SystemExit as e:
+            rc = e.code
         mp = os.path.join(t.out, "merge.ps1")
         return {"rc": rc, "verdict": t.verdict, "total_s": round(clock.time() - clock.t0), "stats": t.stats,
                 "members": {m.name: m.status for m in t.members}, "reasons": {m.name: m.reason for m in t.members
@@ -380,6 +390,8 @@ def run_lab(spec, tool=None):
                 "taken": {m.name: m.sha == next(x["_sha"] for x in spec["members"] if x["name"] == m.name)
                           for m in t.members}, "warnings": t.warns, "flaky": t.flaky, "lane": getattr(t, "lane", None),
                 "starts": state["starts"], "stop_notes": getattr(t, "stop_notes", []), "main_fails": sorted(t.main_fails),
+                "smoke_cache": [k for v in (T._read_json(T.CACHE, {}) or {}).values() for k, x in v.items()
+                                if k.startswith("smoke") and x.get("ok")],
                 "runs": state["runs"], "merge_ps1": open(mp, encoding="utf-8").read() if os.path.exists(mp) else "",
                 "kept": getattr(t, "kept", []), "flakes_json": (T._read_json(T.FLAKES, {}) or {}).get("scenarios", {}), "log": t.log}
     finally:
