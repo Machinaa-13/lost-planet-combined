@@ -411,6 +411,9 @@ PACK_OVERLAP = True
 # Kin2 2026-11-07: an Akrid spawn group's records stay in one stage's file (the stage holding most of them);
 # --no-group-whole
 GROUP_WHOLE = True
+# Squad7 2026-12-24: empty zone groups take their records from the pack's neighbour stages (convert_stage); --no-zone-groups
+ZONE_GROUPS = True
+ZONE_GROUP_SLACK = 1200.0   # cm outside the footprint (3 cells of 4 m)
 # --dig-piles (Cache, 2026-11-02): LP1's buried pickups become LP2 dig piles again. Both games read userData[3] as
 # mItemDigCnt (LP2 uWeapon::vfunc_05 0x00C83A00 / uVitalSuit::vfunc_05 0x00B3D3E0; LP1 0x00842D80 / 0x007BC880, the
 # same code): non-zero = the item starts buried and a snow mound uOm81XX (class 6/0x81, variant from userData[2]:
@@ -778,6 +781,37 @@ def convert_stage(stage, out_root, dry=False, no_arc=False, keep_lp1_only=False,
                 picked[k] = picked[k] + extra
                 log.append("group whole: %s +%d record(s) of groups %s from the pack's other stages" % (
                     k, len(extra), sorted({r["group"] for r in extra})))
+    # Squad7 2026-12-24: a group that a spawn zone of this stage wakes (OBJ SET CTRL 0) but that has no record here takes
+    # its records from the pack's other stages when they lie within ZONE_GROUP_SLACK cm of this stage's footprint and
+    # this stage's LP1 floor is under them (the record 30 cm under .. 250 cm over a surface; humans on the neighbour
+    # stage's roofs don't count, nor s102's group-50 uAk00 79 cm under s102's floor: it fell through the world). LP1 places the whole pack, so the zone wakes them wherever you stand;
+    # ours woke an empty group: s102 zone 19 wakes group 12, whose one uAk80 at (-3647, -17195, -1023) lies one 4 m cell
+    # outside s102's footprint (s105 only), so s102 had no uAk80 there (Mirror's / Mods1's Mission 2 survey: LP1 1,
+    # ours 0). --no-zone-groups = before.
+    if ZONE_GROUPS:
+        zpack = lp1_zones(mtlib.Arc(os.path.join(SRC1, rep["packs"][0] + ".arc")), "rAreaSetLayout")
+        zcen = lambda z: (sum(z["p->mSetPos%d" % i][0] for i in range(4)) / 4, z["p->mPosY"] + 50,
+                          sum(z["p->mSetPos%d" % i][2] for i in range(4)) / 4)
+        woken = set()
+        for z in assign(stage, zpack, zcen, fps, overlap=PACK_OVERLAP):
+            if z["SUCCESS"] & 0x80 and z.get("OBJ SET CTRL", 0) == 0:
+                for key in ("OBJ SET NO", "OBJ SET NO2", "OBJ SET NO3", "OBJ SET NO4"):
+                    if 0 < z.get(key, -1) < 127:
+                        woken.add(z[key])
+        here = {r["group"] for k in KINDS for r in picked[k]}
+        added = collections.Counter()
+        for k in KINDS:
+            have = {id(r) for r in picked[k]}
+            extra = [r for r in lp1[k] if not is_template(r) and r["group"] in woken - here and id(r) not in have
+                     and fps[stage].score(r["pos"]) <= ZONE_GROUP_SLACK
+                     and any(-30.0 <= r["pos"][1] - y <= 250.0 for y in surfaces_at(stage, r["pos"][0], r["pos"][2]))]
+            for r in extra:
+                added[r["group"]] += 1
+            picked[k] = picked[k] + extra
+        if added:
+            log.append("zone groups: +%d record(s) of groups %s that a zone here wakes (none of theirs here before)" % (
+                sum(added.values()), dict(sorted(added.items()))))
+            rep["zone_groups_added"] = {str(g): n for g, n in sorted(added.items())}
     # remaps (unit class and the weapons Hm/VS hold)
     remap = {qa_inventory_id(a): qa_inventory_id(b) for a, b in (remap_extra or REMAP).items()}
     pr = dict(PICKUP_REMAP, **(ENERGY_GUN_STANDIN if ENERGY_STANDIN else {}))
@@ -973,6 +1007,8 @@ def main():
     ap.add_argument("--keep-lp1-only", action="store_true", help="keep classes LP2 can't load (for experiments)")
     ap.add_argument("--no-pack-overlap", action="store_true",   # Fence 2026-11-07
                     help="one stage per record / zone (the best footprint; before 2026-11-07) instead of every stage that covers it")
+    ap.add_argument("--no-zone-groups", action="store_true",   # Squad7 2026-12-24
+                    help="a group a zone here wakes but with no record here stays empty (before 2026-12-24)")
     ap.add_argument("--no-group-whole", action="store_true",   # Kin2 2026-11-07
                     help="don't pull a spawn group's border records into the stage holding most of the group")
     ap.add_argument("--osf-only", action="store_true", help="write only lpc/<stage>/ObjSet_lp1.osf (no AreaSet, archive, manifest, probes)")
@@ -995,8 +1031,9 @@ def main():
     global ENERGY_STANDIN
     ENERGY_STANDIN = a.energy_gun_standin
     summary = {}
-    global LIFT_MODE, OSF_ONLY, DIG_PILES, PACK_OVERLAP, GROUP_WHOLE, SNOW_SINK, CAR_SETTLE
+    global LIFT_MODE, OSF_ONLY, DIG_PILES, PACK_OVERLAP, GROUP_WHOLE, SNOW_SINK, CAR_SETTLE, ZONE_GROUPS
     GROUP_WHOLE = not a.no_group_whole   # Kin2 2026-11-07
+    ZONE_GROUPS = not a.no_zone_groups   # Squad7 2026-12-24
     SNOW_SINK = not a.no_snow_sink       # SnowCover 2026-11-28
     CAR_SETTLE = not a.no_car_settle     # SnowCover2 2026-11-28
     LIFT_MODE = a.lift
