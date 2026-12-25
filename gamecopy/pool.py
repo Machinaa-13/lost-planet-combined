@@ -30,6 +30,10 @@ game\\LP2 not counted; while it runs the old cap of MAX_WHILE_CHRIS = 2 holds). 
 starts first (prio train: the copy's CLAIM.txt says merge-train, or LPC_SLOT_PRIO=train), then everyone else by request
 time. A running train also holds slots for its shards (train.py writes scratch\\slots\\train.json): teammates' starts
 wait while the train still needs them. Nothing is ever closed or killed: the budget only delays new starts.
+One LP1 at a time (Turbo3, 2026-12-25): `slot wait` takes LP1 copies too (LP1run, LP1b..LP1z). An LP1 start waits while any
+LP1 runs or has its slot and isn't up yet; LP2 starts don't wait behind it meanwhile. The start's place is free again when
+its LP1 has ended, when its owner process is gone, after `slot done`, or 180 s after the slot when no LP1 came up. Each LP1
+start needs its own `slot wait` (with --owner <pid of the script that starts it>, or from Python slot_wait(copy, owner=pid)).
 
 First in the queue (Turbo3, 2026-12-24): a claimed copy can be marked "first", with a reason. Its starts then wait only
 behind the merge train and older "first" ones, and every list shows it. It works on a start that already waits.
@@ -61,6 +65,7 @@ RESERVED = ("LP2", "LP2p", "LP2q", "LP2z")
 MAX_WHILE_CHRIS = 2      # test copies (LP2 + LP1) running at once while Chris's game\\LP2 runs (start_copy.ps1 waits too)
 CHRIS = os.environ.get("LPC_YIELD_TEST_CHRIS") or "LP2"   # tests only: another copy plays "Chris"
 COPY_RX = re.compile(r"^LP2[b-z]$")
+LP1_RX = re.compile(r"^LP1(run|[b-z])$")   # the LP1 copies lp1safe starts (never LP1ref)
 TAG = "[pool.py]"
 
 
@@ -459,6 +464,12 @@ def slot_state(clean=True):
     train's reservation."""
     import time
     now = time.time()
+    # Turbo3 2026-12-25: the tickets before the processes. The other way round a start that came up in between, its ticket
+    # already gone, was in neither, and a second LP1 got its slot
+    td, found = os.path.join(SLOTS, "tickets"), []
+    for f in (sorted(os.listdir(td)) if os.path.isdir(td) else []):
+        if f.endswith(".json"):
+            found.append((os.path.join(td, f), _read_json(os.path.join(td, f))))
     procs = game_procs()
     chris, run = [], {}
     if procs is None:
@@ -475,12 +486,7 @@ def slot_state(clean=True):
             elif COPY_RX.match(n) or n.upper().startswith("LP1"):
                 run[n] = pid
     tickets, first = [], first_marks()
-    td = os.path.join(SLOTS, "tickets")
-    for f in (sorted(os.listdir(td)) if os.path.isdir(td) else []):
-        if not f.endswith(".json"):
-            continue
-        p = os.path.join(td, f)
-        t = _read_json(p)
+    for p, t in found:
         if not t:
             continue
         t["_file"] = p
@@ -534,6 +540,16 @@ def slot_weight(copy):
         return 1.0
 
 
+def is_lp1(copy):
+    return (copy or "").upper().startswith("LP1")
+
+
+def lp1_busy(st):
+    """The LP1 copies that run, or have their slot and aren't up yet: while there is one, no other LP1 may start."""
+    return sorted({c for c in st["running"] if is_lp1(c)} |
+                  {t["copy"] for t in st["tickets"] if t.get("state") == "granted" and is_lp1(t.get("copy"))})
+
+
 def slot_decide(st, copy):
     """(may start now, why) for the waiting ticket of copy in state st."""
     me = next((t for t in st["tickets"] if t.get("copy") == copy), None)
@@ -551,6 +567,14 @@ def slot_decide(st, copy):
         have = sum(1 for c in run if c in mine) + sum(1 for t in pending + waiting if t.get("prio") == "train")
         need = max(0, int(tr.get("want") or 0) - have)
     ahead = [t for t in waiting if _order(t) < _order(me) and t.get("copy") != copy]
+    # Turbo3 2026-12-25: one LP1 at a time. LP1 starts that can't go yet take no place from the LP2 ones behind them
+    lp1, lp1_next = lp1_busy(st), next((t["copy"] for t in waiting if is_lp1(t.get("copy"))), None)
+    if is_lp1(copy):
+        if lp1 or lp1_next != copy:
+            return False, "one LP1 at a time: %s" % (", ".join(lp1) + " runs or is starting" if lp1 else
+                                                     "%s is before it" % lp1_next)
+    else:
+        ahead = [t for t in ahead if not is_lp1(t.get("copy")) or (not lp1 and t["copy"] == lp1_next)]
     held = need if me.get("prio") != "train" else 0
     free = st["cap"] - used - held - len(ahead)
     why = "%g/%d running or starting%s%s" % (used, st["cap"], (", %d held for train %s" % (held, tr.get("id")))
@@ -725,8 +749,8 @@ def main(argv=None):
     sl.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
     if a.cmd == "slot":
-        if a.action in ("wait", "done") and not COPY_RX.match(a.arg or ""):
-            print("pool.py slot %s: give a test copy (LP2b..LP2z)" % a.action, file=sys.stderr)
+        if a.action in ("wait", "done") and not (COPY_RX.match(a.arg or "") or LP1_RX.match(a.arg or "")):
+            print("pool.py slot %s: give a test copy (LP2b..LP2z, LP1run, LP1b..LP1z)" % a.action, file=sys.stderr)
             return 2
         if a.action == "wait":
             return slot_wait(a.arg, None if a.prio == "auto" else a.prio, a.who, a.max_wait, a.owner,
