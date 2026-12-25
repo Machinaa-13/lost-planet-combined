@@ -72,6 +72,8 @@ BUILD_INPUTS = ("dll", "xlive", "function-map", "structure", "ghidra-sync", "reb
                 ".gitignore")
 # files no build, data step, scenario or game run of a train reads. Anything not matched here = the full test
 NO_GAME_RX = re.compile(r"^(notes/.*|ghidra-scripts/.*|merge/.*|(?:[^/]+/)*[^/]+\.md)$", re.I)
+# offline tests whose pass a later round keeps when nothing they read differs (the other tests take seconds, or read everything)
+OFFLINE_READS = {"test_train_rules.py": re.compile(r"^(merge/|gamecopy/|door/|scenarios/(?!suite/)|\.git)", re.I)}
 CONSTRUCT_USER = re.compile(r"^construct[\\/](?!kit[\\/])", re.I)      # what Construct itself writes into a copy
 # who may not use merge\ for that to hold: the folders builds, data steps, scenarios and copy starts run from
 GAME_DIRS = ("dll", "xlive", "door", "gamecopy", "lp1-port", "scenarios", "structure", "motion", "xfs", "osf",
@@ -680,7 +682,12 @@ class Train:
         self.stop_notes = []     # crashes / hangs at a level stop whose retry passed (never silent)
         self.sides = []          # the failed scenarios' numbers on the tip and on main (both_sides)
         self.known_main = {}     # Turbo2 2026-12-03: scenarios failing ON MAIN now (flaketrack.known_failing)
+        self.stop_seen = False   # Turbo3 2026-12-25: a smoke was ended by work\\STOP (the file may be gone again by now)
         self.main_checked = set()   # failure keys this train already ran on main (the pre-bisect check)
+        # Turbo3 2026-12-24 (train 20261224-145113: 149 min for 6 branches): what a later round needn't do again
+        self.rounds_done = []    # (commit, tree, kind, data key) of every full smoke round
+        self.kept = []           # one line per round whose passes were kept (report, train.json)
+        self.readmitted = set()  # left-out copies that already got their second chance
         if getattr(a, "quarantine", False) or not getattr(a, "no_known_main", False):
             try:
                 import flaketrack
@@ -716,6 +723,7 @@ class Train:
                "stats": self.stats, "warnings": self.warns, "args": {k: v for k, v in vars(self.a).items()},
                "phases": getattr(self, "phases", []), "quarantined": sorted(getattr(self, "quarantine", set())),
                "quarantine_hits": getattr(self, "quarantine_hits", []), "light_copies": getattr(self, "_light", []),
+               "kept": getattr(self, "kept", []),
                "lane": getattr(self, "lane", None), "stop_notes": getattr(self, "stop_notes", []),
                "build_from": {"%s %s" % (t[:12], k): v[:12] for (t, k), v in getattr(self, "build_from", {}).items()}}
         if self.active():
@@ -723,8 +731,16 @@ class Train:
         _write_json(os.path.join(self.out, "train.json"), res)
         return res
 
+    def check_stop(self, where):
+        """ml.check_stop, and also when a smoke of this train was cut short by a STOP file that is gone again: what didn't
+        run has no result, and no result is never a pass"""
+        if self.stop_seen and not ml.stop_requested():
+            self.say("STOP file seen during a smoke (gone again): stopping cleanly before " + where)
+            sys.exit(3)
+        ml.check_stop(where)
+
     def step(self, title):
-        ml.check_stop(title)
+        self.check_stop(title)
         self.status(title)
         self.phase_mark(title)
         self.say("\n==== %s" % title)
@@ -1125,14 +1141,10 @@ class Train:
             self.say("  game\\%s: %d earlier train file(s) back to game\\LP2's (%s)" % (
                 prim, len(undone), ", ".join(sorted(set(undone)))[:200]))
         # Turbo3 2026-12-22: Construct layouts, auto-saves and bakes someone left on --copy aren't data: LP2p's old
-        # dev.autosave.json went to LP2q and LP2c here and failed construct_pad there (20261222-161257)
-        loc = {rel: v for rel, v in loc.items() if rel.replace("\\", "/") in man or not CONSTRUCT_USER.match(rel)}
+        # dev.autosave.json went to LP2q and LP2c here and failed construct_pad there (20261222-161257): copy_data
         for c in self.copies[1:]:
-            n, new = relink(c)
-            for rel in loc:
-                put_file(os.path.join(lpc_dir(prim), rel), os.path.join(lpc_dir(c), rel))
             self.say("  game\\%s: data = game\\%s's (relinked %d stale / %d new, %d train file(s) copied)" % (
-                c, prim, n, new, len(loc)))
+                (c, prim) + self.copy_data(c)))
 
     def run_data(self, commit, stage=None):
         """The members' --data AND --manual install steps (Pipeline2 2026-12-02: merge\\steps.py), in install.py's
@@ -1161,7 +1173,7 @@ class Train:
                 for rel in undo:
                     man.pop(rel, None)
                 _write_json(placed_path(self.a.copy), man)
-                self._steps_staged = None
+                self._steps_staged = self._data_done = None
                 self.say("  %d file(s) this train placed for its members: back to game\\LP2's for %s" % (
                     len(undo), commit[:7]))
             return {}
@@ -1172,6 +1184,9 @@ class Train:
         import shutil
         prim = self.a.copy
         man = _read_json(placed_path(prim), {}) or {}
+        if self.data_stands(commit, stp.plan(members), copies, man):
+            return {}
+        self._data_done = None
         # files this train placed for another prefix go back first: the steps of exactly these members run again
         undo = [rel for rel, info in man.items() if info.get("train") == self.id]
         for rel in undo:
@@ -1198,6 +1213,7 @@ class Train:
         out = os.path.join(ml.GAME, prim, "nativePC", "lpc-train-data")
         fails = {}
         failed_br = set()
+        reports, nwarn = [], len(self.warns)
         for i, s in enumerate(plan):
             ml.check_stop("install step %d" % (i + 1))
             brs = [b for b in s.branches if b not in failed_br] or s.branches
@@ -1255,6 +1271,7 @@ class Train:
             res = stp.run_boxed(sdir, s.script, s.args, prim, lp, rep)
             self.stats["manual_runs"] = self.stats.get("manual_runs", 0) + 1
             why = stp.explain(res, sdir)
+            reports.append(res["rep"])
             if res["lp2_changed"]:
                 raise Abort("game\\LP2's lpc changed while the sandboxed step '%s' ran (%s): stopped. Check game\\LP2 "
                             "(install.py running at the same time?)" % (s.key, ", ".join(res["lp2_changed"][:5])))
@@ -1293,7 +1310,42 @@ class Train:
         _write_json(placed_path(prim), man)
         if os.path.isdir(out):
             shutil.rmtree(out)
+        if not fails and len(self.warns) == nwarn:
+            self._data_done = {"commit": commit, "plan": [(s.kind, s.key) for s in plan], "reports": reports,
+                               "files": {rel: stp.sha(os.path.join(lpc_dir(prim), rel.replace("/", os.sep)))
+                                         for rel, info in man.items() if info.get("train") == self.id}}
         return fails
+
+    def data_stands(self, commit, plan, copies, man):
+        """Turbo3 2026-12-24: after a drop the steps often are the same and nothing they read has changed (19 min of steps in
+        20261224-174800). True = the files an earlier round of this train placed stand for commit too: same steps in the
+        same order, all fine then; the two trees differ only in folders no converter takes anything from; and every
+        placed file still has its hash in every copy."""
+        import steps as stp
+        d = getattr(self, "_data_done", None)
+        if not d or not plan or getattr(self.a, "no_keep_passes", False):
+            return False
+        try:
+            changed = ml.git(ml.WORK, "diff", "--name-only", "--no-renames", d["commit"], commit).splitlines()
+            why = stp.data_differs(d["plan"], [(s.kind, s.key) for s in plan], changed, d["reports"], stp.STAGE)
+        except Exception as e:  # noqa: BLE001  not sure: run them
+            why = "%s: %s" % (type(e).__name__, e)
+        if not why and {rel for rel, info in man.items() if info.get("train") == self.id} != set(d["files"]):
+            why = "other files placed"
+        for cp in copies if not why else ():
+            for rel, h in d["files"].items():
+                if h is None or stp.sha(os.path.join(lpc_dir(cp), rel.replace("/", os.sep))) != h:
+                    why = "game\\%s's lpc\\%s isn't the one placed" % (cp, rel)
+                    break
+            if why:
+                break
+        if why:
+            self.say("  install steps run again: %s" % why)
+            return False
+        self.say("  install steps of %s: the same %d as for %s and nothing they read has changed; %d file(s) checked in %s: "
+                 "not run again" % (commit[:7], len(plan), d["commit"][:7], len(d["files"]), ", ".join(copies)))
+        self.stats["data_kept"] = self.stats.get("data_kept", 0) + 1
+        return True
 
     def stops_for(self, commit):
         """Turbo2: --stops as given; --full-stops: all 5; else smoke.pick_stops on the TIP's diff against main (one
@@ -1474,6 +1526,14 @@ class Train:
         else:
             force_all = False
         ukey = lambda u: (kind, tree, data, u)  # noqa: E731
+        if only is None:
+            # main's own failures, known since an earlier round of this train: their result never counted (check_smoke), yet
+            # crash_warploop ran and was retried in every round, 10 min each time
+            skip = [f for f in scens if "scen:" + f in self.main_fails and ukey("scen:" + f) not in self.unit]
+            if skip:
+                scens = [f for f in scens if f not in skip]
+                self.say("  not run again: %s: main itself fails it (this train's earlier round)" % ", ".join(skip))
+            self.keep_passes(commit, tree, kind, data, ["stop:" + x for x in stops] + ["scen:" + f for f in scens])
         if not force_all and getattr(self.a, "unit_cache", False):   # Turbo2: passes that outlive a train (opt-in)
             uc = unit_cache_get()
             reused = []
@@ -1495,6 +1555,8 @@ class Train:
                 kind, tree[:7], cached))
         if todo_stops or todo_scens:
             stage = stage or staged()
+            if only is None:
+                self.readmit()
             dfails = self.run_data(commit, stage)
             if dfails:
                 return set(dfails), dfails
@@ -1510,6 +1572,13 @@ class Train:
             r = self.unit.get(ukey(u))
             if r and not r[0]:
                 fails[u] = r[1]
+        # Turbo3 2026-12-25: what has no result didn't pass. (A bisect prefix may stop at its first confirmed failure, and
+        # a runner that gave no verdicts at all is itself the failure.)
+        blank = [u for u in ["stop:" + s for s in stops] + ["scen:" + f for f in scens] if ukey(u) not in self.unit]
+        if blank and "stop:scenarios" not in fails and (only is None or not fails):
+            self.check_stop("smoke")
+            raise Abort("no result for %d stop(s) / scenario(s) of %s (%s): not a pass, and not a branch's fault, nothing "
+                        "dropped" % (len(blank), tree[:7], ", ".join(blank)[:200]))
         try:   # Turbo2: this tree's passes for a later run (the next train after a speculation, a re-run)
             unit_cache_put({unit_key(ukey(u)): (True, ("spec " if isinstance(self, SpecTrain) else "train ") + self.id)
                             for u in ["stop:" + s for s in stops] + ["scen:" + f for f in scens]
@@ -1519,10 +1588,119 @@ class Train:
             self.say("  WARN unit-cache.json: %s" % e)
         res = (set(fails), fails)
         if only is None:
+            self.rounds_done.append((commit, tree, kind, data))
             self.memo[key] = res
             self.cache.setdefault(tree, {})[key[0]] = {"ok": not fails, "at": now(), "t": time.time()}
             self.save_cache()
         return res
+
+    # -- what a later round may keep (Turbo3 2026-12-24)
+    def reads_of(self, commit, stems):
+        """Files of commit's scenarios\\suite that are one of stems, name one, or name a file that does (an import, a path)"""
+        rc, out, _ = ml.git_rc(ml.WORK, "ls-tree", "-r", "--name-only", commit, "--", "scenarios/suite/")
+        if rc:
+            return None
+        texts = {}
+        for p in out.splitlines():
+            rc, t, _ = ml.git_rc(ml.WORK, "show", "%s:%s" % (commit, p))
+            if rc:
+                return None
+            texts[os.path.basename(p)] = t
+        hit, todo = set(), {os.path.splitext(os.path.basename(x))[0] for x in stems}
+        while todo:
+            rx = re.compile(r"(?<!\w)(%s)(?!\w)" % "|".join(sorted(re.escape(x) for x in todo)))
+            new = {n for n, t in texts.items() if n not in hit and (os.path.splitext(n)[0] in todo or rx.search(t))}
+            hit |= new
+            todo = {os.path.splitext(n)[0] for n in new}
+        return hit
+
+    def same_game(self, old, new, kind):
+        """(suite files of new whose result may differ, "") when a game run of commit old says the same about commit new,
+        else (None, why not). The same: the DLL (one build folder), everything the data steps, the runner and the scenarios
+        read; only files of the suite itself may differ, or notes / merge tools that nothing in a game run reads."""
+        if self.build_dirs(tree_of(old))[kind] != self.build_dirs(tree_of(new))[kind]:
+            return None, "another DLL"
+        rc, out, _ = ml.git_rc(ml.WORK, "diff", "--name-only", "--no-renames", old, new)
+        if rc:
+            return None, "git diff failed"
+        files = [f for f in out.splitlines() if f]
+        suite = [f for f in files if f.startswith("scenarios/suite/")]
+        rest = [f for f in files if f not in suite]
+        other = [f for f in rest if not NO_GAME_RX.match(f)]
+        if other:
+            return None, "%s differs" % ", ".join(other[:3])
+        why = self.read_in_game(rest, new) if rest else None     # (outside the suite old and new are the same here)
+        if why:
+            return None, why
+        hit = self.reads_of(new, suite) if suite else set()
+        if hit is None:
+            return None, "the suite couldn't be read"
+        for x in sorted({os.path.splitext(os.path.basename(f))[0] for f in suite} | {os.path.splitext(f)[0] for f in hit}):
+            rc, out, _ = ml.git_rc(ml.WORK, "grep", "-l", "-E", "-e", r"^[^#]*(import|from)[ (]+[^#]*\b%s\b" % re.escape(x),
+                                   new, "--", *GAME_DIRS, ":(exclude)scenarios/suite")
+            if rc not in (0, 1):
+                return None, "couldn't check who imports %s" % x
+            if out.strip():          # the runner (or a build / data script) uses it: every scenario may differ
+                return None, "%s is imported by %s" % (x, out.splitlines()[0].split(":", 1)[-1])
+        return hit, ""
+
+    def keep_passes(self, commit, tree, kind, data, units):
+        """A round after a drop: units that passed in an earlier full round of THIS train under the same DLL, data, runner and
+        scenario file (same_game) keep that pass. Only passes; what failed twice in this train always runs again (must_run).
+        Off: --no-keep-passes."""
+        if getattr(self.a, "no_keep_passes", False):
+            return
+        need = [u for u in units if (kind, tree, data, u) not in self.unit]
+        for old, otree, okind, odata in reversed(self.rounds_done):
+            if not need:
+                return
+            if okind != kind or odata != data or otree == tree:
+                continue
+            if any((kind, otree, data, u) in self.unit for u in ("crash", "stop:scenarios")):
+                continue             # a crash nobody owns, or a run without verdicts: that round proves nothing
+            hit, why = self.same_game(old, commit, kind)
+            if hit is None:
+                self.say("  nothing kept from the round on %s: %s" % (old[:7], why))
+                continue
+            got = [u for u in need if (self.unit.get((kind, otree, data, u)) or (False,))[0] and
+                   u[5:] not in self.quarantine_hits and u[5:] not in self.must_run and not (u.startswith("scen:") and u[5:] in hit)]
+            for u in got:
+                self.unit[(kind, tree, data, u)] = (True, "")
+            need = [u for u in need if u not in got]
+            if got:
+                self.stats["units_kept"] = self.stats.get("units_kept", 0) + len(got)
+                t = "smoke %s of %s: %d pass(es) kept from this train's round on %s (same DLL, data, runner and scenario " \
+                    "file); %s" % (kind, commit[:7], len(got), old[:7], "to run: %d" % len(need) if need else "nothing to run")
+                self.kept.append(t)
+                self.say("  " + t)
+
+    def copy_data(self, c):
+        """game\\<c>'s lpc data = --copy's; (stale, new, train files)"""
+        prim = self.a.copy
+        man = _read_json(placed_path(prim), {}) or {}
+        loc = {rel: v for rel, v in local_files(prim).items() if rel.replace("\\", "/") in man or not CONSTRUCT_USER.match(rel)}
+        n, new = relink(c)
+        for rel in loc:
+            put_file(os.path.join(lpc_dir(prim), rel), os.path.join(lpc_dir(c), rel))
+        return n, new, len(loc)
+
+    def readmit(self):
+        """A copy left out because it couldn't start once comes back for the next full round, once per train, when nothing
+        runs in it: 20261224-145113 lost LP2q to its own game that took a few seconds longer to end, and round 3 ran on
+        two copies."""
+        import smoke
+        for c in list(self.bad_copies):
+            if c in self.readmitted or c not in (self.copies or []) or smoke.copy_pids(c):
+                continue
+            self.readmitted.add(c)
+            try:
+                n, new, k = self.copy_data(c)
+            except Exception as e:  # noqa: BLE001
+                self.say("  game\\%s stays left out: its data couldn't be renewed (%s)" % (c, e))
+                continue
+            self.bad_copies = [x for x in self.bad_copies if x != c]
+            self.say("  game\\%s is back in for this round (nothing runs in it; relinked %d stale / %d new, %d train "
+                     "file(s) copied)" % (c, n, new, k))
 
     def has_scen(self, commit, f):
         return ml.git_rc(ml.WORK, "cat-file", "-e", "%s:scenarios/suite/%s" % (commit, f))[0] == 0
@@ -1546,6 +1724,7 @@ class Train:
         sm.scenario_tree = self.a.wt
         sm.claimant = CLAIMANT
         sm.tag = "[%s] " % copy
+        sm.failed_dir = os.path.join(self.out, "failed")   # Turbo3 2026-12-25: each failure's details at once
         sm.run_args = list(getattr(self, "run_args", []))   # Turbo2 (trainbench)
         return sm
 
@@ -1577,7 +1756,8 @@ class Train:
             t.join()
         self.stats["shard_runs"] += len(jobs)
         if any(rc == 3 for _, rc in out):
-            ml.check_stop("smoke")
+            self.stop_seen = True
+            self.check_stop("smoke")
         return out
 
     def run_sharded(self, commit, kind, tree, data, stage, stops, scens, tags):
@@ -1681,6 +1861,9 @@ class Train:
                 sm.run_context = "%s %s %s first" % (getattr(self, "ctx_kind", "train"), self.id, tree[:12])
                 try:
                     rc = sm.run()
+                except SystemExit as e:   # check_stop inside a level stop (it ended this thread without a word before)
+                    rc = 3 if e.code == 3 else 2
+                    sm.res["reason"] = "stopped (%s)" % e
                 except Exception as e:  # noqa: BLE001
                     rc = 2
                     sm.res["reason"] = "smoke died: %s: %s" % (type(e).__name__, e)
@@ -1691,6 +1874,7 @@ class Train:
                 sm.res["events"] = sm.events
                 with lock:
                     self.stats["shard_runs"] += 1
+                    self.stop_seen = self.stop_seen or rc == 3
                     _write_json(os.path.join(self.out, "smoke-%s-%s-%s%s.json" % (
                         kind, tree[:7], copy, "" if starts == 1 else "-%d" % starts)), sm.res)
                     self.say(sm.summary())
@@ -1717,6 +1901,8 @@ class Train:
                         self.warns.append("game\\%s hung after %s (%s): its hang report is judged through that "
                                           "scenario's retry" % (copy, wedged[0].get("after"), ", ".join(
                                               sm.res.get("crash_files_at_end") or [])))
+                    if rc == 3:         # work\\STOP: the train ends below; nothing here is a verdict on the tree
+                        return
                     self._take_results(sm, ukey, first)
                 if wedged:
                     self.stats["wedged"] = self.stats.get("wedged", 0) + 1
@@ -1745,7 +1931,7 @@ class Train:
                 time.sleep(2.0)   # start_copy calls a few seconds apart
             for t in th:
                 t.join()
-            ml.check_stop("smoke")
+            self.check_stop("smoke")
             # items a copy took and never finished (run.py itself died mid-scenario): back into the queue
             stuck = [f for f in os.listdir(qdir) if f.endswith(".run")]
             for f in stuck:
@@ -1781,6 +1967,9 @@ class Train:
         keep = []
         for f in failed:
             info = (getattr(self, "known_main", {}) or {}).get(f)
+            if not info and "scen:" + f in self.main_fails:   # Turbo3 2026-12-24: this train's own pre-check on main
+                self.say("  %s: main itself fails it (this train's pre-check): no retry, no bisect" % f)
+                continue
             if info:
                 self.main_fails.add("scen:" + f)
                 self.warns.append("%s fails on main too (since %s, %s): left out of this train's verdict (no retry, "
@@ -2019,7 +2208,7 @@ class Train:
                 try:
                     rc = sm.run()
                 except SystemExit as e:   # check_stop inside a level stop: the STOP file (checked again below)
-                    rc = 2
+                    rc = 3 if e.code == 3 else 2
                     sm.res["reason"] = "stopped (%s)" % e
                     broken.append("STOP")
                 except Exception as e:  # noqa: BLE001
@@ -2043,6 +2232,10 @@ class Train:
                     if os.path.exists(jp):
                         jp = "%s-%s-%d.json" % (jp[:-5], what, i["tries"])
                     _write_json(jp, sm.res)
+                    if rc == 3:       # work\\STOP: this run says nothing, not even "the first result counts"
+                        self.stop_seen = True
+                        broken.append("STOP")
+                        return
                     if note(i, copy, sm, rc):
                         continue
                     # Turbo3 2026-12-24: a second run that didn't start says nothing about the scenario: the same copy
@@ -2078,7 +2271,7 @@ class Train:
             time.sleep(2.0)
         for t in th:
             t.join()
-        ml.check_stop("smoke")
+        self.check_stop("smoke")
         if early and any(left(i) and len(i["runs"]) >= (1 if once else 2) for i in items):
             return              # the prefix is bad; what wasn't run stays unknown for this tree
         open_ = []
@@ -2336,7 +2529,7 @@ class Train:
             probes = [p for p in probes if lo < p < hi]
             mid = probes.pop(0) if probes else (lo + hi) // 2
             self.stats["bisect_steps"] += 1
-            ml.check_stop("bisect")
+            self.check_stop("bisect")
             self.say("  bisect %s: main + %d of %d member(s) (up to %s)" % (name, mid, n, self.active()[mid - 1].branch))
             ok, det = check(self.prefix(mid))
             self.say("    -> %s" % ("ok" if ok else "FAILS: " + det[:200]))
@@ -2446,6 +2639,10 @@ class Train:
         if other:
             return "%d of %d changed file(s) can matter in a build or a game (%s%s)" % (
                 len(other), len(files), ", ".join(other[:3]), ", ..." if len(other) > 3 else "")
+        return self.read_in_game(files, tip)
+
+    def read_in_game(self, files, tip):
+        """Why one of files (all NO_GAME_RX) can matter in a build or a game run of tip, or None"""
         # a doc or script something does read by name (packs.py's README, a data step's table in notes\): full
         for f in files:
             if f.startswith("merge/"):
@@ -2473,6 +2670,13 @@ class Train:
         tree = tree_of(commit)
         have = [l.split("/")[-1] for l in ml.git(ml.WORK, "ls-tree", "--name-only", commit, "merge/").splitlines()
                 if re.match(r"merge/test_\w+\.py$", l)]
+        for f, reads in OFFLINE_READS.items():    # Turbo3 2026-12-24: 175 s again after a branch with one scenario file left
+            old = next((k[1] for k, v in list(self.memo.items()) if k[0] == "offline" and k[2] == f and v[0]), None) if f in have and ("offline", tree, f) not in self.memo and (only is None or f in only) else None
+            if old and not getattr(self.a, "no_keep_passes", False):
+                rc, out, _ = ml.git_rc(ml.WORK, "diff", "--name-only", "--no-renames", old, tree)
+                if rc == 0 and not [x for x in out.splitlines() if reads.match(x)]:
+                    self.memo[("offline", tree, f)] = (True, "")
+                    self.say("  offline test %s: kept from tree %s (nothing it reads differs)" % (f, old[:7]))
         todo = [f for f in have if (only is None or f in only) and ("offline", tree, f) not in self.memo]
         if todo:
             self.checkout(commit)
@@ -2533,7 +2737,7 @@ class Train:
                 ok, det = self.check_build(tip)
                 if ok and self.build_from.get((tree_of(tip), "default")):
                     self.set_lane("build reused", "no member changes anything build.bat reads (%s): the build of tree %s; "
-                                                  "all game tests ran" % (", ".join(BUILD_INPUTS[:3]) + ", ...",
+                                                  "the game tests run anyway" % (", ".join(BUILD_INPUTS[:3]) + ", ...",
                                                                           self.build_from[(tree_of(tip), "default")][:7]))
                 if not ok:
                     failing = tuple(k for k in ("default", "split") if not self.memo[("build-" + k, tree_of(tip))][0])
@@ -2631,7 +2835,7 @@ class Train:
                 lines.append("#   NOT in it: %s: %s" % (m.branch, m.reason[:200]))
         if self.lane:
             lines.append("#   checks: %s (%s)" % (self.lane["name"], self.lane["why"]))
-        for t in self.stop_notes:
+        for t in self.stop_notes + self.kept:
             lines.append("#   " + t)
         lines += ["$w = \"%s\"" % ml.WORK,
                   "if ((git -C $w symbolic-ref --short HEAD) -ne \"%s\") { throw \"the main checkout isn't on %s\" }" % (
@@ -2678,6 +2882,8 @@ class Train:
                      s.get("flakes", 0), s.get("units_cached", 0)))
         if self.lane:
             self.say("LANE %s: %s" % (self.lane["name"], self.lane["why"]))
+        for t in self.kept:
+            self.say("KEPT " + t)
         self.print_members()
         for w_ in self.warns:
             self.say("WARN " + w_)

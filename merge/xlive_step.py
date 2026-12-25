@@ -10,7 +10,9 @@ xlive changed (built-in offline layer, co-op sync, drop detection, save folder f
             - game\\LP2: LPCNet.ini has no SaveRoot / ProfileName (those are for test copies); Backend is left as it is
             - the installed xlive.dll is ours ("LPC xlive.dll") and the save folder's files (name, size, time)
   build   <wt>\\xlive\\build.bat (the worktree install.py already checked out at main) -> <wt>\\xlive\\build\\xlive.dll
-          with the LPCNET_FEATURES tag
+          with the LPCNET_FEATURES tag. The game folder and the Steamworks SDK are the main checkout's (found in the plan,
+          handed over as LPC_GAME_DIR / LPC_STEAM_SDK), wherever the worktree lies. The log says "Steam backend: real"
+          or STUB ONLY; a stub never replaces an xlive.dll with the real one (plan and install both refuse)
   install target not running; the save folder copied aside first (read only: work\\scratch\\install\\<id>\\save-before);
           the old xlive.dll renamed to xlive.dll.bak-<time>; the new one written as a new file; game\\lpc-xlive\\
           gets it too (saveguard.py: what the test copies use); afterwards the save folder must be byte-identical
@@ -28,8 +30,10 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "gamecopy"))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "xlive", "tools"))
 import mergelib as ml  # noqa: E402
 import saveguard  # noqa: E402
+import xlive_paths  # noqa: E402
 
 SRC_PATHS = ("xlive/src", "xlive/build.bat")
 
@@ -57,6 +61,17 @@ def save_files(d):
             except OSError:
                 pass
     return out
+
+
+def paths():
+    """{"game": (folder, why not), "sdk": (folder, why not)} for the build, looked for from the main checkout"""
+    return {k: xlive_paths.find(k, os.path.join(ml.WORK, "xlive")) for k in ("game", "sdk")}
+
+
+def steam_losers(target, dll=None):
+    """The files this step replaces that have the real Steam backend, when dll (None = a build without the SDK) hasn't."""
+    files = [os.path.join(ml.GAME, target, "xlive.dll")] + ([saveguard.XLIVE_STORE] if target == "LP2" else [])
+    return [os.path.relpath(f, ml.GAME) for f in files if saveguard.loses_steam(dll or "", f)]
 
 
 def plan(target, main, rec, wt=None):
@@ -91,6 +106,21 @@ def plan(target, main, rec, wt=None):
                             "'Player1' (Chris's save folder)")
         else:
             lines.append("profile: xlive_dummy.dll answers it as before -> save stays in %s\\Player1" % saveguard.LP2_SAVES)
+    where = paths()
+    if where["game"][0]:
+        lines.append("game folder for the build: %s" % where["game"][0])
+    else:
+        problems.append("the build doesn't find the game folder: %s" % where["game"][1])
+    if where["sdk"][0]:
+        lines.append("Steam backend: real (Steamworks SDK in %s)" % where["sdk"][0])
+    else:
+        lines.append("*** Steam backend: STUB ONLY: %s ***" % where["sdk"][1])
+        lost = steam_losers(target)
+        if lost:
+            problems.append("the new xlive.dll would have no Steam backend (%s), the one in %s has the real one" % (
+                where["sdk"][1], " and ".join("game\\" + f for f in lost)))
+        elif backend.lower() == "steam":
+            problems.append("LPCNet.ini says Backend=Steam, the new xlive.dll would have no Steam backend")
     d = save_dir(target)
     files = save_files(d)
     lines.append("save folder %s: %s" % (d, ", ".join("%s (%d B, %s)" % (k, v[0], datetime.datetime.fromtimestamp(
@@ -108,7 +138,14 @@ def plan(target, main, rec, wt=None):
 
 
 def build(wt, log):
-    r = subprocess.run(["cmd", "/c", os.path.join(wt, "xlive", "build.bat")], cwd=os.path.join(wt, "xlive"),
+    env = dict(os.environ)
+    for k, var in (("game", "LPC_GAME_DIR"), ("sdk", "LPC_STEAM_SDK")):
+        d, why = paths()[k]
+        if d:
+            env[var] = d
+        elif k == "game" or env.get(var):
+            return None, "xlive not built: " + why
+    r = subprocess.run(["cmd", "/c", os.path.join(wt, "xlive", "build.bat")], cwd=os.path.join(wt, "xlive"), env=env,
                        capture_output=True, text=True, errors="replace")
     with open(log, "w", encoding="utf-8") as f:
         f.write((r.stdout or "") + (r.stderr or ""))
@@ -117,12 +154,19 @@ def build(wt, log):
         return None, "xlive build FAILED (exit %d, %s)" % (r.returncode, log)
     if not saveguard.has_saveroot(dll):
         return None, "built xlive.dll has no LPCNET_FEATURES tag (%s)" % dll
-    return dll, "xlive build ok (%s)" % saveguard.xlive_features(dll)
+    return dll, "xlive build ok (%s)\n  %s" % (saveguard.xlive_features(dll), "Steam backend: real" if
+                                              saveguard.steam_backend(dll) == "real" else
+                                              "*** Steam backend: STUB ONLY: this xlive.dll can't do Backend=Steam ***")
 
 
 def install(target, dll, out_dir, say):
-    """True when installed and the save folder is unchanged."""
+    """True when installed and the save folder is unchanged. A DLL without the Steam backend never replaces one with it."""
     g = os.path.join(ml.GAME, target)
+    lost = steam_losers(target, dll)
+    if lost:
+        say("  REFUSED: the new xlive.dll has only a stub of the Steam backend, %s has the real one: nothing replaced" %
+            " and ".join("game\\" + f for f in lost))
+        return False
     d = save_dir(target)
     before = save_files(d)
     aside = os.path.join(out_dir, "save-before")

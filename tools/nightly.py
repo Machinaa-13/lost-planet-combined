@@ -324,6 +324,8 @@ class Cycle:
                "--copy", c.name, "--agent", N.AGENT, "--only", ",".join(names), "--keep", "--json", jpath]
         rc, dt = N.CHILDREN.run(cmd, lpath, timeout=timeout, env=dict(os.environ, LPC_AGENT=N.AGENT), cwd=RUN_TREE)
         self.check(jid)
+        if rc == 3:      # run.py: work\\STOP with scenarios left (the file may be gone again): the job isn't done
+            raise N.Interrupted("work\\STOP")
         res = (N.read_json(jpath) or {}).get("results")
         hung = res is None
         if hung:   # timed out or died: what the log says finished, the rest as ERROR

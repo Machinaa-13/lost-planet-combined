@@ -256,6 +256,126 @@ def build_break():
         dropped(r) != ["Bob1"] and "dropped %s" % dropped(r)]
 
 
+# what a later round keeps (train 20261224-145113: a branch with one scenario file left, and 54 results were made again)
+BAD_NEW = {"unit": "scen:new.py", "needs": ["Cid1"]}
+
+
+def runs_of(r, *names):
+    return {n: len(units(r, "scen:" + n)) for n in names}
+
+
+def again(r, twice, once=()):
+    """twice: ran in both rounds; once: kept"""
+    n = runs_of(r, *(tuple(twice) + tuple(once)))
+    return [dropped(r) != ["Cid1"] and "dropped %s" % dropped(r), r["rc"] and "rc %s" % r["rc"]] + [
+        "%s ran %d times, not 2" % (x, n[x]) for x in twice if n[x] != 2] + [
+        "%s ran %d times, not once" % (x, n[x]) for x in once if n[x] != 1]
+
+
+@case
+def keep_after_scenario_drop():
+    """Cid1 brings only a scenario file that fails: after its drop no game runs again, and the report says so"""
+    ms = [mem("Ann1"), mem("Bob1"), mem("Cid1", NEW)]
+    return spec(ms, [BAD_NEW]), lambda r: again(r, (), S) + [
+        len(units(r, "stop:lp1 223")) != 1 and "the level stops ran again", len(r["kept"]) != 1 and "kept %s" % r["kept"],
+        "kept from" not in r["merge_ps1"] and "merge.ps1 doesn't say it"]
+
+
+@case
+def keep_off():
+    ms = [mem("Ann1"), mem("Bob1"), mem("Cid1", NEW)]
+    return spec(ms, [BAD_NEW], args=["--no-keep-passes"]), lambda r: again(r, S)
+
+
+@case
+def keep_not_with_dll():
+    return spec([mem("Ann1"), mem("Bob1"), mem("Cid1", NEW, "dll/src/c.cpp")], [BAD_NEW]), lambda r: again(r, S)
+
+
+@case
+def keep_not_with_data():
+    return spec([mem("Ann1"), mem("Bob1"), mem("Cid1", NEW, data=["python lp1-port/x.py"])], [BAD_NEW]), lambda r: again(r, S)
+
+
+@case
+def keep_not_with_runner():
+    return spec([mem("Ann1"), mem("Bob1"), mem("Cid1", NEW, "scenarios/lib.py")], [BAD_NEW]), lambda r: again(r, S)
+
+
+@case
+def keep_not_with_data_script():
+    """Something a scenario may read (lp1-port): everything again"""
+    return spec([mem("Ann1"), mem("Bob1"), mem("Cid1", NEW, "lp1-port/table.json")], [BAD_NEW]), lambda r: again(r, S)
+
+
+@case
+def keep_helper_changed():
+    """Cid1 also changes a helper: a.py imports it, b.py imports a.py's part of it through another helper: both again"""
+    return spec([mem("Ann1"), mem("Bob1"), mem("Cid1", NEW, "scenarios/suite/_help.py")], [BAD_NEW], main_files={
+        "scenarios/suite/_help.py": "X = 1\n", "scenarios/suite/_more.py": "import _help\n"}, texts={
+        "main:a.py": "from _help import X\n", "main:b.py": "import _more\n"}), lambda r: again(r, ("a.py", "b.py"), (
+            "c.py", "d.py"))
+
+
+@case
+def keep_helper_in_runner():
+    """The runner itself imports the changed helper: everything again"""
+    return spec([mem("Ann1"), mem("Bob1"), mem("Cid1", NEW, "scenarios/suite/_help.py")], [BAD_NEW], main_files={
+        "scenarios/suite/_help.py": "X = 1\n", "scenarios/lib.py": "import _help\n"}), lambda r: again(r, S)
+
+
+@case
+def keep_doc_read():
+    """Cid1 also changes a note that a step reads by name: everything again"""
+    return spec([mem("Ann1"), mem("Bob1"), mem("Cid1", NEW, "notes/table.csv")], [BAD_NEW], main_files={
+        "lp1-port/step.py": "open('../notes/table.csv')\n"}), lambda r: again(r, S)
+
+
+@case
+def keep_not_after_crash():
+    """The first round also ended in a crash at exit: it proves nothing, all of it runs again"""
+    ms = [mem("Ann1"), mem("Bob1"), mem("Cid1", NEW)]
+    return spec(ms, [{"unit": "exit", "needs": ["Cid1"]}]), lambda r: [
+        r["rc"] == 0 and not dropped(r) and "the crash was ignored", r["kept"] and "kept %s" % r["kept"]]
+
+
+@case
+def keep_other_fault():
+    """Behind the bad scenario file another member breaks b.py: still found and blamed"""
+    ms = [mem("Ann1"), mem("Bob1"), mem("Cid1", NEW)]
+    return spec(ms, [BAD_NEW, {"unit": "scen:b.py", "needs": ["Bob1"]}]), lambda r: [
+        dropped(r) != ["Bob1", "Cid1"] and "dropped %s" % dropped(r), r["rc"] and "rc %s" % r["rc"]]
+
+
+@case
+def main_fault_once():
+    """c.py fails on main: after the pre-check found that, it isn't run or retried in the next round"""
+    ms = [mem("Ann1"), mem("Bob1"), mem("Cid1")]
+    return spec(ms, [{"unit": "scen:c.py"}, {"unit": "scen:d.py", "needs": ["Cid1"]}]), lambda r: [
+        dropped(r) != ["Cid1"] and "dropped %s" % dropped(r), r["rc"] and "rc %s" % r["rc"],
+        r["main_fails"] != ["scen:c.py"] and "main_fails %s" % r["main_fails"],
+        len(units(r, "scen:c.py")) > 4 and "c.py ran %d times" % len(units(r, "scen:c.py")),
+        not any("main main itself" in w or "itself fails c.py" in w for w in r["warnings"]) and "no warning"]
+
+
+@case
+def copy_back():
+    """LP2q can't start once: out for that round, back for the next"""
+    ms = [mem("Ann1"), mem("Bob1"), mem("Cid1")]
+    return spec(ms, [{"unit": "scen:d.py", "needs": ["Cid1"]}], refused={"LP2q": [1]}), lambda r: [
+        dropped(r) != ["Cid1"] and "dropped %s" % dropped(r), r["rc"] and "rc %s" % r["rc"],
+        not any(x[3] == "LP2q" and x[2] == "Ann1+Bob1" for x in r["runs"]) and "LP2q never came back"]
+
+
+@case
+def copy_back_only_once():
+    ms = [mem("Ann1"), mem("Bob1"), mem("Cid1"), mem("Dan1")]
+    return spec(ms, [{"unit": "scen:d.py", "needs": ["Cid1"]}, {"unit": "scen:a.py", "needs": ["Dan1"]}],
+                broken_copies=["LP2q"]), lambda r: [
+        dropped(r) != ["Cid1", "Dan1"] and "dropped %s" % dropped(r), r["rc"] and "rc %s" % r["rc"],
+        "\n".join(r["log"]).count("LP2q is back in") != 1 and "back in %d times" % "\n".join(r["log"]).count("LP2q is back in")]
+
+
 # lanes
 def lane(r, name, starts=None):
     return [(r["lane"] or {}).get("name") != name and "lane %s, not %s" % (r["lane"], name), r["rc"] and "rc %s" % r["rc"],

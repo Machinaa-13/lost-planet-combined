@@ -9,7 +9,10 @@
   TAGS, and run(s) (work\\scenarios\\lib.py). Results: PASS / FAIL / XFAIL / XPASS / ERROR per scenario, with its
   checks and numbers; one JSON file (default work\\scratch\\scenarios\\run-<copy>-<time>.json).
 - Exit code: 0 when nothing FAILed or ERRORed (XFAIL / XPASS are fine), 1 otherwise, 2 when the copy couldn't start.
-- Stops cleanly between scenarios when work\\STOP exists.
+- Stops cleanly between scenarios when work\\STOP exists: verdict STOPPED (FAIL if one had failed), exit code 3, and what
+  didn't run is in "not_run". Never a pass, also when nothing ran at all (Turbo3 2026-12-25).
+- A scenario that fails is written at once, one file each: <json without .json>-failed\\ (or env LPC_FAILED_DIR), its whole
+  result (.json) and what the copy's LPC.log said meanwhile (.log; the next start of the copy empties LPC.log).
 - Before each scenario the runner resets god off, notarget off, party on (only what differs; logged as "reset: ...",
   kept in the JSON as "reset"), so a scenario that leaves them on can't break the next one (Safety, 2026-11-26).
 - It also logs where the scenario starts ("start: s223, mission 0, checkpoint h31, 13 = 0x...", from `mission status`;
@@ -320,19 +323,49 @@ def scene_of(copy, agent):
         return ""
 
 
-def back_to_game(copy, agent):
+SCREENS = {"the Action Report": ("write", "ui.reportaction", "2"),      # its QUIT TO MAIN MENU
+           "the InterMission screen": ("write", "ui.intermission", "0"), "the pause menu": ("write", "ui.pause", "0")}
+
+
+def screen_left(copy, agent, cleared=False):
+    """The full-screen screen of ours the scenario before left up, in words, or "". It stays up over every later warp: in
+    train 20261224-192312 s111_chain left the Action Report, and s132_plasma_gun (HUD), roar4_s111_hull (no MISSION FAILED)
+    and roar7_menu_over_subtitles (no subtitle) failed under it (Turbo3 2026-12-25). cleared: that scenario cleared an LP1
+    mission; the report opens 0.2 s after the clear ([UI] Lp1ResultDelay), maybe only now."""
+    try:
+        t0 = time.time()
+        while cleared and time.time() - t0 < 1.5 and not door.call("read", "ui.report", instance=copy, agent=agent).get("value"):
+            time.sleep(0.2)
+        for field, name in (("ui.report", "the Action Report"), ("ui.intermission", "the InterMission screen"),
+                            ("ui.pause", "the pause menu")):
+            if door.call("read", field, instance=copy, agent=agent).get("value"):
+                return name
+    except Exception:  # noqa: BLE001  (no door: the scenario itself says it)
+        pass
+    return ""
+
+
+def back_to_game(copy, agent, over=""):
     """From the menus to the title (door "warp title") and into the dev room (2 s; LP2 1-08 plays an 80 s film first).
+    over: a screen of ours that is up (SCREENS): closed its own way; only the report goes through the title.
     None when the copy is there, else why not."""
     try:
-        w = door.call("warp", "title", instance=copy, agent=agent)
+        w = door.call(*(SCREENS[over] if over else ("warp", "title")), instance=copy, agent=agent)
         if not w.get("ok"):
-            return "warp title: %s" % w.get("error")
+            return "%s: %s" % ("closing " + over if over else "warp title", w.get("error"))
+        if over and over != "the Action Report":
+            time.sleep(1.0)
+            return "%s is still up" % over if screen_left(copy, agent) else None
         t0 = time.time()
         while scene_of(copy, agent) != "aTitle":
             if time.time() - t0 > 40:
                 return "no title 40 s after warp title (scene %s)" % scene_of(copy, agent)
             time.sleep(0.5)
         lib.door.wait_settled(timeout=30.0, instance=copy, agent=agent)
+        if over:     # the cleared mission's flags and checkpoint outlive the title: the next warp to its stage would go on in it
+            w = door.call("mission", "fresh", instance=copy, agent=agent)
+            if not w.get("ok"):
+                return "mission fresh: %s" % w.get("error")
         w = door.call("warp", "dev", instance=copy, agent=agent)
         if not w.get("ok"):
             return "warp dev: %s" % w.get("error")
@@ -676,6 +709,43 @@ class Watchdog:
                 self.finish(cur, why)
 
 
+FAILED_LOG_MAX = 8 << 20
+
+
+def write_failed(folder, copy, n, r, log0):
+    """A failed scenario's whole result and the copy's LPC.log since it began, at once (a train copy's own JSON comes only
+    when its whole run ends, up to 40 min later). Returns the .json path; None when it can't be written (never fails a run)."""
+    try:
+        os.makedirs(folder, exist_ok=True)
+        base = os.path.join(folder, "%s-%s-%03d-%s-%s" % (copy, datetime.datetime.now().strftime("%H%M%S"), n,
+                                                          os.path.splitext(r["scenario"])[0], r["verdict"]))
+        size = log_size(copy)
+        start = log0 if size >= log0 else 0        # smaller = the copy started again meanwhile: a new LPC.log
+        with open(os.path.join(ROOT, "game", copy, "LPC.log"), "rb") as f:
+            f.seek(max(start, size - FAILED_LOG_MAX))
+            text = f.read(FAILED_LOG_MAX)
+        with open(base + ".log", "wb") as f:
+            f.write(text)
+    except OSError as e:
+        say("    failed-scenario log not written: %s" % e)
+    try:
+        with open(base + ".json.tmp", "w", encoding="utf-8") as f:
+            json.dump(dict(r, copy=copy, at=datetime.datetime.now().isoformat(timespec="seconds"),
+                           ctx=os.environ.get("LPC_RUN_CONTEXT") or ""), f, indent=1, default=str)
+        os.replace(base + ".json.tmp", base + ".json")
+        say("  DETAILS %s %s: %s" % (r["verdict"], r["scenario"], base + ".json"))   # merge\\smoke.py passes this line on
+        return base + ".json"
+    except Exception as e:  # noqa: BLE001
+        say("    failed-scenario details not written: %s" % e)
+        return None
+
+
+def stop_asked():
+    """work\\STOP, also for a runner of another tree (a team worktree, the train's stage work-gatescen, which is wiped with
+    any STOP put into it), and that tree's own STOP"""
+    return any(os.path.exists(os.path.join(d, "STOP")) for d in (WORK, os.path.join(ROOT, "work")))
+
+
 class PullQueue:
     """Turbo2: a folder of scenario items every copy of a train round pulls from (one shared queue instead of fixed
     shards: the copy that finishes first takes the next one, longest first). Item files: <prio>_<v|n>_<scenario>.todo;
@@ -704,6 +774,14 @@ class PullQueue:
             return dst, f.split("_", 2)[2][:-5]
         return None
 
+    def left(self):
+        """the scenarios nobody took yet (that this copy could take)"""
+        try:
+            return sorted(f.split("_", 2)[2][:-5] for f in os.listdir(self.d) if f.endswith(".todo") and (
+                not self.light or f.split("_", 2)[1] == "n"))
+        except OSError:
+            return []
+
     def done(self, item, verdict):
         try:
             os.rename(item, item[:-4] + ".%s.done" % verdict)
@@ -717,6 +795,43 @@ class PullQueue:
             os.rename(item, os.path.join(self.d, base + ".todo"))
         except OSError:
             pass
+
+
+def finish(res, out, wd, not_run, alarm=None):
+    """Counts, verdict, the JSON, the last line; returns the exit code: 0 all passed, 1 a failure, 3 stopped by work\\STOP
+    with scenarios left (not_run), 4 the copy wedged, 9
+    alarm() (lpc_guard's, asked once the scenarios are over) said yes."""
+    counts = {}
+    for r in res["results"]:
+        counts[r["verdict"]] = counts.get(r["verdict"], 0) + 1
+    res["counts"] = counts
+    bad = counts.get("FAIL", 0) + counts.get("ERROR", 0) + counts.get("NOTRUN", 0)
+    if not_run:
+        res["stopped"], res["not_run"] = True, not_run
+    res["verdict"] = "FAIL" if bad else "STOPPED" if not_run else "PASS" if res["results"] else "NOTHING RUN"
+    if wd:
+        wd.stop = True
+        if wd.notes:
+            res["watchdog"] = wd.notes
+    if alarm:
+        res["lpc_alarm"] = alarm()
+        if res["lpc_alarm"]:
+            res["verdict"] = "FAIL"
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(res, f, indent=1)
+    if not_run:
+        say("work\\STOP exists: stopped between scenarios; not run: %s%s" % (", ".join(not_run[:12]),
+                                                                             " ..." if len(not_run) > 12 else ""))
+    elif not res["results"]:
+        say("no scenarios (the queue was empty)")
+    say("\n%s: %s  (%s)" % (res["verdict"], " ".join(["%s %d" % kv for kv in sorted(counts.items())] + (
+        ["not run %d" % len(not_run)] if not_run else [])), out))
+    if res.get("lpc_alarm"):
+        return 9
+    if res.get("wedged"):
+        return 4
+    return 3 if not_run else 1 if bad else 0
 
 
 def lpc_guard():
@@ -811,6 +926,11 @@ def main():
     if q:
         res["pull"] = a.pull
     pid = None
+    out = a.json or os.path.join(WORK, "scratch", "scenarios", "run-%s-%s.json" % (
+        a.copy, datetime.datetime.now().strftime("%Y%m%d-%H%M%S")))
+    failed_dir = os.environ.get("LPC_FAILED_DIR") or os.path.splitext(out)[0] + "-failed"
+    if stop_asked():     # no start of a game for nothing
+        return finish(res, out, None, q.left() if q else [os.path.basename(p) for p in paths])
     if not door_up(a.copy):
         try:
             say("starting game\\%s%s" % (a.copy, " (light mode)" if a.light else ""))
@@ -827,8 +947,6 @@ def main():
     else:
         say("using the running game\\%s (left running)" % a.copy)
     hangs0 = hang_files(a.copy)
-    out = a.json or os.path.join(WORK, "scratch", "scenarios", "run-%s-%s.json" % (
-        a.copy, datetime.datetime.now().strftime("%Y%m%d-%H%M%S")))
     wd = None
     if a.bail and not a.no_bail:
         def hung(cur, why):   # the watchdog: write what we have and leave now (the train restarts the copy)
@@ -838,6 +956,7 @@ def main():
                  "seconds": round(time.time() - t0, 1), "checks": [], "numbers": {}, "settle": {"ok": True}}
             res["results"].append(r)
             history_add(a.copy, a.agent, r)
+            write_failed(failed_dir, a.copy, len(res["results"]), r, log0)
             if item:
                 q.done(item, "ERROR")
             res["wedged"] = {"after": f, "why": why, "during": True}
@@ -855,14 +974,14 @@ def main():
         wd = Watchdog(a.copy, a.agent, hung)
     bad_run = 0   # suspicious failures in a row
 
-    def recover(scene):
-        """out of the menus: through the title, else a fresh start of a copy this run started. "" = back in the game,
-        else why not. The scenario before it gets the note."""
+    def recover(scene, over=""):
+        """out of the menus (or from under a screen of ours): through the title, else a fresh start of a copy this run
+        started. "" = back in the game, else why not. The scenario before it gets the note."""
         nonlocal pid
         before = res["results"][-1] if res["results"] else None
         name = before["scenario"] if before else "a run before this one"
-        t0, how = time.time(), "through the title"
-        why = back_to_game(a.copy, a.agent)
+        t0, how = time.time(), "closed" if over and over != "the Action Report" else "through the title"
+        why = back_to_game(a.copy, a.agent, over)
         if why and pid:
             say("    recover: %s: a fresh start" % why)
             how = "fresh start (%s)" % why
@@ -873,8 +992,8 @@ def main():
                 pid, why = start_copy(a.copy), None
             except Exception as e:  # noqa: BLE001
                 why = "%s; fresh start: %s" % (why, e)
-        note = "%s from the lobby after %s: scene %s, %s, %.0f s" % (
-            "NOT recovered" if why else "recovered", name, scene, why or how, time.time() - t0)
+        note = "%s from %s after %s: scene %s, %s, %.0f s" % (
+            "NOT recovered" if why else "recovered", over or "the lobby", name, scene, why or how, time.time() - t0)
         say("  " + note)
         res.setdefault("recovered", []).append(note)
         if before:
@@ -883,13 +1002,15 @@ def main():
     bypath = {os.path.basename(p): p for p in (paths if q else [])}
     if q and not bypath:
         bypath = {os.path.basename(p): p for p in find(a.target)}
+    not_run = []
+    log0 = 0       # LPC.log's size when the running scenario began
     try:
         todo = list(paths) if not q else None
         while True:
-            if os.path.exists(os.path.join(WORK, "STOP")):
-                say("work\\STOP exists: stopping between scenarios")
-                res["stopped"] = True
+            not_run = q.left() if q else [os.path.basename(p) for p in todo]
+            if not_run and stop_asked():
                 break
+            not_run = []
             item = None
             if q:
                 t = q.take()
@@ -905,6 +1026,7 @@ def main():
                 if not todo:
                     break
                 p = todo.pop(0)
+            log0 = log_size(a.copy)
             if a.start_mode == "check":   # Turbo2: once cold (saves the state), once from the state: same verdict?
                 os.environ["LPC_START_MODE"] = "cold"
                 rc_ = run_one(p, a.copy, a.agent, a.speed)
@@ -923,7 +1045,9 @@ def main():
                 r = None
                 for again in (False, True):
                     scene = scene_of(a.copy, a.agent)
-                    stuck = recover(scene) if off_the_game(scene) else ""
+                    over = "" if off_the_game(scene) else screen_left(a.copy, a.agent, bool(
+                        res["results"] and "lp1_clear" in (res["results"][-1].get("event_kinds") or {})))
+                    stuck = recover(scene) if off_the_game(scene) else recover(scene, over) if over else ""
                     if stuck and a.bail and not a.no_bail:   # the train starts this copy again; the item goes back
                         break
                     first = r
@@ -950,6 +1074,8 @@ def main():
                     break
             res["results"].append(r)
             history_add(a.copy, a.agent, r)
+            if r["verdict"] in ("FAIL", "ERROR"):
+                write_failed(failed_dir, a.copy, len(res["results"]), r, log0)
             if item:
                 q.done(item, r["verdict"])
             sus = r["verdict"] in ("ERROR", "FAIL") and suspicious(r)
@@ -981,32 +1107,8 @@ def main():
                 L.ensure(a.copy, False, log=lambda x: say("  " + x))
             except ImportError:
                 pass
-    counts = {}
-    for r in res["results"]:
-        counts[r["verdict"]] = counts.get(r["verdict"], 0) + 1
-    res["counts"] = counts
-    bad = counts.get("FAIL", 0) + counts.get("ERROR", 0) + counts.get("NOTRUN", 0)
-    res["verdict"] = "FAIL" if bad else "PASS"
-    if wd:
-        wd.stop = True
-        if wd.notes:
-            res["watchdog"] = wd.notes
-    if guard:
-        res["lpc_alarm"] = guard("after the run on game\\%s, %s: %s" % (a.copy, a.agent, ", ".join(
-            r["scenario"] for r in res["results"])[:300]), say)
-        if res["lpc_alarm"]:
-            res["verdict"] = "FAIL"
-    os.makedirs(os.path.dirname(out), exist_ok=True)
-    with open(out, "w", encoding="utf-8") as f:
-        json.dump(res, f, indent=1)
-    if q and not res["results"]:
-        say("no scenarios (the queue was empty)")
-    say("\n%s: %s  (%s)" % (res["verdict"], " ".join("%s %d" % kv for kv in sorted(counts.items())), out))
-    if res.get("lpc_alarm"):
-        return 9
-    if res.get("wedged"):
-        return 4
-    return 1 if bad else 0
+    return finish(res, out, wd, not_run, guard and (lambda: guard("after the run on game\\%s, %s: %s" % (
+        a.copy, a.agent, ", ".join(r["scenario"] for r in res["results"])[:300]), say)))
 
 
 if __name__ == "__main__":

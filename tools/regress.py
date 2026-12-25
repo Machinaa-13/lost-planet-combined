@@ -268,6 +268,8 @@ class Run:
         rc, dt = N.CHILDREN.run(cmd, os.path.join(self.dir, "scenarios.log"), timeout=1200, cwd=REG_TREE,
                                 env=dict(os.environ, LPC_AGENT=N.AGENT))
         self.check("scenarios")
+        if rc == 3:      # run.py: work\STOP with scenarios left (the file may be gone again)
+            raise N.Interrupted("work\\STOP")
         for r in (N.read_json(jp) or {}).get("results", []):
             self.res["scenarios"][r["scenario"].replace(".py", "")] = {
                 "verdict": r["verdict"], "seconds": r.get("seconds"), "numbers": r.get("numbers", {}),
