@@ -15,7 +15,9 @@ process (runpy) under an audit hook (sys.addaudithook, PEP 578) that sees every 
   - subprocesses are refused (their writes couldn't be watched)
   - records: files written (outputs), files read, reads of missing files (inputs the step needed and didn't find),
     reads outside the checkout / the game folders (e.g. another checkout's work\\scratch: not there on a clean
-    checkout), refusals
+    checkout), refusals; removed: files it deleted; probed: files under --protect it only asked about (os.path.exists,
+    os.stat ...: Python has no audit event for those, so the functions themselves are wrapped); listed: folders under
+    --protect it listed
 The report (JSON) is written at the end, also when the script raises or exits. Exit code = the script's.
 Limits: C code that opens files without Python's io (none of our converters) isn't seen; the train also compares
 game\\LP2's lpc before / after every manual step (steps.py) as a second check.
@@ -29,7 +31,7 @@ import tempfile
 import threading
 
 _tl = threading.local()
-REP = {"written": [], "read": [], "missing": [], "outside_reads": [], "refused": [], "cow": [], "subprocess": [],
+REP = {"probed": [], "listed": [], "removed": [], "written": [], "read": [], "missing": [], "outside_reads": [], "refused": [], "cow": [], "subprocess": [],
        "exit": None, "error": None}
 
 
@@ -57,7 +59,7 @@ class Box:
         self.write_roots = [_norm(r) for r in write_roots]
         self.protect = [_norm(r) for r in protect]
         self.read_ok = [_norm(r) for r in read_ok]
-        self.seen_w, self.seen_r = set(), set()
+        self.seen_w, self.seen_r, self.seen_p = set(), set(), set()
 
     def refuse(self, what, p):
         REP["refused"].append("%s %s" % (what, p))
@@ -86,6 +88,29 @@ class Box:
         shutil.copystat(p, tmp)
         os.replace(tmp, p)
         REP["cow"].append(p)
+
+    def probe(self, path):
+        if getattr(_tl, "busy", False) or isinstance(path, int):
+            return
+        p = _norm(path)
+        if p and p not in self.seen_p and _under(p, self.protect):
+            self.seen_p.add(p)
+            REP["probed"].append(_raw(path))
+
+    def watch_probes(self):
+        def wrap(fn):
+            def asked(path, *a, **k):
+                self.probe(path)
+                return fn(path, *a, **k)
+            asked.__name__ = getattr(fn, "__name__", "asked")
+            for s in (os.supports_dir_fd, os.supports_fd, os.supports_follow_symlinks):
+                if fn in s:
+                    s.add(asked)
+            return asked
+        for mod, names in ((os, ("stat", "lstat", "access")),
+                           (os.path, ("exists", "lexists", "isfile", "isdir", "getsize", "getmtime"))):
+            for n in names:
+                setattr(mod, n, wrap(getattr(mod, n)))
 
     def hook(self, event, args):
         if getattr(_tl, "busy", False):
@@ -137,6 +162,8 @@ class Box:
                 return
             p = _norm(a0)
             self.check_write(event, p)
+            if event == "os.remove" and p and os.path.exists(p):
+                REP["removed"].append(_raw(a0))
             if event in ("os.truncate", "os.chmod", "os.utime") and p and os.path.exists(p):
                 self.cow(p)
         elif event in ("os.link", "os.symlink"):
@@ -150,6 +177,8 @@ class Box:
             a0 = args[0] if args else None
             if isinstance(a0, (str, bytes)) or hasattr(a0, "__fspath__"):
                 p = _norm(a0)
+                if p and p not in self.seen_p and _under(p, self.protect) and os.path.exists(p):
+                    REP["listed"].append(_raw(a0))
                 if p and not os.path.exists(p) and p not in self.seen_r:
                     self.seen_r.add(p)
                     REP["missing"].append(_raw(a0))
@@ -174,6 +203,7 @@ def main(argv):
                            os.path.dirname(os.__file__), os.path.dirname(os.path.abspath(__file__))])
     sys.argv = [script] + cmd[1:]
     sys.path.insert(0, os.path.dirname(script))
+    box.watch_probes()
     sys.addaudithook(box.hook)
     rc = 0
     try:

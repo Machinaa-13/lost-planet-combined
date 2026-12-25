@@ -36,6 +36,7 @@ SHARED_INPUTS = os.path.join(ml.ROOT, "shared-inputs")
 # gitignored files of the main checkout a clean checkout also gets (smoke.SCEN_DIRS + team.ps1's Copy-Ignored sets)
 IGNORED_SETS = ("scenarios", "door", "lp1ref", "gamecopy", "lp1-port", "structure", "motion", "third_party",
                 "function-map/calls.csv", "function-map/vtables_raw.csv", "function-map/dti_vtables.csv")
+BAKE_CACHE = os.path.join(ml.ROOT, "bake-cache")     # lp1-port\bakecache.py: results found by content, no step output
 BOX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stepbox.py")
 TIMEOUT = 1800
 
@@ -149,9 +150,11 @@ def install_running():
         return False
 
 
-def run_boxed(stage, script, args, copy, log, report):
+def run_boxed(stage, script, args, copy, log, report, data_out=None, protect=None):
     """A --manual step in the sandbox, its --out the smoke copy. Returns a dict: rc, style, outputs (paths relative
-    to the copy's nativePC\\lpc), rep (stepbox's report), text, seconds, lp2_changed."""
+    to the copy's nativePC\\lpc), rep (stepbox's report), text, seconds, lp2_changed.
+    data_out (merge\\staged.py): a --data step, --out = that folder, as the train's own --data line. protect: one more
+    copy nothing may be written into."""
     path = os.path.join(stage, script.replace("/", os.sep))
     res = {"rc": None, "style": None, "outputs": [], "rep": {}, "text": "", "seconds": 0.0, "lp2_changed": []}
     if not os.path.exists(path):
@@ -159,7 +162,7 @@ def run_boxed(stage, script, args, copy, log, report):
         return res
     style = out_style(path)
     res["style"] = style
-    if style is None:
+    if style is None and not data_out:
         res.update(rc=None, text="the converter has no --out (it can only write into game\\LP2): not run by the "
                                  "train; the HARD RULE wants an --out (lead 2026-11-26)")
         return res
@@ -168,9 +171,10 @@ def run_boxed(stage, script, args, copy, log, report):
         return res
     gdir = os.path.join(ml.GAME, copy)
     lpc = os.path.join(gdir, "nativePC", "lpc")
-    out_arg = lpc if style == "folder" else copy
+    out_arg = data_out or (lpc if style == "folder" else copy)
     cmd = [sys.executable, BOX, "--report", report, "--write-root", lpc, "--write-root", stage,
-           "--protect", os.path.join(ml.GAME, "LP2"),
+           "--protect", os.path.join(ml.GAME, "LP2"), "--protect", os.path.join(ml.GAME, protect or "LP2"),
+           "--write-root", BAKE_CACHE, "--read-ok", BAKE_CACHE] + (["--write-root", data_out] if data_out else []) + [
            "--read-ok", ml.GAME, "--read-ok", os.path.join(ml.ROOT, "source-files"),
            "--read-ok", os.path.join(ml.ROOT, "tools"), "--read-ok", SHARED_INPUTS]
     try:
