@@ -126084,4 +126084,3 @@ address,kind,namespace,name,confidence,evidence
 0x00f594f0,function,,addFearUpToMax,medium,"from the LP1 twin 0x0099E740 ::addFearUpToMax (pair high, bsim 1.000; Names1 2026-12-23, the LP2 code itself was not read)"
 0x00fa2c60,function,cObjAdjTree::Node,clearAdjUnits,medium,"from the LP1 twin 0x009B9770 cObjAdjTree::Node::clearAdjUnits (pair high, callgraph 0.998; Names1 2026-12-23, the LP2 code itself was not read)"
 0x00fc2140,function,cTarget::Node,vfunc_12_setPos,medium,"from the LP1 twin 0x009F5E10 cTarget::Node::vfunc_12_setPos (pair high, vtable 0.826; Names1 2026-12-23, the LP2 code itself was not read)"
-0x005f73d0,function,uEffect,drawModelParticles,medium,"Doors1 2026-12-24: draws an element's kind-5 (model) particles; passes the draw block's +0x08 (light group) and +0x118 on through 0x007318F0 to bindLitModel (code read; the light group confirmed in the game, notes engine/effects.md)"

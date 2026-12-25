@@ -4578,7 +4578,7 @@ address,size,name,namespace,source,thunk,callers,callees,data_refs_to,bookmarks,
 0x005f6b60,1322,vfunc_63_isElementVisible,uEffect,USER_DEFINED,0,0,7,15,Info:LPC MT DTI,,game,MT vtable uEffect slot 63,Rendering,class uEffect
 0x005f7090,467,sortKey,uEffect,USER_DEFINED,0,43,2,0,,,game,default (no library evidence),,
 0x005f7270,349,particleDrawOrder,uEffect,USER_DEFINED,0,10,0,0,,,game,default (no library evidence),Rendering,all 10 callers are Rendering
-0x005f73d0,229,drawModelParticles,uEffect,USER_DEFINED,0,2,2,0,,,game,default (no library evidence),Rendering,all 2 callers are Rendering
+0x005f73d0,229,FUN_005f73d0,,DEFAULT,0,2,2,0,,,game,default (no library evidence),Rendering,all 2 callers are Rendering
 0x005f74c0,95,vfunc_64_getLightSphere,uEffect,USER_DEFINED,0,0,0,3,Info:LPC MT DTI,,game,MT vtable uEffect slot 64,Rendering,class uEffect
 0x005f7520,236,distanceLevel,uEffect,USER_DEFINED,0,55,1,0,,,game,default (no library evidence),,
 0x005f7610,550,setPrimTexture,uEffect,USER_DEFINED,0,32,2,0,,,game,default (no library evidence),,
