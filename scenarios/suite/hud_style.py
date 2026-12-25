@@ -68,6 +68,21 @@ def run(s):
     s.ok("write", "keys.sel", R_STYLE)
     s.ok("write", "keys.step", 1)   # LP2 -> Combined
     s.sleep(0.3)
+    # LP1 CLASSIC in the menu: its preview (LP1's look), ALWAYS SHOW greyed ("LP1's HUD doesn't fade")
+    s.ok("write", "keys.step", 1)   # Combined -> LP1
+    s.sleep(0.5)
+    take("menu_lp1")
+    s.ok("write", "keys.sel", R_ALWAYS)
+    s.sleep(0.3)
+    take("menu_lp1_always")
+    before = str(s.read("ini:UI.HudAlways"))
+    s.call("write", "keys.step", 1)
+    s.sleep(0.3)
+    after = str(s.read("ini:UI.HudAlways"))
+    s.check("LP1 CLASSIC: ALWAYS SHOW is greyed (a step changes nothing)", before == after, before=before, after=after)
+    s.ok("write", "keys.sel", R_STYLE)
+    s.ok("write", "keys.step", -1)  # LP1 -> Combined
+    s.sleep(0.3)
     s.write("ui.pause", 0, undo=False)
     s.sleep(1.5)
 

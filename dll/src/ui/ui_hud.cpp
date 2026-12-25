@@ -2632,9 +2632,9 @@ State SampleState() {
     gun.unit = fake[0]; s.right[1].unit = fake[1]; s.left[0].unit = fake[2];
     gun.has = true; gun.count = 247; gun.icon = 1; strcpy_s(gun.name, "MACHINE GUN");
     Slot& stow = s.right[1];
-    stow.has = true; stow.count = 8; stow.icon = 2; strcpy_s(stow.name, "SHOTGUN");
+    stow.has = true; stow.count = 8; stow.icon = 8; strcpy_s(stow.name, "SHOTGUN");   // LP2's real icon numbers (the LP1 look picks its picture by them; HudArt 12-24)
     Slot& gren = s.left[0];
-    gren.has = true; gren.count = 3; gren.icon = 0x20; strcpy_s(gren.name, "HAND GRENADE");
+    gren.has = true; gren.count = 3; gren.icon = 1; strcpy_s(gren.name, "HAND GRENADE");
     s.magShown = true; s.magPct = 60;
     s.aim = 1; s.aimType = 1;
     for (int i : {MLife, MWeapon, MTarget, MCampaign}) s.drawn[i] = true;
