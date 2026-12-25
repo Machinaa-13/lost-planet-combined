@@ -9,7 +9,7 @@ One start of a claimed copy per case (start_copy.ps1), never touching Steam itse
     noapi    Backend=Steam with the copy's steam_api.dll link taken away (put back after; game\\LP2's untouched)
                                                                             -> "... steam_api.dll is missing ..."
 Measured per case: seconds from the first LPC.log line to "warp: profile loaded" (title, save read), xlive's status
-line, a solo warp to LP2 1-02 (must arrive), QUIT back to the title (our pause menu), then door "coop host"
+line, a solo warp to LP2 1-02 (must arrive), quit back to the title (our Start menu, ui.action 4), then door "coop host"
 (Campaign -> System Link -> Create Game) and the one-sentence notice in LPC.log ("net: aCampaignList/Lobby: ..." or,
 when LP2 answers Create Game with its own alert box, "net: aCampaign (LP2 alert 0x28): ..."). LPCNet.ini is put back after every case.
 Exit 0 when every case passes.
@@ -132,8 +132,7 @@ def run_case(copy, name):
         time.sleep(3)
         d(copy, "write", "ui.pause", "1")
         time.sleep(1)
-        d(copy, "write", "ui.tab", "10")
-        d(copy, "write", "menu.nav", "16")
+        d(copy, "write", "ui.action", "4")    # our Start menu: quit to the main menu (no confirm)
         for _ in range(20):
             time.sleep(2)
             if d(copy, "read", "ui.alert").get("value"):

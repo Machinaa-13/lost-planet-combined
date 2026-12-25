@@ -14,6 +14,9 @@ xlive changed (built-in offline layer, co-op sync, drop detection, save folder f
   install target not running; the save folder copied aside first (read only: work\\scratch\\install\\<id>\\save-before);
           the old xlive.dll renamed to xlive.dll.bak-<time>; the new one written as a new file; game\\lpc-xlive\\
           gets it too (saveguard.py: what the test copies use); afterwards the save folder must be byte-identical
+          LPCNet.ini is not changed; a copy is kept as LPCNet.ini.bak-<same time>
+  restore python work\\merge\\xlive_step.py restore [LP2]: the newest xlive.dll.bak-* (and its LPCNet.ini.bak-*)
+          back in place; the newer xlive.dll stays as xlive.dll.rejected-<time>; the save folder checked again
 Backend stays as it is. Backend=Steam is a separate step the lead asks Chris about (Steam shows "playing Spacewar").
 """
 import datetime
@@ -127,7 +130,12 @@ def install(target, dll, out_dir, say):
         shutil.copytree(d, aside)      # read only on the save
         say("  save folder copied aside: %s (%d file(s))" % (aside, len(before)))
     xl = os.path.join(g, "xlive.dll")
-    bak = xl + ".bak-" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    bak = xl + ".bak-" + stamp
+    net = os.path.join(g, "LPCNet.ini")
+    if os.path.exists(net):            # not changed by this step; kept beside it so restore can put both back
+        shutil.copy2(net, net + ".bak-" + stamp)
+        say("  LPCNet.ini copied to LPCNet.ini.bak-%s (unchanged)" % stamp)
     if os.path.exists(xl):
         os.replace(xl, bak)            # the old file keeps living under its new name
         say("  old xlive.dll kept as %s" % os.path.basename(bak))
@@ -140,3 +148,49 @@ def install(target, dll, out_dir, say):
     same = {k: v[:2] for k, v in before.items()} == {k: v[:2] for k, v in after.items()}
     say("  save check: %s" % ("the save folder is byte-identical" if same else "THE SAVE FOLDER CHANGED during the install"))
     return same
+
+
+def restore(target, say=print):
+    """Back to the xlive.dll (and LPCNet.ini) the last --xlive install replaced: the current xlive.dll stays as
+    xlive.dll.rejected-<time>, nothing is deleted. The game must not run."""
+    g = os.path.join(ml.GAME, target)
+    sys.path.insert(0, os.path.join(os.path.dirname(HERE), "gamecopy"))
+    import pool
+    if pool.running().get(target):
+        say("restore: game\\%s is running: close it first" % target)
+        return 1
+    baks = sorted(f for f in os.listdir(g) if f.startswith("xlive.dll.bak-"))
+    if not baks:
+        say("restore: no xlive.dll.bak-* in game\\%s: nothing to bring back" % target)
+        return 1
+    stamp = baks[-1][len("xlive.dll.bak-"):]
+    xl, net = os.path.join(g, "xlive.dll"), os.path.join(g, "LPCNet.ini")
+    d = save_dir(target)
+    before = save_files(d)
+    now = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    if os.path.exists(xl):
+        os.replace(xl, xl + ".rejected-" + now)
+        say("restore: the newer xlive.dll kept as xlive.dll.rejected-%s" % now)
+    saveguard.put_copy(os.path.join(g, baks[-1]), xl)
+    say("restore: xlive.dll from %s (%s)" % (baks[-1], saveguard.xlive_features(xl).split(";")[0] or "0.1.0, no tag"))
+    nb = net + ".bak-" + stamp
+    if os.path.exists(nb) and (not os.path.exists(net) or open(nb, "rb").read() != open(net, "rb").read()):
+        if os.path.exists(net):
+            os.replace(net, net + ".rejected-" + now)
+        saveguard.put_copy(nb, net)
+        say("restore: LPCNet.ini from LPCNet.ini.bak-%s" % stamp)
+    else:
+        say("restore: LPCNet.ini is the same as before the install")
+    same = {k: v[:2] for k, v in before.items()} == {k: v[:2] for k, v in save_files(d).items()}
+    say("restore: save check: %s" % ("the save folder is byte-identical" if same else "THE SAVE FOLDER CHANGED"))
+    return 0 if same else 2
+
+
+if __name__ == "__main__":
+    import argparse
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("cmd", choices=["restore"], help="restore: put back the xlive.dll + LPCNet.ini the last --xlive "
+                    "install replaced")
+    ap.add_argument("target", nargs="?", default="LP2", help="the game folder under game\\ (default LP2)")
+    a = ap.parse_args()
+    sys.exit(restore(a.target))
