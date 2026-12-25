@@ -50,16 +50,40 @@ def die(s):
     return was, now, back
 
 
+def in_play(s):
+    """alive in a mission (not the lobby, the mission-failed screen or a loading)"""
+    try:
+        return "aArea" in str(s.call("status").get("scene")) and (s.read("player.mLife", 0) or 0) > 0
+    except Exception:
+        return False
+
+
+def back_to_play(s):
+    """the last cleanup: whatever went wrong before, the next test finds a game it can use"""
+    if not in_play(s):
+        time.sleep(12)          # an ordinary death: LP2 brings you back by itself
+        if not in_play(s):
+            s.warp("dev")
+
+
 def run(s):
     M.setup(s)
+    s.cleanups.append(lambda: back_to_play(s))
     s.cleanups.append(lambda: s.write("dev.keys2", 0, undo=False))
     s.cleanups.append(lambda: s.call("mission", "gauge", "off"))
     bind(s)
     s.ok("mission", "gauge", "on")
+    # every death costs 500 points and an empty gauge ends the mission and leaves the game in the lobby (train 37:
+    # roar7_keep_weapons_guest had left 2000, the fourth death lost the mission): LP2's 2500 again before every death
+    gauge = "@0x%X:u32" % (M.raw(s, 0x01852238, "u32") + 0x1080)   # sInfoManager, mission.cpp kBattleGauge
+    s.cleanups.append(lambda: s.call("write", gauge, 2500, unsafe=True))   # full for the next test; runs before "gauge off"
+    s.number("battle_gauge_found", M.raw(s, int(gauge[1:-4], 16), "s32"))
     r = {}
     for i, (v, o) in enumerate((("Normal", 0), ("Fast", 1), ("Slow", 2), ("Normal", 0))):
         M.rule(s, "RespawnTime", v, o)
+        s.ok("write", gauge, 2500, unsafe=True)
         r[i] = die(s)
+    s.check("still in the mission after four deaths", in_play(s), gauge=M.raw(s, int(gauge[1:-4], 16), "s32"))
     s.check("the wait: LP2's 3 s, 1 s on Fast, 10 s on Slow, 3 s again", [x[1] for x in r.values()] == [r[0][0], 1.0, 10.0, r[0][0]] and
             abs(r[0][0] - 3) < 0.05, waits=r)
     s.check("you really come back sooner / later", 0 < r[1][2] < r[0][2] - 1 and r[2][2] > r[0][2] + 5 and abs(r[3][2] - r[0][2]) < 1, waits=r)

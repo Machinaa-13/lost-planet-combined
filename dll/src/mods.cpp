@@ -20,6 +20,8 @@
 //   EnemyAggression Normal | Calm | Very calm  one attack start in 2.5 / 6 s for all enemies together
 //   VsEnergy     Normal | Half | Free         what a Vital Suit of yours spends (detour in lp1\lp1_teng.cpp)
 //   HoverTime    Normal | Long | Very long    x2 / x4 on the time a Vital Suit of yours can hover
+//   EnemyAim     Normal | Poor | Stormtrooper  x7 / x16 on the spread enemy soldiers aim with (called from fpssafe.cpp's aim detour)
+//   FreeHealing  Off | On                      healing costs no thermal energy (lp1\lp1_teng.cpp has both detours)
 #include "lpc.h"
 #include "mods.h"
 #include "lp2_locks.h"
@@ -41,7 +43,7 @@ template <class T> bool Wr(void* p, T v) {
 }
 
 // ---------------------------------------------------------------- the rules
-enum { rSenses, rSpeed, rDamage, rSize, rWeak, rAmmo, rRate, rBlast, rArmor, rGravity, rSteal, rRespawn, rAggro, rVsEnergy, rHover, rN };
+enum { rSenses, rSpeed, rDamage, rSize, rWeak, rAmmo, rRate, rBlast, rArmor, rGravity, rSteal, rRespawn, rAggro, rVsEnergy, rHover, rAim, rHeal, rN };
 struct Rule { const char* key; const char* names[3]; float f[3]; };
 const Rule kRule[rN] = {
     {"EnemySenses", {"Normal", "Dull", "Sharp"}, {1.f, 0.5f, 2.f}},
@@ -59,6 +61,8 @@ const Rule kRule[rN] = {
     {"EnemyAggression", {"Normal", "Calm", "Very calm"}, {0.f, 2.5f, 6.f}},   // seconds between two attack starts
     {"VsEnergy", {"Normal", "Half", "Free"}, {1.f, 0.5f, 0.f}},
     {"HoverTime", {"Normal", "Long", "Very long"}, {1.f, 2.f, 4.f}},
+    {"EnemyAim", {"Normal", "Poor", "Stormtrooper"}, {1.f, 7.f, 16.f}},
+    {"FreeHealing", {"Off", "On", nullptr}, {0.f, 1.f, 0.f}},
 };
 std::atomic<float> g_f[rN];
 std::atomic<int> g_opt[rN];
@@ -403,6 +407,7 @@ long g_vsSpends;
 // itself spends: suit code, its weapons' costs, its brain and LP2's per-frame update; not T-ENG lost to hits or taken by
 // traps and machines.
 float VsSpend(u8* u, uintptr_t from, float d) {
+    if (d < 0.f && from >= 0x00C54FC0 && from < 0x00C55300 && F(rHeal) > 0.f && Side(u) == 1) return 0.f;   // FREE HEALING: LP2's heal step
     float f = F(rVsEnergy);
     if (f == 1.f || !(d < 0.f)) return d;
     bool own = (from >= 0x00B20000 && from < 0x00BA0000) || (from >= 0x00C78000 && from < 0x00C7B000) ||
@@ -429,6 +434,24 @@ float HoverFor(u8* u, float t) {
 }
 float __fastcall hkHover(u8* u) { return HoverFor(u, oHover(u)); }
 float __fastcall hkHovering(u8* u) { return HoverFor(u, oHovering(u)); }
+
+// ---------------------------------------------------------------- enemy soldiers: aim
+// The spread an AI soldier aims with (cVirtualCursor, cm at 20 m): (1 - how long it has been on target / 10 s) x +0x08, at
+// least +0x0C. (A smaller spread, x0.2, made no difference you would notice: their guns' own spread is left, 2026-12-23.) 0x00FC05F0 writes both from a table before every 0x00FBF460 moveCursor, so they are changed for that call.
+long g_aims;
+float g_aimWas, g_aimNow;
+void AimSpread(u8* cur, u8* unit) {
+    float f = F(rAim);
+    if (f == 1.f || !cur || !unit || Side(unit) != 3) return;
+    float a = *(float*)(cur + 8), m = *(float*)(cur + 0xC);
+    g_aimWas = m;
+    a = a * f < 70.f * f ? 70.f * f : a * f;
+    m = m * f < 50.f * f ? 50.f * f : m * f;
+    *(float*)(cur + 8) = a;
+    *(float*)(cur + 0xC) = m;
+    g_aimNow = m;
+    InterlockedIncrement(&g_aims);
+}
 
 // ---------------------------------------------------------------- respawn time
 // uCtrlPlayer::vfunc_17 0x008FF650 (thiscall, no arguments, RET): your death, step +0x19 0 -> 1 sets the shortest wait
@@ -477,18 +500,20 @@ void ModsInstall() {
     HookCode((void*)0x00B23280, (void*)hkHover, (void**)&oHover, "uVitalSuit hover time 0x00B23280 (HOVER TIME)");
     HookCode((void*)0x00B23100, (void*)hkHovering, (void**)&oHovering, "uVitalSuit hovering time 0x00B23100 (HOVER TIME)");
     g_installed = true;
-    Log("mods: gameplay modifiers installed (15 host rules, all Normal unless [Rules] says otherwise)");
+    Log("mods: gameplay modifiers installed (18 host rules, all Normal unless [Rules] says otherwise)");
 }
 
 int ModsAttackAsk() { return AttackAsk(); }
 void ModsAttackAnswer(bool yes) { InterlockedIncrement(&g_asks); if (yes) InterlockedIncrement(&g_asksYes); }
 float ModsVsSpend(void* unit, uintptr_t from, float amount) { return VsSpend((u8*)unit, from, amount); }
 float ModsVsEnergy() { return F(rVsEnergy); }
+void ModsAimSpread(void* cursor, void* unit) { if (g_installed) AimSpread((u8*)cursor, (u8*)unit); }
+bool ModsFreeHealing() { return g_installed && F(rHeal) > 0.f; }
 
 bool ModsDoorGet(const char* n, double* v) {
     if (strncmp(n, "mods.", 5)) return false;
     n += 5;
-    static const char* const kOpt[rN] = {"senses", "speed", "damage", "size", "weak", "ammo", "rate", "blast", "armor", "gravity", "steal", "respawn", "aggro", "vsEnergy", "hover"};
+    static const char* const kOpt[rN] = {"senses", "speed", "damage", "size", "weak", "ammo", "rate", "blast", "armor", "gravity", "steal", "respawn", "aggro", "vsEnergy", "hover", "aim", "heal"};
     for (int r = 0; r < rN; r++) if (!strcmp(n, kOpt[r])) { *v = g_opt[r]; return true; }
     if (!strcmp(n, "hitsEnemy")) { *v = g_dmgEnemy; return true; }
     if (!strcmp(n, "hitsArmor")) { *v = g_dmgArmor; return true; }
@@ -507,6 +532,9 @@ bool ModsDoorGet(const char* n, double* v) {
     if (!strcmp(n, "vsSpends")) { *v = g_vsSpends; return true; }
     if (!strcmp(n, "hoverWas")) { *v = g_hoverWas; return true; }
     if (!strcmp(n, "hoverNow")) { *v = g_hoverNow; return true; }
+    if (!strcmp(n, "aims")) { *v = g_aims; return true; }
+    if (!strcmp(n, "aimWas")) { *v = g_aimWas; return true; }
+    if (!strcmp(n, "aimNow")) { *v = g_aimNow; return true; }
     if (!strcmp(n, "asks")) { *v = g_asks; return true; }
     if (!strcmp(n, "asksYes")) { *v = g_asksYes; return true; }
     if (!strcmp(n, "respawns")) { *v = g_reborns; return true; }

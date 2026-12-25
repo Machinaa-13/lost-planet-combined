@@ -17,6 +17,7 @@
 // [General] FpsSafe=1 (0 = the exe's values, live through the door field fps.safe).
 #include <atomic>
 #include "lpc.h"
+#include "mods.h"   // Mods1 2026-12-23
 #include <cmath>
 #include <cstring>
 
@@ -152,6 +153,7 @@ float AimSkill(const uint8_t* unit) {
 }
 
 void __fastcall hkMoveCursor(uint8_t* cur, void* edx, uint8_t* unit, void* think) {   // unit jobs (may be parallel): locals only
+    ModsAimSpread(cur, unit);   // Mods1 2026-12-23: ENEMY AIM
     const float k = g_k;
     if (k == 1.f || !cur || !unit) { oMoveCursor(cur, edx, unit, think); return; }
     float* rate = (float*)(cur + 4);

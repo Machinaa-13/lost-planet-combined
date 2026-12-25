@@ -118,5 +118,8 @@ void SwapMoveInstall() {}
 void SprintInstall() {}  // Stride 2026-11-02
 void FirstPersonInstall() {}  // Visor 2026-11-05
 void DataPostInstall() {}  // Post2 2026-11-06
+void HoldMashInstall() {}  // Mods1 2026-12-23
+uint64_t HoldMashBrain(uint8_t*, uint8_t*) { return 0; }
+void HoldMashBrainEnd(uint64_t) {}
 void Lp1CameraInstall() {}  // Optic 2026-11-08
 }  // namespace feel

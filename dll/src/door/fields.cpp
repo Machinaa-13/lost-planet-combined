@@ -382,7 +382,7 @@ MODSF(senses) MODSF(speed) MODSF(damage) MODSF(size) MODSF(weak) MODSF(ammo) MOD
 MODSF(armor) MODSF(gravity) MODSF(steal) MODSF(hitsEnemy) MODSF(hitsArmor) MODSF(hitsWeak) MODSF(lastFactor) MODSF(lastShape)
 MODSF(stolen) MODSF(speedUnits) MODSF(speedOwn) MODSF(rateTicks) MODSF(blasts) MODSF(blastWas) MODSF(blastNow) MODSF(gravityCalls) MODSF(sized)
 MODSF(respawn) MODSF(respawns) MODSF(respawnWas) MODSF(respawnNow) MODSF(aggro) MODSF(asks) MODSF(asksYes)
-MODSF(vsEnergy) MODSF(vsSpends) MODSF(vsSaved) MODSF(hover) MODSF(hoverWas) MODSF(hoverNow)
+MODSF(vsEnergy) MODSF(vsSpends) MODSF(vsSaved) MODSF(hover) MODSF(hoverWas) MODSF(hoverNow) MODSF(aim) MODSF(heal) MODSF(aims) MODSF(aimWas) MODSF(aimNow)
 #undef MODSF
 #define MCF(n) bool GetMc_##n(double* v) { return MouseClipDoorGet(#n, v); }
 MCF(confine) MCF(simulateActive) MCF(simulateLoss) MCF(clipTest) MCF(clipMode) MCF(clipHeld) MCF(clipOurs) MCF(clipBy)
@@ -524,6 +524,7 @@ const Field kFields[] = {
     {"fp.state", "feel", FEEL(fpState), T::U8, 0, 0, false, "camera", "first person: 0 off, 1 first person, 2 automatic third person (reason in LPC.log)"},
     // Post2 2026-11-06: data posts (feel\datapost.cpp)
     {"feel.dataPostHold", "feel", FEEL(dataPostHold), T::B8, 0, 1, true, "feel", "[Feel] DataPostHold: holding the action key = tapping it at DataPostHoldRate"},
+    {"feel.holdToMash", "feel", FEEL(holdToMash), T::B8, 0, 1, true, "feel", "[Feel] HoldToMash: a held key counts as fast tapping wherever LP2 wants button mashing"},
     {"feel.dataPostHoldRate", "feel", FEEL(dataPostHoldRate), T::F32, 1, 15, true, "feel", "[Feel] DataPostHoldRate: presses per second while held (10 = a fast tapper)"},
     {"feel.dataPostStandFirm", "feel", FEEL(dataPostStandFirm), T::B8, 0, 1, true, "feel", "[Feel] DataPostStandFirm: no sliding down a slope while activating a data post"},
     {"dp.presses", "feel", FEEL(dpPresses), T::U32, 0, 0, false, "player", "presses the hold gave in the current / last data post activation"},
@@ -549,7 +550,7 @@ const Field kFields[] = {
     {"lp1cam.posDist", "feel", FEEL(lp1CamParam[1]), T::F32, 0, 0, false, "camera", "PosDist the LP1 style set last (cm)"},
     {"lp1cam.centerOfsY", "feel", FEEL(lp1CamParam[4]), T::F32, 0, 0, false, "camera", "CenterOfsY the LP1 style set last (cm)"},
     {"lp1cam.dbg", "feel", FEEL(lp1CamDbg), T::U8, 0, 255, true, "camera", "LP1 camera style test switches: 1 no FOV write, 2 no parameters, 4 no pitch limits, 8 no sight move, 16 game's blends run"},
-    {"dev.keys2", "feel", FEEL(devKeys2), T::U8, 0, 255, true, "player", "test input: more keys for LP2's key map: 1 = Z (zoom in / aim), 2 = Space (jump), 4 = V (dash), 8 / 16 = left / right mouse button"},
+    {"dev.keys2", "feel", FEEL(devKeys2), T::U8, 0, 255, true, "player", "test input: more keys for LP2's key map: 1 = Z (zoom in / aim), 2 = Space (jump), 4 = V (dash), 8 / 16 = left / right mouse button, 32 = X (repair a Vital Suit), 64 = U (the same from inside)"},
     {"fp.eyeRel", "feel", FEEL(fpEyeRel), T::Vec3, 0, 0, false, "camera", "steady eye - your position, body frame (right, up, forward), cm"},
     {"fp.headRel", "feel", FEEL(fpHeadRel), T::Vec3, 0, 0, false, "camera", "head joint - your position, body frame (right, up, forward), cm"},
     {"fp.near", "feel", FEEL(fpNearNow), T::F32, 0, 0, false, "camera", "near plane in use in first person, cm"},
@@ -611,6 +612,12 @@ const Field kFields[] = {
     {"mods.hover", nullptr, 0, T::Fn, 0, 0, false, "player", "HOVER TIME in force: 0 Normal 1 Long 2 Very long", GetMods_hover, NoSet},
     {"mods.hoverWas", nullptr, 0, T::Fn, 0, 0, false, "player", "your suit's last hover: LP2's time, ticks of 1/29.97 s", GetMods_hoverWas, NoSet},
     {"mods.hoverNow", nullptr, 0, T::Fn, 0, 0, false, "player", "the time in force", GetMods_hoverNow, NoSet},
+    {"mods.aim", nullptr, 0, T::Fn, 0, 0, false, "player", "ENEMY AIM in force: 0 Normal 1 Poor 2 Stormtrooper", GetMods_aim, NoSet},
+    {"mods.heal", nullptr, 0, T::Fn, 0, 0, false, "player", "FREE HEALING: 1 = on", GetMods_heal, NoSet},
+    {"mods.aims", nullptr, 0, T::Fn, 0, 0, false, "player", "enemy aim updates ENEMY AIM changed", GetMods_aims, NoSet},
+    {"mods.aimWas", nullptr, 0, T::Fn, 0, 0, false, "player", "the last one: LP2's smallest spread, cm at 20 m", GetMods_aimWas, NoSet},
+    {"mods.aimNow", nullptr, 0, T::Fn, 0, 0, false, "player", "the spread in force", GetMods_aimNow, NoSet},
+    {"feel.mashPresses", "feel", FEEL(mashPresses), T::U32, 0, 0, false, "player", "presses HoldToMash gave so far"},
     {"teng.mode", nullptr, 0, T::Fn, 0, 0, false, "player", "THERMAL ENERGY rule in force: 0 Normal (LP2), 1 LP1 drain, 2 Infinite ([Rules] ThermalEnergy; a co-op guest: the host's)", GetTeng_mode, NoSet},  // Thermal 2026-11-24
     {"teng.fromHost", nullptr, 0, T::Fn, 0, 0, false, "player", "1 = the rule came from the session host (co-op guest)", GetTeng_fromHost, NoSet},  // Thermal 2026-11-24
     {"teng.level", nullptr, 0, T::Fn, 0, 0, false, "player", "LP1 difficulty level for the drain (0 Easy .. 3 Extreme, from LP2's difficulty)", GetTeng_level, NoSet},  // Thermal 2026-11-24

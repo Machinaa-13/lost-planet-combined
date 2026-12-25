@@ -5,13 +5,17 @@ RulesList as the lobby's MODIFIERS and a guest's read-only view.
   1. every rule is in exactly one category (menu.catErrors 0; the build also has a static_assert on the count);
   2. the category list: Down with the keyboard and the controller visits the 9 categories and RESET ALL;
   3. each category opened from the list (keyboard Enter for even ones, controller A for odd ones): Down visits each of
-     its rules and its RESET row; together the 9 categories reach all 49 rules; Back returns to the list;
+     its rules and its RESET row; together the 9 categories reach all 51 rules; Back returns to the list;
   4. Q / E and LB / RB switch category inside;
   5. RESET ALL (asks first), then one value changed in each category (Right / pad Right): LPC.ini [Rules] has the new value for exactly that key,
      the list's counts say "changed"; a fresh read of LPC.ini (menu.modReread: what a restart does) gives the same;
   6. RESET <category>: the YES / NO box first (NO keeps the value), YES puts the category back to its defaults;
-  7. all values put back as they were.
+  7. a hitch while a category is open (the game's process paused for 0.6 s): the category stays open and the next Right
+     changes its rule (Mods1 2026-12-24: the page took a gap over 0.3 s for a new opening and went back to the list);
+     closing and opening the pause menu still starts at the category list;
+  8. all values put back as they were.
 The restart itself (copy stopped and started) was checked by hand for Roar6 (notes\\new-ui.md)."""
+import ctypes
 import time
 NAME = "Modifiers: 9 categories first, every rule reachable by keyboard and controller, a change per category saved"
 NEEDS = "lp1 104"
@@ -25,9 +29,9 @@ CATS = [   # = ui_menu.cpp kCats (the order the list shows)
     ("SQUAD", ["Characters", "Lp1Partners", "SquadDrops"]),
     ("WEAPONS", ["Arsenal", "Loadouts", "Loadout", "KeepWeapons", "ActiveReload", "ReloadCancel", "ReloadThroughJump",
                  "SwapWhileMoving", "WeakSpots", "Ammo", "FireRate", "BlastSize"]),
-    ("THERMAL ENERGY", ["ThermalEnergy", "TEngSupplier", "LifeSteal"]),
+    ("THERMAL ENERGY", ["ThermalEnergy", "TEngSupplier", "LifeSteal", "FreeHealing"]),
     ("ENEMIES", ["EnemyScaling", "CoopHealthPerPlayer", "CoopBotWeight", "EnemyHitReactions", "EnemySenses", "EnemySpeed",
-                 "EnemyDamage", "AkridSize", "EnemyAggression"]),
+                 "EnemyDamage", "AkridSize", "EnemyAggression", "EnemyAim"]),
     ("MOVEMENT", ["Movement", "Knockdowns", "DoubleRoll", "Gravity"]),
     ("VITAL SUITS", ["VsMovement", "VsArmor", "VsEnergy", "HoverTime"]),
     ("SPRINT", ["Sprint", "SprintOmni", "SprintSwap", "SprintTeng", "LP2Dash"]),
@@ -42,7 +46,8 @@ DEFAULT = {   # option 0's LPC.ini value of each rule (ui_menu.cpp kRules)
     "ReloadCancel": "On", "ReloadThroughJump": "On", "DoubleRoll": "On", "GrappleRange": "1.75", "GrappleInAir": "On",
     "GrappleChain": "On", "GrappleAfterFlip": "On", "GrappleShoot": "Off", "ActiveReload": "1",
     "EnemySenses": "Normal", "EnemySpeed": "Normal", "EnemyDamage": "Normal", "AkridSize": "Normal", "WeakSpots": "Normal",
-    "Ammo": "Normal", "FireRate": "Normal", "BlastSize": "Normal", "VsArmor": "Normal", "Gravity": "Normal", "LifeSteal": "Off", "RespawnTime": "Normal", "EnemyAggression": "Normal", "VsEnergy": "Normal", "HoverTime": "Normal"}
+    "Ammo": "Normal", "FireRate": "Normal", "BlastSize": "Normal", "VsArmor": "Normal", "Gravity": "Normal", "LifeSteal": "Off", "RespawnTime": "Normal", "EnemyAggression": "Normal", "VsEnergy": "Normal", "HoverTime": "Normal",
+    "EnemyAim": "Normal", "FreeHealing": "Off"}
 CHANGE = [1, 2, 3, 1, 2, 3, 1, 1, 2]   # the row changed per category (never CHANGE RULES MID-GAME: it hides this page)
 
 
@@ -53,6 +58,24 @@ def frames(n=3):
 def nav(s, bits, pad=False):
     s.write("menu.padNav" if pad else "menu.nav", bits, undo=False)
     frames(3)
+
+
+def hitch(s, seconds):
+    """Pauses this copy's own process (pid from its door) for that long: one long frame, as on a busy PC."""
+    pid = int(s.call("status")["pid"])
+    k32, nt = ctypes.windll.kernel32, ctypes.windll.ntdll
+    k32.OpenProcess.restype = ctypes.c_void_p
+    h = k32.OpenProcess(0x0800, False, pid)   # PROCESS_SUSPEND_RESUME
+    if not h:
+        return False
+    h = ctypes.c_void_p(h)
+    try:
+        ok = nt.NtSuspendProcess(h) == 0
+        time.sleep(seconds)
+    finally:
+        nt.NtResumeProcess(h)
+        k32.CloseHandle(h)
+    return ok
 
 
 def ini(s, key):
@@ -86,7 +109,7 @@ def run(s):
     nav(s, ACCEPT)   # into the page
 
     # 1. the table
-    s.check("every rule in exactly one category (catErrors 0), 9 categories, 49 rules",
+    s.check("every rule in exactly one category (catErrors 0), 9 categories, 51 rules",
             s.read("menu.catErrors") == 0 and s.read("menu.catCount") == len(CATS) and s.read("menu.ruleCount") == len(keys),
             errors=s.read("menu.catErrors"), cats=s.read("menu.catCount"), rules=s.read("menu.ruleCount"))
     s.check("the page opens on the category list", s.read("menu.modCat") == -1, cat=s.read("menu.modCat"))
@@ -119,7 +142,7 @@ def run(s):
         nav(s, BACK, pad)
         s.check("%s: Back returns to the category list" % name, s.read("menu.modCat") == -1 and s.read("ui.pause") == 1,
                 cat=s.read("menu.modCat"))
-    s.check("all 49 rules reachable", reached == set(range(len(keys))), missing=sorted(set(range(len(keys))) - reached))
+    s.check("all 51 rules reachable", reached == set(range(len(keys))), missing=sorted(set(range(len(keys))) - reached))
 
     # 4. Q / E and LB / RB inside a category
     s.write("menu.modCat", 0, undo=False)
@@ -200,3 +223,30 @@ def run(s):
             asked=asked, kept=kept, after=s.read("menu.modCatChanged%d" % sp), omni=ini(s, "SprintOmni"))
     nav(s, BACK)
     nav(s, BACK)
+
+    # 7. a hitch with a category open; then the pause menu closed and opened
+    s.write("ui.tab", T_MOD, undo=False)   # (the Backs above left the page)
+    frames(3)
+    nav(s, ACCEPT)
+    c = [n for n, _ in CATS].index("MOVEMENT")
+    s.write("menu.modCat", c, undo=False)
+    frames(2)
+    for _ in range(3):   # to GRAVITY
+        nav(s, DOWN)
+    row, v0 = s.read("menu.modSel"), s.read("menu.modValue")
+    paused = hitch(s, 0.6)
+    frames(3)
+    cat, row1 = s.read("menu.modCat"), s.read("menu.modSel")
+    nav(s, RIGHT)
+    s.check("a 0.6 s hitch: the category stays open and the next Right changes its rule",
+            paused and cat == c and row1 == row and s.read("menu.modValue") != v0,
+            paused=paused, cat=cat, want=c, rows=[row, row1], value=[v0, s.read("menu.modValue")])
+    nav(s, LEFT)
+    s.write("ui.pause", 0, undo=False)
+    frames(6)
+    s.write("ui.pause", 1, undo=False)
+    frames(6)
+    s.write("ui.tab", T_MOD, undo=False)
+    frames(3)
+    s.check("the pause menu opened again: the page starts at the category list", s.read("menu.modCat") == -1,
+            cat=s.read("menu.modCat"))

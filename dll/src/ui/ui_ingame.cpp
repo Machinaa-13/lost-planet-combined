@@ -142,6 +142,7 @@ void Open(const char* why) {
     g_sel = RResume;
     g_focus = 0;
     g_confirm = -1;
+    PauseRulesOpen();   // Mods1 2026-12-24: MODIFIERS starts at its category list each time the menu opens
     g_appear = 0.f;
     g_barY = -1.f;
     InputReset();
@@ -1708,7 +1709,7 @@ bool IngameDoorSet(const char* what, double v) {
         else Close("door");
         return true;
     }
-    if (!strcmp(what, "tab")) { int t = (int)v; if (t < 0 || t >= RCount) return false; g_sel = t; g_focus = 0; g_confirm = -1; return true; }
+    if (!strcmp(what, "tab")) { int t = (int)v; if (t < 0 || t >= RCount) return false; if (t == RModifiers && g_sel != t) PauseRulesOpen(); g_sel = t; g_focus = 0; g_confirm = -1; return true; }
     if (!strcmp(what, "hint")) { if (v < 0 || v > 20) return false; g_hintReq = (int)v; return true; }
     if (!strcmp(what, "failtest")) { if (v != 1 || !InGameplay()) return false; g_failFake = true; return true; }
     if (!strcmp(what, "objective")) return ObjectiveDoorSet(what, v);  // Brief 2026-11-07: LP2 test (PDA +0x1BE4)

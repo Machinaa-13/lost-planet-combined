@@ -10,15 +10,19 @@ import _aim  # noqa: E402
 
 RULES = {"EnemySenses": "Normal", "EnemySpeed": "Normal", "EnemyDamage": "Normal", "AkridSize": "Normal", "WeakSpots": "Normal",
          "Ammo": "Normal", "FireRate": "Normal", "BlastSize": "Normal", "VsArmor": "Normal", "Gravity": "Normal", "LifeSteal": "Off",
-         "RespawnTime": "Normal", "EnemyAggression": "Normal", "VsEnergy": "Normal", "HoverTime": "Normal"}
+         "RespawnTime": "Normal", "EnemyAggression": "Normal", "VsEnergy": "Normal", "HoverTime": "Normal", "EnemyAim": "Normal",
+         "FreeHealing": "Off"}
 SHORT = {"EnemySenses": "senses", "EnemySpeed": "speed", "EnemyDamage": "damage", "AkridSize": "size", "WeakSpots": "weak",
          "Ammo": "ammo", "FireRate": "rate", "BlastSize": "blast", "VsArmor": "armor", "Gravity": "gravity", "LifeSteal": "steal",
-         "RespawnTime": "respawn", "EnemyAggression": "aggro", "VsEnergy": "vsEnergy", "HoverTime": "hover"}
+         "RespawnTime": "respawn", "EnemyAggression": "aggro", "VsEnergy": "vsEnergy", "HoverTime": "hover", "EnemyAim": "aim",
+         "FreeHealing": "heal"}
 
 
 def setup(s, god=True):
     for k, v in RULES.items():
         s.ini("Rules." + k, v)
+    # LP1's drain heals you to the maximum in seconds; a copy can still have it from a test that was cut off
+    s.ini("Rules.ThermalEnergy", "Normal")
     s.cleanups.append(lambda: s.write("dev.fire", 0, undo=False))
     s.cleanups.append(lambda: s.call("cheat", "notarget", "off"))
     s.cleanups.append(lambda: s.call("cheat", "god", "off"))
@@ -48,8 +52,8 @@ def raw(s, a, t):
     return v - (1 << 32) if t == "s32" and v and v >> 31 else v
 
 
-def rd(s, key, limit=5.0):
-    """s.read that tries again: while the game stands still for a second (a busy PC) the door calls the player "not
+def rd(s, key, limit=15.0):
+    """s.read that tries again: while the game stands still for some seconds (a busy PC, 5.7 s seen) the door calls the player "not
     available now". Still not there after <limit> s = the error, as before."""
     t0 = time.time()
     while True:
@@ -168,7 +172,8 @@ def ring_shots(s, a, key, sec=0.8, enough=0, limit=90):
         t0 = time.time()
         while time.time() - t0 < sec:
             q = rd(s, key)
-            if q < l - 0.01:
+            # the gun loses damage from about 10 m on (8.5 of 10 at 15 m, 6.1 at 35 m): an enemy that ran off is not counted
+            if q < l - 0.01 and math.dist(pos(s, a), s.pos()) < 900:
                 d = round(l - q, 1)
                 tot[d] += 1
                 if d > 10.5:

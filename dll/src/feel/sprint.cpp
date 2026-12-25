@@ -278,7 +278,10 @@ static void SprintMotionSpeed(BYTE* u) {
 static char __fastcall hkHumanThink(BYTE* self, void* edx, BYTE* think, void* a2, BYTE* u) {
     if (!u || u != g_model || !think || think[kThinkTask] != kTaskDash) {
         if (u && u == g_model && think) g_active = false;  // the dash task ended
-        return oHumanThink(self, edx, think, a2, u);
+        uint64_t mash = HoldMashBrain(think, u);   // Mods1 2026-12-23: no button mashing (holdmash.cpp)
+        char r = oHumanThink(self, edx, think, a2, u);
+        if (mash) HoldMashBrainEnd(mash);
+        return r;
     }
     // Round 2: jump / roll mid-sprint. While the brain runs a task, cThinkPlHm::vfunc_07 (0x0093FA70) skips its
     // on-foot step FUN_00929ef0 (crouch, jump / roll / dash gate FUN_009228d0), and the dash motions 0xAB / 0xAC / 0xAD
@@ -438,6 +441,8 @@ static char __fastcall hkKeyHeld(BYTE* pad, void* edx, uint32_t vk) {
     if ((g_set.devKeys2 & 4) && (uint16_t)vk == 'V') return 1;
     if ((g_set.devKeys2 & 8) && (uint16_t)vk == VK_LBUTTON) return 1;    // Mods1 2026-12-23: a Vital Suit's guns
     if ((g_set.devKeys2 & 16) && (uint16_t)vk == VK_RBUTTON) return 1;
+    if ((g_set.devKeys2 & 32) && (uint16_t)vk == 'X') return 1;           // repair a Vital Suit from outside
+    if ((g_set.devKeys2 & 64) && (uint16_t)vk == 'U') return 1;           // from inside (uVs04, uVs05 ...)
     return oKeyHeld(pad, edx, vk);
 }
 
