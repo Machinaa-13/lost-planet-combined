@@ -4,6 +4,7 @@
 // settings; keybinds should have their own page in the settings."
 #include "ui_setpages.h"
 #include "ui_keys.h"
+#include "ui_hud_lp1.h"  // HudScale2 2026-12-24: LP1 CLASSIC: files there, its sizes
 #include "ui_volume.h"  // Volume 2026-11-07: the AUDIO page's volume rows
 #include "../feel/feel.h"
 #include "../dev/construct.h"   // Forge8: Construct's auto-save row
@@ -220,13 +221,60 @@ const PRow kGameplay[] = {
 
 // ---------------------------------------------------------------- HUD ([UI] Hud*, read live by ui_hud.cpp)
 const char* kRet[] = {"Cross", "Dot", "Circle", "Off"};
+const char* kRetLp1[] = {"LP1", "Cross", "Dot", "Circle", "Off"};   // HudScale2: [UI] HudReticleLp1 (the LP1 look; LP1 = its own)
+const char* kStyle[] = {"Combined", "LP1 Classic", "LP2 Classic"};   // HudScale2: [UI] HudStyle
 const char* kNames[] = {"Always", "Aimed", "Off"};  // Nameplates 2026-11-28: [UI] PartnerNames
+// HudScale2 2026-12-24: one size row per HUD group (50..200 %, steps of 5)
+#define GROUP_SIZE(label, help, g) {label, help, 0, V { sprintf_s(o, n, "%d%%", IniInt(L"UI", HudGroupKey(g), 100)); }, \
+     S { int v = IniInt(L"UI", HudGroupKey(g), 100) + d * 5; v = v < 50 ? 50 : v > 200 ? 200 : v; char b[8]; sprintf_s(b, "%d", v); \
+         Hud(HudGroupKey(g), b); }, nullptr}
+// HudScale2 2026-12-24: the HUD group a HUD page row belongs to (the preview frames it), -1 = the whole HUD
+int HudRowGroup(const char* label) {
+    static const struct { const char* l; int g; } k[] = {
+        {"LIFE AND T-ENG", HgVitals}, {"WEAPON", HgWeapon}, {"RADAR AND COMPASS", HgRadar}, {"RETICLE", HgReticle},
+        {"RADIO AND MESSAGES", HgRadio}, {"NAMES AND MARKERS", HgNames}, {"RETICLE STYLE", HgReticle},
+        {"DAMAGE DIRECTION", HgReticle}, {"COMPASS", HgRadar}, {"DATA POST NOTICE", HgRadar}, {"PARTNER NAMES", HgNames},
+        {"BUTTON PROMPTS", HgNames}, {"DAMAGE NUMBERS", HgNames}, {"SUBTITLES", HgRadio}, {"SUBTITLE SIZE", HgRadio}};
+    for (auto& e : k) if (label && !strcmp(label, e.l)) return e.g;
+    return -1;
+}
+// HudScale2 2026-12-24: why a HUD page row does nothing in the chosen HUD STYLE (null = it works)
+const char* HudRowOff(const char* label) {
+    int st = HudStyle();
+    if (st == 2) return "LP2 CLASSIC: LP2's own HUD; this row is for COMBINED and LP1 CLASSIC.";
+    if (st == 1 && label && (!strcmp(label, "ALWAYS SHOW") || !strcmp(label, "FADED OPACITY")) && Lp1HudReady()) return "LP1's HUD doesn't fade.";
+    return nullptr;
+}
+// a size row whose size can't be reached (the part would meet another one): say so, so nobody moves a slider for nothing
+void HudRowLimitNote(const char* label, SetRowView* v) {
+    int g = -1;
+    static const struct { const char* l; int g; } k[] = {{"LIFE AND T-ENG", HgVitals}, {"WEAPON", HgWeapon}, {"RADAR AND COMPASS", HgRadar},
+                                                         {"RETICLE", HgReticle}, {"RADIO AND MESSAGES", HgRadio}, {"NAMES AND MARKERS", HgNames}};
+    for (auto& e : k) if (label && !strcmp(label, e.l)) g = e.g;
+    bool scale = label && !strcmp(label, "HUD SCALE");
+    if (g < 0 && !scale) return;
+    char b[128] = "";
+    for (int q = 0; q < HgCount; q++) {
+        if (!scale && q != g) continue;
+        float want = HudGroupScale(q), got = HudStyle() == 1 && Lp1HudReady() ? Lp1HudSizeReached(q) : HudSizeReached(q);
+        if (got <= 0.f || got >= want - 0.005f) continue;
+        if (scale) { sprintf_s(b, "Size limit reached for some parts: they would meet another part."); break; }
+        sprintf_s(b, "Size limit reached: shows at %d%% here (it would meet another part).", (int)floorf(got / fmaxf(0.01f, HudGroupScale(q) / HudGroupSize(q)) * 100.f + 0.5f));
+    }
+    if (b[0]) { v->note = b; v->warn = true; }
+}
 const PRow kHud[] = {
-    {"NEW HUD", "Our HUD in place of LP2's cockpit HUD. The options below are for it.", 1,
-     V { OnOff(o, n, IniInt(L"UI", L"NewHud", 0) != 0); },
-     S { (void)d; IniWrite(L"UI", L"NewHud", IniInt(L"UI", L"NewHud", 0) ? "0" : "1"); }, nullptr},
+    // HudScale2 2026-12-24 (Chris: "switch them right to lp2, lp1 or my hud"): replaces NEW HUD (NewHud=0 = LP2 CLASSIC,
+    // 1 = COMBINED); live, no restart
+    {"HUD STYLE", "COMBINED: our HUD with every option below. LP1 CLASSIC: Lost Planet 1's own HUD, drawn from your LP1 "
+                  "files. LP2 CLASSIC: Lost Planet 2's own HUD.", 0,
+     V { Put(o, n, kStyle[HudStyle()]); }, S { HudSetStyle(Cycle(HudStyle(), d, 3)); }, nullptr},
     HEADER("LAYOUT"),
-    {"HUD SCALE", "Size of the whole HUD.", 0, V { sprintf_s(o, n, "%.2fx", IniF(L"UI", L"HudScale", "1.0")); },
+    // HudScale2 2026-12-24 (Chris: "show them how it would look if you change position of this or that")
+    {"EDIT LAYOUT", "Move and size each part of the HUD on the real screen, with sample values. Click or Tab picks a part, "
+                    "drag or arrows move it, the wheel sizes it. Enter saves.", 0,
+     V { Put(o, n, "Open"); }, S { if (d > 0) HudLayoutOpen(); }, nullptr},
+    {"HUD SCALE", "Size of the whole HUD. The sizes below are on top of it.", 0, V { sprintf_s(o, n, "%.2fx", IniF(L"UI", L"HudScale", "1.0")); },
      S { char b[16]; sprintf_s(b, "%.2f", Step(IniF(L"UI", L"HudScale", "1.0"), d, 0.05f, 0.5f, 2.5f)); Hud(L"HudScale", b); }, nullptr},
     {"HUD OPACITY", "How solid the HUD is.", 0, V { sprintf_s(o, n, "%.0f%%", IniF(L"UI", L"HudOpacity", "0.95") * 100.f); },
      S { char b[16]; sprintf_s(b, "%.2f", Step(IniF(L"UI", L"HudOpacity", "0.95"), d, 0.05f, 0.5f, 1.f)); Hud(L"HudOpacity", b); }, nullptr},
@@ -237,10 +285,20 @@ const PRow kHud[] = {
      S { HudFlag(L"HudAlways", 0, d); }, nullptr},
     {"FADED OPACITY", "How visible the faded HUD stays.", 0, V { sprintf_s(o, n, "%d%%", IniInt(L"UI", L"HudIdlePercent", 60)); },
      S { int v = IniInt(L"UI", L"HudIdlePercent", 60) + d * 10; v = v < 0 ? 0 : v > 100 ? 100 : v; char b[8]; sprintf_s(b, "%d", v); Hud(L"HudIdlePercent", b); }, nullptr},
+    HEADER("SIZES"),
+    // HudScale2 2026-12-24 (Chris: HUD scaling): a size per part of the HUD, [UI] HudSize<Group> percent, live
+    GROUP_SIZE("LIFE AND T-ENG", "Size of the health and thermal energy bars.", HgVitals),
+    GROUP_SIZE("WEAPON", "Size of the weapon panel: guns, ammo and grenades.", HgWeapon),
+    GROUP_SIZE("RADAR AND COMPASS", "Size of the compass, the data post arrow and the boss bar.", HgRadar),
+    GROUP_SIZE("RETICLE", "Size of the reticle, the hit direction marks and the reload bar.", HgReticle),
+    GROUP_SIZE("RADIO AND MESSAGES", "Size of radio calls, subtitles, notices and hint cards.", HgRadio),
+    GROUP_SIZE("NAMES AND MARKERS", "Size of partner names and the squad list, button prompts, data post markers and damage numbers.", HgNames),
     HEADER("ELEMENTS"),
-    {"RETICLE STYLE", "Our reticle. Off: LP2's own.", 0,
-     V { Put(o, n, kRet[Pick(IniStr(L"UI", L"HudReticle", "Cross"), kRet, 4)]); },
-     S { Hud(L"HudReticle", kRet[Cycle(Pick(IniStr(L"UI", L"HudReticle", "Cross"), kRet, 4), d, 4)]); }, nullptr},
+    {"RETICLE STYLE", "Our reticle. Off: LP2's own. (LP1 CLASSIC: LP1's own reticle first; its own setting.)", 0,
+     V { if (HudStyle() == 1) Put(o, n, kRetLp1[Pick(IniStr(L"UI", L"HudReticleLp1", "LP1"), kRetLp1, 5)]);
+         else Put(o, n, kRet[Pick(IniStr(L"UI", L"HudReticle", "Cross"), kRet, 4)]); },
+     S { if (HudStyle() == 1) Hud(L"HudReticleLp1", kRetLp1[Cycle(Pick(IniStr(L"UI", L"HudReticleLp1", "LP1"), kRetLp1, 5), d, 5)]);
+         else Hud(L"HudReticle", kRet[Cycle(Pick(IniStr(L"UI", L"HudReticle", "Cross"), kRet, 4), d, 4)]); }, nullptr},
     {"DAMAGE NUMBERS", "Numbers over enemies you hit.", 0, V { OnOff(o, n, IniInt(L"UI", L"DamageNumbers", 0) != 0); },
      S { HudFlag(L"DamageNumbers", 0, d); }, nullptr},
     {"DAMAGE DIRECTION", "Marks on the screen's edge toward whoever hits you.", 0, V { OnOff(o, n, IniInt(L"UI", L"HudDamage", 1) != 0); },
@@ -428,7 +486,13 @@ void View(int p, int i, SetRowView* v) {
     v->arrows = r.step && !v->grey;
     if (p == PCamera && i == 2 && !MenuBlurHooked() && feel::g_set.blurOff)
         v->note = "Off takes effect the next time the game starts (it started with blur on).";
-    if (p == PHud && i > 0 && !IniInt(L"UI", L"NewHud", 0)) v->note = "NEW HUD is off: these apply once it's on.";
+    if (p == PHud && i == 0 && HudStyle() == 1 && !Lp1HudReady())   // HudScale2: LP1 CLASSIC needs LP1's HUD pictures
+        { v->note = "LP1's HUD files are missing (lpc\\ui\\hud1): our HUD is drawn instead. The shell sets them up from your LP1 copy."; v->warn = true; }
+    if (p == PHud && i > 0) {   // HudScale2 2026-12-24: rows the chosen HUD STYLE doesn't use, and sizes it can't reach
+        const char* off = HudRowOff(r.label);
+        if (off) { v->grey = true; v->arrows = false; v->note = off; }
+        else HudRowLimitNote(r.label, v);
+    }
     if (p == PDisplay && strstr(r.label, "(LP1)") && ExposureGame() != 0)   // Expo 2026-11-07
         v->note = "The scene on screen now is LP2: this applies (and previews) in the LP1 campaign.";
     if (p == PDisplay && strstr(r.label, "(LP2)") && ExposureGame() != 1)   // Expo 2026-11-07
@@ -443,6 +507,7 @@ void DoStep(int p, int i, int d) {
     if (p == PKeybinds) return;
     const PRow& r = kPages[p].rows[i];
     if (!r.step || r.applies == 2 || (r.grey && r.grey())) return;
+    if (p == PHud && i > 0 && HudRowOff(r.label)) return;   // HudScale2: greyed by the HUD STYLE
     r.step(d);
     ValueChanged();  // Menus 2026-11-28: door menu.changes
     char b[96] = "";
@@ -486,6 +551,42 @@ bool SettingsPagesStep(int d) {
 bool SettingsPagesBusy() { return KeysCapturing(); }
 int SettingsPagesEditRow() { return g_editPage == g_page ? g_edit : -1; }
 
+// HudScale2 2026-12-24 (lead: "what a player really wants to see"): hold F / pad Y while the HUD page shows = the menu
+// goes away and the HUD with the sample values stands over the paused game (main menu: over a dark picture) at its real
+// size, the selected row's part framed. Let go = back to the menu.
+static int g_hudPageFrame = -100, g_peekGroup = -1, g_peekShownFrame = -100;
+static bool g_peeking, g_peekForce;
+bool SettingsPagesOnHud() { return ImGui::GetFrameCount() - g_hudPageFrame <= 2; }
+bool SettingsPagesPeekShown() { return ImGui::GetFrameCount() - g_peekShownFrame <= 2; }
+void SettingsPagesPeekForce(bool on) { g_peekForce = on; }
+bool SettingsPagesPeek(const InputFrame& in) {
+    if (HudLayoutIsOpen()) { g_peeking = false; return true; }   // the layout screen (EDIT LAYOUT) owns the screen
+    bool held = (in.held & NavPeek) || g_peekForce;
+    g_peeking = held && g_page == PHud && g_edit < 0 && (g_peeking || SettingsPagesOnHud());
+    return g_peeking;
+}
+void HudPeekFrame(ImDrawList* dl, float W, float H, float dt, bool backdrop, const InputFrame& in) {
+    SkinUnmark();   // the real HUD's look: no menu vignette, scanlines or bands over it
+    if (HudLayoutIsOpen()) { HudLayoutFrame(dl, W, H, dt, in, backdrop); g_hudPageFrame = ImGui::GetFrameCount(); return; }
+    bool pad = in.pad;
+    g_peekShownFrame = ImGui::GetFrameCount();
+    g_hudPageFrame = g_peekShownFrame;   // still on the HUD page
+    if (backdrop)   // the main menu: a calm dark picture (no game picture in the DLL)
+        dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(W, H), IM_COL32(30, 38, 46, 255), IM_COL32(30, 38, 46, 255),
+                                    IM_COL32(9, 12, 16, 255), IM_COL32(9, 12, 16, 255));
+    HudPreview(dl, ImVec2(0, 0), ImVec2(W, H), W, H, dt, g_peekGroup);
+    const char* t = pad ? "Let go of Y to return" : "Let go of F to return";
+    float fs = FontSize(Font::Small), tw = TextWidth(Font::Small, t), pd = H * 0.008f;
+    ImVec2 p0(floorf((W - tw) * 0.5f - pd * 2.f), floorf(H * 0.30f)), p1(floorf((W + tw) * 0.5f + pd * 2.f), floorf(H * 0.30f + fs + pd * 2.f));
+    dl->AddRectFilled(p0, p1, IM_COL32(6, 10, 16, 170), H * 0.003f);
+    Text(dl, Font::Small, ImVec2(p0.x + pd * 2.f, p0.y + pd), col::Ice, t);
+}
+
+// HudScale2: on screens wider than 2:1 the pause menu's panel is narrow; the HUD preview then goes under the help text
+static bool PreviewBelowHelp(bool compact) {
+    ImVec2 ds = ImGui::GetIO().DisplaySize;
+    return compact && ds.x > 2.f * ds.y;
+}
 bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, float a, float dt, float H, float x, float y,
                         float w, float bottom, float helpX, float helpY, float helpW, bool active) {
     (void)dt;
@@ -563,7 +664,7 @@ bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, flo
 
     // ---- the list
     int page = g_page, n = RowCount(page);
-    float helpH = compact ? H * 0.17f : 0.f;
+    float helpH = compact ? (page == PHud ? H * 0.26f : H * 0.17f) : 0.f;   // HudScale2: room for the HUD preview (7+ rows stay visible)
     float y0 = stripBottom + (page == PKeybinds ? H * 0.045f : H * 0.02f), listBottom = bottom - helpH;
     float rowH = compact || page == PKeybinds ? H * 0.043f : H * 0.054f;
     int visible = (int)((listBottom - y0) / rowH);
@@ -707,13 +808,46 @@ bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, flo
     }
     if (selView.label.empty() && sel >= 0 && sel < n) View(page, sel, &selView);
 
+    // HudScale2 2026-12-24 (Chris: "for HUD we can show them how it would look"): the HUD page shows the whole HUD in a
+    // small screen of the player's own shape, drawn by the HUD's own code with sample values; the selected row's part
+    // is framed. Main menu: under the help panel; pause menu: under the list, right of the help text.
+    if (page == PHud) {   // the full-screen preview (above): this page showed, and the part it frames
+        g_hudPageFrame = ImGui::GetFrameCount();
+        g_peekGroup = active || !compact ? HudRowGroup(selView.label.c_str()) : -1;
+    }
+    auto hudPreview = [&]() {
+        if (page != PHud || a <= 0.05f) return;
+        ImVec2 ds = ImGui::GetIO().DisplaySize;
+        float pw, px, py;
+        if (!compact) { pw = helpW; px = helpX - H * 0.02f; py = helpY + H * 0.36f; }
+        else if (!PreviewBelowHelp(compact)) { pw = w * 0.64f; px = x + w - pw; py = listBottom + H * 0.015f; }
+        else {   // very wide screens (pause menu): the panel is narrow; the preview stands left of it, its bottom on the panel's
+            pw = fminf(ds.x * 0.40f, x - ds.x * 0.18f - H * 0.03f);
+            px = x - H * 0.03f - pw;
+            py = bottom - H * 0.03f - pw * ds.y / fmaxf(1.f, ds.x);
+        }
+        float ph = pw * ds.y / fmaxf(1.f, ds.x);
+        float maxH = compact && !PreviewBelowHelp(compact) ? (bottom - py - H * 0.03f) : compact ? H * 0.5f : H * 0.30f;
+        if (ph > maxH) { ph = maxH; pw = ph * ds.x / fmaxf(1.f, ds.y); if (compact && !PreviewBelowHelp(compact)) px = x + w - pw; }
+        if (ph <= H * 0.05f) return;
+        ImVec2 p0(floorf(px), floorf(py)), p1(floorf(px + pw), floorf(py + ph));
+        dl->AddRectFilledMultiColor(p0, p1, IM_COL32(28, 36, 44, 255), IM_COL32(28, 36, 44, 255), IM_COL32(10, 13, 17, 255),
+                                    IM_COL32(10, 13, 17, 255));
+        HudPreview(dl, p0, p1, ds.x, ds.y, dt, active || !compact ? HudRowGroup(selView.label.c_str()) : -1);
+        dl->AddRect(ImVec2(p0.x - 1, p0.y - 1), ImVec2(p1.x + 1, p1.y + 1), Alpha(col::SteelEdge, a), 0.f, 0, 1.f);
+        Text(dl, Font::Small, ImVec2(p0.x, p1.y + H * 0.006f), Alpha(col::Muted, a), "PREVIEW (sample values)");
+    };
+
     // ---- help
     if (!active && !used && compact) {
         Wrapped(dl, Font::Small, ImVec2(x, listBottom + H * 0.02f), Alpha(col::Muted, a),
-                "ENTER / A or a click on a row to change settings (click, then the wheel or < >). Q / E (LB / RB): pages.", w);
+                "ENTER / A or a click on a row to change settings (click, then the wheel or < >). Q / E (LB / RB): pages.",
+                page == PHud && !PreviewBelowHelp(compact) ? w * 0.33f : w);
+        hudPreview();
         return used;
     }
     float hx = compact ? x : helpX, hy = compact ? listBottom + H * 0.015f : helpY, hw = compact ? w : helpW;
+    if (compact && page == PHud && !PreviewBelowHelp(compact)) hw = w * 0.33f;   // HudScale2: the preview sits right of the help text
     if (!compact) {
         Panel(dl, ImVec2(hx - H * 0.02f, hy), ImVec2(hx + hw, hy + H * 0.34f), a);
         hy += H * 0.022f;
@@ -740,7 +874,8 @@ bool SettingsPagesFrame(ImDrawList* dl, const InputFrame& in, unsigned* nav, flo
              : selView.applies == 1 ? "Applies the next time the game starts. Saved to LPC.ini."
              : selView.applies == 2 ? "Coming later: shown so the plan is visible; it has no effect yet." : "";
     }
-    if (when[0]) Wrapped(dl, Font::Small, ImVec2(hx, hy), Alpha(capturing ? col::Orange : col::Muted, a), when, hw);
+    if (when[0]) hy += Wrapped(dl, Font::Small, ImVec2(hx, hy), Alpha(capturing ? col::Orange : col::Muted, a), when, hw);
+    hudPreview();
     return used;
 }
 

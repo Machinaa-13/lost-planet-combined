@@ -262,8 +262,8 @@ bool Flag(const wchar_t* key) {
 void CheatsInstall() {
     // Vista 2026-11-02: the same setter hook also feeds the HUD's damage numbers ([UI] NewHud=1 DamageNumbers=1)
     std::wstring ini = g_gameDir + L"\\LPC.ini";
-    g_hudLife = GetPrivateProfileIntW(L"UI", L"NewHud", 1, ini.c_str()) != 0 &&
-                GetPrivateProfileIntW(L"UI", L"DamageNumbers", 1, ini.c_str()) != 0;
+    // HudScale2 2026-12-24: not tied to NewHud any more (HUD STYLE switches live; HudLifeChanged asks the HUD itself)
+    g_hudLife = GetPrivateProfileIntW(L"UI", L"DamageNumbers", 1, ini.c_str()) != 0;
     g_statsLife = GetPrivateProfileIntW(L"UI", L"NewPause", 0, ini.c_str()) != 0;  // Atrium 2026-11-02
     g_dev = DevEnabled();
     if (!g_dev && !g_hudLife && !g_statsLife) return;

@@ -34,6 +34,7 @@ static unsigned KeysToNav(const BYTE* k) {
     if (d(DIK_RETURN) || d(DIK_NUMPADENTER) || d(DIK_SPACE)) n |= NavAccept;
     if (d(DIK_ESCAPE) || d(DIK_BACK)) n |= NavBack;
     if (d(DIK_TAB)) n |= NavTab;
+    if (d(DIK_F)) n |= NavPeek;   // HudScale2: full-screen HUD preview (held)
     return n;
 }
 
@@ -59,6 +60,10 @@ static DWORD WINAPI hkXInputGetState(DWORD idx, XINPUT_STATE* s) {
         if (g.wButtons & XINPUT_GAMEPAD_BACK) n |= NavTab;
         if (g.wButtons & XINPUT_GAMEPAD_LEFT_SHOULDER) n |= NavPrev;   // Tailor 2026-11-02: LB / RB = tabs
         if (g.wButtons & XINPUT_GAMEPAD_RIGHT_SHOULDER) n |= NavNext;
+        if (g.wButtons & XINPUT_GAMEPAD_Y) n |= NavPeek | NavY;   // HudScale2: full-screen HUD preview (held); layout: reset all
+        if (g.wButtons & XINPUT_GAMEPAD_X) n |= NavX;             // HudScale2: layout: reset piece
+        if (g.bLeftTrigger > 100) n |= NavTrigL;                  // HudScale2: layout: size
+        if (g.bRightTrigger > 100) n |= NavTrigR;
         if (n && n != g_padHeld) g_lastPad = true;
         g_padHeld = n;
         if (TabOwnsPadBack()) s->Gamepad.wButtons &= ~XINPUT_GAMEPAD_BACK;  // Atrium 2026-11-02: hold Back = our Tab overlay
@@ -113,6 +118,9 @@ static unsigned VkNav() {
     if (d(VK_TAB)) n |= NavTab;
     if (d('Q') || d(VK_PRIOR)) n |= NavPrev;  // Tailor 2026-11-02: tab strip of the loadout screen
     if (d('E') || d(VK_NEXT)) n |= NavNext;
+    if (d('F')) n |= NavPeek;   // HudScale2
+    if (d('R')) n |= NavX;      // HudScale2: layout: reset piece
+    if (d(VK_DELETE)) n |= NavY;   // HudScale2: layout: reset all
     return n;
 }
 static unsigned g_vkPrev;
@@ -248,6 +256,7 @@ void InputBegin(float w, float h, float dt, InputFrame* out) {
     if (injNav) g_lastPad = injPad == 1;
     f.mouseX = g_cx; f.mouseY = g_cy;
     f.click = (clicks & 1) != 0;
+    f.mouseDown = (g_mouseDown.load() & 1) != 0 || f.click;
     f.rclick = (clicks & 2) != 0;
     f.wheel = wh / 120.f;
     f.pad = g_lastPad;

@@ -9,6 +9,7 @@
 #include <cstdio>
 
 namespace ui {
+bool Lp1HudWanted();   // ui_hud.cpp
 
 bool ReloadBarWanted() { return feel::g_set.activeReload && feel::g_set.arShow; }
 
@@ -18,10 +19,11 @@ void ReloadBarFrame(ImDrawList* dl, float W, float H, float dt) {
     bool show = s.activeReload && s.arShow;
     alpha = Approach(alpha, show ? 1.f : 0.f, show ? 18.f : 8.f, dt);
     if (alpha < 0.01f) return;
-    float u = H / 1080.f;
+    float u = H / 1080.f * HudGroupScale(HgReticle);   // HudScale2 2026-12-24: with the reticle's size
+    TextScaleScope textScale(HudGroupScale(HgReticle));
     float w = floorf(150.f * u), h = floorf(7.f * u);
     if (h < 4.f) h = 4.f;
-    float x0 = floorf(W * 0.5f - w * 0.5f), y0 = floorf(H * 0.5f + 58.f * u);
+    float x0 = floorf(W * 0.5f - w * 0.5f), y0 = floorf(H * 0.5f + (Lp1HudWanted() ? 100.f : 58.f) * u);   // HudArt 2026-12-24: LP1's round counter is at 58
     auto X = [&](float t) { return floorf(x0 + w * (t < 0.f ? 0.f : t > 1.f ? 1.f : t)); };
     int res = s.arResult;
     float flash = res ? s.arFlash : 0.f;

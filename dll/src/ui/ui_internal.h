@@ -98,6 +98,36 @@ float FontSize(Font f);
 // text helpers on a draw list; return the advance width
 float Text(ImDrawList* dl, Font f, ImVec2 pos, ImU32 c, const char* s, float tracking = 0.f);
 float TextWidth(Font f, const char* s, float tracking = 0.f);
+// HudScale2 2026-12-24: text size factor for the HUD (1 = the fonts as built). FontSize / GetFont / Text / TextWidth
+// follow it; GetFont then hands out the built font nearest above the size, so scaled text stays sharp.
+void SetTextScale(float k);
+float TextScale();
+struct TextScaleScope {
+    float old;
+    explicit TextScaleScope(float k) : old(TextScale()) { SetTextScale(k); }
+    ~TextScaleScope() { SetTextScale(old); }
+};
+// HUD groups: each has its own size ([UI] HudSize<Name>, percent, 100 = today) on top of [UI] HudScale.
+enum HudGroup { HgVitals, HgWeapon, HgRadar, HgReticle, HgRadio, HgNames, HgCount };
+float HudGroupScale(int g);        // HudScale x the group's size
+const wchar_t* HudGroupKey(int g); // its LPC.ini key: [UI] HudSizeVitals / Weapon / Radar / Reticle / Radio / Names
+// the HUD drawn with sample values at screen size W x H, shrunk into a..b; hl = a group to frame (-1 none) (ui_hud.cpp)
+void HudPreview(ImDrawList* dl, ImVec2 a, ImVec2 b, float W, float H, float dt, int hl);
+// HudScale2 2026-12-24: positions per piece ([UI] HudPos<Piece>=dx,dy in 1/1000 of the screen height; layout screen)
+int HudStyle();                // HudScale2: 0 Combined (ours), 1 LP1 classic, 2 LP2 classic ([UI] HudStyle, live)
+void HudSetStyle(int st);      // writes HudStyle (+ NewHud) and applies at once
+float HudSizeReached(int g);   // the size the group really draws at in the preview (0 = not drawn yet)
+int HudPieceCount();
+const char* HudPieceName(int p);
+const wchar_t* HudPieceKey(int p);
+int HudPieceGroup(int p);
+void HudPiecePos(int p, float* dx, float* dy);
+void HudSetPiecePos(int p, float dx, float dy);   // live, not saved (HudReloadSettings goes back to LPC.ini)
+void HudSetGroupSize(int g, float k);              // live, not saved
+float HudGroupSize(int g);
+void HudPieceSetBox(int p, bool preview, ImVec2 lo, ImVec2 hi);   // another look (LP1 classic): where its piece drew this frame
+bool HudPieceBox(int p, bool preview, ImVec2* lo, ImVec2* hi);   // where it drew last frame (preview: in the preview's own pixels)
+void SetHudText(bool on);          // the HUD draws now (its text keeps Bahnschrift, also in a menu's preview)
 void Panel(ImDrawList* dl, ImVec2 a, ImVec2 b, float alpha);           // floating steel panel
 void AccentLine(ImDrawList* dl, ImVec2 a, float w, float alpha);        // orange line under headings
 float Approach(float cur, float target, float speed, float dt);         // exponential ease for transitions
@@ -138,6 +168,7 @@ void SkinSoundInput(const InputFrame& in);  // from SkinNoteInput
 void SkinSoundMouseOnRow();                  // the mouse is over a row (a click there = decide)
 void ThemeSoundGameThread();                 // MusicGameThread (game thread): plays what the UI asked for
 bool ThemeSoundDoorGet(const char* w, double* v);
+void SkinUnmark();                         // HudScale2: this frame is not a menu after all (the full-screen HUD preview)
 void SkinMark(int kind);                   // a screen of this kind is drawn this frame
 void SkinFrameBegin(ImDrawList* dl, float W, float H, float dt);
 void SkinUnderlay(ImDrawList* dl);         // a screen, right after its backdrop / veil: grid and orbit arc
@@ -153,6 +184,9 @@ bool ThemeFontDoorGet(const char* w, double* v);
 enum Nav : unsigned {
     NavUp = 1, NavDown = 2, NavLeft = 4, NavRight = 8, NavAccept = 16, NavBack = 32, NavTab = 64,
     NavPrev = 128, NavNext = 256,  // Tailor 2026-11-02: previous / next tab (Q / E, Page Up / Down, LB / RB)
+    NavPeek = 512,                 // HudScale2: F / pad Y held = the full-screen HUD preview (settings, HUD page)
+    NavX = 1024, NavY = 2048,      // HudScale2: R / pad X, Delete / pad Y (the HUD layout screen: reset piece, reset all)
+    NavTrigL = 4096, NavTrigR = 8192,   // HudScale2: pad triggers (the HUD layout screen: size)
 };
 struct InputFrame {
     unsigned nav = 0;          // pressed this frame (with key repeat for the arrows)
@@ -160,6 +194,7 @@ struct InputFrame {
     float mouseX = 0, mouseY = 0;
     bool mouseMoved = false;   // the cursor moved this frame
     bool click = false;        // left button went down
+    bool mouseDown = false;    // HudScale2: left button held (dragging)
     bool rclick = false;       // right button went down (= back)
     float wheel = 0.f;         // notches, + = up
     bool pad = false;          // the last input came from a controller (for key hints)

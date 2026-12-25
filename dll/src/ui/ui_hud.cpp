@@ -26,6 +26,8 @@
 #include "ui_internal.h"
 #include "ui_keys.h"     // Keys 2026-11-02: key icon frame names (KeyFor)
 #include "ui_setpages.h" // Keys 2026-11-02: HudReloadSettings
+#include "../lp1/lp1_radio_ui.h"  // HudArt 2026-12-24: Lp1RadioTop
+#include "ui_hud_lp1.h"  // HudArt 2026-12-24: LP1's classic HUD (drawing)
 #include "../rebuild/rebuild.h"
 #include "../feel/feel.h"
 #include "../lp1/mission.h"  // Lp1MissionBosses (LP1 boss bars)
@@ -43,18 +45,30 @@ bool Lp1PlasmaIs(const void* w);     // EnemyGuns 2026-12-24, lp1_match.cpp: LP1
 #include <mutex>
 #include <share.h>
 
+bool DoorClockPaused();   // door\clock.cpp (HudScale2)
 namespace ui {
 int HudDrawnClasses(char* out, int n, unsigned long long within);   // below (HudFeel 2026-12-02: data post log)
+// HudScale2 2026-12-24: the groups' LPC.ini keys ([UI], percent)
+const wchar_t* HudGroupKey(int g) {
+    static const wchar_t* k[HgCount] = {L"HudSizeVitals", L"HudSizeWeapon", L"HudSizeRadar", L"HudSizeReticle",
+                                        L"HudSizeRadio", L"HudSizeNames"};
+    return g >= 0 && g < HgCount ? k[g] : L"";
+}
 
 namespace {
 
 // ---------------------------------------------------------------- settings
 struct HudSettings {
-    bool on = false;          // [UI] NewHud
+    bool on = false;          // [UI] NewHud (HudScale2 2026-12-24: from HudStyle, live: Combined / LP1 = on, LP2 = off)
+    int style = 0;            // HudScale2 2026-12-24: [UI] HudStyle 0 Combined (ours), 1 LP1 classic, 2 LP2 classic (LP2's own Flash HUD)
     float scale = 1.f;        // HudScale
+    float size[HgCount] = {1.f, 1.f, 1.f, 1.f, 1.f, 1.f};   // HudScale2 2026-12-24: [UI] HudSize<Group> (percent / 100)
+    float pos[6][2] = {};     // HudScale2 2026-12-24: [UI] HudPos<Piece>=dx,dy: a piece moved from its own spot, 1/1000 of the screen height
+    bool testBlack = false;   // HudTestBlack (tests only): black under our HUD, for pixel comparisons between builds
     bool edge = false;        // HudLayout=Edge (else Center: the middle 16:9)
     bool contrast = false;    // HudContrast: dark outlines behind everything
     int reticle = 0;          // HudReticle: 0 Cross, 1 Dot, 2 Circle, 3 Off (LP2's own reticle kept)
+    int reticleLp1 = 4;       // HudReticleLp1: the same in LP1's classic look, 4 = LP1's own (HudArt 2026-12-24)
     bool calm = false;        // HudReduceFlashing: no pulsing / blinking
     bool always = false;      // HudAlways: every element at full strength (no context fading)
     bool damage = true;       // HudDamage: hit direction arcs
@@ -101,6 +115,22 @@ std::atomic<ULONGLONG> g_cockpitTick;
 ULONGLONG g_drawTick[MCount];  // last time LP2 drew (or asked to draw) each cockpit movie
 
 ULONGLONG Now() { return GetTickCount64(); }
+// HudScale2 2026-12-24: LP2's cockpit update ran within ms (or the door's time pause holds the frame: tests shoot paused)
+bool CockpitFresh(ULONGLONG ms) { return DoorClockPaused() || Now() - g_cockpitTick < ms; }
+// HudScale2 2026-12-24: the gameplay camera for the HUD. The door's time pause stops the camera's updates, and after
+// 0.5 s rb::CameraIfFresh no longer counts it: the compass and the partners' nameplates vanished from paused-frame
+// shots (the 32:9 "missing compass"). While paused the last fresh camera is kept (readers are under __try). A player
+// never sees a door pause; LP2's own pause hides the HUD.
+void* HudCam() {
+    static void* last;
+    void* c = rb::CameraIfFresh();
+    if (c) last = c;
+    else if (DoorClockPaused()) c = last;
+    return c;
+}
+bool g_sample;   // HudScale2 2026-12-24: the preview draws with sample values (HudPreview): no game reads
+float g_previewText = 1.f;   // HudScale2: preview height / screen height while the preview draws (fonts are built for the screen)
+float g_subsLift[2];   // HudScale2: the radio line's lift over big bottom corners, [0] HUD [1] preview (FitResolve)
 
 using Update_t = void(__fastcall*)(BYTE* self, void* edx);
 Update_t oCockpitUpdate;
@@ -112,7 +142,7 @@ void __fastcall hkCockpitUpdate(BYTE* self, void* edx) {
 
 int MovieIndex(void* movie) {
     BYTE* c = g_cockpit;
-    if (!c || !movie || Now() - g_cockpitTick > 1000) return -1;
+    if (!c || !movie || !CockpitFresh(1000)) return -1;
     __try {
         for (int i = 0; i < MCount; i++)
             if (*(void**)(c + kMovieOff[i]) == movie) return i;
@@ -417,7 +447,7 @@ struct State {
 State Read() {
     State s;
     BYTE* c = g_cockpit;
-    if (!c || Now() - g_cockpitTick > 500) return s;
+    if (!c || !CockpitFresh(500)) return s;
     __try {
         BYTE* rec = *(BYTE**)(c + 0x2C);
         BYTE* ctrl = rec ? *(BYTE**)(rec + 0x480) : nullptr;
@@ -506,6 +536,14 @@ struct Partner { char name[32]; float life, lifeMax; bool vs, help; float dist; 
 // gamertags online, LP2's generated names for AI partners ("Death Summer"); read the same way LP2's score list does.
 int ReadPartners(const State& st, Partner* out, int max) {
     int n = 0;
+    if (g_sample) {   // HudScale2: one partner for the preview
+        if (max < 1) return 0;
+        Partner& p = out[0];
+        memset(&p, 0, sizeof(p));
+        strcpy_s(p.name, "LUKA");
+        p.life = 700.f; p.lifeMax = 1000.f; p.dist = 12.f; p.yaw = -0.45f; p.hasPos = true; p.idx = 1; p.rec = 1;
+        return 1;
+    }
     __try {
         BYTE* mine = g_cockpit ? *(BYTE**)(g_cockpit.load() + 0x2C) : nullptr;
         BYTE* nr = *(BYTE**)0x01852850;
@@ -557,7 +595,14 @@ struct Frame { ImDrawList* dl; float W, H, s, x0, x1, y0, y1, m, t; } F;
 float Px(float v) { return floorf(v * F.s + 0.5f); }
 
 float HTextW(const char* txt) { return TextWidth(Font::Small, txt, Px(1.f)); }
+// HudScale2 2026-12-24: the text runs drawn since the current piece began (vertex ranges), so a piece moved to the
+// other half can flip its layout and keep its letters readable (MovePiece)
+struct TextRun { int v0, v1; };
+TextRun g_runs[256];
+int g_runN;
 void HText(Font f, ImVec2 p, ImU32 c, const char* txt, float tracking = 0.f, float align = 0.f) {
+    int rv0 = F.dl ? F.dl->VtxBuffer.Size : 0;
+    struct RunEnd { int v0; ~RunEnd() { if (F.dl && g_runN < 256) g_runs[g_runN++] = {v0, F.dl->VtxBuffer.Size}; } } runEnd{rv0};
     float w = TextWidth(f, txt, tracking);
     p.x -= w * align;
     {  // a dark 1 px outline on every side + a drop shadow: readable over bright snow and in dark caves alike
@@ -702,7 +747,7 @@ void DrawWeapons(const State& s, float dt) {
     const Slot& h = gunP && gunP->has ? *gunP : lastGun;
     if (equipInHand && s.right[1].has && !IsEquipment(s.right[1]) && s.right[1].unit != lastGun.unit) stowP = &s.right[1];
     if (h.count != M.handCount || h.icon != M.handIcon || h.unit != M.hand) {
-        if (h.unit != M.hand) { M.swapT = 0.f; M.handChange = Now(); }
+        if (h.unit != M.hand && !g_sample) { M.swapT = 0.f; M.handChange = Now(); }   // (the preview: no swap slide)
         M.wpn.Poke();
     }
     bool magOk = !equipInHand && s.magShown;  // LP2's magazine follows the item in hand
@@ -719,7 +764,7 @@ void DrawWeapons(const State& s, float dt) {
     // a weapon notice = the real hand gun changed around it and no equipment switch / draw happened around it
     bool equipNotice = closeTo(M.handChange) && !closeTo(M.equipChange) && !equipInHand && gunP == &s.right[0];
     if (equipNotice && Now() - nt < 300) { M.wpn.Poke(); M.swapT = 0.f; }
-    if (g_noticeName[0] && equipNotice && h.unit && !IsEquipment(h)) {
+    if (!g_sample && g_noticeName[0] && equipNotice && h.unit && !IsEquipment(h)) {
         LearnName(h.unit);
         g_noticeName[0] = 0;
         g_noticeClaimed = nt;
@@ -940,7 +985,7 @@ void DrawReticle(const State& s, float dt) {
 
 void DrawDamage(const State& s) {
     if (!S.damage) return;
-    void* cc = rb::CameraIfFresh();
+    void* cc = HudCam();
     if (!cc) return;
     float fwd[2];
     __try {
@@ -1033,8 +1078,8 @@ void DrawPartners(const State& s, float dt, float top) {
         float frac = p[i].life / p[i].lifeMax;
         bool news = p[i].help || frac < 0.6f || (p[i].dist > 30.f && p[i].dist < 2000.f);
         float target = S.always || news ? 1.f : 0.f;
-        alpha[i] = Approach(alpha[i], target, news ? 10.f : 2.f, dt);
-        float a = alpha[i];
+        if (!g_sample) alpha[i] = Approach(alpha[i], target, news ? 10.f : 2.f, dt);
+        float a = g_sample ? 1.f : alpha[i];   // HudScale2: the preview shows its partner at once, the HUD's fades stay
         if (a < 0.01f) continue;
         char d[32];
         if (p[i].dist < 2000.f) sprintf_s(d, "%.0f m", p[i].dist);
@@ -1055,7 +1100,7 @@ void DrawPartners(const State& s, float dt, float top) {
 std::string PlainText(const char* s);
 // world (cm) -> screen pixels with the live gameplay camera (uCamera pos +0x40, target +0x60, vertical FOV +0x30 deg)
 bool Project(const float w[3], float* sx, float* sy) {
-    void* cc = rb::CameraIfFresh();
+    void* cc = HudCam();
     if (!cc) return false;
     float p[3], t[3], fov;
     __try {
@@ -1163,10 +1208,10 @@ void RayTestFrame() {
 }
 void PlatesGameThread() {
     RayTestFrame();
-    if (!S.on || S.plates == 0 || !g_cockpit || Now() - g_cockpitTick > 500) return;
+    if (!S.on || S.plates == 0 || !g_cockpit || !CockpitFresh(500)) return;
     static unsigned frame;
     if (++frame % 3) return;  // all partners every third frame (at most 15 short rays)
-    void* cc = rb::CameraIfFresh();
+    void* cc = HudCam();
     if (!cc) return;
     float eye[3];
     BYTE* mine;
@@ -1553,6 +1598,12 @@ void DrawSubtitles(float dt) {
     }
     if (!text.empty()) { shown = text; speaker = who; }
     a = Approach(a, text.empty() ? 0.f : 1.f, text.empty() ? 6.f : 12.f, dt);
+    // HudScale2 2026-12-24: the preview shows a sample radio line at full strength (the live line's state is kept)
+    std::string keepShown = shown, keepSpeaker = speaker;
+    float keepA = a;
+    struct Back { std::string& s1; std::string& s2; float& a1; std::string v1, v2; float va; bool on;
+                  ~Back() { if (on) { s1 = v1; s2 = v2; a1 = va; } } } back{shown, speaker, a, keepShown, keepSpeaker, keepA, g_sample};
+    if (g_sample) { shown = "Data post ahead. Activate it to see the area."; speaker = "CENTRAL COMMAND"; a = 1.f; }
     if (a < 0.01f || shown.empty()) return;
     ImFont* font = GetFont(Font::Body);
     float size = FontSize(Font::Body) * S.subSize;
@@ -1581,7 +1632,7 @@ void DrawSubtitles(float dt) {
     float sh = speaker.empty() ? 0.f : FontSize(Font::Small) + Px(4);
     float blockH = sh + lh * lines.size();
     float cx = (F.x0 + F.x1) * 0.5f;
-    float y = F.y1 - F.H * 0.17f - blockH;  // above the prompt line and the bottom HUD corners
+    float y = F.y1 - F.H * 0.17f - blockH - g_subsLift[g_sample ? 1 : 0];  // above the prompt line and the bottom HUD corners (HudScale2: and above big ones)
     float pad = Px(14);
     F.dl->AddRectFilled(ImVec2(cx - blockW * 0.5f - pad, y - pad * 0.6f), ImVec2(cx + blockW * 0.5f + pad, y + blockH + pad * 0.6f),
                         Alpha(IM_COL32(6, 10, 16, 150), a), Px(3));
@@ -1641,7 +1692,7 @@ void DrawToast() {
 // within 80 m (red pips; Akrid / VS bigger), from the move lines. Objectives and data posts: open (notes\hud.md).
 float g_northYaw = 321.f * 3.14159265f / 180.f;  // radians; refined from LP2's frame whenever it arrives
 bool CamYaw(float* yaw) {  // plain C under __try
-    void* cc = rb::CameraIfFresh();
+    void* cc = HudCam();
     if (!cc) return false;
     __try {
         BYTE* cam = *(BYTE**)((BYTE*)cc + 0x50);
@@ -1655,6 +1706,7 @@ bool CamYaw(float* yaw) {  // plain C under __try
 struct Pip { float yaw; float dist; int kind; };  // kind 0 partner, 1 enemy, 2 big enemy
 int ScanEnemies(const State& s, Pip* out, int max) {  // CHARACTER line 23: Akrid, enemy humans, VS
     int n = 0;
+    if (g_sample) { if (max < 2) return 0; out[0] = {0.35f, 25.f, 1}; out[1] = {0.6f, 45.f, 2}; return 2; }   // HudScale2: preview
     __try {
         BYTE* su = *(BYTE**)0x018D0CD0;
         BYTE* u = su ? *(BYTE**)(su + 0x20 + 23 * 0x18 + 0xC) : nullptr;
@@ -1685,6 +1737,7 @@ bool GameModeCampaign() {  // sGameManager +0x256 mGameMode: 0 = campaign
 }
 int ReadPosts(const State& s, Post* out, int max) {
     int n = 0;
+    if (g_sample) { if (max < 1) return 0; out[0] = {-0.2f, 60.f, -1, 0.f, 0.f, nullptr}; return 1; }   // HudScale2: preview
     __try {
         BYTE* gm = *(BYTE**)0x018520C0;
         if (!gm) return 0;
@@ -1737,11 +1790,17 @@ ImU32 MixCol(ImU32 a, ImU32 b, float k) {
     return ch(0) | ch(8) | ch(16) | ch(24);
 }
 
+void DrawPostNotice(float cx, float y) {   // HudArt 2026-12-24: out of DrawCompass, LP1's classic look uses it too
+    if (!S.postNotice || !g_postCaptureTick || Now() - g_postCaptureTick >= 2000 || EnemyNamesLp1Context()) return;
+    float t = (Now() - g_postCaptureTick) / 1000.f;
+    float na = t < 0.2f ? t / 0.2f : t > 1.5f ? (2.f - t) / 0.5f : 1.f;
+    HText(Font::Small, ImVec2(cx, y), Alpha(IM_COL32(150, 205, 255, 255), na * 0.9f), "DATA POST SECURED", Px(1.f), 0.5f);
+}
 float DrawCompass(const State& s) {
-    float camYaw;
-    if (!CamYaw(&camYaw)) return 0.f;
+    float camYaw = 0.f;
+    if (!g_sample && !CamYaw(&camYaw)) return 0.f;   // HudScale2: the preview faces north-west-ish (g_northYaw set by it)
     Tap t;
-    if (TapGet("mcRader.mc_NWSE.gotoAndStop", &t) && t.n) {
+    if (!g_sample && TapGet("mcRader.mc_NWSE.gotoAndStop", &t) && t.n) {
         float H = fmodf(361.f - t.num[0] + 720.f, 360.f) * 3.14159265f / 180.f;
         static float lastFrame = -1.f;
         if (t.num[0] != lastFrame) { g_northYaw = H + camYaw; lastFrame = t.num[0]; }  // only fresh frames
@@ -1840,7 +1899,7 @@ float DrawCompass(const State& s) {
     // themes: the same chevron drawn in the HUD's orange.
     {
         float ty, pa;
-        if (PostArrowUpdate(s.pos, S.postArrow, &ty, &pa)) {
+        if (!g_sample && PostArrowUpdate(s.pos, S.postArrow, &ty, &pa)) {
             float r = rel(ty);
             bool pinned = fabsf(r) > span;
             float x = floorf(xOf(pinned ? (r > 0 ? span : -span) : r));
@@ -1878,11 +1937,7 @@ float DrawCompass(const State& s) {
         HudDrawnClasses(cls, sizeof(cls), 300);
         Log("hud: data post captured: Flash drawn now: %s", cls[0] ? cls : "(none)");
     }
-    if (S.postNotice && g_postCaptureTick && Now() - g_postCaptureTick < 2000 && !EnemyNamesLp1Context()) {
-        float t = (Now() - g_postCaptureTick) / 1000.f;
-        float na = t < 0.2f ? t / 0.2f : t > 1.5f ? (2.f - t) / 0.5f : 1.f;
-        HText(Font::Small, ImVec2(cx, y + Px(50)), Alpha(IM_COL32(150, 205, 255, 255), na * 0.9f), "DATA POST SECURED", Px(1.f), 0.5f);
-    }
+    DrawPostNotice(cx, y + Px(50));
     Pip en[48];
     int ne = ScanEnemies(s, en, 48);
     for (int i = 0; i < ne; i++) {
@@ -2028,8 +2083,21 @@ BYTE* g_testBoss;  // HudDebug: a unit shown as the boss (LPC.hudtest "<unit> -1
 BYTE* CockpitBoss() {  // plain C under __try
     __try { return g_cockpit ? *(BYTE**)(g_cockpit.load() + 0x1CC8) : nullptr; } __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
 }
+// HudScale2 2026-12-24 (NamesB6's find): LP2 leaves its gauge flags on when the stage changes under them (warp from
+// the s111 boss to LP2 1-3: an empty "TARGET 0%" bar stayed). A percent bar at 0 whose value LP2 last set more than
+// 2.5 s ago is left out; the short moment at 0 right after a boss dies stays.
+int g_bossBars, g_staleGauges;   // door hud.bossBars / hud.staleGauges: bars drawn, stale gauges left out (last frame)
+bool GaugeGone(const char* key) {
+    Tap t;
+    if (!TapGet(key, &t) || !t.n) return false;   // never set: as before (LP2's default 100 %)
+    bool gone = t.num[0] <= 0.f && Now() - t.tick > 2500;
+    if (gone && TapNum(key, 0, 1.f) <= 0.f) g_staleGauges++;
+    return gone;
+}
 void DrawBoss(const State& s, float dt, float top) {
     static float ghost[6], hold[6];
+    g_staleGauges = 0;
+    g_bossBars = 0;
     float y = F.y0 + F.m + top;
     int slot = 0;
     // LP2's boss (only while LP2 shows its gauge)
@@ -2062,15 +2130,15 @@ void DrawBoss(const State& s, float dt, float top) {
     }
     if (lp2Gauge && boss && BossLife(boss, &cur, &max)) {
         y += DrawOneBossBar(y, BossName(boss, nullptr).c_str(), cur, max, true, ghost[slot], hold[slot], dt); slot++;
-    } else if (lp2Gauge) {  // area gauge (no unit): LP2's percent
+    } else if (lp2Gauge && !GaugeGone("mc_BOSS.setBossGauge")) {  // area gauge (no unit): LP2's percent
         float v = TapNum("mc_BOSS.setBossGauge", 0, 100.f);
         y += DrawOneBossBar(y, "TARGET", v, 100.f, false, ghost[slot], hold[slot], dt); slot++;
     }
-    if (TapNum("mc_LastBoss.visibleLastBossGauge", 0, 0.f) > 0.5f) {
+    if (TapNum("mc_LastBoss.visibleLastBossGauge", 0, 0.f) > 0.5f && !GaugeGone("mc_LastBoss.setLastBossGauge")) {
         float v = TapNum("mc_LastBoss.setLastBossGauge", 0, 100.f);
         y += DrawOneBossBar(y, "TARGET", v, 100.f, false, ghost[slot], hold[slot], dt); slot++;
     }
-    if (TapNum("mc_SHIP.visibleShipGauge", 0, 0.f) > 0.5f) {
+    if (TapNum("mc_SHIP.visibleShipGauge", 0, 0.f) > 0.5f && !GaugeGone("mc_SHIP.setShipGauge")) {
         float v = TapNum("mc_SHIP.setShipGauge", 0, 100.f);
         y += DrawOneBossBar(y, "SHIP", v, 100.f, false, ghost[slot], hold[slot], dt); slot++;
     }
@@ -2083,6 +2151,7 @@ void DrawBoss(const State& s, float dt, float top) {
         else if (BossLife((BYTE*)units[i], &cur, &max) && cur > 0.f)
             { y += DrawOneBossBar(y, BossName((BYTE*)units[i], names[i]).c_str(), cur, max, true, ghost[slot], hold[slot], dt); slot++; }
     g_bossBottom = slot ? y : 0.f;   // Obit 2026-11-06: the toast goes below the boss bars
+    g_bossBars = slot;
     g_bossTick = Now();
 }
 
@@ -2164,7 +2233,7 @@ void HudAreaExit() {
 // +0x97 colour: 6 = "unlimited", drawn as the infinity sign; +0xA0 rounds), the values both HUDs show
 bool HudAmmoDoorGet(const char* name, double* v) {
     BYTE* c = g_cockpit;
-    if (!c || Now() - g_cockpitTick > 1000) return false;
+    if (!c || !CockpitFresh(1000)) return false;
     __try {
         if (!strcmp(name, "handColor")) { *v = c[0x97]; return true; }
         if (!strcmp(name, "handCount")) { *v = *(int*)(c + 0xA0); return true; }
@@ -2199,16 +2268,41 @@ int HudDrawnClasses(char* out, int n, unsigned long long within) {   // "cls cls
 // ---------------------------------------------------------------- entry points
 // Keys 2026-11-02: the [UI] Hud* options, also re-read live by the settings pages (HUD page); NewHud / HudDebug
 // stay start-up switches (HudInstall)
+std::atomic<bool> g_lp1Look;   // HudArt 2026-12-24: LP1's classic look draws now (Lp1HudWanted)
+// HudScale2 2026-12-24 (Chris: "switch them right to lp2, lp1 or my hud"): [UI] HudStyle = Combined / LP1 / LP2. An old
+// LPC.ini without it keeps its NewHud: 0 = LP2 classic, 1 = ours. NewHud is written along (start-up readers).
+int ReadHudStyle() {
+    std::string v = IniStr(L"UI", L"HudStyle", "");
+    if (!_stricmp(v.c_str(), "LP1")) return 1;
+    if (!_stricmp(v.c_str(), "LP2")) return 2;
+    if (!_stricmp(v.c_str(), "Combined")) return 0;
+    return IniInt(L"UI", L"NewHud", 0) ? 0 : 2;
+}
 void HudReloadSettings() {
+    S.style = ReadHudStyle();
+    S.on = S.style != 2;   // live: every hook asks S.on per call, LP2's movies draw again at once when it is off
     S.scale = (float)atof(IniStr(L"UI", L"HudScale", "1.0").c_str());
     if (S.scale < 0.5f || S.scale > 2.5f) S.scale = 1.f;
+    for (int g = 0; g < HgCount; g++) {   // HudScale2 2026-12-24: size per group, percent (50..200, 100 = as the rest)
+        int v = IniInt(L"UI", HudGroupKey(g), 100);
+        S.size[g] = (v < 50 ? 50 : v > 200 ? 200 : v) / 100.f;
+    }
+    for (int p = 0; p < HudPieceCount(); p++) {   // HudScale2 2026-12-24: positions ("dx,dy", 1/1000 of the screen height)
+        float x = 0.f, y = 0.f;
+        sscanf_s(IniStr(L"UI", HudPieceKey(p), "0,0").c_str(), "%f,%f", &x, &y);
+        S.pos[p][0] = fmaxf(-1000.f, fminf(1000.f, x)); S.pos[p][1] = fmaxf(-1000.f, fminf(1000.f, y));
+    }
     S.edge = !_stricmp(IniStr(L"UI", L"HudLayout", "Center").c_str(), "Edge");
     S.contrast = IniInt(L"UI", L"HudContrast", 0) != 0;
+    S.testBlack = IniInt(L"UI", L"HudTestBlack", 0) != 0;
     S.lp1Boss = IniInt(L"UI", L"Lp1BossBar", 0) != 0;       // HudFeel 2026-12-02; default 0 (Chris 2026-12-06)
     S.lp1BossName = IniInt(L"UI", L"Lp1BossName", 1) != 0;
     S.lp1NoMessage2 = IniInt(L"UI", L"Lp1HideMessage2", 1) != 0;
-    std::string r = IniStr(L"UI", L"HudReticle", "Cross");
-    S.reticle = !_stricmp(r.c_str(), "Dot") ? 1 : !_stricmp(r.c_str(), "Circle") ? 2 : !_stricmp(r.c_str(), "Off") ? 3 : 0;
+    auto reticle = [](const std::string& r, int def) {
+        return !_stricmp(r.c_str(), "Cross") ? 0 : !_stricmp(r.c_str(), "Dot") ? 1 : !_stricmp(r.c_str(), "Circle") ? 2 : !_stricmp(r.c_str(), "Off") ? 3 : def;
+    };
+    S.reticle = reticle(IniStr(L"UI", L"HudReticle", "Cross"), 0);
+    S.reticleLp1 = reticle(IniStr(L"UI", L"HudReticleLp1", "LP1"), 4);   // LP1's classic look has its own key: LP1's reticle unless one is picked there
     S.calm = IniInt(L"UI", L"HudReduceFlashing", 0) != 0;
     S.always = IniInt(L"UI", L"HudAlways", 0) != 0;
     S.damage = IniInt(L"UI", L"HudDamage", 1) != 0;
@@ -2236,7 +2330,7 @@ void HudReloadSettings() {
             p = keep.find(kMovieName[i], p + 1);
         }
     }
-    if (S.reticle >= 3) S.keep |= 1u << MTarget;  // no reticle of ours: keep LP2's
+    if ((g_lp1Look ? S.reticleLp1 : S.reticle) == 3) S.keep |= 1u << MTarget;  // no reticle of ours: keep LP2's
     if (S.keep & (1u << MRader)) S.keep |= 1u << MRaderTex;  // LP2's radar kept: with its map layer
     S.dropNotices = IniInt(L"UI", L"HudNotices", 0) == 0;
     S.subs = IniInt(L"UI", L"HudSubtitles", 1) != 0;
@@ -2252,7 +2346,6 @@ void HudReloadSettings() {
 
 void HudInstall() {
     AreaExitAddHook(&HudAreaExit, "ui_hud");   // LiveUnit 2026-11-30
-    S.on = IniInt(L"UI", L"NewHud", 0) != 0;
     S.debug = IniInt(L"UI", L"HudDebug", 0) != 0;
     if (IniStr(L"UI", L"NewHud", "").empty()) IniWrite(L"UI", L"NewHud", "0");  // make the switch visible in LPC.ini
     HudReloadSettings();
@@ -2261,7 +2354,8 @@ void HudInstall() {
     ObitInstall();  // Obit 2026-11-06: death records (killer names); the notice rewrite needs the Flash tap below
     // Nameplates 2026-11-28: LP2's name tags: skipped with the new HUD (ours draw), else every partner gets one on LP1 stages
     HookCode((void*)0x008B27F0, (void*)hkNameTag, (void**)&oNameTag, "uBattleMessage player name tag 0x008B27F0 (hud)");
-    if (!S.on && !S.debug) return;
+    // HudScale2 2026-12-24: the hooks go in whatever the style (HUD STYLE switches live; each one passes through while
+    // LP2 CLASSIC is on)
     if (S.debug) {
         g_tapLog = _wfsopen((g_gameDir + L"\\hud-tap.log").c_str(), L"w", _SH_DENYNO);  // readable while the game runs
         if (g_tapLog) setvbuf(g_tapLog, nullptr, _IOLBF, 4096);
@@ -2270,8 +2364,8 @@ void HudInstall() {
     HookCode((void*)0x00F4A390, (void*)hkInvoke, (void**)&oInvoke, "uPlanetFlash invoke 0x00F4A390 (hud)");
     HookCode((void*)0x00F4A550, (void*)hkSetVar, (void**)&oSetVar, "uPlanetFlash set variable 0x00F4A550 (hud)");
     HookCode((void*)0x00EC79A0, (void*)hkAddHit, (void**)&oAddHit, "uIdCockpitDamage add hit 0x00EC79A0 (hud)");
-    if (S.on) HookCode((void*)0x00EDF130, (void*)hkRadarIcons, (void**)&oRadarIcons, "uIdCockpitGFx radar icons 0x00EDF130 (hud)");
-    if (S.on) HookCode((void*)0x00EC6EA0, (void*)hkDamageDraw, (void**)&oDamageDraw, "uIdCockpitDamage::vfunc_09 0x00EC6EA0 (hud)");
+    HookCode((void*)0x00EDF130, (void*)hkRadarIcons, (void**)&oRadarIcons, "uIdCockpitGFx radar icons 0x00EDF130 (hud)");
+    HookCode((void*)0x00EC6EA0, (void*)hkDamageDraw, (void**)&oDamageDraw, "uIdCockpitDamage::vfunc_09 0x00EC6EA0 (hud)");
 }
 
 void HudLifeChanged(BYTE* u, float before, float after) {
@@ -2312,19 +2406,331 @@ bool HudFlashDraw(void* movie) {  // ui_game.cpp's Flash draw hook: true = skip 
     }
     g_drawTick[i] = Now();
     unsigned replaced = kReplaced | (S.prompts ? 1u << MOther : 0u);
+    if (S.on && g_lp1Look && (i == MScope || i == MScope2)) return true;   // HudArt 2026-12-24: LP1's own scope is drawn instead (before HudKeep, which lists scope by default)
     return S.on && (replaced & (1u << i)) && !(S.keep & (1u << i));
 }
 
 bool HudWantsFrame() {
     g_hudSubsEnd = -1;   // Cine2 2026-11-08 (HudFrame sets it when it draws)
-    return S.on && ((g_cockpit && Now() - g_cockpitTick < 500) || (S.subs && (ClassDrawn("uIdCall") || ClassDrawn("uIdCinesco"))));
+    return S.on && ((g_cockpit && CockpitFresh(500)) || (S.subs && (ClassDrawn("uIdCall") || ClassDrawn("uIdCinesco"))));
 }
 
+// HudScale2 2026-12-24: the group the HUD draws now. Its size goes to Px (F.s) and the text scale; the preview also
+// keeps the box of what each group drew (screen pixels, before it is shrunk into the preview)
+struct GroupTrack { int cur = -1, v0 = 0; bool keep = false; ImVec2 lo[HgCount], hi[HgCount]; bool has[HgCount] = {}; } g_track;
+// HudScale2 2026-12-24: big sizes never draw one piece over another. Each piece keeps the box it drew last frame; a
+// piece that would run into another one grows less (shrunk about the corner / edge it hangs from), the one with the
+// bigger size yields (same size: the later one in kPiece). The radio line moves up over the bottom corners instead.
+// Never below 100 % (so at 1.0 nothing changes), and nothing at all while no size is above 100 %.
+enum Piece { PcVitals, PcWeapon, PcGauge, PcPartners, PcCompass, PcSubs, PcCount };
+enum Anchor { AnTL, AnTR, AnBL, AnBR, AnT, AnB };
+const struct { int group, anchor; } kPiece[PcCount] = {
+    {HgVitals, AnBL}, {HgWeapon, AnBR}, {HgVitals, AnTL}, {HgNames, AnTL}, {HgRadar, AnT}, {HgRadio, AnB}};
+struct Fit {
+    ImVec2 lo[PcCount], hi[PcCount];
+    bool has[PcCount] = {};
+    float limit[PcCount] = {1.f, 1.f, 1.f, 1.f, 1.f, 1.f};
+    float lift = 0.f;   // the radio line, pixels up
+} g_fit[2];             // [0] the HUD, [1] the preview (its own boxes)
+int g_piece = -1, g_pieceV0 = 0;
+Fit& CurFit() { return g_fit[g_sample ? 1 : 0]; }
+float PieceLimit(int p) { return p >= 0 && p < PcCount ? CurFit().limit[p] : 1.f; }
+
+// HudScale2 2026-12-24: positions. A piece moves by its [UI] HudPos offset (1/1000 of the screen height, so the same
+// spot at any resolution and in the preview), and never leaves the screen: the move is cut where its box would reach
+// the edge (a piece already past an edge at its own spot is not pushed further)
+// A piece that hangs from one side (life / gauge / squad left, weapon right) and is moved past the middle flips: its
+// parts mirror about the piece's centre (right-aligned text becomes left-aligned, the count goes to the outer side),
+// each text run then mirrored back about its own centre so the letters read normally
+void MovePiece(int p) {
+    if (p < 0 || p >= PcCount || (S.pos[p][0] == 0.f && S.pos[p][1] == 0.f)) return;
+    ImVec2 lo(1e9f, 1e9f), hi(-1e9f, -1e9f);
+    for (int i = g_pieceV0; i < F.dl->VtxBuffer.Size; i++) {
+        const ImDrawVert& v = F.dl->VtxBuffer[i];
+        if (!(v.col & IM_COL32_A_MASK)) continue;
+        lo.x = fminf(lo.x, v.pos.x); lo.y = fminf(lo.y, v.pos.y); hi.x = fmaxf(hi.x, v.pos.x); hi.y = fmaxf(hi.y, v.pos.y);
+    }
+    if (lo.x > hi.x) return;
+    float m = F.H * 0.004f;
+    float dx = floorf(S.pos[p][0] * F.H / 1000.f + 0.5f), dy = floorf(S.pos[p][1] * F.H / 1000.f + 0.5f);
+    dx = fmaxf(fminf(0.f, m - lo.x), fminf(fmaxf(0.f, F.W - m - hi.x), dx));
+    dy = fmaxf(fminf(0.f, m - lo.y), fminf(fmaxf(0.f, F.H - m - hi.y), dy));
+    int an = kPiece[p].anchor;
+    bool leftSide = an == AnTL || an == AnBL, rightSide = an == AnTR || an == AnBR;
+    float c = (lo.x + hi.x) * 0.5f, mid = (F.x0 + F.x1) * 0.5f;
+    bool flip = (leftSide && c + dx > mid) || (rightSide && c + dx < mid);
+    if (flip) {
+        for (int i = g_pieceV0; i < F.dl->VtxBuffer.Size; i++) F.dl->VtxBuffer[i].pos.x = 2.f * c - F.dl->VtxBuffer[i].pos.x;
+        for (int r = 0; r < g_runN; r++) {
+            int a = g_runs[r].v0 > g_pieceV0 ? g_runs[r].v0 : g_pieceV0, b = g_runs[r].v1;
+            if (b <= a) continue;
+            float rl = 1e9f, rh = -1e9f;
+            for (int i = a; i < b; i++) { rl = fminf(rl, F.dl->VtxBuffer[i].pos.x); rh = fmaxf(rh, F.dl->VtxBuffer[i].pos.x); }
+            for (int i = a; i < b; i++) F.dl->VtxBuffer[i].pos.x = rl + rh - F.dl->VtxBuffer[i].pos.x;
+        }
+    }
+    for (int i = g_pieceV0; i < F.dl->VtxBuffer.Size; i++) { F.dl->VtxBuffer[i].pos.x += dx; F.dl->VtxBuffer[i].pos.y += dy; }
+}
+ImVec2 g_pieceLo[2][PcCount], g_pieceHi[2][PcCount];   // last frame's boxes (layout screen: picking, frames)
+bool g_pieceHas[2][PcCount];
+void PieceClose() {
+    int p = g_piece;
+    g_piece = -1;
+    if (p < 0 || !F.dl) return;
+    MovePiece(p);
+    Fit& f = CurFit();
+    for (int i = g_pieceV0; i < F.dl->VtxBuffer.Size; i++) {
+        const ImDrawVert& v = F.dl->VtxBuffer[i];
+        if (!(v.col & IM_COL32_A_MASK)) continue;
+        if (!f.has[p]) { f.lo[p] = f.hi[p] = v.pos; f.has[p] = true; continue; }
+        f.lo[p].x = fminf(f.lo[p].x, v.pos.x); f.lo[p].y = fminf(f.lo[p].y, v.pos.y);
+        f.hi[p].x = fmaxf(f.hi[p].x, v.pos.x); f.hi[p].y = fmaxf(f.hi[p].y, v.pos.y);
+    }
+}
+ImVec2 AnchorOf(int an, ImVec2 lo, ImVec2 hi) {
+    float x = an == AnTL || an == AnBL ? lo.x : an == AnTR || an == AnBR ? hi.x : (lo.x + hi.x) * 0.5f;
+    float y = an == AnTL || an == AnTR || an == AnT ? lo.y : hi.y;
+    return ImVec2(x, y);
+}
+// how far (0..1) the box lo..hi, shrunk about its anchor A, has to shrink to keep gap away from olo..ohi
+float FitK(int an, ImVec2 A, ImVec2 lo, ImVec2 hi, ImVec2 olo, ImVec2 ohi, float gap) {
+    if (hi.x + gap <= olo.x || ohi.x + gap <= lo.x || hi.y + gap <= olo.y || ohi.y + gap <= lo.y) return 1.f;
+    float kx = 0.f, ky = 0.f;
+    bool left = an == AnTL || an == AnBL, right = an == AnTR || an == AnBR, top = an == AnTL || an == AnTR || an == AnT;
+    if (left) { if (olo.x - gap > A.x && hi.x - A.x > 0.5f) kx = (olo.x - gap - A.x) / (hi.x - A.x); }
+    else if (right) { if (ohi.x + gap < A.x && A.x - lo.x > 0.5f) kx = (A.x - ohi.x - gap) / (A.x - lo.x); }
+    else {
+        float w = (hi.x - lo.x) * 0.5f;
+        if (w > 0.5f) kx = olo.x - gap > A.x ? (olo.x - gap - A.x) / w : ohi.x + gap < A.x ? (A.x - ohi.x - gap) / w : 0.f;
+    }
+    if (top) { if (olo.y - gap > A.y && hi.y - A.y > 0.5f) ky = (olo.y - gap - A.y) / (hi.y - A.y); }
+    else if (ohi.y + gap < A.y && A.y - lo.y > 0.5f) ky = (A.y - ohi.y - gap) / (A.y - lo.y);
+    float k = fmaxf(kx, ky);
+    return k < 0.f ? 0.f : k > 1.f ? 1.f : k;
+}
+void FitResolve() {
+    Fit& f = CurFit();
+    bool big = false;
+    for (int g = 0; g < HgCount; g++) big |= HudGroupScale(g) > 1.0001f;
+    float lim[PcCount], lift = 0.f;
+    for (int p = 0; p < PcCount; p++) lim[p] = 1.f;
+    if (big) {
+        ImVec2 ulo[PcCount], uhi[PcCount];   // each box at its full size (last frame's limit and lift undone)
+        for (int p = 0; p < PcCount; p++) {
+            if (!f.has[p]) continue;
+            ImVec2 lo = f.lo[p], hi = f.hi[p];
+            if (p == PcSubs) lo.y += f.lift, hi.y += f.lift;
+            ImVec2 A = AnchorOf(kPiece[p].anchor, lo, hi);
+            float l = f.limit[p] > 0.05f ? f.limit[p] : 1.f;
+            ulo[p] = ImVec2(A.x + (lo.x - A.x) / l, A.y + (lo.y - A.y) / l);
+            uhi[p] = ImVec2(A.x + (hi.x - A.x) / l, A.y + (hi.y - A.y) / l);
+        }
+        float gap = F.H * 0.012f;
+        auto size = [](int p) { return HudGroupScale(kPiece[p].group); };
+        for (int p = 0; p < PcCount; p++) {
+            if (!f.has[p] || p == PcSubs) continue;
+            for (int q = 0; q < PcCount; q++) {
+                if (q == p || !f.has[q] || q == PcSubs) continue;
+                if ((p == PcGauge && q == PcPartners) || (p == PcPartners && q == PcGauge)) continue;  // stacked on purpose
+                bool yields = size(p) > size(q) + 0.0001f || (fabsf(size(p) - size(q)) <= 0.0001f && p > q);
+                if (!yields) continue;
+                ImVec2 A = AnchorOf(kPiece[p].anchor, ulo[p], uhi[p]);
+                lim[p] = fminf(lim[p], FitK(kPiece[p].anchor, A, ulo[p], uhi[p], f.lo[q], f.hi[q], gap));
+            }
+            float floorK = 1.f / size(p);   // never smaller than at 100 %
+            if (lim[p] < floorK) lim[p] = floorK;
+            if (lim[p] > 1.f) lim[p] = 1.f;
+        }
+        if (f.has[PcSubs]) {   // the radio line: up over the bottom corners it would cover
+            for (int q : {PcVitals, PcWeapon}) {
+                if (!f.has[q] || uhi[PcSubs].x + gap <= f.lo[q].x || f.hi[q].x + gap <= ulo[PcSubs].x) continue;
+                lift = fmaxf(lift, uhi[PcSubs].y - (f.lo[q].y - gap));
+            }
+            float maxLift = ulo[PcSubs].y - F.H * 0.30f;   // its top stays below 30 % of the screen
+            if (lift > maxLift) lift = maxLift > 0.f ? maxLift : 0.f;
+        }
+    }
+    for (int p = 0; p < PcCount; p++) {
+        if (fabsf(lim[p] - f.limit[p]) >= 0.01f || lim[p] == 1.f) f.limit[p] = lim[p];   // small steps: no shimmer
+        int k = g_sample ? 1 : 0;
+        g_pieceHas[k][p] = f.has[p]; g_pieceLo[k][p] = f.lo[p]; g_pieceHi[k][p] = f.hi[p];
+        f.has[p] = false;
+    }
+    f.lift = fabsf(lift - f.lift) >= 1.f || lift == 0.f ? lift : f.lift; g_subsLift[g_sample ? 1 : 0] = f.lift;
+}
+void GroupClose() {
+    int g = g_track.cur;
+    if (!g_track.keep || g < 0 || !F.dl) return;
+    for (int i = g_track.v0; i < F.dl->VtxBuffer.Size; i++) {
+        const ImDrawVert& v = F.dl->VtxBuffer[i];
+        if (!(v.col & IM_COL32_A_MASK)) continue;
+        if (!g_track.has[g]) { g_track.lo[g] = g_track.hi[g] = v.pos; g_track.has[g] = true; continue; }
+        g_track.lo[g].x = fminf(g_track.lo[g].x, v.pos.x); g_track.lo[g].y = fminf(g_track.lo[g].y, v.pos.y);
+        g_track.hi[g].x = fmaxf(g_track.hi[g].x, v.pos.x); g_track.hi[g].y = fmaxf(g_track.hi[g].y, v.pos.y);
+    }
+}
+void Group(int g, bool track = true, int piece = -1) {
+    PieceClose();   // first: the group's box then holds the moved piece
+    GroupClose();
+    float k = HudGroupScale(g) * PieceLimit(piece);
+    F.s = k * F.H / 1080.f;
+    SetTextScale(k * (g_sample ? g_previewText : 1.f));   // the preview draws at its own size: text follows its height
+    g_track.cur = track ? g : -1;
+    g_track.v0 = F.dl ? F.dl->VtxBuffer.Size : 0;
+    g_piece = piece;
+    g_pieceV0 = g_track.v0;
+    g_runN = 0;   // text runs of this piece (MovePiece)
+}
+
+// HudScale2 2026-12-24: the player HUD below the subtitles, one group after the other (HudFrame and HudPreview)
+void DrawBody(const State& s, float dt) {
+    bool life = s.drawn[MLife], weapon = s.drawn[MWeapon], target = s.drawn[MTarget], camp = s.drawn[MCampaign];
+    bool scope = s.drawn[MScope] || s.drawn[MScope2] || s.drawn[MTrainScope];
+    Group(HgVitals, false);   // the vignette covers the screen's edges: not part of the group's box
+    if (life && !g_sample) DrawVignette(s);
+    Group(HgNames);
+    if (life && !g_sample) DrawNameplates(s, dt); else g_platesDrawn = 0, g_platesBehind = 0;  // Nameplates 2026-11-28: under the rest
+    Group(HgReticle);
+    if (target && !scope && !(S.keep & (1u << MTarget))) DrawReticle(s, dt);
+    if (life && s.life > 0.f && !g_sample) DrawDamage(s);
+    Group(HgVitals, true, PcVitals);
+    if (life) DrawVitals(s, dt);
+    Group(HgWeapon, true, PcWeapon);
+    if (weapon) DrawWeapons(s, dt);
+    Group(HgVitals, true, PcGauge);
+    float top = life ? DrawBattleGauge(s, dt) : 0.f;
+    Group(HgNames, true, PcPartners);
+    if (camp || life) DrawPartners(s, dt, top);
+    Group(HgRadar, true, PcCompass);
+    float compassH = (S.compass && life && !(S.keep & (1u << MRader))) ? DrawCompass(s) : 0.f;
+    Group(HgRadar);
+    if ((camp || life) && !g_sample) DrawBoss(s, dt, compassH);
+    Group(HgNames);
+    if (S.dmgNums && life && !g_sample) DrawDamageNumbers();
+    // Obit 2026-11-06: also while you are down (LP2 hides the life movie at your death, so "Killed by ..." was never seen)
+    Group(HgRadio);
+    if ((life || s.life <= 0.f) && !g_sample) DrawToast();
+    Group(HgNames);
+    if (!g_sample && S.prompts && s.drawn[MOther] && !(S.keep & (1u << MOther))) { DrawDataPosts(); DrawPrompts(s, dt); }
+    PieceClose();
+    GroupClose();
+    g_track.cur = -1;
+    FitResolve();
+}
+
+// HudScale2 2026-12-24: sample values for the preview (life 80 %, T-ENG, two guns and grenades, a partner, a radio line)
+State SampleState() {
+    State s;
+    s.valid = true;
+    s.life = 800.f; s.lifeMax = 1000.f;
+    s.energy = 6500.f; s.energyMax = 9999.f;
+    static BYTE fake[3][0x40];   // stand-in weapon units: only their model byte (+0x1E) is read (IsEquipment)
+    fake[0][0x1E] = 0x30; fake[1][0x1E] = 0x31; fake[2][0x1E] = 0x15;   // machine gun, shotgun, hand grenade
+    Slot& gun = s.right[0];
+    gun.unit = fake[0]; s.right[1].unit = fake[1]; s.left[0].unit = fake[2];
+    gun.has = true; gun.count = 247; gun.icon = 1; strcpy_s(gun.name, "MACHINE GUN");
+    Slot& stow = s.right[1];
+    stow.has = true; stow.count = 8; stow.icon = 2; strcpy_s(stow.name, "SHOTGUN");
+    Slot& gren = s.left[0];
+    gren.has = true; gren.count = 3; gren.icon = 0x20; strcpy_s(gren.name, "HAND GRENADE");
+    s.magShown = true; s.magPct = 60;
+    s.aim = 1; s.aimType = 1;
+    for (int i : {MLife, MWeapon, MTarget, MCampaign}) s.drawn[i] = true;
+    return s;
+}
+
+// The preview (settings page, layout screen): the same drawing as in play with SampleState, at the screen's own size
+// (W x H, so 16:9 / 32:9 / Center / Edge come out as in play), shrunk into a..b. hl = a group to frame (-1 none).
+void Lp1Body(const State& s, float dt);
+ULONGLONG g_lp1LookTick;   // HudScale2 2026-12-24: the LP1 look last drew in play (door hud.lp1Look)
+void HudPreview(ImDrawList* dl, ImVec2 a, ImVec2 b, float W, float H, float dt, int hl) {
+    if (W < 16.f || H < 16.f || b.x - a.x < 8.f || b.y - a.y < 8.f) return;
+    if (S.style == 2) {   // HudScale2: LP2 CLASSIC is LP2's own Flash HUD: we can't draw it here, one line says so
+        const char* t = "LP2 CLASSIC: Lost Planet 2's own HUD, shown in play";
+        float tw = TextWidth(Font::Small, t), fs = FontSize(Font::Small);
+        ImVec2 p(floorf((a.x + b.x - tw) * 0.5f), floorf((a.y + b.y - fs) * 0.5f));
+        if (tw > b.x - a.x) { t = "LP2's own HUD"; p.x = floorf((a.x + b.x - TextWidth(Font::Small, t)) * 0.5f); }
+        Text(dl, Font::Small, p, colHud::IceDim, t);
+        return;
+    }
+    Frame keepF = F;
+    Memory keepM = M;
+    Slot keepGun = g_lastGun;
+    float keepNorth = g_northYaw;
+    int keepSubsEnd = g_hudSubsEnd;
+    M = Memory();
+    for (Fade* f : {&M.vit, &M.eng, &M.wpn, &M.ret, &M.party}) { f->a = 1.f; f->since = 0.f; }
+    M.swapT = 99.f;
+    g_lastGun = Slot();
+    g_northYaw = 0.6f;
+    g_sample = true;
+    for (int g = 0; g < HgCount; g++) g_track.has[g] = false;
+    g_track.keep = true;
+    // drawn at the preview's own size (text from the small fonts, crisp), then moved to a; at full size (a..b = the
+    // screen) it is the real HUD's picture
+    float pw = b.x - a.x, ph = b.y - a.y;
+    g_previewText = ph / H;
+    F.dl = dl;
+    F.W = pw; F.H = ph;
+    F.s = S.scale * ph / 1080.f;
+    float center = ph * 16.f / 9.f;
+    bool wide = pw > center + 2.f;
+    F.x0 = !S.edge && wide ? (pw - center) * 0.5f : 0.f;
+    F.x1 = !S.edge && wide ? F.x0 + center : pw;
+    F.y0 = 0.f; F.y1 = ph;
+    F.m = Px(44);
+    SetHudText(true);
+    int v0 = dl->VtxBuffer.Size;
+    dl->PushClipRect(ImVec2(0, 0), ImVec2(pw, ph), false);   // while drawing at the origin: ImGui drops text outside the clip
+    dl->AddDrawCmd();   // a command of our own: PushClipRect can merge back into the menu's last one (its rows got our clip)
+    int c0 = dl->CmdBuffer.Size - 1;
+    Group(HgRadio, true, PcSubs);
+    DrawSubtitles(0.f);
+    State s = SampleState();
+    // HudScale2 2026-12-24: LP1 CLASSIC previews LP1's look (with lpc\ui\hud1 missing ours draws, as in play)
+    if (S.style == 1 && Lp1HudReady()) Lp1Body(s, 0.f); else DrawBody(s, 0.f);
+    SetTextScale(1.f);
+    SetHudText(false);
+    g_previewText = 1.f;
+    // move to a..b; the commands drawn here clip to a..b; HUD opacity as in play
+    const float kx = 1.f, ky = 1.f;
+    for (int i = v0; i < dl->VtxBuffer.Size; i++) {
+        ImDrawVert& v = dl->VtxBuffer[i];
+        v.pos.x = a.x + v.pos.x;
+        v.pos.y = a.y + v.pos.y;
+        if (S.opacity < 0.999f) {
+            ImU32 al = (ImU32)(((v.col >> IM_COL32_A_SHIFT) & 0xFF) * S.opacity);
+            v.col = (v.col & ~IM_COL32_A_MASK) | (al << IM_COL32_A_SHIFT);
+        }
+    }
+    for (int i = c0 < 0 ? 0 : c0; i < dl->CmdBuffer.Size; i++) dl->CmdBuffer[i].ClipRect = ImVec4(a.x, a.y, b.x, b.y);
+    dl->PopClipRect();
+    if (hl >= 0 && hl < HgCount && g_track.has[hl]) {   // the selected row's group: an orange frame around what it drew
+        float pad = 4.f;
+        ImVec2 p0(floorf(a.x + g_track.lo[hl].x * kx) - pad, floorf(a.y + g_track.lo[hl].y * ky) - pad);
+        ImVec2 p1(ceilf(a.x + g_track.hi[hl].x * kx) + pad, ceilf(a.y + g_track.hi[hl].y * ky) + pad);
+        p0.x = fmaxf(p0.x, a.x); p0.y = fmaxf(p0.y, a.y); p1.x = fminf(p1.x, b.x); p1.y = fminf(p1.y, b.y);
+        dl->AddRect(p0, p1, colHud::Orange, 0.f, 0, 2.f);
+    }
+    g_track.keep = false;
+    g_sample = false;
+    F = keepF;
+    M = keepM;
+    g_lastGun = keepGun;
+    g_northYaw = keepNorth;
+    g_hudSubsEnd = keepSubsEnd;
+}
+
+bool Lp1HudWanted();
 void HudFrame(ImDrawList* dl, float W, float H, float dt) {
     if (!HudWantsFrame()) return;
     F.dl = dl;
     F.W = W; F.H = H;
     F.s = S.scale * H / 1080.f;
+    // HudScale2 2026-12-24: each group draws at HudScale x its own size (Px, and its text through the text scale); the
+    // margins stay at HudScale, so a bigger group grows inward from its corner
+    struct HudTextScope { ~HudTextScope() { SetTextScale(1.f); SetHudText(false); PieceClose(); } } hudText;
+    SetHudText(true);
     float center = H * 16.f / 9.f;
     bool wide = W > center + 2.f;
     F.x0 = !S.edge && wide ? (W - center) * 0.5f : 0.f;
@@ -2332,18 +2738,21 @@ void HudFrame(ImDrawList* dl, float W, float H, float dt) {
     F.y0 = 0.f; F.y1 = H;
     F.m = Px(44);
     F.t += dt;
+    if (S.testBlack) dl->AddRectFilled(ImVec2(0.f, 0.f), ImVec2(W, H), IM_COL32(0, 0, 0, 255));
     int vtx0 = dl->VtxBuffer.Size;  // HudOpacity: scales the alpha of everything drawn below (see the end)
     struct OpacityScope {
         ImDrawList* dl; int from;
         ~OpacityScope() {
             if (S.opacity >= 0.999f) return;
             for (int i = from; i < dl->VtxBuffer.Size; i++) {
+                if (i >= g_lp1Solid[0] && i < g_lp1Solid[1]) continue;   // LP1's scope stays opaque (HudArt 2026-12-24)
                 ImU32& col = dl->VtxBuffer[i].col;
                 ImU32 a = (ImU32)(((col >> IM_COL32_A_SHIFT) & 0xFF) * S.opacity);
                 col = (col & ~IM_COL32_A_MASK) | (a << IM_COL32_A_SHIFT);
             }
         }
     } opacityScope{dl, vtx0};
+    Group(HgRadio, true, PcSubs);
     DrawSubtitles(dt);  // also in cutscenes, where the player HUD is off
     g_hudSubsEnd = dl->VtxBuffer.Size;   // Cine2 2026-11-08: everything after this fades in cut-scenes (ui_main.cpp)
     if (S.debug) {  // HudDebug test hook: LPC.hudtest "<unit hex> <damage> [kill]" feeds one damage number
@@ -2409,22 +2818,315 @@ void HudFrame(ImDrawList* dl, float W, float H, float dt) {
         bool ok = Project(w, &px, &py);
         fprintf(g_tapLog, "%llu PROJ you (1 m up) -> %d %.0f,%.0f  act %d %s\n", Now(), ok, px, py, s.hasAct, s.actKind);
     }
-    bool life = s.drawn[MLife], weapon = s.drawn[MWeapon], target = s.drawn[MTarget], camp = s.drawn[MCampaign];
-    bool scope = s.drawn[MScope] || s.drawn[MScope2] || s.drawn[MTrainScope];
-    if (life) DrawVignette(s);
-    if (life) DrawNameplates(s, dt); else g_platesDrawn = 0, g_platesBehind = 0;  // Nameplates 2026-11-28: under the rest
-    if (target && !scope && !(S.keep & (1u << MTarget))) DrawReticle(s, dt);
-    if (life && s.life > 0.f) DrawDamage(s);
-    if (life) DrawVitals(s, dt);
-    if (weapon) DrawWeapons(s, dt);
-    float top = life ? DrawBattleGauge(s, dt) : 0.f;
-    if (camp || life) DrawPartners(s, dt, top);
-    float compassH = (S.compass && life && !(S.keep & (1u << MRader))) ? DrawCompass(s) : 0.f;
-    if (camp || life) DrawBoss(s, dt, compassH);
-    if (S.dmgNums && life) DrawDamageNumbers();
-    // Obit 2026-11-06: also while you are down (LP2 hides the life movie at your death, so "Killed by ..." was never seen)
-    if (life || s.life <= 0.f) DrawToast();
-    if (S.prompts && s.drawn[MOther] && !(S.keep & (1u << MOther))) { DrawDataPosts(); DrawPrompts(s, dt); }
+    g_lp1Solid[0] = g_lp1Solid[1] = 0;
+    if (Lp1HudWanted()) { Lp1Body(s, dt); g_lp1LookTick = Now(); } else DrawBody(s, dt);   // HudArt 2026-12-24: LP1's classic look (end of this file); HudScale2: + door hud.lp1Look
+}
+
+float HudGroupScale(int g) { return S.scale * (g >= 0 && g < HgCount ? S.size[g] : 1.f); }   // HudScale2 2026-12-24
+// HudScale2 2026-12-24: positions per piece (the layout screen, ui_hudlayout.cpp)
+int HudStyle() { return S.style; }
+void HudSetStyle(int st) {
+    static const char* k[3] = {"Combined", "LP1", "LP2"};
+    st = st < 0 ? 0 : st > 2 ? 2 : st;
+    IniWrite(L"UI", L"HudStyle", k[st]);
+    IniWrite(L"UI", L"NewHud", st == 2 ? "0" : "1");
+    HudReloadSettings();
+    Log("ui: HUD style %s (live)", k[st]);
+}
+// the size a group really draws at (HUD SCALE x its size x the growth limit), from the preview's last frame (the
+// settings page draws it every frame); 0 = not drawn yet
+float HudSizeReached(int g) {
+    float k = 0.f;
+    for (int p = 0; p < PcCount; p++)
+        if (kPiece[p].group == g && g_pieceHas[1][p]) { float v = HudGroupScale(g) * g_fit[1].limit[p]; k = k == 0.f ? v : fminf(k, v); }
+    return k;
+}
+int HudPieceCount() { return PcCount; }
+const char* HudPieceName(int p) {
+    static const char* k[PcCount] = {"LIFE AND T-ENG", "WEAPON", "BATTLE GAUGE", "SQUAD LIST", "COMPASS", "RADIO AND SUBTITLES"};
+    return p >= 0 && p < PcCount ? k[p] : "";
+}
+const wchar_t* HudPieceKey(int p) {
+    static const wchar_t* k[PcCount] = {L"HudPosVitals", L"HudPosWeapon", L"HudPosGauge", L"HudPosSquad", L"HudPosCompass", L"HudPosRadio"};
+    return p >= 0 && p < PcCount ? k[p] : L"";
+}
+int HudPieceGroup(int p) { return p >= 0 && p < PcCount ? kPiece[p].group : -1; }
+void HudPiecePos(int p, float* dx, float* dy) { *dx = p >= 0 && p < PcCount ? S.pos[p][0] : 0.f; *dy = p >= 0 && p < PcCount ? S.pos[p][1] : 0.f; }
+void HudSetPiecePos(int p, float dx, float dy) {
+    if (p < 0 || p >= PcCount) return;
+    S.pos[p][0] = fmaxf(-1000.f, fminf(1000.f, dx)); S.pos[p][1] = fmaxf(-1000.f, fminf(1000.f, dy));
+}
+void HudSetGroupSize(int g, float k) { if (g >= 0 && g < HgCount) S.size[g] = fmaxf(0.5f, fminf(2.f, k)); }
+float HudGroupSize(int g) { return g >= 0 && g < HgCount ? S.size[g] : 1.f; }
+bool HudPieceBox(int p, bool preview, ImVec2* lo, ImVec2* hi) {
+    int k = preview ? 1 : 0;
+    if (p < 0 || p >= PcCount || !g_pieceHas[k][p]) return false;
+    *lo = g_pieceLo[k][p]; *hi = g_pieceHi[k][p];
+    return true;
+}
+void HudPieceSetBox(int p, bool preview, ImVec2 lo, ImVec2 hi) {   // another look (LP1 classic) tells where a piece drew
+    if (p < 0 || p >= PcCount) return;
+    int k = preview ? 1 : 0;
+    g_pieceLo[k][p] = lo; g_pieceHi[k][p] = hi; g_pieceHas[k][p] = true;
+}
+
+// ---------------------------------------------------------------- LP1's classic look (HudArt 2026-12-24)
+// The seam (notes\hud-lp1-classic.md 2.5): this block turns State and the readers above into Lp1HudValues; the drawing
+// is ui_hud_lp1.cpp, which reads nothing of the game. On with HUD STYLE = LP1 CLASSIC ([UI] HudStyle=LP1).
+bool Lp1HudWanted() {
+    static bool want;
+    if (S.style == 1 && !want) Lp1HudReset();   // switched on: missing files are looked for again
+    want = S.style == 1;
+    static bool was;
+    bool on = want && Lp1HudReady();
+    if (was && !on) Lp1HudReset();
+    g_lp1Look = on;
+    if (was != on) HudReloadSettings();        // the reticle of the look that draws decides whether LP2's own one is kept
+    was = on;
+    return on;
+}
+
+void Lp1Body(const State& s, float dt) {
+    const bool life = s.drawn[MLife], weapon = s.drawn[MWeapon], camp = s.drawn[MCampaign];
+    const bool scope = s.drawn[MScope] || s.drawn[MScope2] || s.drawn[MTrainScope];
+    Group(HgVitals, false);
+    if (life && !g_sample) DrawVignette(s);    // LOW HEALTH VIGNETTE: the same in both looks
+    // LP2's "Equipped / Rifle" at a weapon change: as in DrawWeapons it only teaches us the gun's name; LP1 shows no line
+    if (weapon && !g_sample) {
+        static BYTE *hand, *left;
+        static ULONGLONG handTick, leftTick;
+        if (s.right[0].unit != hand) { hand = s.right[0].unit; handTick = Now(); }
+        if (s.left[0].unit != left) { left = s.left[0].unit; leftTick = Now(); }
+        ULONGLONG nt = g_noticeTick;
+        auto closeTo = [&](ULONGLONG t) { return t && nt && (t > nt ? t - nt : nt - t) < 1500; };
+        if (g_noticeName[0] && (closeTo(handTick) || closeTo(leftTick))) {
+            if (!closeTo(leftTick) && hand && s.aim != 5 && !IsEquipment(s.right[0])) LearnName(hand);
+            g_noticeName[0] = 0;
+            g_noticeClaimed = nt;
+        }
+    }
+    // what LP1 has no piece for keeps our look: names over partners, damage numbers, notices
+    Group(HgNames);
+    if (life && !g_sample) DrawNameplates(s, dt); else g_platesDrawn = 0, g_platesBehind = 0;
+    if (S.dmgNums && life && !g_sample) DrawDamageNumbers();
+    Group(HgRadio);
+    static float postsBottom;                  // last frame's post row: the messages go below it
+    if ((life || s.life <= 0.f) && !g_sample) {
+        float keepB = g_bossBottom; ULONGLONG keepT = g_bossTick;
+        if (postsBottom > 0.f) { g_bossBottom = postsBottom; g_bossTick = Now(); }
+        DrawToast();
+        g_bossBottom = keepB; g_bossTick = keepT;
+        DrawPostNotice((F.x0 + F.x1) * 0.5f, fmaxf(F.y0 + F.m + Px(40), postsBottom + Px(10)));
+    }
+    // RETICLE STYLE: a picked cross, dot or circle is our own one; LP1's reload arc stays under it
+    const bool sight = s.drawn[MTarget] && !scope && !(S.keep & (1u << MTarget)) && s.life > 0.f;
+    if (sight && S.reticleLp1 < 3) {
+        Group(HgReticle);
+        State r = s;
+        r.magShown = false;
+        const int normal = S.reticle;
+        S.reticle = S.reticleLp1;
+        DrawReticle(r, dt);
+        S.reticle = normal;
+    }
+    PieceClose();
+    GroupClose();
+    g_track.cur = -1;
+
+    float gs[HgCount];
+    for (int g = 0; g < HgCount; g++) gs[g] = HudGroupScale(g);
+    Lp1HudPlace place[LgCount];
+    Lp1HudDefaultPlaces(F.W, F.H, gs, S.scale, S.edge, place);
+    auto move = [&](int g, int piece, float mirror) { place[g].dx = mirror * S.pos[piece][0] * F.H / 1000.f; place[g].dy = S.pos[piece][1] * F.H / 1000.f; };
+    move(LgVitals, PcVitals, 1.f);             // the player's positions; life carries the gauge and the partner rows
+    move(LgRadar, PcCompass, 1.f);
+    move(LgRight, PcWeapon, 1.f);
+    move(LgLeft, PcWeapon, -1.f);              // the grenade panel mirrors the weapons
+
+    Lp1HudValues v;
+    v.sample = g_sample; v.calm = S.calm; v.colorBlind = S.colorBlind; v.contrast = S.contrast; v.ownSight = S.reticleLp1 == 4;
+    // HUD OPACITY thins everything drawn (HudFrame): at its default 95 % the plates are LP1's exact 50 %, at 100 % 75 %
+    v.plate = S.opacity >= 0.999f ? 1.5f : 1.f / 0.95f;
+    v.showVitals = life; v.showWeapons = weapon;
+    v.showReticle = sight;
+    v.scope = (s.drawn[MScope] || s.drawn[MScope2]) && !s.drawn[MTrainScope];   // the training scope stays LP2's own
+    v.showRadar = (life || camp) && !(S.keep & (1u << MRader));
+    v.showPrompts = S.prompts && s.drawn[MOther] && !(S.keep & (1u << MOther)) && !g_sample;
+    v.unit = s.ch; v.vs = s.vs;
+    v.life = s.life / s.lifeMax; v.energy = s.energy; v.energyState = s.energyState;
+
+    auto gun = [&](const Slot& sl) {
+        Lp1Gun g;
+        g.has = sl.has; g.id = sl.unit ? (const void*)sl.unit : (const void*)(size_t)(sl.icon + 1);
+        g.icon = sl.icon; g.cls = sl.unit ? sl.unit[0x1E] : 0;
+        if (sl.unit && *(const DWORD*)(sl.unit + 0x1C) == 0x04320002) g.icon = 17;   // plasma gun: LP2 goes by the loadout and may hand out the rifle's icon (Guns 2026-12-24)
+        g.count = sl.count; g.inf = sl.color == 6 || sl.count < 0; g.full = sl.color == 1;
+        g.noCount = sl.icon == 0x2C || g.cls == 0x0A;   // the T-ENG Supplier
+        strncpy_s(g.name, sl.name, _TRUNCATE);
+        return g;
+    };
+    v.right = gun(s.right[0]); v.left = gun(s.left[0]);
+    v.offerRight = gun(s.right[2]); v.offerLeft = gun(s.left[2]);
+    if (s.vs) {
+        const Slot* arms[2] = {&s.left[0], &s.right[0]};
+        Lp1Gun* out[2] = {&v.left, &v.right};
+        const char* const gaugeKey[2] = {"mc_Target.setMagazineValueVSL", "mc_Target.setMagazineValueVSR"};
+        const char* const colorKey[2] = {"mc_Target.setMagazineColorVSL", "mc_Target.setMagazineColorVSR"};
+        for (int i = 0; i < 2; i++) {
+            if (!arms[i]->unit) { out[i]->has = false; continue; }
+            bool inf = false;
+            ArmAmmo(arms[i]->unit, &out[i]->count, &inf);
+            out[i]->inf = inf || arms[i]->color == 6;
+            Lp1Arm& a = v.arm[i];
+            Tap g, c;
+            a.shown = true;
+            a.mag = TapGet(gaugeKey[i], &g) && g.n ? g.num[0] / 100.f : 1.f;
+            a.hot = TapGet(colorKey[i], &c) && c.n && (((int)c.num[0] >> 16) & 0xFF) > 200 && (((int)c.num[0] >> 8) & 0xFF) < 120;
+            a.empty = !out[i]->inf && out[i]->count == 0;
+        }
+    } else {
+        v.stowed = gun(s.right[1]); v.left2 = gun(s.left[1]);
+        Lp1Arm& a = v.arm[1];
+        a.shown = s.right[0].has && s.aim != 5 && (s.magShown || v.right.count == 0);
+        a.mag = s.magPct / 100.f;
+        a.reloading = !g_sample && feel::g_set.rcState != 0;
+        a.empty = v.right.has && !v.right.inf && v.right.count == 0;
+        if (a.empty) a.mag = 0.f;
+    }
+
+    v.aim = s.aim;
+    if (!feel::g_set.lockedReticle && s.sightX > 0 && s.sightY > 0 && s.sightX < F.W && s.sightY < F.H) {
+        v.aimX = (s.sightX - place[LgMiddle].ox) / place[LgMiddle].k;
+        v.aimY = (s.sightY - place[LgMiddle].oy) / place[LgMiddle].k;
+    }
+
+    // radar: bearings are camera yaw - world yaw, + = to your right
+    float cam = 0.f;
+    if (!g_sample && !CamYaw(&cam)) v.showRadar = false;
+    Tap t;
+    if (!g_sample && TapGet("mcRader.mc_NWSE.gotoAndStop", &t) && t.n) {   // as in DrawCompass
+        static float lastFrame = -1.f;
+        if (t.num[0] != lastFrame) { g_northYaw = fmodf(361.f - t.num[0] + 720.f, 360.f) * 3.14159265f / 180.f + cam; lastFrame = t.num[0]; }
+    }
+    v.north = cam - g_northYaw;
+    Lp1Mark marks[128];
+    int nm = 0;
+    auto mark = [&](float yaw, float dist, Lp1Mark::Kind k, float up) {
+        if (nm >= 128) return;
+        marks[nm].kind = k; marks[nm].right = dist * sinf(cam - yaw); marks[nm].ahead = dist * cosf(cam - yaw); marks[nm].up = up;
+        nm++;
+    };
+    if (v.showRadar) {
+        Post posts[16];
+        const bool campaign = GameModeCampaign();
+        for (int i = 0, n = ReadPosts(s, posts, 16); i < n; i++) {
+            mark(posts[i].yaw, posts[i].dist, Lp1Mark::Post, 0.f);
+            if (!g_sample) PostGlow(posts[i].unit, posts[i].group >= 0 && (campaign || posts[i].group == 1));   // notes a capture (DATA POST NOTICE), as DrawCompass does
+        }
+        Pip pips[64];
+        for (int i = 0, n = ScanEnemies(s, pips, 64); i < n; i++) mark(pips[i].yaw, pips[i].dist, Lp1Mark::Enemy, 0.f);
+    }
+    Partner ps[15];
+    Lp1Partner rows[15];
+    int np = life || camp ? ReadPartners(s, ps, 15) : 0;
+    for (int i = 0; i < np; i++) {
+        strncpy_s(rows[i].name, ps[i].name, _TRUNCATE);
+        rows[i].life = ps[i].lifeMax > 0.f ? ps[i].life / ps[i].lifeMax : 0.f;
+        rows[i].vs = ps[i].vs; rows[i].help = ps[i].help;
+        if (ps[i].hasPos) mark(ps[i].yaw, ps[i].dist, ps[i].help ? Lp1Mark::FriendHelp : ps[i].vs ? Lp1Mark::FriendVs : Lp1Mark::Friend, 0.f);
+    }
+    v.partners = rows; v.partnerCount = np;
+    v.marks = marks; v.markCount = nm;
+    Lp1HudValues::Hit hits[8];
+    int nh = 0;
+    if (S.damage && !g_sample)
+        for (auto& h : g_hits) {
+            if (!h.tick || Now() - h.tick > 1500) continue;
+            hits[nh].angle = cam - atan2f(h.pos[0] - s.pos[0], h.pos[2] - s.pos[2]);
+            hits[nh++].age = (Now() - h.tick) / 1000.f;
+        }
+    v.hits = hits; v.hitCount = nh;
+    float ty = 0.f, pa = 0.f;
+    if (v.showRadar && !g_sample && PostArrowUpdate(s.pos, S.postArrow, &ty, &pa)) { v.arrowAngle = cam - ty; v.arrowAlpha = pa; }
+
+    v.teamShown = s.teamShown; v.team = s.teamPct / 100.f; v.teamValue = s.team;
+    Lp1Post posts[16];
+    int npo = 0;
+    if (v.showPrompts && TapNum("mc_Data.visiblePostAll", 0, 0.f) >= 0.5f)
+        for (int i = 0; i < 16; i++) {
+            char k[48];
+            Tap q;
+            sprintf_s(k, "mc_Data.visiblePost#%d", i);
+            if (!TapGet(k, &q) || q.n < 2 || q.num[1] < 0.5f) continue;
+            sprintf_s(k, "mc_Data.setPostState#%d", i);
+            posts[npo].state = (int)TapNum(k, 1, 0.f);
+            sprintf_s(k, "mc_Data.setPostNo#%d", i);
+            posts[npo++].no = (int)TapNum(k, 1, (float)(i + 1));
+        }
+    v.posts = posts; v.postCount = npo;
+    Lp1Prompt prompts[3];
+    int npr = 0;
+    if (v.showPrompts && TapGet("mc_actText.visibleActTextAll", &t) && t.n && t.num[0] > 0.5f)
+        for (int i = 0; i < 3; i++) {
+            char k[48];
+            Tap q;
+            sprintf_s(k, "mc_actText.visibleActText#%d", i);
+            if (!TapGet(k, &q) || q.n < 2 || q.num[1] < 0.5f) continue;
+            sprintf_s(k, "mc_actText.setActText#%d", i);
+            if (!TapGet(k, &q)) continue;
+            PromptText p = ParsePrompt(q.str, q.str2);
+            if (p.label.empty() && p.key.empty()) continue;
+            strncpy_s(prompts[npr].key, p.key.c_str(), _TRUNCATE);
+            strncpy_s(prompts[npr].label, p.label.c_str(), _TRUNCATE);
+            prompts[npr].pad = p.pad; prompts[npr++].hold = p.hold;
+        }
+    v.prompts = prompts; v.promptCount = npr;
+    if (TapNum("mc_actEVENT.visibleActRepairGauge", 0, 0.f) > 0.5f) { v.mash = v.showPrompts; v.hold = TapNum("mc_actEVENT.setActRepairGauge", 0, 0.f) / 100.f; }
+    float radioTop = Lp1RadioTop() * F.H;       // a radio line stands where the prompts are: they go above it
+    if (CurFit().has[PcSubs]) radioTop = fminf(radioTop, CurFit().lo[PcSubs].y);
+    if (radioTop < F.H - 1.f) v.promptLift = fmaxf(0.f, 588.f - (radioTop - place[LgCentre].oy) / place[LgCentre].k);
+    v.enterNoTeng = (!strcmp(s.actKind, "cantride") || !strcmp(s.actKind, "ride")) && s.energy <= 0.f;   // LP2 then says "Unable to enter"
+
+    // boss gauges: the same picks as DrawBoss, all as LP1's bar
+    Lp1Boss bosses[6];
+    int nb = 0;
+    auto boss = [&](float cur, float max, const std::string& name, bool wide = false) {
+        if (nb < 6 && max > 0.f && cur > 0.f) {   // 0 = over; LP2's gauge flag also stays on when a boss stage is left by a warp
+             strncpy_s(bosses[nb].name, S.lp1BossName ? name.c_str() : "", _TRUNCATE); bosses[nb].wide = wide; bosses[nb++].life = cur / max; }
+    };
+    float cur = 0.f, max = 0.f;
+    if ((camp || life) && !g_sample) {
+        BYTE* b = CockpitBoss();
+        bool lp2Gauge = TapNum("mc_BOSS.visibleBossGauge", 0, 0.f) > 0.5f, lp1Stage = EnemyNamesLp1Context();
+        if (!lp1Stage) {
+            if (lp2Gauge && b && BossLife(b, &cur, &max)) boss(cur, max, BossName(b, nullptr));
+            else if (lp2Gauge) boss(TapNum("mc_BOSS.setBossGauge", 0, 100.f), 100.f, "TARGET");
+            if (TapNum("mc_LastBoss.visibleLastBossGauge", 0, 0.f) > 0.5f) boss(TapNum("mc_LastBoss.setLastBossGauge", 0, 100.f), 100.f, "TARGET", true);
+            if (TapNum("mc_SHIP.visibleShipGauge", 0, 0.f) > 0.5f) boss(TapNum("mc_SHIP.setShipGauge", 0, 100.f), 100.f, "SHIP");
+        }
+        void* units[3];
+        const char* names[3];
+        int n = Lp1MissionBosses(units, names, 3);
+        for (int i = 0; i < n; i++)
+            if (!(!lp1Stage && lp2Gauge && units[i] == b) && BossLife((BYTE*)units[i], &cur, &max) && cur > 0.f) boss(cur, max, BossName((BYTE*)units[i], names[i]));
+        g_bossBottom = 0.f;                    // LP1's bar is at the bottom: the toasts stay at the top
+    }
+    v.bosses = bosses; v.bossCount = nb;
+    Lp1HudBox box[LgCount];
+    Lp1HudDraw(F.dl, F.W, F.H, dt, v, place, box);
+    if (!g_sample) postsBottom = box[LgPosts].has ? box[LgPosts].hi.y : 0.f;
+    if (g_track.keep)                          // the preview's frame around the selected group
+        for (int i = 0; i < LgCount; i++) {
+            int g = place[i].group;
+            if (!box[i].has || g < 0 || g >= HgCount) continue;
+            if (!g_track.has[g]) { g_track.lo[g] = box[i].lo; g_track.hi[g] = box[i].hi; g_track.has[g] = true; continue; }
+            g_track.lo[g].x = fminf(g_track.lo[g].x, box[i].lo.x); g_track.lo[g].y = fminf(g_track.lo[g].y, box[i].lo.y);
+            g_track.hi[g].x = fmaxf(g_track.hi[g].x, box[i].hi.x); g_track.hi[g].y = fmaxf(g_track.hi[g].y, box[i].hi.y);
+        }
+    FitResolve();                              // the radio line's own piece
+    static const int of[3][2] = {{PcVitals, LgVitals}, {PcCompass, LgRadar}, {PcWeapon, LgRight}};   // for the layout screen
+    for (auto& o : of)
+        if (box[o[1]].has) HudPieceSetBox(o[0], g_sample, box[o[1]].lo, box[o[1]].hi);
 }
 
 }  // namespace ui
@@ -2455,6 +3157,10 @@ int UiHudPlates(int what) {
         case 8: return g_lp2BossSkipped && Now() - g_bossTick < 300;   // HudFeel: LP2's own gauge left out on an LP1 stage
         case 9: return (int)g_msg2Skipped;                              // HudFeel: uMessage2 draws skipped on LP1 stages
         case 10: return g_handPlasma;                                   // EnemyGuns 2026-12-24
+        case 11: return Now() - g_bossTick < 300 ? g_bossBars : 0;       // HudScale2: boss bars drawn last frame
+        case 12: return Now() - g_bossTick < 300 ? g_staleGauges : 0;    // HudScale2: stale 0 % gauges left out
+        case 13: return g_lp1LookTick && Now() - g_lp1LookTick < 300;     // HudScale2: LP1's classic look drawn in play
+        case 14: return Lp1HudReady();                                    // HudScale2: lpc\ui\hud1 there (LP1 CLASSIC can draw)
         default: return 0;
     }
 }

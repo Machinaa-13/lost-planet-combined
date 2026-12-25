@@ -1015,13 +1015,14 @@ void ConfirmPanel(ImDrawList* dl, float x, float y, float w, float a, const Inpu
 
 void Hints(ImDrawList* dl, const InputFrame& in, float a) {
     struct H { const char* k; const char* l; };
-    H kb[] = {{"ENTER", "Select"}, {"ESC", g_focus || g_confirm >= 0 ? "Back" : "Resume"}, {"ARROWS", "Move"}, {"CLICK", "Edit value"}};
-    H pd[] = {{"A", "Select"}, {"B", g_focus || g_confirm >= 0 ? "Back" : "Resume"}, {"D-PAD", "Move"}, {"", ""}};
+    H kb[] = {{"ENTER", "Select"}, {"ESC", g_focus || g_confirm >= 0 ? "Back" : "Resume"}, {"ARROWS", "Move"}, {"CLICK", "Edit value"}, {"F", "Hold: full-screen HUD"}};
+    H pd[] = {{"A", "Select"}, {"B", g_focus || g_confirm >= 0 ? "Back" : "Resume"}, {"D-PAD", "Move"}, {"Y", "Hold: full-screen HUD"}, {"", ""}};
     int nh = 3;
     // Menus 2026-11-28: value pages (SETTINGS, MODIFIERS): Left / Right change the highlighted value; a click edits a row
     // (then the wheel changes it); while editing, how to finish
     bool values = g_confirm < 0 && (g_sel == RSettings || g_sel == RModifiers);
     if (values) { kb[2].l = "Move / Change"; pd[2].l = "Move / Change"; nh = in.pad ? 3 : 4; }
+    if (values && g_sel == RSettings && SettingsPagesOnHud()) nh = in.pad ? 4 : 5;   // HudScale2: the full-screen preview
     if (ValueEditingNow()) {
         kb[0] = {"ENTER", "Done"}; kb[1] = {"ESC", "Done"}; kb[2] = {"WHEEL", "Change"}; kb[3] = {"< >", "Change"};
         pd[0] = {"A", "Done"}; pd[1] = {"B", "Done"}; pd[2] = {"D-PAD", "Change"};
@@ -1267,6 +1268,7 @@ void IngameFrame(ImDrawList* dl, float W, float H, float dt, const InputFrame& i
     if (!InAreaScene() && g_action == 0) { Close("left gameplay"); return; }
     if (ConstructModeActive()) { ConstructPauseFrame(dl, W, H, dt, in); return; }   // Forge9
     ComputeLay(W, H);
+    if (g_sel == RSettings && g_confirm < 0 && SettingsPagesPeek(in)) { HudPeekFrame(dl, W, H, dt, false, in); return; }   // HudScale2
     g_appear = Approach(g_appear, 1.f, 9.f, dt);
     float a = g_appear;
     unsigned nav = in.nav;
@@ -1406,10 +1408,13 @@ void IngameHintFrame(ImDrawList* dl, float W, float H, float dt) {
     { std::lock_guard<std::mutex> l(g_hintLock); h = g_hintCur; }
     float a = fminf(1.f, shown * 4.f) * fminf(1.f, g_hintT * 2.f);
     if (a <= 0.f) return;
-    float band = (W - H * 16.f / 9.f) * 0.5f, cw = H * 0.5f;
+    // HudScale2 2026-12-24: the card follows the HUD size (HudScale x Radio and messages): its width, padding and text
+    float k = HudGroupScale(HgRadio);
+    TextScaleScope textScale(k);
+    float band = (W - H * 16.f / 9.f) * 0.5f, cw = H * 0.5f * k;
     float x = band >= cw + H * 0.08f ? band - cw - H * 0.04f : H * 0.05f;  // 32:9: in the left band, near the middle
     x -= (1.f - fminf(1.f, shown * 5.f)) * H * 0.03f;
-    float y = H * 0.30f, pad = H * 0.02f, w = cw - pad * 2.f;
+    float y = H * 0.30f, pad = H * 0.02f * k, w = cw - pad * 2.f;
     bool kb = KeyboardGlyphs();
     // measure: header + title + up to 3 body lines + footer
     float th = FontSize(Font::Small) * 1.6f + FontSize(Font::Body) * 1.35f;
