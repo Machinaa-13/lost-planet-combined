@@ -444,7 +444,8 @@ def motion7(cv, el, tpl_motion1):
     X = _X()
     if not MOTION7:
         return None
-    if el.mk == 7 and (M7_KIND == "4" or (M7_KIND == "demo" and getattr(cv, "demo_sets", False))):   # Cine14 2026-12-24
+    if el.mk == 7 and not getattr(cv, "m7_plain", False) and (
+            M7_KIND == "4" or (M7_KIND == "demo" and getattr(cv, "demo_sets", False))):   # Cine14 2026-12-24
         return motion7_path(el)
     b, mo = el.b, el.motion
     m = bytearray(tpl_motion1)
