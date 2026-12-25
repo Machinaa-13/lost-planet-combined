@@ -246,7 +246,13 @@ void RunJob(const std::shared_ptr<Pending>& p, double now) {  // game thread, un
     }
     for (auto& [k, v] : a.extra.o) r[k] = v;
     g_changes.push_back(c);
-    if (g_changes.size() > 2000) g_changes.erase(g_changes.begin(), g_changes.begin() + 500);
+    if (g_changes.size() > 2000) {   // Guns 2026-12-24: say so, their undo is gone (a long scenario left [Rules] changed)
+        int n = 0;
+        for (int i = 0; i < 500; i++) n += g_changes[i].status == "applied" && g_changes[i].undo;
+        Log("door: more than 2000 changes: the oldest 500 (#%d..#%d) are forgotten, %d of them can no longer be undone",
+            g_changes[0].id, g_changes[499].id, n);
+        g_changes.erase(g_changes.begin(), g_changes.begin() + 500);
+    }
     LogRow(c);
     Log("door: #%d %s %s %s by %s: %s%s%s", c.id, c.kind.c_str(), c.target.c_str(),
         s == Step::Done ? (c.oldv + " -> " + c.newv).c_str() : "", c.agent.c_str(), c.status.c_str(),
@@ -503,7 +509,9 @@ Json Undo(int id, const std::string& agent, bool force) {
     EnterCriticalSection(&g_lock);
     Change* c = FindChange(id);
     std::string err;
-    if (!c) err = "no change #" + std::to_string(id) + " in this session";
+    if (!c && !g_changes.empty() && id > 0 && id < g_changes.front().id)
+        err = "change #" + std::to_string(id) + " is no longer remembered (the door keeps the last 2000)";
+    else if (!c) err = "no change #" + std::to_string(id) + " in this session";
     else if (c->status != "applied") err = "change #" + std::to_string(id) + " is " + c->status;
     else if (!c->undo) err = "change #" + std::to_string(id) + " (" + c->kind + ") can't be undone";
     else if (c->agent != agent && !force) {

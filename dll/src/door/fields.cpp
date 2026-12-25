@@ -1356,8 +1356,9 @@ bool IniWriteJob(const std::string& sk, const std::string& value, Job& job, std:
         std::wstring ini = g_gameDir + L"\\LPC.ini";
         wchar_t wv[1024];
         MultiByteToWideChar(CP_UTF8, 0, value.c_str(), -1, wv, 1024);
-        if (!WritePrivateProfileStringW(sec.c_str(), key.c_str(), wv, ini.c_str())) { *why = "LPC.ini not writable"; return Step::Failed; }
-        const char* how = IniApplyLive(sec, key, value);
+        const bool out = value == "(none)";   // Guns 2026-12-24: the log's word for a key that isn't there = take the key out
+        if (!WritePrivateProfileStringW(sec.c_str(), key.c_str(), out ? nullptr : wv, ini.c_str())) { *why = "LPC.ini not writable"; return Step::Failed; }
+        const char* how = IniApplyLive(sec, key, out ? "" : value, out);
         a.oldv = present ? old : "(none)";
         a.newv = value;
         a.extra["applies"] = how;
