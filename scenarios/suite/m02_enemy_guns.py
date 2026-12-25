@@ -49,6 +49,9 @@ def run(s):
     for name, a, want in (("VS rocket", 0x018934B0, (300, 70)), ("VS missile", 0x018936C0, (100, 70))):
         got = (s.read("@0x%X:f32" % a), s.read("@0x%X:f32" % (a + 0x48)))
         s.check("enemy %s: LP1's damage and start speed" % name, got == want, got=got, want=want)
+    s.check("enemy VS missiles: 105 ticks between shots (LP2's reload takes 135)", u16(s, 0x0187A308 + 0x36) == 105, got=u16(s, 0x0187A308 + 0x36))
+    laser = [s.read("@0x%X:f32" % (0x01898520 + 0x58 * i)) for i in range(9)]
+    s.check("VS laser: LP1's damage for you / online / enemies, uncharged, half and full", laser == [100, 90, 90, 120, 120, 90, 200, 180, 90], got=laser)
     mine = [u for u in guns if u["class"] == "uWp30" and s.read("@0x%X:u8" % (int(u["addr"], 16) + 0xCD0)) == 1]
     s.check("your own machine gun keeps its row", mine and row(s, mine[0])["area"] == 0 and row(s, mine[0])["walk"] == 20,
             got=[row(s, u) for u in mine[:1]])
@@ -86,6 +89,7 @@ def run(s):
 
     s.ok("mission", "guns", "enemy", "off")   # and LP2's own numbers come back
     s.sleep(0.5)
-    s.check("switched off: LP2's rows again", row(s, u)["interval"] == 5 and s.read("@0x018936C0:f32") == 100 and s.read("@0x01893708:f32") == 10,
+    s.check("switched off: LP2's rows again", row(s, u)["interval"] == 5 and s.read("@0x018936C0:f32") == 100 and s.read("@0x01893708:f32") == 10 and
+            u16(s, 0x0187A308 + 0x36) == 135,
             got=(row(s, u), s.read("@0x01893708:f32")))
     s.ok("mission", "guns", "enemy", "on")
