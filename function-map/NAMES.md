@@ -32,3 +32,5 @@ Add a field only when its offset **and** type are certain: reflected in `structu
 ## LP1
 
 LP1 (`LostPlanetDX10.exe`) names go in `lp1_names.csv` (same columns, LP1 addresses); `add_names.py` is LP2 only.
+
+`no_name_yet.csv` (2026-12-24): the 45 functions of LP2 and 3 of LP1 without a name that says anything: 33 have none, the other 15 show only class and table slot.

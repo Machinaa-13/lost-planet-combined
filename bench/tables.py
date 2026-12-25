@@ -3,7 +3,8 @@
 Reads the tables the team already keeps (function-map\\, ghidra-sync\\, rebuild\\); owns none of them.
   functions("LP2") -> {address: Func}      every game function: size, name, state, system, twin
 States, in order: unknown < class < named < rebuilt < checked
-  class    we know which class it belongs to (or it is routine code: getDTI, newInstance, destructors ...), not its job
+  class    we know which class it belongs to (or it is routine code: getDTI, newInstance, destructors ...), not its job;
+           also names that only say what the code does (confidence "does"). parts() splits this state for reports.
   named    a real name for what it does (read from the code; not all of them seen running)
   rebuilt  our own C++ exists (rebuild\\tracker.csv)
   checked  rebuilt AND proven: 0 mismatches in shadow mode in the real game, or CHECK says PASS (results.csv, same source file)
@@ -26,6 +27,7 @@ STATES = ["unknown", "class", "named", "rebuilt", "checked"]
 ROUTINE = re.compile(r"^(getDTI|newInstance|dtor|dtorBody|ctor|ctorInit|createProperty|loadResources|releaseResources)$")
 LIB_LABEL = {"havok": "Havok (physics)", "scaleform": "Scaleform (Flash menus)", "msvc": "Microsoft runtime",
              "dx_other": "DirectX and others", "vorbis": "Vorbis (sound files)", "xapobase": "XAudio2 effect base (Microsoft)",
+             "zlib": "zlib (compression)", "camellia": "Camellia (cipher)", "fragment": "Not functions (pieces Ghidra cut off)",
              "static_init": "Start-up initialisers", "library": "Libraries (not split up)"}
 
 Func = namedtuple("Func", "address size name state system twin")
@@ -53,6 +55,24 @@ def names(game, ref=None):
         return {int(r["address"], 16): (r["namespace"], r["name"])
                 for r in git_rows(ref, f"ghidra-sync/merged_{game.lower()}.csv") if r["kind"] == "function"}
     return {a: (n.namespace, n.name) for a, n in nm.merge(game, use_harvest=False)[0].items()}
+
+
+@functools.lru_cache(None)
+def does(game, ref=None):
+    """addresses whose name only says what the code does (confidence "does"): the purpose is not known, so they never count as named"""
+    if ref:
+        return {int(r["address"], 16) for r in git_rows(ref, f"ghidra-sync/merged_{game.lower()}.csv") if r["confidence"] == "does"}
+    return {a for a, n in nm.merge(game, use_harvest=False)[0].items() if n.confidence == "does"}
+
+
+def parts(game, ref=None):
+    """the count for reports: (label, functions) in four parts that add up to all game functions"""
+    fs, _ = functions(game, ref)
+    d, c = does(game, ref), [0, 0, 0, 0]
+    for a, f in fs.items():
+        n = f.name.split("::")[-1]
+        c[0 if STATES.index(f.state) >= 2 else 1 if ROUTINE.match(n) else 2 if a in d else 3] += 1
+    return list(zip(["has a purpose name", "routine code with a known role", "only what it does", "no name"], c))
 
 
 @functools.lru_cache(None)
@@ -106,6 +126,7 @@ def proven(row):
 def functions(game, ref=None):
     """-> ({address: Func} of game code, {library label: (count, bytes)})"""
     nms, out, lib = names(game, ref), {}, {}
+    simple = does(game, ref)
     sysof = class_system()
     if game == "LP2":
         fmap = {int(r["address"], 16): r for r in rows("function-map/function_map.csv")}
@@ -132,7 +153,7 @@ def functions(game, ref=None):
         q = nm.quality(name)
         if q == 0 and not ns:
             state = "unknown"
-        elif q == 2 and not ROUTINE.match(name):
+        elif q == 2 and not ROUTINE.match(name) and a not in simple:
             state = "named"
         else:
             state = "class"

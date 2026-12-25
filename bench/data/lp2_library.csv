@@ -1156,3 +1156,224 @@ address,library,how
 0x012f9d70,vorbis,read one by one (NamesR4)
 0x012f9e00,vorbis,read one by one (NamesR4)
 0x012fa0c0,vorbis,"lies in the library's stretch, references checked"
+0x004063d0,havok,lies among functions of the library
+0x004224a0,havok,lies among functions of the library
+0x00877530,havok,lies among functions of the library
+0x0115e6a0,scaleform,lies among functions of the library
+0x0115e8c0,scaleform,lies among functions of the library
+0x01163cc0,scaleform,lies among functions of the library
+0x01164790,scaleform,lies among functions of the library
+0x01169fc0,scaleform,lies among functions of the library
+0x011d4330,scaleform,lies among functions of the library
+0x011d6470,scaleform,lies among functions of the library
+0x011d6970,scaleform,lies among functions of the library
+0x011d90d0,scaleform,lies among functions of the library
+0x011d9380,scaleform,lies among functions of the library
+0x011da050,scaleform,lies among functions of the library
+0x011da2c0,scaleform,lies among functions of the library
+0x011fccb0,scaleform,lies among functions of the library
+0x011fd1d0,scaleform,lies among functions of the library
+0x011fdb90,scaleform,lies among functions of the library
+0x011fdc40,scaleform,lies among functions of the library
+0x011fe110,scaleform,lies among functions of the library
+0x011fe1f0,scaleform,lies among functions of the library
+0x011fe2d0,scaleform,lies among functions of the library
+0x011fe610,scaleform,lies among functions of the library
+0x011fe720,scaleform,lies among functions of the library
+0x011feb30,scaleform,lies among functions of the library
+0x011fed30,scaleform,lies among functions of the library
+0x011ff630,scaleform,lies among functions of the library
+0x011fff10,scaleform,lies among functions of the library
+0x012021e0,scaleform,lies among functions of the library
+0x01202490,scaleform,lies among functions of the library
+0x01202510,scaleform,lies among functions of the library
+0x01202590,scaleform,lies among functions of the library
+0x01202610,scaleform,lies among functions of the library
+0x01202690,scaleform,lies among functions of the library
+0x01202700,scaleform,lies among functions of the library
+0x01202770,scaleform,lies among functions of the library
+0x01202a70,scaleform,lies among functions of the library
+0x01202ee0,scaleform,lies among functions of the library
+0x01203020,scaleform,lies among functions of the library
+0x012030a0,scaleform,lies among functions of the library
+0x01203120,scaleform,lies among functions of the library
+0x012031a0,scaleform,lies among functions of the library
+0x01203220,scaleform,lies among functions of the library
+0x01203290,scaleform,lies among functions of the library
+0x01203300,scaleform,lies among functions of the library
+0x012034f0,scaleform,lies among functions of the library
+0x01203620,scaleform,lies among functions of the library
+0x012039a0,scaleform,lies among functions of the library
+0x01203a00,scaleform,lies among functions of the library
+0x01203f80,scaleform,lies among functions of the library
+0x012058e0,scaleform,lies among functions of the library
+0x01206bb0,scaleform,lies among functions of the library
+0x00401040,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00401050,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00403a80,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00403ae0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00403b20,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00403b30,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00403b80,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00405f80,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00405fb0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00406060,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00406140,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00406310,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x004063a0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x004063f0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00406460,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x004064a0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x004065e0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x004066c0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x004066f0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00406750,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00416490,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00416550,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x004165b0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x004166d0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00416760,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00416a00,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00416a30,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00416ab0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00416b20,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00416b50,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00416b80,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00416be0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00416c30,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00416c60,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00416cc0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x004221d0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00422280,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00422340,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x004223a0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00422400,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x004224b0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00422540,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00422800,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00422830,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x004228d0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00422900,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00422970,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00422c20,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00422c70,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00422cd0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00422d00,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00422d60,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00422d90,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00422df0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00422e50,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00422e90,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00422ed0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00422f20,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00422f80,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00422fc0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00423020,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00423080,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x004230e0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00423120,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00423180,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x004231d0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x0077a530,scaleform,"small inline Scaleform function (array, ref count, destructor)"
+0x0077a630,scaleform,"small inline Scaleform function (array, ref count, destructor)"
+0x0077a770,scaleform,"small inline Scaleform function (array, ref count, destructor)"
+0x0077a7c0,scaleform,"small inline Scaleform function (array, ref count, destructor)"
+0x0077a7e0,scaleform,"small inline Scaleform function (array, ref count, destructor)"
+0x0077a800,scaleform,"small inline Scaleform function (array, ref count, destructor)"
+0x0077a880,scaleform,"small inline Scaleform function (array, ref count, destructor)"
+0x007808c0,scaleform,"small inline Scaleform function (array, ref count, destructor)"
+0x007808e0,scaleform,"small inline Scaleform function (array, ref count, destructor)"
+0x00781820,scaleform,"small inline Scaleform function (array, ref count, destructor)"
+0x00788c80,scaleform,"small inline Scaleform function (array, ref count, destructor)"
+0x00788cf0,scaleform,"small inline Scaleform function (array, ref count, destructor)"
+0x00788d70,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x00788dc0,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x00788e50,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x00788e70,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078a2e0,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078a330,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078a500,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078a530,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078a580,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078a950,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078aa10,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078aa80,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078ab10,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078ac70,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078ad10,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078adf0,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078afd0,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078b340,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078b740,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078bcd0,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078bcf0,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078bfd0,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078bff0,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078c000,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078c490,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078c4f0,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078c570,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078c640,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078c860,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078c8f0,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078caf0,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078cbd0,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078d0e0,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078d1b0,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078d410,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078d4b0,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078d6a0,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078d890,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078dc90,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078dd40,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078ddc0,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x0078de20,zlib,"deflate / inflate code, called by the compress and decompress streams"
+0x00809f90,havok,"small inline Havok function, called from the library"
+0x0080cf10,havok,"small inline Havok function, called from the library"
+0x0080cf30,havok,"small inline Havok function, called from the library"
+0x008772b0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00877320,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00877360,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x008773f0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00877490,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x008774f0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00877540,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00877570,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x008775a0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x008775d0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00877610,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00877660,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00877690,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x008776d0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00877740,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x008779f0,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00877a40,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00877b10,msvc,std::vector / std::list / std::string / _bstr_t template code
+0x00fd4ff0,msvc,std::stable_sort template code
+0x00fd5a50,msvc,std::stable_sort template code
+0x00fd5a90,msvc,std::stable_sort template code
+0x00fd5b20,msvc,std::stable_sort template code
+0x00fd6730,msvc,std::stable_sort template code
+0x00fd6810,msvc,std::stable_sort template code
+0x00fd6980,msvc,std::stable_sort template code
+0x00fd6a50,msvc,std::stable_sort template code
+0x00fd6bc0,msvc,std::stable_sort template code
+0x00fdf930,msvc,std::stable_sort template code
+0x00fe1ef0,msvc,std::stable_sort template code
+0x00fe1f80,msvc,std::stable_sort template code
+0x00fe1fd0,msvc,std::stable_sort template code
+0x00fe2820,msvc,std::stable_sort template code
+0x00fe2890,msvc,std::stable_sort template code
+0x00fe28e0,msvc,std::stable_sort template code
+0x00fe32e0,msvc,std::stable_sort template code
+0x00fe3340,msvc,std::stable_sort template code
+0x00fe34c0,msvc,std::stable_sort template code
+0x00fe3520,msvc,std::stable_sort template code
+0x00fe3750,msvc,std::stable_sort template code
+0x01187a50,scaleform,"small inline Scaleform function (array, ref count, destructor)"
+0x00455f70,camellia,"standard Camellia cipher with a 256-bit key, used by the PAT server code"
+0x00457450,camellia,"standard Camellia cipher with a 256-bit key, used by the PAT server code"
+0x004581b0,camellia,"standard Camellia cipher with a 256-bit key, used by the PAT server code"
+0x00403a40,msvc,"C++ standard library exception, destructor (naming wave 11)"
+0x004067b0,msvc,"C++ standard library exception, copy constructor (naming wave 11)"
+0x00809f70,havok,"Havok base object, deleting destructor (naming wave 11)"
