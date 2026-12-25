@@ -6,6 +6,9 @@
 
   --since <sha>          data steps of everything that landed after <sha> (default: the record's last install)
   --no-build / --no-dll / --no-data / --no-relink / --no-smoke     leave that part out
+  --staged [--wait MIN]  (Turbo3 2026-12-24) the converters run beside the game (merge\\staged.py: a linked clone, the train's
+                         write sandbox); DLL and finished files go in at the end, in seconds, once the game is closed.
+                         A step that can't run that way: the whole data part falls back to the old way, and says so
   --steps REGEX / --skip-steps REGEX                               only / not the data steps whose command matches
   --scenarios TAGS       the smoke also runs these scenario tags (default: the 5 level stops only)
   --target LP2<x>        TEST mode: everything into that (claimed) copy instead of game\\LP2 (data written train-style:
@@ -48,6 +51,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "gamecopy"))
 import mergelib as ml  # noqa: E402
 import pool  # noqa: E402
+import staged  # noqa: E402
 import train  # noqa: E402
 import xlive_step  # noqa: E402
 
@@ -220,7 +224,12 @@ def order_steps(steps):
         for s in steps:
             out.append(s)
         idx = max(i for i, s in enumerate(out) if base(s.script) == "lp1_demo_fx") + 1
-        for b in builds:
+        for k, b in enumerate(builds):
+            # Turbo3 2026-12-24: these run back to back, so one whose demos a later one builds again anyway is left out
+            # (the later one reads nothing of its output and writes all of it again: train 20261224-174800, 60 s)
+            mine, plain = b.args[1:], lambda x: x.args[1:] and not any(y.startswith("-") for y in x.args)
+            if plain(b) and any(plain(x) and set(mine) <= set(x.args[1:]) for x in builds[k + 1:]):
+                continue
             again = Step(b.key, "auto", None, b.seq, "lp1_demo_fx.py's order: build -> fx -> build (writes the effect "
                                                      "records)")
             again.src = list(b.src)
@@ -504,7 +513,9 @@ def run(a):
                                                         "" if target == "LP2" else "  (TEST target)"))
     if not a.dry_run:
         train.notes_snapshot.auto(say)   # Doors1 2026-12-24: notes is in no repo
-    if running.get(target):
+    if running.get(target) and a.staged and not a.dry_run:
+        say("NOTE: game\\%s runs: building and converting beside it; the swap waits until it is closed" % target)
+    elif running.get(target):
         say("REFUSED: game\\%s runs (pid %s)%s. Nothing done." % (
             target, running[target], ": Chris is playing" if target == "LP2" else ""))
         if not a.dry_run:
@@ -588,25 +599,64 @@ def run(a):
     if a.dry_run:
         say("(dry run: nothing done)")
         return 0
-    if running.get(target):
+    if running.get(target) and not a.staged:
         return 2
     if not take_lock():
         say("REFUSED: another install.py runs (%s)" % LOCK)
         return 2
     guard = target == "LP2"
     try:
+        if staged.put_back(target, say):     # before the guard looks: a killed swap's files are nobody's accident
+            I.summary.append("an earlier install had stopped inside its swap: put back first")
         if guard and lpc_changed(I, rec):
             guard = False
             return 2
         return _do(I, a, main, rec, steps, done_before, sc, smoke_why, left_out)
     finally:
-        if guard:
+        if guard and not getattr(I, "untouched", False):
             lpc_reference(I)
         try:
             os.remove(LOCK)
         except OSError:
             pass
         I.finish()
+
+
+def data_checkout_ready(I, a, main):
+    """The data checkout at main. False (said why) when it has tracked edits."""
+    if a.keep_data_checkout:
+        I.say("  (--keep-data-checkout: converters run from %s as it is, at %s)" % (
+            a.data_checkout, ml.head_commit(a.data_checkout)[:7]))
+        return True
+    dirty = [l for l in ml.git(a.data_checkout, "status", "--porcelain", "--untracked-files=no").splitlines()
+             if l.strip()]
+    if dirty and not a.force:
+        I.say("REFUSED: tracked edits in %s (%s)" % (a.data_checkout, ", ".join(dirty[:5])))
+        return False
+    ml.git(a.data_checkout, "checkout", "-q", "--detach", main)
+    return True
+
+
+def stage_data(I, a, main, steps, done_before):
+    """--staged: the steps into the clone (staged.py). Returns {before, new, changed, gone, expect} or None (not
+    possible: the old way, nothing in the target touched)."""
+    say, target = I.say, a.target
+    say("\n==== data: %d step(s) from %s into game\\%s (game\\%s stays as it is until they are done)" % (
+        len(steps), a.data_checkout, staged.STAGE, target))
+    t0 = time.time()
+    try:
+        expect = staged.clone(staged.lpc(target), staged.lpc(staged.STAGE), os.path.join(I.out, "clone-extras"))
+        say("  clone: %d file(s) in %.0f s" % (len(expect), time.time() - t0))
+        staged.run_steps(I, steps, a.data_checkout, target, done_before, say, I.stop_check)
+    except staged.NotStaged as e:
+        say("  NOT STAGED: %s. The old way instead, straight into game\\%s" % (e, target))
+        I.summary.append("data: not staged (%s)" % str(e)[:200])
+        for s in steps:
+            s.rc = s.seconds = s.log = None
+        return None
+    new, changed, gone = staged.compare(staged.lpc(target), staged.lpc(staged.STAGE), expect)
+    say("  ready after %.0f s: %d new, %d changed, %d gone file(s)" % (time.time() - t0, len(new), len(changed), len(gone)))
+    return {"new": new, "changed": changed, "gone": gone, "expect": expect, "before": os.path.join(I.out, "before")}
 
 
 def lpc_changed(I, rec):
@@ -646,6 +696,7 @@ def _do(I, a, main, rec, steps, done_before, sc, smoke_why, left_out=()):
     say = I.say
     target = a.target
     res = {"id": I.id, "main": main, "target": target, "started": now()}
+    I.untouched = bool(a.staged)     # nothing in the target written yet: its guard reference stays the old one
     # 2
     if not a.no_build:
         I.stop_check("the build")
@@ -657,6 +708,23 @@ def _do(I, a, main, rec, steps, done_before, sc, smoke_why, left_out=()):
             say("build FAILED: nothing installed")
             I.failed = True
             return summary(I, res, 1)
+    st = None
+    if a.staged and steps:
+        if not data_checkout_ready(I, a, main):
+            return summary(I, res, 2)
+        st = stage_data(I, a, main, steps, done_before)
+    if a.staged and not staged.wait_closed(target, pool.running, say, I.stop_check, a.wait):
+        say("REFUSED: game\\%s still runs after %d min: nothing installed" % (target, a.wait))
+        return summary(I, res, 2)
+    if st:
+        d = staged.moved(target, st["new"] + st["changed"] + st["gone"], st["expect"], lambda s: None)
+        if d:
+            say("REFUSED: %d file(s) of game\\%s changed while the steps ran, not by the game: %s. Nothing installed" % (
+                len(d), target, ", ".join(d[:6])))
+            I.failed = True
+            return summary(I, res, 2)
+    I.untouched = False
+    t_block = time.time()
     if not a.no_dll:
         I.stop_check("the DLL install")
         if pool.running().get(target):
@@ -698,23 +766,42 @@ def _do(I, a, main, rec, steps, done_before, sc, smoke_why, left_out=()):
                 I.failed = True
     # 4
     if steps:
-        say("\n==== data: %d step(s) from %s" % (len(steps), a.data_checkout))
-        if a.keep_data_checkout:
-            say("  (--keep-data-checkout: converters run from %s as it is, at %s)" % (
-                a.data_checkout, ml.head_commit(a.data_checkout)[:7]))
-        else:
-            dirty = [l for l in ml.git(a.data_checkout, "status", "--porcelain", "--untracked-files=no").splitlines()
-                     if l.strip()]
-            if dirty and not a.force:
-                say("REFUSED: tracked edits in %s (%s)" % (a.data_checkout, ", ".join(dirty[:5])))
+        if st is None:
+            say("\n==== data: %d step(s) from %s" % (len(steps), a.data_checkout))
+            if not data_checkout_ready(I, a, main):
                 return summary(I, res, 2)
-            ml.git(a.data_checkout, "checkout", "-q", "--detach", main)
         ip = rec.get("in_progress") if (rec.get("in_progress") or {}).get("main") == main else None
         ip = ip or {"main": main, "started": now(), "done": [], "failed": []}
         rec["in_progress"] = ip
         save_record(target, rec)
         fails = []
-        for i, s in enumerate(steps):
+        if st is not None:
+            if pool.running().get(target):
+                say("REFUSED: game\\%s started meanwhile: its data stays as it was" % target)
+                return summary(I, res, 2)
+            say("\n==== swap into game\\%s" % target)
+            try:
+                dt = staged.swap(target, st["new"], st["changed"], st["gone"], st["before"], say, st["expect"])
+            except OSError as e:
+                I.untouched = True      # the guard compares with the old reference next time
+                say("  FAILED: %s. The data is as it was%s" % (e, "" if a.no_dll else ", but the DLL is the new one"))
+                I.summary.append("data: NOT installed, the swap failed (%s); run install.py again" % str(e)[:200])
+                I.failed = True
+                return summary(I, res, 1)
+            say("  %d file(s) in %.1f s; the old ones are in %s" % (
+                len(st["new"]) + len(st["changed"]) + len(st["gone"]), dt, st["before"]))
+            I.summary.append("staged: %d new, %d changed, %d gone; game\\%s was busy for %.0f s" % (
+                len(st["new"]), len(st["changed"]), len(st["gone"]), target, time.time() - t_block))
+            for s in steps:
+                if s.key in done_before:
+                    continue
+                if s.rc == 0:
+                    ip["done"].append(s.key)
+                else:
+                    fails.append({"cmd": s.key, "rc": s.rc, "main": main, "log": s.log})
+                    ip["failed"] = fails
+            save_record(target, rec)
+        for i, s in enumerate(steps if st is None else ()):
             if s.key in done_before:
                 say("  %2d. done before: %s" % (i + 1, s.key))
                 continue
@@ -805,6 +892,10 @@ def _args(argv=None):
     ap.add_argument("--xlive", action="store_true", help="also build + install our xlive.dll when it changed "
                     "(merge\\xlive_step.py; off by default: the lead turns it on)")
     ap.add_argument("--no-data", action="store_true")
+    ap.add_argument("--staged", action="store_true", help="convert into game\\%s first and only swap the finished files "
+                    "in at the end (merge\\staged.py); Chris can play until then" % staged.STAGE)
+    ap.add_argument("--wait", type=int, default=240, metavar="MIN", help="--staged: wait this long for a running game to "
+                    "close before the swap (default 240)")
     ap.add_argument("--no-relink", action="store_true")
     ap.add_argument("--no-smoke", action="store_true")
     ap.add_argument("--steps", metavar="REGEX", help="only the data steps whose command matches")

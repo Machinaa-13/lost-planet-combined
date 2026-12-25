@@ -26,6 +26,7 @@ import shutil
 import subprocess
 import sys
 import time
+import warnings
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mergelib as ml  # noqa: E402
@@ -36,6 +37,7 @@ SHARED_INPUTS = os.path.join(ml.ROOT, "shared-inputs")
 # gitignored files of the main checkout a clean checkout also gets (smoke.SCEN_DIRS + team.ps1's Copy-Ignored sets)
 IGNORED_SETS = ("scenarios", "door", "lp1ref", "gamecopy", "lp1-port", "structure", "motion", "third_party",
                 "function-map/calls.csv", "function-map/vtables_raw.csv", "function-map/dti_vtables.csv")
+BAKE_CACHE = os.path.join(ml.ROOT, "bake-cache")     # lp1-port\bakecache.py: results found by content, no step output
 BOX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stepbox.py")
 TIMEOUT = 1800
 
@@ -149,9 +151,12 @@ def install_running():
         return False
 
 
-def run_boxed(stage, script, args, copy, log, report):
+def run_boxed(stage, script, args, copy, log, report, data_out=None, protect=None, snapshot=True):
     """A --manual step in the sandbox, its --out the smoke copy. Returns a dict: rc, style, outputs (paths relative
-    to the copy's nativePC\\lpc), rep (stepbox's report), text, seconds, lp2_changed."""
+    to the copy's nativePC\\lpc), rep (stepbox's report), text, seconds, lp2_changed.
+    data_out (merge\\staged.py): a --data step, --out = that folder, as the train's own --data line. protect: one more
+    copy nothing may be written into. snapshot False: no look at game\\LP2 before and after (1.5 s; staged.py compares
+    once at the end)."""
     path = os.path.join(stage, script.replace("/", os.sep))
     res = {"rc": None, "style": None, "outputs": [], "rep": {}, "text": "", "seconds": 0.0, "lp2_changed": []}
     if not os.path.exists(path):
@@ -159,7 +164,7 @@ def run_boxed(stage, script, args, copy, log, report):
         return res
     style = out_style(path)
     res["style"] = style
-    if style is None:
+    if style is None and not data_out:
         res.update(rc=None, text="the converter has no --out (it can only write into game\\LP2): not run by the "
                                  "train; the HARD RULE wants an --out (lead 2026-11-26)")
         return res
@@ -168,9 +173,10 @@ def run_boxed(stage, script, args, copy, log, report):
         return res
     gdir = os.path.join(ml.GAME, copy)
     lpc = os.path.join(gdir, "nativePC", "lpc")
-    out_arg = lpc if style == "folder" else copy
+    out_arg = data_out or (lpc if style == "folder" else copy)
     cmd = [sys.executable, BOX, "--report", report, "--write-root", lpc, "--write-root", stage,
-           "--protect", os.path.join(ml.GAME, "LP2"),
+           "--protect", os.path.join(ml.GAME, "LP2"), "--protect", os.path.join(ml.GAME, protect or "LP2"),
+           "--write-root", BAKE_CACHE, "--read-ok", BAKE_CACHE] + (["--write-root", data_out] if data_out else []) + [
            "--read-ok", ml.GAME, "--read-ok", os.path.join(ml.ROOT, "source-files"),
            "--read-ok", os.path.join(ml.ROOT, "tools"), "--read-ok", SHARED_INPUTS]
     try:
@@ -179,7 +185,7 @@ def run_boxed(stage, script, args, copy, log, report):
     except Exception:  # noqa: BLE001
         pass
     cmd += ["--", path] + list(args) + ["--out", out_arg]
-    before = lp2_snapshot()
+    before = lp2_snapshot() if snapshot else None
     inst0 = install_running()
     t = time.time()
     try:
@@ -189,8 +195,8 @@ def run_boxed(stage, script, args, copy, log, report):
     except subprocess.TimeoutExpired:
         rc, text = -1, "timed out after %d s" % TIMEOUT
     res["seconds"] = round(time.time() - t, 1)
-    after = lp2_snapshot()
-    if not (inst0 or install_running()):
+    after = lp2_snapshot() if snapshot else None
+    if snapshot and not (inst0 or install_running()):
         res["lp2_changed"] = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))[:20]
     with open(log, "w", encoding="utf-8") as f:
         f.write(" ".join('"%s"' % c if " " in c else c for c in cmd) + "\n\n" + text)
@@ -317,3 +323,74 @@ def queue_check(branch_tip, cmd, kind):
             out.append(("NOTE", "argument %s is no file of your branch: if it's an input, a clean checkout won't have "
                                 "it (non-git inputs: shared-inputs\\)" % x))
     return out
+
+
+# ---------------------------------------------------------------- keep the data after a drop (Turbo3 2026-12-24)
+# folders no converter takes anything from (checked again below for the steps in question)
+NOT_DATA = ("dll/", "scenarios/", "merge/", "gamecopy/")
+
+
+def names_folder(checkout, script):
+    """A folder of NOT_DATA that script, or a module of its own folder it imports (transitively), names in a string, or None.
+    An unreadable script counts as naming one."""
+    import ast
+    todo, seen = [script.replace("\\", "/")], set()
+    while todo:
+        f = todo.pop()
+        if f in seen:
+            continue
+        seen.add(f)
+        try:
+            with open(os.path.join(checkout, f.replace("/", os.sep)), encoding="utf-8", errors="replace") as h, \
+                    warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                tree = ast.parse(h.read())
+        except (OSError, SyntaxError, ValueError) as e:
+            return "%s (%s)" % (f, type(e).__name__)
+        docs = {id(n.body[0].value) for n in ast.walk(tree) if isinstance(n, (ast.Module, ast.FunctionDef, ast.ClassDef))
+                and n.body and isinstance(n.body[0], ast.Expr)}
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs:
+                if n.value.lower().strip("\\/") in [d.strip("/") for d in NOT_DATA]:
+                    return "%s names %s" % (f, n.value)
+            mods = [a.name for a in n.names] if isinstance(n, ast.Import) else \
+                [n.module or ""] + [a.name for a in n.names] if isinstance(n, ast.ImportFrom) else []
+            for m in mods:
+                g = os.path.dirname(f) + "/" + m.split(".")[0] + ".py"
+                if g not in seen and os.path.exists(os.path.join(checkout, g.replace("/", os.sep))):
+                    todo.append(g)
+    return None
+
+
+def data_differs(prev, plan_now, changed, reports, checkout):
+    """Why the data of an earlier round can't stand for this one (None = it can). prev: that round's [(kind, command)];
+    plan_now: this one's; changed: files that differ between the two trees; reports: stepbox reports of prev's steps."""
+    if prev != plan_now:
+        return "other steps"
+    other = [f for f in changed if not f.replace("\\", "/").startswith(NOT_DATA)]
+    if other:
+        return "%s changed" % ", ".join(other[:3])
+    st = os.path.normcase(checkout) + os.sep
+    for r in reports:
+        for k in ("read", "missing"):
+            for p in r.get(k) or []:
+                n = os.path.normcase(p)
+                if n.startswith(st) and n[len(st):].replace("\\", "/").startswith(NOT_DATA):
+                    return "a step looks at %s" % n[len(st):]
+    for script in sorted({c.split(" ")[0] for _, c in plan_now}):
+        why = names_folder(checkout, script)
+        if why:
+            return why
+    return None
+
+
+def sha(path):
+    import hashlib
+    h = hashlib.sha256()
+    try:
+        with open(path, "rb") as f:
+            for b in iter(lambda: f.read(1 << 20), b""):
+                h.update(b)
+    except OSError:
+        return None
+    return h.hexdigest()
