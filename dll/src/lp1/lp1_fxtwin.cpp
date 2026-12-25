@@ -138,6 +138,7 @@ bool g_rulesRead = false, g_resLoaded = false;
 int g_on = 1;
 int g_earlyOn = 1;   // [LP1Test] FxTwinEarly (Hive10, KeepEarly below)
 int g_offSteps = 1;   // [LP1Test] FxOffscreenSteps (below)
+int g_ropeWidth = 170;   // [LP1Test] RopeWidth, percent (WidenRope)
 float g_footRange = 2500.f;   // [LP1Test] FxFootRange (Fx4, below; 0 = LP2's)
 int g_parentFix = 1;   // [LP1Test] FxParentFix (Fx5: SpawnOn writes the whole mParentNo)
 int g_footLP1 = 1;   // [LP1Test] FxFootLP1 (Fx5: LP1's foot rule, hk236)
@@ -152,6 +153,8 @@ void ReadIni() {
     g_on = GetPrivateProfileIntW(L"LP1Test", L"FxTwin", 1, ini.c_str());
     g_earlyOn = GetPrivateProfileIntW(L"LP1Test", L"FxTwinEarly", 1, ini.c_str());
     g_offSteps = GetPrivateProfileIntW(L"LP1Test", L"FxOffscreenSteps", 1, ini.c_str());
+    g_ropeWidth = GetPrivateProfileIntW(L"LP1Test", L"RopeWidth", 170, ini.c_str());
+    if (g_ropeWidth < 10 || g_ropeWidth > 1000) g_ropeWidth = 170;
     wchar_t mb[32] = {};
     GetPrivateProfileStringW(L"LP1Test", L"FxOffscreenStepsMask", L"0x800", mb, 32, ini.c_str());
     g_offMask = (int)wcstol(mb, nullptr, 0) & 0x4800;
@@ -726,6 +729,23 @@ void __fastcall hkShellHitScene(u8* self, void* edx, float* pos, float* nrm, uns
     t_scene = saved;
 }
 
+// The grapple's rope on LP1 stages (Pirate2 2026-12-24). LP1 has it in uWp00's own model (wp00.mod mesh groups 1 / 10, a
+// 3-sided tube 2.0 x 2.3 cm along 16 joints); LP2 as effect 0x40 of the gun (uWp00::playAnchorEffect 0x00C88890, model
+// efm7017), which it draws 1.0-1.5 cm thick, on LP2's own maps too. The effect unit's mScale x / y is the thickness alone (z =
+// along the rope): [LP1Test] RopeWidth=170 percent (100 = LP2's). LP2 maps are not touched (g_stage empty).
+// 170 lies between two measurements against LP1 (from 1 m 125, from the shaft's floor 210; LP1's camera distance estimated).
+volatile LONG g_ropes = 0;
+void WidenRope(u8* made) {   // MtArray of the effect units the request made: +4 count, +0x10 data
+    DWORD n = 0;
+    u8 *list = nullptr, *fx = nullptr;
+    if (g_ropeWidth == 100 || !Plausible(made) || !Rd(made + 4, &n) || !Rd(made + 0x10, &list) || n > 16 || !Plausible(list)) return;
+    for (DWORD i = 0; i < n; i++) {
+        if (!Rd(list + 4 * i, &fx) || !Plausible(fx)) continue;
+        for (int k = 0; k < 2; k++) Wr(fx + 0x50 + 4 * k, g_ropeWidth / 100.f);
+        InterlockedIncrement(&g_ropes);
+    }
+}
+
 void __fastcall hkReq(void* mgr, void* edx, u8* owner, u8* prov, unsigned idx, int sub, float* info, int flag) {
     if (prov && (idx & 0xFFFF) != 0xFFFF && KeepEarly(mgr, owner, prov, idx, sub, info, flag)) return;
     if (KeptBeforeLoad(mgr, owner, prov, idx, sub, info, flag)) return;   // Break6: a kept rule's request before OnLoad
@@ -761,7 +781,10 @@ void __fastcall hkReq(void* mgr, void* edx, u8* owner, u8* prov, unsigned idx, i
         s.last = door::Now();
         ReleaseSRWLockExclusive(&g_lock);
     }
-    if (!done) oReq(mgr, edx, owner, prov, idx, sub, info, flag);
+    if (!done) {
+        oReq(mgr, edx, owner, prov, idx, sub, info, flag);
+        if ((idx & 0xFFFF) == 0x40 && cls && !strcmp(cls, "uWp00")) WidenRope((u8*)(uintptr_t)(unsigned)flag);
+    }
 }
 
 // ---- Akrid foot plants. LP1: a motion's foot event -> 0x00715A80 -> effect id from the class's vfunc_225 (uAkrid
@@ -1489,6 +1512,7 @@ Json FxTwinCommand(const std::vector<std::string>& args, const std::string& agen
     j["early_kept"] = (double)g_earlyKept; j["early_made"] = (double)g_earlyDone;
     j["enabled"] = g_on; j["stage"] = Json(g_stage); j["requests"] = (double)g_reqs; j["twinned"] = (double)g_twinned;
     j["dropped"] = (double)g_dropped; j["off_thread"] = (double)g_offThread;
+    j["rope_width"] = (double)g_ropeWidth; j["ropes_widened"] = (double)g_ropes;
     j["scene_hits"] = (double)g_sceneHits; j["scene_no_normal"] = (double)g_sceneNoNormal;
     { Json ls = Json::Array(); for (float v : g_lastScene) ls.push(Json((double)v)); j["scene_last"] = ls; }
     j["queued"] = (double)g_queued; j["queue_lost"] = (double)g_queueLost; j["children"] = (double)g_children.size(); j["replaced"] = (double)g_replaced; j["orphans_ended"] = (double)g_orphans;
