@@ -203,6 +203,7 @@ float g_tpPos[3], g_tpAngle;
 bool g_keepPos = true;     // [LP1Test] StageJumpKeepPos
 bool g_startNet = true;    // [LP1Test] StageStartNet
 bool g_tpKeep;                   // Mods1: this teleport is a stage change that keeps your place
+bool g_tpLoad;                   // Mods1: this teleport follows a stage load (change, Retry, restart): far partners come along
 bool g_tpHasAngle;
 bool g_dead;
 bool t_hostZone;   // CoopSync 2026-12-23: a co-op guest runs one of the host's zones / takes its groups (game thread only)
@@ -1138,6 +1139,7 @@ void OnStageLoaded(const std::string& stage, unsigned exits, double now) {
         memcpy(g_tpPos, g_jump.pos, 12);
         g_tpAngle = g_jump.angle;
         g_tpKeep = g_jump.keep;
+        g_tpLoad = true;
         g_partnerAt = g_jump.nearAt;
         g_tpHasAngle = true;
         g_teleportAt = now + 0.5;
@@ -1385,6 +1387,7 @@ void Lp1MissionFrame() {
                     memcpy(g_tpPos, g_cp.pos, 12);
                     g_tpAngle = g_cp.angle;
                     g_tpHasAngle = true;
+                    g_tpKeep = g_tpLoad = false;
                     g_teleportAt = now + g_respawnDelay;   // lead 2026-11-02: was 2 s at LP2's respawn point
                     g_settleTries = 0;
                     Event("respawned (LP2) at %.0f %.0f %.0f: moving you to checkpoint %s in %.2f s", p[0], p[1], p[2], g_cp.from.c_str(), g_respawnDelay);
@@ -1396,7 +1399,8 @@ void Lp1MissionFrame() {
         g_teleportAt = 0;
         ArrivalNet(g_tpPos, &g_tpAngle);   // Mods1 2026-12-24
         if (Teleport(g_tpPos, g_tpHasAngle, g_tpAngle)) {
-            if (g_tpKeep) { g_camBehind = 3; GatherPartnersTo(g_tpPos, g_tpAngle); }
+            if (g_tpKeep) g_camBehind = 3;
+            if (g_tpLoad) GatherPartnersTo(g_tpPos, g_tpAngle);
             Event("teleported to %.0f %.0f %.0f", g_tpPos[0], g_tpPos[1], g_tpPos[2]);
             MePos(me, p);
             g_settleAt = now + 1.5;
@@ -1405,7 +1409,7 @@ void Lp1MissionFrame() {
     }
     if (g_settleAt && now >= g_settleAt) {   // LP2's respawn drop can carry you off a ledge: put you back (twice at most)
         g_settleAt = 0;
-        if (g_tpKeep) { GatherPartnersTo(p, g_tpAngle); g_tpKeep = false; }   // the ones that came later
+        if (g_tpLoad) GatherPartnersTo(p, g_tpAngle);   // the ones that came later
         float dx = p[0] - g_tpPos[0], dy = p[1] - g_tpPos[1], dz = p[2] - g_tpPos[2];
         // lead 2026-11-06 (Chris: "it teleports me back 3 times when I try to walk"): only a fall counts. Walking or
         // sprinting away (8-9 m in 1.5 s) used to look like a failed teleport and pulled him back twice.
