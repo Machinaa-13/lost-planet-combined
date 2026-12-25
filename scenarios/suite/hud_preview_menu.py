@@ -14,10 +14,11 @@ from hud_preview import _diff as _diffbox
 
 
 def _diff(a, b):
-    """pixels under the help panel, where the preview sits (bottom right; the menu video plays elsewhere)"""
+    """pixels of the preview itself (bottom right, under the help panel). HudScale2 12-24: only its inside: the title video
+    shows through the help panel and beside the preview (K1 run: 46,236 px of video between two equal previews)"""
     from PIL import ImageChops
     w, h = a.size
-    box = (w // 2, int(h * 0.64), w, h)
+    box = (int(w * 0.645), int(h * 0.67), int(w * 0.93), int(h * 0.955))
     d = ImageChops.difference(a.crop(box), b.crop(box)).convert("L").point(lambda v: 255 if v > 24 else 0)
     return sum(1 for v in d.getdata() if v)
 
