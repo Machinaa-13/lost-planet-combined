@@ -2639,6 +2639,8 @@ State SampleState() {
 
 // The preview (settings page, layout screen): the same drawing as in play with SampleState, at the screen's own size
 // (W x H, so 16:9 / 32:9 / Center / Edge come out as in play), shrunk into a..b. hl = a group to frame (-1 none).
+void Lp1Body(const State& s, float dt);
+ULONGLONG g_lp1LookTick;   // HudScale2 2026-12-24: the LP1 look last drew in play (door hud.lp1Look)
 void HudPreview(ImDrawList* dl, ImVec2 a, ImVec2 b, float W, float H, float dt, int hl) {
     if (W < 16.f || H < 16.f || b.x - a.x < 8.f || b.y - a.y < 8.f) return;
     if (S.style == 2) {   // HudScale2: LP2 CLASSIC is LP2's own Flash HUD: we can't draw it here, one line says so
@@ -2683,7 +2685,8 @@ void HudPreview(ImDrawList* dl, ImVec2 a, ImVec2 b, float W, float H, float dt, 
     Group(HgRadio, true, PcSubs);
     DrawSubtitles(0.f);
     State s = SampleState();
-    DrawBody(s, 0.f);
+    // HudScale2 2026-12-24: LP1 CLASSIC previews LP1's look (with lpc\ui\hud1 missing ours draws, as in play)
+    if (S.style == 1 && Lp1HudReady()) Lp1Body(s, 0.f); else DrawBody(s, 0.f);
     SetTextScale(1.f);
     SetHudText(false);
     g_previewText = 1.f;
@@ -2717,7 +2720,6 @@ void HudPreview(ImDrawList* dl, ImVec2 a, ImVec2 b, float W, float H, float dt, 
 }
 
 bool Lp1HudWanted();
-void Lp1Body(const State& s, float dt);
 void HudFrame(ImDrawList* dl, float W, float H, float dt) {
     if (!HudWantsFrame()) return;
     F.dl = dl;
@@ -2815,7 +2817,7 @@ void HudFrame(ImDrawList* dl, float W, float H, float dt) {
         fprintf(g_tapLog, "%llu PROJ you (1 m up) -> %d %.0f,%.0f  act %d %s\n", Now(), ok, px, py, s.hasAct, s.actKind);
     }
     g_lp1Solid[0] = g_lp1Solid[1] = 0;
-    if (Lp1HudWanted()) Lp1Body(s, dt); else DrawBody(s, dt);   // HudArt 2026-12-24: LP1's classic look (end of this file)
+    if (Lp1HudWanted()) { Lp1Body(s, dt); g_lp1LookTick = Now(); } else DrawBody(s, dt);   // HudArt 2026-12-24: LP1's classic look (end of this file); HudScale2: + door hud.lp1Look
 }
 
 float HudGroupScale(int g) { return S.scale * (g >= 0 && g < HgCount ? S.size[g] : 1.f); }   // HudScale2 2026-12-24
@@ -3152,6 +3154,8 @@ int UiHudPlates(int what) {
         case 10: return g_handPlasma;                                   // EnemyGuns 2026-12-24
         case 11: return Now() - g_bossTick < 300 ? g_bossBars : 0;       // HudScale2: boss bars drawn last frame
         case 12: return Now() - g_bossTick < 300 ? g_staleGauges : 0;    // HudScale2: stale 0 % gauges left out
+        case 13: return g_lp1LookTick && Now() - g_lp1LookTick < 300;     // HudScale2: LP1's classic look drawn in play
+        case 14: return Lp1HudReady();                                    // HudScale2: lpc\ui\hud1 there (LP1 CLASSIC can draw)
         default: return 0;
     }
 }

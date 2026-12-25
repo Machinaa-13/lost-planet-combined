@@ -168,6 +168,8 @@ bool GetHudLp1Msg2(double* v) { *v = UiHudPlates(9); return true; }   // HudFeel
 bool GetHudHandPlasma(double* v) { *v = UiHudPlates(10); return true; }   // EnemyGuns 2026-12-24
 bool GetHudBossBars(double* v) { *v = UiHudPlates(11); return true; }   // HudScale2 2026-12-24
 bool GetHudStaleGauges(double* v) { *v = UiHudPlates(12); return true; }
+bool GetHudLp1Look(double* v) { *v = UiHudPlates(13); return true; }    // HudScale2 2026-12-24
+bool GetHudLp1Ready(double* v) { *v = UiHudPlates(14); return true; }   // HudScale2 2026-12-24
 bool GetHudPostArrow(double* v) { *v = UiPostArrow(0); return true; }   // PostArrow 2026-12-23
 bool GetHudPostArrowLast(double* v) { *v = UiPostArrow(1); return true; }
 bool GetHudPostArrowNext(double* v) { *v = UiPostArrow(2); return true; }
@@ -697,6 +699,8 @@ const Field kFields[] = {
     {"hud.plates", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: our partner nameplates drawn last frame (new HUD)", GetHudPlates, NoSet},
     {"hud.bossBars", nullptr, 0, T::Fn, 0, 0, false, "ui", "HudScale2: boss / target / ship bars our HUD drew last frame (LP2-style bars; LP1 look: hud.lp1Boss)", GetHudBossBars, NoSet},
     {"hud.staleGauges", nullptr, 0, T::Fn, 0, 0, false, "ui", "HudScale2: LP2 gauges left on at 0 % (value older than 2.5 s) that our HUD left out last frame", GetHudStaleGauges, NoSet},
+    {"hud.lp1Look", nullptr, 0, T::Fn, 0, 0, false, "ui", "HudScale2: HUD STYLE LP1 CLASSIC really drew LP1's look in play (last 300 ms)", GetHudLp1Look, NoSet},
+    {"hud.lp1Ready", nullptr, 0, T::Fn, 0, 0, false, "ui", "HudScale2: lpc\\ui\\hud1 is there (LP1 CLASSIC can draw; 0 = ours draws instead)", GetHudLp1Ready, NoSet},
     {"hud.platesBehind", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: of those, behind a wall (LP2 sight ray from the camera)", GetHudPlatesBehind, NoSet},
     {"hud.lp2TagsSkipped", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: LP2 name tag calls (0x008B27F0, per player per frame) skipped for ours", GetHudLp2TagsSkipped, NoSet},
     {"hud.lp2TagsShown", nullptr, 0, T::Fn, 0, 0, false, "ui", "Nameplates 2026-11-28: LP2 name tag calls passed to LP2 (new HUD off)", GetHudLp2TagsShown, NoSet},

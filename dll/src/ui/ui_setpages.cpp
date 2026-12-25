@@ -4,6 +4,7 @@
 // settings; keybinds should have their own page in the settings."
 #include "ui_setpages.h"
 #include "ui_keys.h"
+#include "ui_hud_lp1.h"  // HudScale2 2026-12-24: LP1 CLASSIC: files there, its sizes
 #include "ui_volume.h"  // Volume 2026-11-07: the AUDIO page's volume rows
 #include "../feel/feel.h"
 #include "../dev/construct.h"   // Forge8: Construct's auto-save row
@@ -236,7 +237,7 @@ int HudRowGroup(const char* label) {
 const char* HudRowOff(const char* label) {
     int st = HudStyle();
     if (st == 2) return "LP2 CLASSIC: LP2's own HUD; this row is for COMBINED and LP1 CLASSIC.";
-    if (st == 1 && label && (!strcmp(label, "ALWAYS SHOW") || !strcmp(label, "FADED OPACITY"))) return "LP1's HUD doesn't fade.";
+    if (st == 1 && label && (!strcmp(label, "ALWAYS SHOW") || !strcmp(label, "FADED OPACITY")) && Lp1HudReady()) return "LP1's HUD doesn't fade.";
     return nullptr;
 }
 // a size row whose size can't be reached (the part would meet another one): say so, so nobody moves a slider for nothing
@@ -250,7 +251,7 @@ void HudRowLimitNote(const char* label, SetRowView* v) {
     char b[128] = "";
     for (int q = 0; q < HgCount; q++) {
         if (!scale && q != g) continue;
-        float want = HudGroupScale(q), got = HudSizeReached(q);
+        float want = HudGroupScale(q), got = HudStyle() == 1 && Lp1HudReady() ? Lp1HudSizeReached(q) : HudSizeReached(q);
         if (got <= 0.f || got >= want - 0.005f) continue;
         if (scale) { sprintf_s(b, "Size limit reached for some parts: they would meet another part."); break; }
         sprintf_s(b, "Size limit reached: shows at %d%% here (it would meet another part).", (int)floorf(got / fmaxf(0.01f, HudGroupScale(q) / HudGroupSize(q)) * 100.f + 0.5f));
@@ -480,6 +481,8 @@ void View(int p, int i, SetRowView* v) {
     v->arrows = r.step && !v->grey;
     if (p == PCamera && i == 2 && !MenuBlurHooked() && feel::g_set.blurOff)
         v->note = "Off takes effect the next time the game starts (it started with blur on).";
+    if (p == PHud && i == 0 && HudStyle() == 1 && !Lp1HudReady())   // HudScale2: LP1 CLASSIC needs LP1's HUD pictures
+        { v->note = "LP1's HUD files are missing (lpc\\ui\\hud1): our HUD is drawn instead. The shell sets them up from your LP1 copy."; v->warn = true; }
     if (p == PHud && i > 0) {   // HudScale2 2026-12-24: rows the chosen HUD STYLE doesn't use, and sizes it can't reach
         const char* off = HudRowOff(r.label);
         if (off) { v->grey = true; v->arrows = false; v->note = off; }

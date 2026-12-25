@@ -3,8 +3,8 @@ HUD, COMBINED / LP1 CLASSIC / LP2 CLASSIC ([UI] HudStyle, NewHud written along),
 Checks:
   1. the row cycles Combined -> LP1 -> LP2 -> Combined through the menu (keys.step) and writes HudStyle + NewHud
   2. in LP2 CLASSIC the other rows are greyed: a step on ALWAYS SHOW changes nothing
-  3. live in play (paused frame, no menu): LP2 CLASSIC changes the picture (LP2's Flash HUD instead of ours), back to
-     COMBINED gives our picture again
+  3. live in play (paused frame, no menu): LP2 CLASSIC changes the picture (LP2's Flash HUD instead of ours), LP1 CLASSIC
+     really draws LP1's look (door hud.lp1Look) and a picture unlike both, back to COMBINED gives our picture again
 Pictures: work\\scratch\\hudscale\\style\\*.png (HUDS2_OUT = another folder)."""
 import os
 import shutil
@@ -78,7 +78,9 @@ def run(s):
     s.ini("UI.HudStyle", "LP2")
     lp2 = take("play_lp2")
     s.ini("UI.HudStyle", "LP1")
-    take("play_lp1")
+    lp1 = take("play_lp1")
+    ready = s.read("hud.lp1Ready", 0)
+    look = s.read("hud.lp1Look", 0)
     s.ini("UI.HudStyle", "Combined")
     again = take("play_combined_again")
     w, h = comb.size
@@ -87,3 +89,8 @@ def run(s):
     s.number("lp2_vs_combined_px", n1, " px")
     s.check("LP2 CLASSIC live: the picture changes (LP2's HUD instead of ours)", n1 > 2000, px=n1)
     s.check("back to COMBINED live: our picture again", n0 < 300, px=n0)
+    n2, n3 = _diff(comb, lp1, full), _diff(lp2, lp1, full)
+    s.number("lp1_vs_combined_px", n2, " px")
+    s.check("LP1 CLASSIC live: lpc\\ui\\hud1 is there and LP1's look really draws (hud.lp1Look)", ready == 1 and look == 1,
+            ready=ready, look=look)
+    s.check("LP1 CLASSIC live: a picture unlike ours and unlike LP2's", n2 > 2000 and n3 > 2000, vs_combined=n2, vs_lp2=n3)
