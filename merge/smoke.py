@@ -68,6 +68,23 @@ def copy_pids(copy):
     return pids
 
 
+KILLED = {}         # copy -> pid of our own game we ended there last (Turbo3 2026-12-24)
+GONE_WAIT_S = 20.0
+
+
+def wait_gone(copy, pid, limit=None):
+    """Until our own ended game is really gone: the process has exited AND is out of the process list, which the next start's
+    "already runs" check reads. On a full PC that took more than 3 s after taskkill (train 20261224-145113: LP2q's retry was
+    refused because of its own game). Seconds waited, or None when it is still there after limit."""
+    limit = GONE_WAIT_S if limit is None else limit
+    t = time.time()
+    while alive(pid) or pid in copy_pids(copy):
+        if time.time() - t >= limit:
+            return None
+        time.sleep(0.5)
+    return time.time() - t
+
+
 def alive(pid):
     h = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
     if not h:
@@ -455,6 +472,11 @@ class Smoke:
         if not os.path.exists(os.path.join(self.gdir, "LP2DX11.exe")):
             return "refused: game\\%s not found" % self.copy
         pids = copy_pids(self.copy)
+        if pids and not self.warm and pids == [KILLED.get(self.copy)]:   # our own last game, not gone yet: wait for it
+            left = wait_gone(self.copy, pids[0])
+            self.say("our own last game (pid %d) was still there: %s" % (pids[0], "still not gone after %.0f s" % GONE_WAIT_S
+                                                                         if left is None else "gone %.1f s later" % left))
+            pids = copy_pids(self.copy)
         if pids and not self.warm:
             return "refused: game\\%s\\LP2DX11.exe already runs (pid %s)" % (self.copy, pids)
         if pids and self.warm:   # Turbo 2026-11-29: only a game warm.py started (its recorded pid) is reused
@@ -1043,8 +1065,11 @@ class Smoke:
                 break
         if how is None:
             subprocess.run(["taskkill", "/PID", str(self.pid), "/F"], capture_output=True)
-            time.sleep(2)
-            how = "WM_CLOSE / SC_CLOSE ignored for 2 s (LP2 has no clean quit from outside at HEAD): taskkill /F"
+            KILLED[self.copy] = self.pid
+            gone = wait_gone(self.copy, self.pid)
+            how = "WM_CLOSE / SC_CLOSE ignored for 2 s (LP2 has no clean quit from outside at HEAD): taskkill /F, %s" % (
+                "STILL THERE after %.0f s" % GONE_WAIT_S if gone is None else "gone after %.1f s" % gone)
+            time.sleep(1)
         if self.watch:
             self.watch.stop = True
         return how
