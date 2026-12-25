@@ -1,0 +1,120 @@
+r"""Mods1 2026-12-24 (dll\\src\\lp1\\mission.cpp JumpKeepPlace, ArrivalNet): LP1's real stage changes, on foot through the
+exit zones, no warp in between. LP1's jumps with SUCCESS AREA JUMP SET 0 leave you where you are; we used the stored
+position, 0 0 0 in 29 of them: s121 -> s124 dropped you into the void and Retry brought you back there. Checks after
+every change: floor under your feet, the checkpoint is where you stand, the view as before (keep) ; Retry after
+s121 -> s124; the same change in a Vital Suit; the net: a checkpoint at 0 0 0 or over nothing brings you to a real one;
+the table: no jump of any LP1 stage can end at 0 0 0."""
+NAME = "LP1 stage changes: you arrive on the floor, in every stage of Missions 1 and 2"
+NEEDS = None
+TAGS = ("lp1", "mission", "stagejump", "mods1")
+XFAIL = None
+
+import glob
+import json
+import math
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import _mods1 as M  # noqa: E402
+
+# stage, a spot in its exit zone, the next stage, stays where you are
+CHAIN = (("104", (-278, -10560, -28458), "111", False),
+         ("102", (5171, -17121, -765), "105", True), ("105", (5284, -14250, -10912), "106", True),
+         ("106", (6120, -13920, 27385), "121", None), ("121", (-17546, -12250, 77802), "124", True),
+         ("124", (-16391, -10866, 93427), "123", False))
+
+
+def view(s):
+    a, t = s.read("camera.pos"), s.read("camera.target")
+    return math.degrees(math.atan2(t[0] - a[0], t[2] - a[2]))
+
+
+def off(a, b):
+    return abs((a - b + 180) % 360 - 180)
+
+
+def stands(s, what):
+    s.sleep(3)
+    m = s.ok("mission", "status")
+    p = s.pos()
+    s.check(what + ": floor under your feet", 0 <= m["floor"] < 80, floor=m["floor"], pos=p)
+    return m, p
+
+
+def change(s, stage, at, to, keep):
+    v0 = view(s)
+    q = s.event_seq()
+    s.teleport(*at, settle=0)
+    p0 = s.pos()
+    a = s.wait_event("lp1_log", since=q, timeout=60, text="stage s%s loaded*" % to)
+    s.check("s%s -> s%s by its exit zone" % (stage, to), a.get("ok"))
+    if not a.get("ok"):
+        raise RuntimeError("no stage change")
+    m, p = stands(s, "s%s -> s%s" % (stage, to))
+    v = view(s) if keep else 0
+    if keep:
+        s.check("you stand where you were", math.dist(p, p0) < 300, before=p0, after=p)
+        s.check("you look where you looked", off(v, v0) < 12, before=round(v0), after=round(v))
+    s.check("the net had nothing to do", m["net_saves"] == s.net0, saves=m["net_saves"])
+    return m, p
+
+
+def retry(s, what):
+    s.call("cheat", "god", "off")
+    s.ok("mission", "die")
+    s.wait("ui.lp1continue", "==", 2, timeout=30)
+    s.ok("write", "ui.lp1continue", 1)
+    r = s.wait("ui.lp1continue", "==", 0, timeout=60)
+    s.call("cheat", "god", "on")
+    s.check(what + ": Retry", r.get("ok"))
+    return stands(s, what + ", after Retry")
+
+
+def table(s):
+    n, bad = 0, []
+    for f in sorted(glob.glob(os.path.join(os.path.dirname(os.path.dirname(HERE)), "..", "game", s.copy, "nativePC", "lpc", "s*", "mission.json"))):
+        with open(f, encoding="utf8") as h:
+            d = json.load(h)
+        if not any(d.get("start") or []):
+            bad.append(d["stage"] + " start")
+        for z in d["hit"]:
+            j = z.get("jump")
+            if j:
+                n += 1
+                if "set" not in j or (j["set"] and not any(j["pos"])):
+                    bad.append("%s h%d -> %s" % (d["stage"], z["index"], j["stage"]))
+    s.check("no stage change of any LP1 stage can end at 0 0 0", n > 50 and not bad, changes=n, bad=bad)
+
+
+def run(s):
+    table(s)
+    M.setup(s, god=True)
+    s.cleanups.append(lambda: s.warp("dev"))
+    s.net0 = 0
+    cur = None
+    for stage, at, to, keep in CHAIN:
+        if stage != cur:
+            s.warp("lp1 " + stage)
+            M.setup(s, god=True)
+            s.net0 = s.ok("mission", "status")["net_saves"]
+        m, p = change(s, stage, at, to, keep)
+        if stage == "121":
+            _, p1 = retry(s, "s124 right after the change")
+            s.check("Retry is where you came in", math.dist(p1, p) < 400, first=p, retry=p1)
+            for bad in ((0, 0, 0), (0, -9000, 0)):
+                s.ok("mission", "badcp", *[str(v) for v in bad])
+                m, p2 = retry(s, "a checkpoint saved at %d %d %d" % bad)
+                s.check("the net moved you", m["net_saves"] > s.net0, saves=m["net_saves"], pos=p2)
+                s.net0 = m["net_saves"]
+        cur = to
+    # the same change in a Vital Suit
+    s.warp("lp1 121")
+    M.setup(s, god=True)
+    x, y, z = CHAIN[4][1]
+    s.teleport(x, y, z - 900, settle=2)
+    M.ride(s, "uVs05")
+    change(s, "121 in a Vital Suit", (x, y + 50, z), "124", True)
+    me = [u["class"] for u in s.units("--raw") if u.get("you")]
+    s.check("still in the Vital Suit", me == ["uVs05"], you=me)

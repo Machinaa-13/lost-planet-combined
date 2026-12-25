@@ -167,6 +167,15 @@ Json MissionCommand(const std::vector<std::string>& args, const std::string& age
             a.watchSeconds = 0;
             return Step::Done;
         };
+    } else if (sub == "badcp") {   // Mods1 2026-12-24 (test): the checkpoint is at a place you would fall from
+        float x = (float)atof(arg(2).c_str()), y = (float)atof(arg(3).c_str()), z = (float)atof(arg(4).c_str());
+        j.area = "level";
+        j.apply = [x, y, z](Applied& a, std::string* why) -> Step {
+            if (!Lp1MissionBadCheckpoint(x, y, z)) { *why = "no checkpoint yet"; return Step::Failed; }
+            a.oldv = "-"; a.newv = "checkpoint moved";
+            a.watchSeconds = 0;
+            return Step::Done;
+        };
     } else if (sub == "die") {
         j.area = "player";
         j.apply = [](Applied& a, std::string* why) -> Step {
