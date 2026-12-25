@@ -58,10 +58,11 @@ STAGES = {
 # run and not failing it, but red outside this range (= worse than on 2026-12-24). Cause fixed: take the entry out, the normal limit holds.
 OPEN = {
     ("s102", "start"): (48, 72, "M2-LK1: shaded side too light, cause not found (65..70)"),
-    ("s102", "s3"): (165, 199, "M2-LK2: LP1 probably on filter frame 60 there, ours stays on 0; ours swings (170..194), not explained"),
+    ("s102", "s3"): (165, 199, "M2-LK2: LP1 probably on filter frame 60 there, ours stays on 0; ours swings (170..194): on some runs a shadow lies over the snow up to a straight edge, not explained"),
     ("s121", "start"): (21, 37, "M2-LK3: stage 5-9 too dark, cause not found (22)"),
     ("s121", "s18"): (26, 41, "M2-LK3 (28)"),
     ("s121", "s20"): (28, 44, "M2-LK3 (29)"),
+    ("s124", "s14"): (165, 210, "LP1's picture has a gun turret over a quarter of it, ours not (the enemy groups are removed here): not a fair pair; drifting snow (190..206)"),
     ("s124", "s7"): (130, 170, "M2-LK4: snow too light, perhaps LP1's base-map scale our converter drops (163..168)"),
 }
 
