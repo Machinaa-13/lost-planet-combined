@@ -58,6 +58,7 @@ std::wstring Ini() { return g_gameDir + L"\\LPC.ini"; }
 bool IniOn(const wchar_t* k, int def = 1) { return GetPrivateProfileIntW(L"LP1Test", k, def, Ini().c_str()) != 0; }
 
 bool g_rumble = true, g_shake = true, g_camReset = true, g_cond = true, g_prompts = true;
+bool g_shakeTime = true;   // [LP1Test] Lp1ShakeTime
 int g_camAgain;   // mission frames until the second camera-behind (event op 0x1E)
 
 // ---------------------------------------------------------------- LP2 calls
@@ -310,10 +311,22 @@ const Lp1StageHook kHook = {"s223 extra (Script3)", nullptr, OnLoad, OnFrame, nu
 
 }  // namespace
 
+// Turbo3 2026-12-24: how long a shake or rumble lasts. LP1 and LP2 both count the "frames" of a request by time, not by
+// drawn frames, but in their own unit: LP1's is 1/60 s (sPlanetMain +0x38 / +0x68), LP2's 1/30 s (sMain mFps 29.97).
+// Passed on as they were, LP1's shakes lasted twice as long (s223's quake 9.3 s instead of 4.7), at any frame rate.
+static unsigned Lp2Frames(unsigned lp1Frames) {
+    if (!g_shakeTime || !lp1Frames) return lp1Frames;
+    unsigned n = (unsigned)(lp1Frames * (29.97f / 60.f) + 0.5f);
+    return n ? n : 1;
+}
+
+bool Lp1ShakeTimeOn() { return g_shakeTime; }
+void Lp1ShakeTimeSet(bool on) { g_shakeTime = on; }
 // ================================================================ API
 void Lp1S223ExtraInstall() {
     g_rumble = IniOn(L"EventRumble");
     g_shake = IniOn(L"EventShake");
+    g_shakeTime = IniOn(L"Lp1ShakeTime");
     g_camReset = IniOn(L"EventCamReset");
     g_cond = IniOn(L"NpcConditions");
     g_prompts = IniOn(L"Lp1Prompts");
@@ -327,14 +340,14 @@ bool Lp1ExtraVibration(unsigned level, unsigned startValue, unsigned endValue, u
     if (!g_rumble) return false;
     void* m = nullptr;
     if (!Rd((void*)kVibMgr, &m) || !m) return false;
-    return SafePad(m, (u8)level, (unsigned short)startValue, (unsigned short)endValue, (unsigned short)frames, (u8)prio);
+    return SafePad(m, (u8)level, (unsigned short)startValue, (unsigned short)endValue, (unsigned short)Lp2Frames(frames), (u8)prio);
 }
 
 bool Lp1ExtraShake(const float amp[3], unsigned frames, float decay, unsigned prio) {
     if (!g_shake) return false;
     void* m = nullptr;
     if (!Rd((void*)kVibMgr, &m) || !m) return false;
-    return SafeCam(m, amp, (short)frames, decay, (u8)prio);
+    return SafeCam(m, amp, (short)Lp2Frames(frames), decay, (u8)prio);
 }
 
 bool Lp1ExtraCameraBehind() {
