@@ -62,6 +62,60 @@ def look_at_party(s, back=650.0, up=180.0):
     return len(ps)
 
 
+def in_view(s):
+    """partners by the game's own camera and the plates' own rule (ui_hud.cpp DrawNameplates: the point 1.9 m above the
+    feet, Project, within 200 m of you): [(state, x, y)], x / y = -1 .. 1 across the picture. "in" and "out" are clear
+    cases; "edge" (a plate stays up to 100 px past the side) may have a plate or not"""
+    cam, party = s.call("read", "camera"), s.call("read", "party").get("party", [])
+    p, t = cam["pos"], cam["target"]
+    f = [t[i] - p[i] for i in range(3)]
+    k = math.sqrt(sum(v * v for v in f)) or 1.0
+    f = [v / k for v in f]
+    k = math.hypot(f[0], f[2]) or 1.0
+    r = [-f[2] / k, 0.0, f[0] / k]
+    u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]]
+    th = math.tan(math.radians(cam["fov"]) / 2)
+    you = next((m["pos"] for m in party if m.get("you")), p)
+    out = []
+    for m in party:
+        if m.get("you"):
+            continue
+        d = [m["pos"][0] - p[0], m["pos"][1] + 190 - p[1], m["pos"][2] - p[2]]
+        z = sum(a * b for a, b in zip(d, f))
+        far = math.dist(m["pos"], you) / 100.0
+        if z < 10:
+            out.append(("out" if z < -50 else "edge", None, None))
+            continue
+        x = sum(a * b for a, b in zip(d, r)) / (z * th * cam["aspect"])
+        y = sum(a * b for a, b in zip(d, u)) / (z * th)
+        state = "in" if abs(x) < 0.97 and abs(y) < 0.97 and far < 180 else \
+                "out" if abs(x) > 1.35 or abs(y) > 1.05 or far > 205 else "edge"
+        out.append((state, round(x, 2), round(y, 2)))
+    return out
+
+
+def frames_on(s, n=3, secs=20.0):
+    """wait until n more frames were drawn: on a full PC one frame took 8 s, and hud.plates is the last drawn frame's"""
+    f0, t0 = s.read("time.frames", 0) or 0, time.time()
+    while time.time() - t0 < secs:
+        if (s.read("time.frames", 0) or 0) - f0 >= n:
+            return True
+        s.sleep(0.05)
+    return False
+
+
+def count_plates(s):
+    """hud.plates against the partners in view. They run, so the plates are read between two looks, with frames drawn
+    in between: only who is clearly in (or out of) the picture both times counts. -> dict(ok, plates, seen, out,
+    partners, where)"""
+    a, drawn = in_view(s), frames_on(s)
+    plates, b = s.read("hud.plates", -1), in_view(s)
+    n = min(len(a), len(b))
+    seen = sum(a[i][0] == b[i][0] == "in" for i in range(n))
+    gone = sum(a[i][0] == b[i][0] == "out" for i in range(n))
+    return dict(ok=drawn and len(a) == len(b) and seen <= plates <= n - gone, plates=plates, seen=seen, out=gone, partners=n, where=b)
+
+
 def run(s):
     s.ini("Rules.Lp1Partners", "On")
     newhud = str(s.read("ini:UI.NewHud", "0")).strip() in ("1", "1.0")
@@ -122,11 +176,22 @@ def run(s):
     s.sleep(3.0)
     if newhud:
         s.ok("freecam", "on")
-        n = look_at_party(s)
-        s.sleep(1.0)
-        plates = s.read("hud.plates", -1)
-        s.number("plates_lp2_1_1", plates)
-        s.check("LP2 1-1: a nameplate over every partner", plates == n and n > 0, plates=plates, partners=n)
+        # HudArt 2026-12-25: a fight is on there and the partners run: one can leave the picture between the look and the
+        # count (seen on main and on the train alike). So: who is in the picture must have a plate, who is out of it none
+        looks = []
+        for _ in range(6):
+            look_at_party(s)
+            s.sleep(0.6)   # (the names fade in)
+            looks.append(count_plates(s))
+            s.log("       plates %(plates)s, in view %(seen)s, out %(out)s of %(partners)s: %(where)s" % looks[-1])
+            if len(looks) >= 3 and max(c["seen"] for c in looks) == looks[-1]["partners"]:
+                break
+        best = max(looks, key=lambda c: c["seen"])
+        s.number("plates_lp2_1_1", best["plates"])
+        s.number("partners_in_view_lp2_1_1", best["seen"])
+        s.check("LP2 1-1: a nameplate over every partner in the picture", all(c["ok"] for c in looks),
+                bad=[c for c in looks if not c["ok"]][:3])
+        s.check("LP2 1-1: partners were in the picture", best["seen"] >= 2, seen=best["seen"], partners=best["partners"])
         shotui(s, "lp2_1_1_always")
         s.call("freecam", "off")
     else:
