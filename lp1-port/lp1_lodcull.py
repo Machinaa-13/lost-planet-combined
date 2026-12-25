@@ -25,6 +25,7 @@ each LP2 mesh came from) and source-files\\LP1\\<stage>.arc (the LOD bytes). sta
 import argparse, json, math, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_geo, lp1_mod
 
 SRC1 = os.path.join(mtlib.ROOT, "source-files", "LP1")
@@ -252,15 +253,12 @@ def cull_stage(stage, out_root, dry=False, reach=REACH):
         rep["kept_far"] += kept
         if culled and not dry:
             m.indices = idx
-            tmp = p + ".tmp"
-            with open(tmp, "wb") as f:
+            with lpcio.open(p, "wb") as f:
                 f.write(m.encode())
-            os.replace(tmp, p)
     if not dry:
         rp = os.path.join(out_root, stage, "lodcull_report.json")
-        with open(rp + ".tmp", "w") as f:
+        with lpcio.open(rp, "w") as f:
             json.dump(rep, f, indent=1)
-        os.replace(rp + ".tmp", rp)
     return rep
 
 

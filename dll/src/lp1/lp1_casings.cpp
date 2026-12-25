@@ -58,7 +58,10 @@ volatile long g_spawned = 0, g_failed = 0, g_lp2 = 0, g_nomodel = 0;
 const char* const kModels[4] = {"lpc\\model\\om\\om8201\\om8201", "lpc\\model\\om\\om8206\\om8206",
                                 "lpc\\model\\om\\om8202\\om8202", "lpc\\model\\sh\\sh17\\sh17"};
 void* g_model[4] = {};
-bool g_tried[4] = {};
+// Squad7 team/locks 2026-12-24: hkEject runs on LP2's move workers (5 threads seen), not the game thread: 0 not tried,
+// 1 loading (one thread loads, no lock held while it calls getResource), 2 done. The mission frame loads them at the
+// stage load (game thread), so a first burst no longer drops cases while the first shot's thread loads.
+volatile LONG g_modelState[4] = {};
 int ModelGroup(int kind) {
     switch (kind) {
     case 4: case 5: case 6: case 16: return 1;
@@ -93,9 +96,10 @@ std::vector<std::string> ModelTextures(const char* model) {   // the .mod's text
     fclose(f);
     return out;
 }
-void* Model(int g) {   // game thread; loaded once per session (we keep the reference)
-    if (!g_tried[g]) {
-        g_tried[g] = true;
+void* Model(int g) {   // any thread; loaded once per session (we keep the reference)
+    if (g_modelState[g] == 2) return g_model[g];
+    if (InterlockedCompareExchange(&g_modelState[g], 1, 0) == 0) {
+        struct Done { int g; ~Done() { MemoryBarrier(); g_modelState[g] = 2; } } done{g};
         // No .mod on disk (lp1_casing.py not run into this copy): don't even ask getResource for it.
         std::wstring file = g_gameDir + L"\\nativePC\\" + std::wstring(kModels[g], kModels[g] + strlen(kModels[g])) + L".mod";
         if (GetFileAttributesW(file.c_str()) == INVALID_FILE_ATTRIBUTES) {
@@ -105,9 +109,15 @@ void* Model(int g) {   // game thread; loaded once per session (we keep the refe
         for (const std::string& t : ModelTextures(kModels[g])) SafeRes((void*)0x018E16B0, t.c_str());   // rTexture
         g_model[g] = SafeRes((void*)0x018E16D0, kModels[g]);                                            // rModel
         Log("lp1 casings: model %s %s", kModels[g], g_model[g] ? "loaded" : "MISSING (run lp1_casing.py)");
+        return g_model[g];
     }
-    return g_model[g];
+    return g_modelState[g] == 2 ? g_model[g] : nullptr;   // another thread is loading it right now
 }
+void OnLoad(const char*) {   // game thread (mission frame): load the case models before the first shot asks
+    if (g_on && Lp1TablesLoaded())
+        for (int g = 0; g < 4; g++) Model(g);
+}
+const Lp1StageHook kHook = {"casings: case models", nullptr, OnLoad, nullptr, nullptr, nullptr};
 
 // LP1 kind for an LP2 hand weapon (LP2 vtable), -1 = not an LP1 case ejector
 int Lp1Kind(u8* w) {
@@ -194,5 +204,6 @@ void Lp1CasingsInstall() {
     g_on = GetPrivateProfileIntW(L"LP1Test", L"Lp1Casings", 1, ini.c_str());
     if (g_on) HookCode((void*)0x00CC5000, (void*)hkEject, (void**)&oEject,
                        "uWpCategory::vfunc_358 0x00CC5000 (LP1 cartridge cases uOm8201)");
+    if (g_on) Lp1MissionAddHook(&kHook);   // team/locks
     Log("lp1 casings: [LP1Test] Lp1Casings=%d", g_on);
 }

@@ -23,6 +23,7 @@ normal map). New files only (lpc\boss\), written through temp file + rename; nev
 import argparse, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio  # noqa: E402
 import mtlib, lp1_ak10_model as A  # noqa: E402
 
 B = chr(92)
@@ -131,9 +132,8 @@ def write(path, data, dry):
     if os.path.exists(path) and open(path, "rb").read() == data:
         return False
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".tmp", "wb") as f:
+    with lpcio.open(path, "wb") as f:
         f.write(data)
-    os.replace(path + ".tmp", path)
     return True
 
 

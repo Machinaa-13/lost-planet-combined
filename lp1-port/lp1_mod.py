@@ -51,6 +51,7 @@ Vertex formats (stride; pos is f32x3 everywhere; N/T = u8x4 biased (b-127)/127, 
 """
 import collections, math, os, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lpcio
 import mtlib, lp1_geo
 
 VF_UNLIT = 0x207D6030
@@ -853,7 +854,7 @@ def main():
         if "--prefix" in args:
             prefix = args[args.index("--prefix") + 1]
         data, rep = convert(open(args[0], "rb").read(), prefix, only)
-        open(args[1], "wb").write(data)
+        lpcio.write(args[1], data)
         print(rep["totals"], dict(rep["dropped"]), rep["warnings"])
 
 

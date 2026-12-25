@@ -26,6 +26,7 @@ WORK = os.path.dirname(HERE)
 ROOT = os.path.dirname(WORK)
 sys.path.insert(0, HERE)
 import radar_maps as rm  # arc reader, texture decode, PNG writer, SWF bit reader (Atrium)
+import lpcio  # noqa: E402  (radar_maps put lp1-port on the path)
 
 MAP_TEX = "flash\\dds\\ID011_WORLDMAP_ID_HQ"
 MOVIE = "flash\\mainmenu\\id011"
@@ -189,7 +190,7 @@ def main():
                 lum = (px[i] * 77 + px[i + 1] * 151 + px[i + 2] * 28) >> 8
                 crop[(y * cw + x) * 4:(y * cw + x) * 4 + 4] = bytes((lum, lum, lum, 255))
         rm.write_png(png, cw, ch, crop)
-    with open(os.path.join(out, "lp2_map.txt"), "w") as f:
+    with lpcio.open(os.path.join(out, "lp2_map.txt"), "w") as f:
         f.write("\n".join(lines) + "\n")
     print("map %dx%d (texture block %d,%d), wrap %.1f px, 6 markers -> %s" % (cw, ch, x0, y0, period, out))
 

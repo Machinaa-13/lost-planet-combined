@@ -12,14 +12,13 @@ vertex buffer (atomic replace: a new file, so hard-linked game copies keep their
 """
 import argparse, json, os, struct, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lpcio
 import mtlib, lp1_mod
 
 
 def write(path, data):
-    tmp = path + ".tmp"
-    with open(tmp, "wb") as f:
+    with lpcio.open(path, "wb") as f:
         f.write(data)
-    os.replace(tmp, path)
 
 
 def main():

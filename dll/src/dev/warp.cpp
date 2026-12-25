@@ -42,6 +42,7 @@
 bool Lp1SetTable(const std::string& tables);  // lp1_redirect.cpp
 std::string Lp1CurrentTable();
 
+extern volatile LONG g_lpcAreaMoveOn;   // hooks.cpp [Dev] HookThreads: hooks on other threads while this runs (team/locks)
 namespace {
 
 // ---------------------------------------------------------------- game addresses
@@ -742,6 +743,7 @@ void Direct(BYTE* planetArea, const WarpLevel& l) {  // under g_lock
 
 void Tick(BYTE* planetArea) {
     Lp1CoopFrame();   // CoopSync 2026-12-23: host publishes its stage, a guest follows the host's order (outside g_lock)
+    { void NetStatusFrame(); NetStatusFrame(); }   // XliveSetup 2026-12-24: why co-op can't work, in one sentence (netstatus.cpp)
     double now = Now();
     std::string scene = CurrentScene();
     if (scene != g_lastScene) { g_lastScene = scene; g_sceneSince = now; }
@@ -995,6 +997,7 @@ void __fastcall hkAreaExit(BYTE* self, void* edx) {
 }
 
 void __fastcall hkAreaMove(BYTE* self, void* edx) {
+    struct On { On() { g_lpcAreaMoveOn = 1; } ~On() { g_lpcAreaMoveOn = 0; } } on;
     Lp2LockSnap lockSnap;   // Hang 2026-11-25: a lock our frame work leaks is given back before LP2's update
     rb::NoteFrame();   // Turbo3 2026-12-23: how old the camera is, in frames (rb::CameraIfFresh)
     DkGameThread();   // DebugKit 2026-11-29: the spike watch samples this thread in late frames

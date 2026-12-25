@@ -38,6 +38,7 @@ import argparse, json, math, os, struct, sys, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_texdec, lp1_hints
 
 T_LAYOUT, T_SPRITES, T_TEX = 0x34A8C353, 0x55A8FB34, 0x3CAD8076
@@ -649,14 +650,6 @@ def check(core, folder, lang="eng", lp2=None):
     return bad
 
 
-def put(path, data):
-    """write a new file and swap it in: a test copy's files are hard links to game\\LP2, writing into one changes them all"""
-    tmp = path + ".new"
-    with open(tmp, "wb") as f:
-        f.write(data)
-    os.replace(tmp, path)
-
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=None, help="lpc folder to write into (default game\\LP2\\nativePC\\lpc)")
@@ -684,8 +677,10 @@ def main():
         return
     os.makedirs(folder, exist_ok=True)
     for st, (w, h, rgba) in pics.items():
-        put(os.path.join(folder, st + ".png"), lp1_hints.png_bytes(w, h, rgba))
-    put(os.path.join(folder, "hud1.json"), text.encode("utf-8"))
+        with lpcio.open(os.path.join(folder, st + ".png"), "wb") as f:
+            f.write(lp1_hints.png_bytes(w, h, rgba))
+    with lpcio.open(os.path.join(folder, "hud1.json"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
     print("wrote %s (%d KB json)" % (folder, len(text) // 1024))
 
 

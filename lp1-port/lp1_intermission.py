@@ -22,6 +22,7 @@ import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio  # noqa: E402
 import mtlib  # noqa: E402
 import lp1_texdec  # noqa: E402
 
@@ -37,9 +38,8 @@ def png(path, w, h, rgb):
         return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
     data = (b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) +
             ch(b"IDAT", zlib.compress(raw, 9)) + ch(b"IEND", b""))
-    with open(path + ".tmp", "wb") as f:   # new file + rename: copies hard-link generated files
+    with lpcio.open(path, "wb") as f:   # new file + rename: copies hard-link generated files
         f.write(data)
-    os.replace(path + ".tmp", path)
 
 
 def lp1_texture(arc_path, name):

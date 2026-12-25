@@ -148,20 +148,24 @@ def run_steps(I, steps, checkout, target, done_before, say, stop):
 
 
 # ---------------------------------------------------------------- 3. what changed, and the swap
-def compare(target_lpc, stage_lpc):
-    """(new, changed, gone): relative paths, by content"""
-    a, b = files(target_lpc), files(stage_lpc)
-    la, lb = lower(a), lower(b)
+def compare(target_lpc, stage_lpc, expect):
+    """(new, changed, gone): what the steps did to the clone since it was made (expect = clone()'s result), by content. Not
+    "how it differs from the game now": Chris may have played and saved a layout meanwhile, and that one is his."""
+    b = files(stage_lpc)
+    a = files(target_lpc)
+    la, lb, le = lower(a), lower(b), lower(expect)
     new, changed = [], []
     for rel, st in sorted(b.items()):
         if rel.lower().endswith(TEMP):
             continue
-        k = la.get(rel.lower())
+        e, k = le.get(rel.lower()), la.get(rel.lower())
+        if e is not None and expect[e][0] == st.st_ino:
+            continue                                  # still the link the clone was made with
         if k is None:
             new.append(rel)
-        elif a[k].st_ino != st.st_ino and not filecmp.cmp(os.path.join(target_lpc, k), os.path.join(stage_lpc, rel), False):
+        elif not filecmp.cmp(os.path.join(target_lpc, k), os.path.join(stage_lpc, rel), False):
             changed.append(rel)
-    return new, changed, sorted(rel for rel in a if rel.lower() not in lb and not rel.lower().endswith(TEMP))
+    return new, changed, sorted(rel for rel in expect if rel.lower() not in lb and rel.lower() in la)
 
 
 def _write_json(p, obj):
@@ -188,9 +192,24 @@ def journal_path(target):
     return os.path.join(ml.GAME, target, "LPC.install_journal.json")
 
 
+def moved(target, touched, expect, say):
+    """Files of the target that somebody else changed since the clone was made ([] = none). The game's own ones
+    (saveguard.LPC_SKIP: Construct's maps and saves) don't count, unless this install writes the same file."""
+    import saveguard
+    own = tuple(p[len("nativepc/lpc/"):].replace("/", os.sep) for p in saveguard.LPC_SKIP)
+    now = {rel: ident(st) for rel, st in files(lpc(target)).items()}
+    d = sorted(k for k in set(now) | set(expect) if now.get(k) != expect.get(k))
+    ours = {rel.lower() for rel in touched}
+    his = [k for k in d if k.lower().startswith(own) and k.lower() not in ours]
+    if his:
+        say("  %d file(s) the game itself wrote meanwhile stay as they are: %s" % (len(his), ", ".join(his[:4])))
+    return [k for k in d if k not in his]
+
+
 def swap(target, new, changed, gone, before, say, expect=None):
     """The files into game\\<target>\\nativePC\\lpc. Everything slow (copies, checks) first, then one rename per file. On any
-    error the old state comes back and the error is raised."""
+    error the old state comes back and the error is raised. expect: clone()'s result, which the target must still
+    be (moved)."""
     src, dst = lpc(STAGE), lpc(target)
     ready = os.path.join(os.path.dirname(dst), "lpc-install-ready")
     if os.path.isdir(ready):
@@ -202,9 +221,8 @@ def swap(target, new, changed, gone, before, say, expect=None):
         if not filecmp.cmp(os.path.join(src, rel), t, False):
             raise OSError("%s: the prepared copy differs" % rel)
     if expect is not None:
-        now = {rel: ident(st) for rel, st in files(dst).items()}
-        if now != expect:
-            d = sorted(k for k in set(now) | set(expect) if now.get(k) != expect.get(k))
+        d = moved(target, new + changed + gone, expect, say)
+        if d:
             shutil.rmtree(ready)
             raise OSError("game\\%s's lpc changed while the steps ran (%d file(s): %s)" % (target, len(d), ", ".join(d[:4])))
     os.makedirs(before, exist_ok=True)

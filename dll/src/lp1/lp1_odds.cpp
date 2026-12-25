@@ -21,6 +21,7 @@
 #include "mission.h"
 #include "lp1_odds.h"
 #include "../lp2_locks.h"   // Hang 2026-11-25: Lp2LockSnap / Lp2LockFault
+#include "../lpc_lock.h"   // team/locks
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -49,8 +50,9 @@ u8* Ptr(DWORD a) { u8* p = nullptr; Rd((void*)a, &p); return p; }
 std::recursive_mutex g_lock;
 std::string g_stage;
 int g_deathsOn = 1, g_lifeLog = 0, g_spareOn = 1, g_spinOn = 1, g_lethalOn = 1, g_hazOn = 1, g_anchorsKeep = 0;
-volatile bool g_onLp1 = false;   // an LP1 stage is loaded (read by the damage hook on the game thread)
+volatile bool g_onLp1 = false;   // an LP1 stage is loaded (read by the damage hook, on LP2's move workers)
 std::vector<std::string> g_events;
+LpcLock g_evLock;   // Squad7 team/locks 2026-12-24: Event runs on the game thread and in hkHumanDamage (move workers, 2 threads seen)
 
 void Event(const char* fmt, ...) {
     char b[600];
@@ -60,6 +62,7 @@ void Event(const char* fmt, ...) {
     va_end(ap);
     Log("odds: %s", b);
     Lp1MissionLog("odds: %s", b);
+    LpcHold h(g_evLock);
     g_events.push_back(b);
     if (g_events.size() > 40) g_events.erase(g_events.begin());
 }
@@ -806,7 +809,9 @@ Json Lp1OddsJson() {
     }
     j["rotors"] = r;
     Json ev = Json::Array();
-    for (auto& s : g_events) ev.push(Json(s));
+    std::vector<std::string> evs;
+    { LpcHold h(g_evLock); evs = g_events; }
+    for (auto& s : evs) ev.push(Json(s));
     j["events"] = ev;
     return j;
 }

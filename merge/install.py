@@ -53,6 +53,7 @@ import mergelib as ml  # noqa: E402
 import pool  # noqa: E402
 import staged  # noqa: E402
 import train  # noqa: E402
+import xlive_step  # noqa: E402
 
 LEAD_WT = os.path.join(ml.WORK, "scratch", "lead-m01", "wt")
 LEAD_BUILD = os.path.join(LEAD_WT, "dll", "build-inst")
@@ -547,6 +548,18 @@ def run(a):
             done_before = set(ip.get("done") or [])
     say("1. build   main %s in %s -> %s%s" % (main[:7], a.wt, a.build_dir, "  (--no-build: as it is)" if a.no_build else ""))
     say("2. DLL     install_build.ps1 -Build %s -Copy %s%s" % (a.build_dir, target, "  (--no-dll)" if a.no_dll else ""))
+    # XliveSetup 2026-12-24: our xlive.dll too, when xlive\src changed (merge\xlive_step.py)
+    xch, xwhy, xprob, xlines = xlive_step.plan(target, main, rec)
+    a.xlive_plan = (xch, xprob)
+    if not a.xlive:   # the lead turns it on for game\LP2 once the save round trip is shown (XliveSetup)
+        say("2b. xlive  %s" % ("xlive: newer build available, not installed (--xlive installs it: %s)" % xwhy
+                               if xch else "nothing to do (%s)" % xwhy))
+    else:
+        say("2b. xlive  %s: %s" % ("build + install" if xch and not xprob else "REFUSED" if xch else "nothing to do", xwhy))
+        for l in xlines:
+            say("           " + l)
+        for p in xprob:
+            say("           PROBLEM: " + p)
     if a.no_data:
         say("3. data    --no-data")
     else:
@@ -591,9 +604,17 @@ def run(a):
     if not take_lock():
         say("REFUSED: another install.py runs (%s)" % LOCK)
         return 2
+    guard = target == "LP2"
     try:
+        if staged.put_back(target, say):     # before the guard looks: a killed swap's files are nobody's accident
+            I.summary.append("an earlier install had stopped inside its swap: put back first")
+        if guard and lpc_changed(I, rec):
+            guard = False
+            return 2
         return _do(I, a, main, rec, steps, done_before, sc, smoke_why, left_out)
     finally:
+        if guard and not getattr(I, "untouched", False):
+            lpc_reference(I)
         try:
             os.remove(LOCK)
         except OSError:
@@ -633,17 +654,49 @@ def stage_data(I, a, main, steps, done_before):
         for s in steps:
             s.rc = s.seconds = s.log = None
         return None
-    new, changed, gone = staged.compare(staged.lpc(target), staged.lpc(staged.STAGE))
+    new, changed, gone = staged.compare(staged.lpc(target), staged.lpc(staged.STAGE), expect)
     say("  ready after %.0f s: %d new, %d changed, %d gone file(s)" % (time.time() - t0, len(new), len(changed), len(gone)))
     return {"new": new, "changed": changed, "gone": gone, "expect": expect, "before": os.path.join(I.out, "before")}
+
+
+def lpc_changed(I, rec):
+    """Before anything is written: is game\\LP2's lpc still what the last install left (gamecopy\\saveguard.py)? Otherwise
+    this install would make somebody's accident the new reference."""
+    try:
+        import saveguard
+        changed, note = saveguard.lpc_check(own_install=True)
+    except Exception as e:  # noqa: BLE001
+        I.say("WARN lpc guard: %s: %s" % (type(e).__name__, e))
+        return False
+    if note:
+        I.say("lpc guard: " + note)
+    if not changed:
+        return False
+    # an install that was killed (not stopped by STOP) wrote files and no reference: those are its own
+    started = str((rec.get("in_progress") or {}).get("started") or "").replace("T", " ")
+    if started > saveguard.lpc_reference_at():
+        I.say("lpc guard: %d file(s) changed since the reference, by the install that began %s and never ended: going on" % (
+            len(changed), started))
+        return False
+    I.say(saveguard.lpc_alarm("before install.py", changed))
+    I.say("REFUSED: nothing installed")
+    return True
+
+
+def lpc_reference(I):
+    try:
+        import saveguard
+        n, h = saveguard.lpc_reference("install.py " + I.id)
+        I.say("lpc guard: reference written (%d files, %d read)" % (n, h))
+    except Exception as e:  # noqa: BLE001
+        I.say("WARN lpc guard: no reference written: %s: %s" % (type(e).__name__, e))
 
 
 def _do(I, a, main, rec, steps, done_before, sc, smoke_why, left_out=()):
     say = I.say
     target = a.target
     res = {"id": I.id, "main": main, "target": target, "started": now()}
-    if staged.put_back(target, say):
-        I.summary.append("an earlier install had stopped inside its swap: put back first")
+    I.untouched = bool(a.staged)     # nothing in the target written yet: its guard reference stays the old one
     # 2
     if not a.no_build:
         I.stop_check("the build")
@@ -663,6 +716,14 @@ def _do(I, a, main, rec, steps, done_before, sc, smoke_why, left_out=()):
     if a.staged and not staged.wait_closed(target, pool.running, say, I.stop_check, a.wait):
         say("REFUSED: game\\%s still runs after %d min: nothing installed" % (target, a.wait))
         return summary(I, res, 2)
+    if st:
+        d = staged.moved(target, st["new"] + st["changed"] + st["gone"], st["expect"], lambda s: None)
+        if d:
+            say("REFUSED: %d file(s) of game\\%s changed while the steps ran, not by the game: %s. Nothing installed" % (
+                len(d), target, ", ".join(d[:6])))
+            I.failed = True
+            return summary(I, res, 2)
+    I.untouched = False
     t_block = time.time()
     if not a.no_dll:
         I.stop_check("the DLL install")
@@ -679,6 +740,30 @@ def _do(I, a, main, rec, steps, done_before, sc, smoke_why, left_out=()):
         rec["dll_build"] = a.build_dir
         rec["dll_at"] = now()
         save_record(target, rec)
+    xch, xprob = getattr(a, "xlive_plan", (False, []))
+    if xch and a.xlive:
+        I.stop_check("the xlive install")
+        say("\n==== xlive")
+        if xprob:
+            say("  REFUSED: " + "; ".join(xprob))
+            I.summary.append("xlive: REFUSED (%s)" % "; ".join(xprob))
+            I.failed = True
+        elif pool.running().get(target):
+            say("  REFUSED: game\\%s started meanwhile" % target)
+            I.summary.append("xlive: not installed (game started)")
+            I.failed = True
+        else:
+            os.makedirs(I.out, exist_ok=True)
+            dll, msg = xlive_step.build(a.wt, os.path.join(I.out, "xlive-build.log"))
+            say("  " + msg)
+            ok = bool(dll) and xlive_step.install(target, dll, I.out, say)
+            I.summary.append("xlive: %s" % ("installed, save unchanged" if ok else "FAILED: " + msg))
+            if ok:
+                rec["xlive_main"] = main
+                rec["xlive_at"] = now()
+                save_record(target, rec)
+            else:
+                I.failed = True
     # 4
     if steps:
         if st is None:
@@ -698,6 +783,7 @@ def _do(I, a, main, rec, steps, done_before, sc, smoke_why, left_out=()):
             try:
                 dt = staged.swap(target, st["new"], st["changed"], st["gone"], st["before"], say, st["expect"])
             except OSError as e:
+                I.untouched = True      # the guard compares with the old reference next time
                 say("  FAILED: %s. The data is as it was%s" % (e, "" if a.no_dll else ", but the DLL is the new one"))
                 I.summary.append("data: NOT installed, the swap failed (%s); run install.py again" % str(e)[:200])
                 I.failed = True
@@ -803,6 +889,8 @@ def _args(argv=None):
     ap.add_argument("--mark-installed", metavar="SHA", help="record that the target's data is this main's; nothing else")
     ap.add_argument("--no-build", action="store_true")
     ap.add_argument("--no-dll", action="store_true")
+    ap.add_argument("--xlive", action="store_true", help="also build + install our xlive.dll when it changed "
+                    "(merge\\xlive_step.py; off by default: the lead turns it on)")
     ap.add_argument("--no-data", action="store_true")
     ap.add_argument("--staged", action="store_true", help="convert into game\\%s first and only swap the finished files "
                     "in at the end (merge\\staged.py); Chris can play until then" % staged.STAGE)

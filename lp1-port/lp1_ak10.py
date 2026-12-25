@@ -28,6 +28,7 @@ import argparse, json, os, shutil, struct, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio  # noqa: E402
 import mtlib            # noqa: E402
 import lp1_osf          # noqa: E402
 from lp1_osf import osf  # noqa: E402
@@ -156,9 +157,8 @@ def backup_write(path, data, dry):
     if dry:
         return "would write"
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".tmp", "wb") as f:
+    with lpcio.open(path, "wb") as f:
         f.write(data)
-    os.replace(path + ".tmp", path)
     return "written"
 
 

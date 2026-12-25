@@ -10,6 +10,9 @@ import types
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "gamecopy"))
+sys.path.append(os.path.join(HERE, "..", "lp1-port"))
+import safeargs  # noqa: E402
+safeargs.check(__doc__)
 import mergelib as ml  # noqa: E402
 import steps as stp  # noqa: E402
 import train  # noqa: E402

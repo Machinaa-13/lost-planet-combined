@@ -30,6 +30,7 @@ of the door's box while it is closed (own push-out; LP2's object collision isn't
 import argparse, collections, hashlib, json, math, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_geo, lp1_mod, lp1_tex, lp1_osf, qa_inventory, lp1_shade
 
 SRC1 = os.path.join(mtlib.ROOT, "source-files", "LP1")
@@ -1136,10 +1137,8 @@ def write(path, data, dry):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     if os.path.exists(path) and open(path, "rb").read() == data:
         return
-    tmp = path + ".tmp"
-    with open(tmp, "wb") as f:
+    with lpcio.open(path, "wb") as f:
         f.write(data)
-    os.replace(tmp, path)
 
 
 # ------------------------------------------------------------------ one stage

@@ -12,6 +12,9 @@ import types
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "gamecopy"))
+sys.path.append(os.path.join(HERE, "..", "lp1-port"))
+import safeargs  # noqa: E402
+safeargs.check(__doc__)
 import install  # noqa: E402
 import mergelib as ml  # noqa: E402
 import staged  # noqa: E402
@@ -100,7 +103,7 @@ def _(L):
                ("manual", "copy sub/new.txt sub2/n2.txt"), ("manual", "remove Gone.txt"), ("manual", "write sub/c.txt C"))
     check("all ran", [s.rc for s in ss] == [0] * 6, L.said)
     check("LP2 as before the swap", L.tree() == OLD, L.tree())
-    new, ch, gone = staged.compare(staged.lpc("LP2"), staged.lpc(staged.STAGE))
+    new, ch, gone = staged.compare(staged.lpc("LP2"), staged.lpc(staged.STAGE), exp)
     check("found: new / changed / gone (same content isn't a change)",
           (new, ch, gone) == (["sub2\\n2.txt", "sub\\new.txt"], ["a.txt", "sub\\b.txt"], ["Gone.txt"]), (new, ch, gone))
     before = os.path.join(L.out, "before")
@@ -154,7 +157,7 @@ def _(L):
 def ready(L):
     exp = L.clone()
     L.run(("manual", "write a.txt A2"), ("manual", "write sub/b.txt B2"), ("manual", "write sub/new.txt N"), ("manual", "remove Gone.txt"))
-    return exp, staged.compare(staged.lpc("LP2"), staged.lpc(staged.STAGE))
+    return exp, staged.compare(staged.lpc("LP2"), staged.lpc(staged.STAGE), exp)
 
 
 for stop_at in (1, 2, 3):
@@ -230,6 +233,36 @@ def _(L):
     except OSError as e:
         check("refused", "changed while the steps ran" in str(e), e)
     check("nothing swapped", L.tree() == dict(OLD, **{"sub/c.txt": "other"}), L.tree())
+
+
+@case("Chris saved a Construct layout while the steps ran")
+def _(L):
+    L.put("LP2", "construct/map.json", "old")
+    exp = L.clone()
+    L.run(("manual", "write a.txt A2"), ("manual", "remove Gone.txt"))
+    os.remove(os.path.join(staged.lpc("LP2"), "construct", "map.json"))      # saved as a new file
+    L.put("LP2", "construct/map.json", "his")
+    L.put("LP2", "construct/map2.json", "his too")
+    d = staged.compare(staged.lpc("LP2"), staged.lpc(staged.STAGE), exp)
+    check("his files aren't in the list", d == ([], ["a.txt"], ["Gone.txt"]), d)
+    staged.swap("LP2", *d, os.path.join(L.out, "before"), L.say, exp)
+    check("installed, and his are his", L.tree() == {"a.txt": "A2", "sub/b.txt": "B", "sub/c.txt": "C", "construct/map.json": "his",
+                                                   "construct/map2.json": "his too"}, L.tree())
+
+
+@case("a step writes a Construct file he saved meanwhile")
+def _(L):
+    L.put("LP2", "construct/map.json", "old")
+    exp = L.clone()
+    L.run(("manual", "write construct/map.json ours"),)
+    os.remove(os.path.join(staged.lpc("LP2"), "construct", "map.json"))
+    L.put("LP2", "construct/map.json", "his")
+    d = staged.compare(staged.lpc("LP2"), staged.lpc(staged.STAGE), exp)
+    try:
+        staged.swap("LP2", *d, os.path.join(L.out, "before"), L.say, exp)
+        check("refused", False)
+    except OSError:
+        check("refused, his stays", L.tree()["construct/map.json"] == "his")
 
 
 @case("waiting for the game to close")
