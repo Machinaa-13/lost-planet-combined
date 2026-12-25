@@ -3,6 +3,7 @@
 // LP1's ticks (30 a second) by the clock, never by the frame.
 #include "ui_hud_lp1.h"
 #include "../lpc.h"
+#include "../liveunit.h"
 #include "../door/json.h"
 #include <cmath>
 #include <cstdio>
@@ -267,15 +268,29 @@ const Colours kBlind = {
     kCbFriend, kCbEnemy, kCbRed};
 const Colours* C = &kLp1;
 
+// Which unit was here last frame: only compared, and null once its stage ended (LiveRef), so a new stage's unit at the
+// old one's address counts as new. A place without a unit is known by a small number (its icon + 1), kept as it is.
+class Was {
+public:
+    Was& operator=(const void* p) {
+        num_ = (size_t)p < 0x10000 ? (size_t)p : 0;
+        unit_ = num_ ? nullptr : p;
+        return *this;
+    }
+    operator const void*() const { return num_ ? (const void*)num_ : (const void*)(unsigned char*)unit_; }
+private:
+    LiveRef unit_;
+    size_t num_ = 0;
+};
 struct Side {                                  // one weapon place that slides
-    const void* id = nullptr; const void* stow = nullptr; const void* offer = nullptr;
+    Was id, stow, offer;
     float dx = 0, dy = 0;                      // the new panel's way still to go
     float close = 0;                           // the old plate, 8 ticks to nothing
     float smallDx = 0, smallWait = 0;          // the put-away gun from the screen's edge
     float open = 0;                            // the offer's plate, 4 ticks to full
 };
 struct Memory {
-    const void* unit = nullptr;
+    Was unit;
     float t = 0;                               // ticks
     float trail = 0, lastLife = 1, danger = -1;
     float bossTrail[8] = {};
