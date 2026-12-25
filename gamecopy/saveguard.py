@@ -70,6 +70,19 @@ def xlive_features(path):
     return b[i + len(FEATURE):j].decode("ascii", "replace")
 
 
+def steam_backend(path):
+    """"real" / "stub": was this xlive.dll of ours built with the Steamworks SDK? "" = no such file."""
+    try:
+        return "real" if b"SteamAPI_InitFlat" in open(path, "rb").read() else "stub"
+    except OSError:
+        return ""
+
+
+def loses_steam(new, old):
+    """True when xlive.dll `new` has only the stub of the Steam backend and would replace `old` with the real one."""
+    return steam_backend(new) != "real" and steam_backend(old) == "real"
+
+
 def has_saveroot(path):
     return "saveroot;" in xlive_features(path)
 
@@ -214,6 +227,9 @@ def ensure(copy, say=print):
 def publish_xlive(dll):
     if not has_saveroot(dll):
         print("refused: %s has no LPCNET_FEATURES tag with saveroot" % dll)
+        return 1
+    if loses_steam(dll, XLIVE_STORE):
+        print("refused: %s has only a stub of the Steam backend, %s has the real one" % (dll, XLIVE_STORE))
         return 1
     put_copy(dll, XLIVE_STORE)
     print("published %s (%s) -> %s" % (dll, xlive_features(dll), XLIVE_STORE))
