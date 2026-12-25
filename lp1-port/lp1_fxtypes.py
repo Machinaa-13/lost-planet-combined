@@ -120,6 +120,11 @@ def model_block(cv, el):
     d = bytearray(templates()["model"])
     d[0x12] = (d[0x12] & 0xF0) | X.blend_index(b[o + 0xAC], b[o + 0xAD], b[o + 0xAE])
     L.setf(d, 0x00C, "i", el.f(0x74, "h"))                       # LP1 depth offset (as the sprites)
+    if getattr(cv, "efm_light_group", None):
+        # Doors1 2026-12-24 (d22x06: the men's prints and the VS's crater were near black): a model effect has its own light
+        # group: LP1 +0xAA (0x004F3F00 -> sumShLights), LP2 +0x08 (0x005F73D0 -> bindLitModel 0x00731DE0). The template's
+        # 0x100 matches no cut-scene light, so the models got none of them.
+        L.setf(d, 0x008, "I", cv.efm_light_group(el.f(0xAA, "H")))
     L.setf(d, 0x018, "ff", *X.pair(b, o + 0xB8))                 # brightness
     L.setf(d, 0x020, "ff", *X.pair(b, o + 0xC0))                 # uniform scale
     L.setf(d, 0x028, "ff", *X.pair(b, o + 0xC8))
@@ -162,6 +167,10 @@ def model_block(cv, el):
 # colour 0 the element colour tints them (tested in LP2j 2026-11-24: smoke15 vs smoke15_g0, and colour red -> red chunks).
 # LP1's own smoke is dark grey there (d22x01 f712). LP1FX_EFM_GLOW=1 keeps LP2's glow colour.
 EFM_GLOW = os.environ.get("LP1FX_EFM_GLOW", "0") != "0"
+# Doors1 2026-12-24 (d22x06): the snow prints and the VS's crater keep it: LP1 adds the _TM map x the material's own scale (1, 1, 1)
+# to the light (0x00459110), that is their pale relief. By model name, because every scene shares one converted file: efm_0001 (smoke,
+# debris) also belongs to d22x00 and the Green Eye fight and stays without. "" = none.
+GLOW_MODELS = set(filter(None, os.environ.get("LP1FX_GLOW_MODELS", "efm_8000,efm_8002_1").lower().split(",")))
 VF_LIT = 0xD8297021      # P f32x3, N u8x4, T u8x4, uv f16x2 (stride 24): LP2's lit effect models (efm_CORE)
 EFM_MASK = 0xFFFF        # LP2 efm_CORE meshes' pass mask
 
@@ -213,7 +222,7 @@ def efm_model(cv, lp1_path):
         w = list(tpl)
         w[0] = lm["flags"] & ~0x10000000
         w[1] = lm["bits"]
-        if not EFM_GLOW:
+        if not EFM_GLOW and lp1_path.split("\\")[-1].lower() not in GLOW_MODELS:
             w[20:23] = [0, 0, 0]   # material floats 20-22 = LP2's _TM glow colour (see EFM_GLOW)
         for s in range(9):
             w[3 + s] = tex(names[s]) if s < len(names) and names[s] else 0

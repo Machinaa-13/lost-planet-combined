@@ -294,6 +294,12 @@ RENAME = {("uMotionBlurFilter", "mSBLimit"): "mOBLimit", ("uMotionBlurFilter", "
 EFFECT_CLASSES = {"uEffectEdit", "uEffectGenerator"}
 # an actor's mEffectEmitter group -> its own uPlanetEffectEmitter record (parent = the actor): these fields
 EMITTER_FIELDS = {"mEmitFlag", "mpSetDataList", "mControlFlag", "mJointNo", "mJointOfs", "mDir", "mLoopFrame", "mEndType"}
+# Doors1 2026-12-24 (d22x06: the crater under the VS walked off with its foot): an actor emitter's mPosType 0 (LP1's default) starts
+# its effect once at the joint's place in the WORLD (0x00612230: no parent), 1 = on the joint. LP2's emitter has the same choice as
+# mParentConstType (0x00724740): 0 = on the parent (its default: all of ours), 2 = startEffect at the world place. LP2 adds mOfs
+# twice there (calcParentMatrix 0x007261B0 and again after it), so it is halved. Comma list of demos, "" = off, "*" = all; only
+# d22x06 is checked (d22x01_09_h and d11x00_06_h, two breaths, were tuned on their joints).
+EMIT_WORLD = [x for x in os.environ.get("LP1DEMO_EMIT_WORLD", "d22x06").split(",") if x]
 # LP1 bloom -> LP2: colour = LP1 colour x BloomScale (EnableBloom 0: none); LP1's threshold is on the tone-mapped
 # picture, LP2's on the exposed HDR one: threshold = LP1 x BLOOM_T_SCALE + BLOOM_T_ADD (tuned on d11x00 against LP1)
 BLOOM_T_SCALE, BLOOM_T_ADD, BLOOM_GAIN = 1.0, 0.5, 1.0 / 3   # door tests: d11x00 f1633 (colour 1.8 -> 0.6), d70000 f3164 (+0.2 blew Wayne out white; +0.5 = LP1)
@@ -2235,10 +2241,22 @@ def build(name, models_done):
                 w.add(rkind, e, "mpParent", 0, struct.pack("<I", 0), struct.pack("<i", newidx[i]))
                 gk = next((k for k in s.children(g) if s.name(k) == "mGroupNo"), None)
                 gf = (s.values(gk), [x & 0xFFFFFF for x in s.keys(gk)]) if KEY_GROUPS and gk is not None else None
-                for k in kids:
+                pk = next((k for k in s.children(g) if s.name(k) == "mPosType"), None)   # Doors1 2026-12-24 (EMIT_WORLD)
+                pv, pf = (list(s.values(pk)), [x & 0xFFFFFF for x in s.keys(pk)] or [0]) if pk is not None else ([0], [0])
+                world = (name in EMIT_WORLD or "*" in EMIT_WORLD) and not all(pv)
+                if world:
+                    w.add(0x00010606 if pk is None else s.recs[pk][0], e, "mParentConstType", 0,
+                          struct.pack("<%dI" % len(pf), *pf), struct.pack("<%di" % len(pv), *[0 if v else 2 for v in pv]))
+                    report["world_emitters"] = report.get("world_emitters", 0) + 1
+                for k in kids:
                     if gf and s.name(k) == "mpSetDataList":
                         emit_emitter_sets(k, e, gf)
-                    else:
+                    elif world and s.name(k) == "mJointOfs":   # halved where LP2 adds it twice
+                        kf = [x & 0xFFFFFF for x in s.keys(k)] or [0]
+                        w.add(s.recs[k][0], e, "mOfs", s.recs[k][3], s.d[s.recs[k][4]:s.recs[k][4] + 4 * s.count(k)] if s.recs[k][4] else b"",
+                              b"".join(struct.pack("<4f", *([c * (1.0 if at(pv, pf, f, 0) else 0.5) for c in v[:3]] + [v[3]]))
+                                       for v, f in zip(s.values(k), kf)))
+                    else:
                         emit_field(k, e, "emitter")
                 if s.name(i).lower() in EMITTER_JOINT0 and not any(s.name(k) == "mJointNo" for k in kids):
                     w.add(0x00010606, e, "mParentNo", 0, struct.pack("<I", 0), struct.pack("<i", 0))   # End10
