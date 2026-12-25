@@ -23,7 +23,8 @@ def run(s):
     seq = s.event_seq()
     fl = Q.Flags(s)
     Q.walk(s, Q.TO_S1, fl)
-    wake = fl.when(13, 16)
+    walked = time.time() - fl.t0
+    wake = fl.wait(13, 16)   # Squad7 2026-12-24: wait for the event (it can come a moment after the walk's last 0 s step)
     first = None
     life0 = None
     for _ in range(100):
@@ -41,6 +42,7 @@ def run(s):
     dead = fl.killed("uAk09")
     sq = Q.squad(s)
     s.check("s1 woke the tutorial Akrid (13/16)", wake is not None)
+    s.number("wake_event_after_walk", round(wake - walked, 2) if wake is not None else -1, " s")
     s.check("the squad killed it", dead is not None)
     if wake is None or dead is None:
         return

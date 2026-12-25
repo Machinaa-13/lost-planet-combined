@@ -72,6 +72,20 @@ class Flags:
                 return e["tt"]
         return None
 
+    def wait(self, kind, no, timeout=5.0, every=None):
+        """Squad7 2026-12-24: the flag's time, pulling until it comes (None after `timeout` s). TO_S1 ends with a 0 s
+        step: s1 fires in the next mission frame and the door's lp1_flag event follows, so one look right after the
+        walk missed 13/16 in 1 of 5 runs (Pirate2, s223_akrid_squad_target) although the squad then killed the Akrid."""
+        end = time.time() + timeout
+        while True:
+            self.pull()
+            if every:
+                every()
+            t = self.when(kind, no)
+            if t is not None or time.time() >= end:
+                return t
+            self.s.sleep(0.25)
+
 
 def walk(s, steps, flags, every=None):
     for (x, y, z, wait) in steps:
