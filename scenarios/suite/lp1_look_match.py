@@ -36,6 +36,23 @@ PV_REL, PV_ABS, PV_SHARE = 0.12, 6.0, 0.85
 # Look9 2026-12-23: stages on LP1's own exposure are held against real LP1 in every view, within the same 12 % / 6 levels. The
 # views that are still off have an entry: how many levels off today (the worst of the rounds measured) and their row in
 # notes\\lp1-m01-parity.md. Such a view may not get further off than that. Never raise a number to make the test pass.
+# LP1 pictures of 2026-11-07 that don't show the stage's look: looked at one by one (Turbo3 2026-12-24, sheets of LP1 / ours side
+# by side). Such a view is left out altogether. Only a reason that is visible in LP1's own picture counts, never "we are off".
+REF_OUT = {
+    "s102": {"s0": "Akrids and an open hint box", "s17": "snow and rocks of an Akrid breaking out", "s18": "Akrids",
+             "s21": "a Green Eye with its glowing sac", "s14": "camera at the water's surface", "s7": "camera under the ground"},
+    "s105": {"s20": "camera under the ground", "s6": "camera under the ground"},
+    "s106": {"s13": "explosion"},
+    "s121": {"s19": "camera under the platform"},
+    "s123": {"boss_uVs30": "camera outside the map", "pcp1_0": "VS in front of the camera, muzzle fire", "pcp1_1": "VS, fire",
+             "pcp1_2": "explosion", "pcp1_3": "smoke of a burning VS", "pcp1_4": "smoke of a burning VS", "pcp1_6": "steam",
+             "pstart_0": "fire, smoke", "pstart_3": "smoke of a burning VS", "pstart_4": "smoke of a burning VS",
+             "pstart_7": "muzzle fire"},
+    "s124": {"start": "cut-scene (binoculars)", "cp1": "cut-scene (binoculars)", "h2": "cut-scene (close-up)",
+             "s9": "cut-scene (close-up)", "h9": "smoke cloud", "s12": "explosion", "s13": "smoke cloud",
+             "pcp1_3": "snow cloud of a shell hit", "s1": "camera under the ground", "s2": "camera under the ground",
+             "s10": "camera under the ground", "s8": "camera under the ground"},
+}
 KNOWN_OFF = {
     "s104": {   # levels, worst of 3 rounds 2026-12-23 (ours / LP1)
         # haze drifting past the garage wall: thicker and brighter than LP1's (LP1's own picture there swings 68..128, p104s_02)
@@ -68,15 +85,25 @@ def shoot(s, I, ref):
         for _ in range(200):   # the shot is written a moment later (file names are per second: views >= 2.5 s apart)
             # Lumen10 2026-12-02: wait for the whole PNG (IEND at the end), not just a non-empty file: a half-written
             # 5120 x 1440 shot made lp1_lookimg fail with "unpack requires a buffer of 8 bytes"
-            if os.path.exists(f) and os.path.getsize(f) > 12:
-                with open(f, "rb") as fh:
-                    fh.seek(-12, 2)
-                    if fh.read(12)[4:8] == b"IEND" or not f.lower().endswith(".png"):
-                        break
+            try:
+                if os.path.getsize(f) > 12:
+                    with open(f, "rb") as fh:
+                        fh.seek(-12, 2)
+                        if fh.read(12)[4:8] == b"IEND" or not f.lower().endswith(".png"):
+                            break
+            except OSError:   # not there yet, or the game still has it open for writing (Turbo3 2026-12-24)
+                pass
             s.sleep(0.1)
         s.sleep(0.3)
         out[v] = I.metrics(I.small(f))
     return out
+
+
+def median(passes):
+    """per view the middle value of luma and of each channel"""
+    mid = lambda x: sorted(x)[len(x) // 2]
+    return {v: dict(m, luma=mid([p[v]["luma"] for p in passes]), rgb=[mid([p[v]["rgb"][i] for p in passes]) for i in range(3)])
+            for v, m in passes[0].items()}
 
 
 def run(s):
@@ -88,7 +115,7 @@ def run(s):
     s.cleanups.append(lambda: s.call("freecam", "off"))
     only = [x for x in os.environ.get("LP1_LOOK_STAGES", "").replace(",", " ").split() if x]   # e.g. "s104"
     for st, fit in sorted(fits.items()):
-        ref = fit.get("ref") or {}
+        ref = {v: r for v, r in (fit.get("ref") or {}).items() if v not in REF_OUT.get(st, {})}
         if not ref or (only and st not in only):
             continue
         s.warp("lp1 %s" % st[1:])
@@ -112,9 +139,14 @@ def run(s):
         fixed = not own and "fixed exposure" in fit.get("note", "") and bool(stt.get("adapt"))
         seen = full
         if fixed:   # the prediction's own exposure, for the predictions and the half filter below
+            # Turbo3 2026-12-24: the player's picture has the haze on, and one haze bank drifting past moves a view by up to
+            # 60 % (s102 pstart_4 35..103 % over LP1, start 40..71 %), the zone's blue by +-1.3 levels from run to run (5.4 ..
+            # 8.0 around an offset of 6.6). Three passes over all views, the middle one per view.
+            more = [shoot(s, I, ref) for _ in range(2)]
             s.ok("interior", "adapt", "off"); s.cleanups.append(lambda: s.call("interior", "adapt", "ini"))
             s.ok("fx", "off"); s.cleanups.append(lambda: s.call("fx", "on")); s.sleep(2.0)
             full = shoot(s, I, ref)
+            seen = median([seen] + more)
         zone = {}
         bad, off1 = [], []
         for v, r in sorted(ref.items()):
