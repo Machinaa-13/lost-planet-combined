@@ -151,11 +151,12 @@ def install_running():
         return False
 
 
-def run_boxed(stage, script, args, copy, log, report, data_out=None, protect=None):
+def run_boxed(stage, script, args, copy, log, report, data_out=None, protect=None, snapshot=True):
     """A --manual step in the sandbox, its --out the smoke copy. Returns a dict: rc, style, outputs (paths relative
     to the copy's nativePC\\lpc), rep (stepbox's report), text, seconds, lp2_changed.
     data_out (merge\\staged.py): a --data step, --out = that folder, as the train's own --data line. protect: one more
-    copy nothing may be written into."""
+    copy nothing may be written into. snapshot False: no look at game\\LP2 before and after (1.5 s; staged.py compares
+    once at the end)."""
     path = os.path.join(stage, script.replace("/", os.sep))
     res = {"rc": None, "style": None, "outputs": [], "rep": {}, "text": "", "seconds": 0.0, "lp2_changed": []}
     if not os.path.exists(path):
@@ -184,7 +185,7 @@ def run_boxed(stage, script, args, copy, log, report, data_out=None, protect=Non
     except Exception:  # noqa: BLE001
         pass
     cmd += ["--", path] + list(args) + ["--out", out_arg]
-    before = lp2_snapshot()
+    before = lp2_snapshot() if snapshot else None
     inst0 = install_running()
     t = time.time()
     try:
@@ -194,8 +195,8 @@ def run_boxed(stage, script, args, copy, log, report, data_out=None, protect=Non
     except subprocess.TimeoutExpired:
         rc, text = -1, "timed out after %d s" % TIMEOUT
     res["seconds"] = round(time.time() - t, 1)
-    after = lp2_snapshot()
-    if not (inst0 or install_running()):
+    after = lp2_snapshot() if snapshot else None
+    if snapshot and not (inst0 or install_running()):
         res["lp2_changed"] = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))[:20]
     with open(log, "w", encoding="utf-8") as f:
         f.write(" ".join('"%s"' % c if " " in c else c for c in cmd) + "\n\n" + text)

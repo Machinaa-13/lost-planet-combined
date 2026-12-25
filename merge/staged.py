@@ -123,7 +123,7 @@ def run_steps(I, steps, checkout, target, done_before, say, stop):
             if os.path.isdir(data_out):
                 shutil.rmtree(data_out)
             os.makedirs(data_out)
-        res = stp.run_boxed(checkout, s.script, s.args, STAGE, log, rep, data_out=data_out, protect=target)
+        res = stp.run_boxed(checkout, s.script, s.args, STAGE, log, rep, data_out=data_out, protect=target, snapshot=False)
         if stp.sandbox_limited(res):
             why = [res["text"].strip()[:200]] if res["rc"] is None else stp.explain(res, checkout)
             raise NotStaged("step %d (%s) can't run in the sandbox: %s" % (i + 1, s.key, "; ".join(why)[:300]))

@@ -223,7 +223,12 @@ def order_steps(steps):
         for s in steps:
             out.append(s)
         idx = max(i for i, s in enumerate(out) if base(s.script) == "lp1_demo_fx") + 1
-        for b in builds:
+        for k, b in enumerate(builds):
+            # Turbo3 2026-12-24: these run back to back, so one whose demos a later one builds again anyway is left out
+            # (the later one reads nothing of its output and writes all of it again: train 20261224-174800, 60 s)
+            mine, plain = b.args[1:], lambda x: x.args[1:] and not any(y.startswith("-") for y in x.args)
+            if plain(b) and any(plain(x) and set(mine) <= set(x.args[1:]) for x in builds[k + 1:]):
+                continue
             again = Step(b.key, "auto", None, b.seq, "lp1_demo_fx.py's order: build -> fx -> build (writes the effect "
                                                      "records)")
             again.src = list(b.src)

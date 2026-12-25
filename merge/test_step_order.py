@@ -27,6 +27,19 @@ def main():
         ok = got == want and len(w) == warns
         bad += not ok
         print("%-5s %s%s" % ("ok" if ok else "FAIL", name, "" if ok else ": %s, warnings %s" % (got, w)))
+    # the second round of demo builds: one that a later one covers isn't repeated
+    fx = ["python lp1-port/lp1_demo_fx.py a"]
+    for name, cmds, want in (
+            ("covered by a later one", ["build a", "build b", "build a b c"], ["build a", "build b", "build a b c", "build a b c"]),
+            ("covered by an earlier one", ["build a b", "build a"], ["build a b", "build a", "build a b", "build a"]),
+            ("not covered", ["build a", "build b"], ["build a", "build b", "build a", "build b"]),
+            ("all the demos (no name)", ["build", "build a"], ["build", "build a", "build", "build a"]),
+            ("an option", ["build a --force", "build a b"], ["build a --force", "build a b", "build a --force", "build a b"])):
+        out = install.order_steps([install.Step(c, "data", "team/x", i) for i, c in enumerate(
+            ["python lp1-port/lp1_demo.py " + c for c in cmds] + fx)])
+        got = [" ".join(s.args) for s in out if install.base(s.script) == "lp1_demo"]
+        bad += got != want
+        print("%-5s demo builds, %s%s" % ("ok" if got == want else "FAIL", name, "" if got == want else ": %s" % got))
     # what one request names is not held against another one's lines
     out = install.order_steps([install.Step(c, "data", "team/x", i) for i, c in enumerate(STORM[:1] + ["python lp1-port/made_up.py"])])
     ok = not install.order_warnings([("X", STORM[:1]), ("Y", ["python lp1-port/made_up.py"])], out)
