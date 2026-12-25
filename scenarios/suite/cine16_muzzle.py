@@ -3,9 +3,12 @@ r"""Cine14 2026-12-24 (parity m01-CS03). LP1's muzzle flashes hang together with
    Without it only the outer half of the star's rays showed: loose blobs around the soldier (d22x00 f4436-4447).
 2. A mode-2 ribbon ends at the instance point without the element's own offset (DLL RibbonInitDetour, [LP1Test]
    FxRibbonTail): d22x02's gun flame started twice as far out as the muzzle.
-Number: bright pixels (grey >= 190, 320 x 180) that do not touch the biggest bright area, mean of 12 frames:
-before 2824 (worst 4884), now 184 (worst 673), LP1 24 (its one picture, f4431). The rays are random per shot.
+Number: the loose share = bright pixels (grey >= 170, 320 x 180) that do not touch the biggest bright area / all bright pixels, median
+over those of 12 frames that show the star (>= 3000 bright pixels; the rays are random per shot). Without the fixes 46 / 49 / 58 / 65 / 79 %
+(five runs), with them 2 / 2 / 2 / 7 / 17 %, LP1 1 % (its one picture, f4431). NOT usable: the loose pixels alone (mean or median of all 12
+frames): a run without the fix gave 270 and one 407, below the 800 first used as the limit, because dark frames count as good ones.
 Data: lp1_demo.py build / lp1_demo_fx.py / lp1_demo.py build for d22x00 and d22x02."""
+import statistics
 import time
 
 NAME = "muzzle flashes: the star's rays and the VS gun's flame start at the muzzle (d22x00, d22x02)"
@@ -14,7 +17,7 @@ TAGS = ("cine16", "cine9", "demo")
 XFAIL = None
 
 
-def _detached(path, box=(.3, .05, 1, 1), lim=190, w=320):
+def _detached(path, box=(.3, .05, 1, 1), lim=170, w=320):
     from PIL import Image
     for k in range(40):   # the door writes the shot after its reply
         try:
@@ -93,9 +96,9 @@ def run(s):
     for f in range(4436, 4448):
         _on_to(s, f)
         res.append(_detached(s.shot()))
-    loose = sum(r[1] for r in res) / len(res)
-    s.number("detached_mean", loose)
-    s.number("detached_worst", max(r[1] for r in res))
-    s.number("flash_biggest", max(r[0] for r in res))
-    s.check("the star shows in at least one of 12 frames (>= 3000 px; LP1 6246)", max(r[0] for r in res) >= 3000, res=res)
-    s.check("no loose blobs around the soldier: mean <= 800 (LP1 24, before 2824)", loose <= 800, mean=round(loose))
+    star = [r[1] / sum(r) for r in res if sum(r) >= 3000]
+    s.number("star_frames", len(star))
+    s.check("the star shows in at least 2 of 12 frames", len(star) >= 2, res=res)
+    loose = 100 * statistics.median(star) if star else 100.0
+    s.number("loose_share", loose)
+    s.check("the rays hang together with the flash: loose share <= 25 % (LP1 1, before 46 .. 79)", loose <= 25, share=round(loose, 1))
