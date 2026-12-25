@@ -30,6 +30,7 @@ bool WarpToLp1Table(const std::string& table, std::string* why = nullptr);  // a
 bool WarpTo(const WarpLevel& level, std::string* why = nullptr);
 bool WarpReload(std::string* why = nullptr);       // the last level warped to (or the current LP1 table / area)
 bool WarpCanStart(std::string* why = nullptr);     // would a warp be accepted right now (title screen or gameplay)?
+bool WarpLeavesLp1();                             // Mods1 2026-12-24: a warp from an LP1 stage / the dev room to an LP2 map is loading
 enum class WarpState { Idle, Menus, Loading, Done, Failed };  // Menus = quick-start macro driving LP2's menus
 WarpState WarpStatus(std::string* text = nullptr);
 void WarpCancel();                                 // drops a queued request / stops the menu macro

@@ -715,7 +715,9 @@ bool ApplyTables(const WarpLevel& l) {
     return true;
 }
 
+bool g_leavesLp1 = false;   // Mods1 2026-12-24 (WarpLeavesLp1)
 void Direct(BYTE* planetArea, const WarpLevel& l) {  // under g_lock
+    g_leavesLp1 = !IsLp1Area(l) && !Lp1CurrentTable().empty();
     if (!ApplyTables(l)) { SetState(WarpState::Failed, "failed: LP1 table not found: " + l.table); return; }
     unsigned before = 0;
     bool havePro = ReadProgress(&before);
@@ -1309,6 +1311,7 @@ bool WarpTo(const WarpLevel& level, std::string* why) {
     return true;
 }
 
+bool WarpLeavesLp1() { return g_leavesLp1 && g_state == WarpState::Loading; }
 bool WarpToLp2(int episode, int chapter, std::string* why) {
     for (auto& l : WarpLevels(false))
         if (l.lp1Stage == 0 && l.table.empty() && l.episode == episode && l.chapter == chapter) return WarpTo(l, why);
