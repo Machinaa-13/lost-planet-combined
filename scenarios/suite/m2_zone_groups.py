@@ -4,8 +4,8 @@ cell outside s102's footprint, so the converter put it in s105 only and s102's z
 lp1_osf.py's zone-group rule (Squad7 2026-12-24) gives s102 the record (lpc\s102\objset_manifest.json
 report.zone_groups_added {"12": 1}).
 s105 group 11: LP1 30 uAk01 (generators 10 + 20). Ours makes 30 too; the survey's 23 were our AI partners shooting them
-right after the load (party on: 27 / 26 seconds later; parked: 30 in 7 of 7 runs). So this runs with the partners
-parked, as LP1 has none.
+right after the load (party on: 27, then 26; parked before the load: 30). So the partners are parked before the
+first warp, as LP1 has none.
 Checks: s102 after zone 19: 1 awake uAk80 of group 12 that stays on the ground; s105: 30 uAk01 of group 11."""
 # Squad7 2026-12-24
 
