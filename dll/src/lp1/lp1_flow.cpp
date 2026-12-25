@@ -84,6 +84,44 @@ void __fastcall hkSetup(void* self, void* edx) {
         lp1 ? "LP1" : "LP2", RuleOn() ? "On" : "Off", ai, now, made);
 }
 
+// PartnersOff 2026-12-24 (lead: the rule must hold online too; Off = empty places). Online the members come from the
+// host's lobby, not from the set-up above: the host's Start (uIdCampaignLobby::hostFillMembers 0x00EBC6E0, thiscall
+// (bool), RET 4) and the result screen's next start (aCampaignResult::fillAiAndStart 0x0089E5C0, no args, plain RET)
+// fill every free place up to sNetRuleMediator aiSlot with an AI partner (fillAiMember). Measured before (LP2m host,
+// System Link, 4 open slots, rule Off): rows 1-3 AI with bodies, net numbers 2-4. With the rule Off and an LP1 stage
+// next (LP1 tables loaded, the rule block's episode / area 1-08), aiSlot is 0 while they run, then LP2's own value back.
+constexpr uintptr_t kHostFill = 0x00EBC6E0;
+constexpr uintptr_t kResultFill = 0x0089E5C0;
+using HostFill_t = int(__fastcall*)(void* self, void* edx, char go);
+using ResultFill_t = int(__cdecl*)();
+HostFill_t oHostFill;
+ResultFill_t oResultFill;
+std::atomic<int> g_fillsEmptied{0};
+
+bool Lp1StageNext(u8* rule) {   // the start that runs now loads an LP1 stage
+    u8 ep = 0, area = 0;
+    return Lp1TablesLoaded() && Rd(rule + 0x78, &ep) && Rd(rule + 0x79, &area) && ep == 1 && area == 8;
+}
+template <class F> int WithoutAi(const char* who, F call) {
+    u8* rule = nullptr;
+    u8 ai = 0;
+    bool off = Rd((void*)kNetRule, &rule) && rule && Rd(rule + kAiSlot, &ai) && !RuleOn() && Lp1StageNext(rule);
+    if (!off) return call();
+    Wr<u8>(rule + kAiSlot, 0);
+    int r = call();
+    Wr<u8>(rule + kAiSlot, ai);
+    g_fillsEmptied++;
+    Log("lp1 flow: %s: LP1 AI partners rule Off: free places stay empty (aiSlot %u -> 0 while it fills, then back)", who, ai);
+    return r;
+}
+int __fastcall hkHostFill(void* self, void* edx, char go) {
+    if (go != 1) return oHostFill(self, edx, go);
+    return WithoutAi("host's Start (hostFillMembers)", [&] { return oHostFill(self, edx, go); });
+}
+int __cdecl hkResultFill() {
+    return WithoutAi("next start from the result (fillAiAndStart)", [&] { return oResultFill(); });
+}
+
 // The set-up runs once per campaign session: it sets sPlanetMain mGameInfoFlag (+0x14598) bit 0x20000000
 // (0x0084DB50(2)) and the area entry (aEpisodeBase::vfunc_06 0x008A1BD0 -> cArea::vfunc_06 0x008A13A0) skips it while
 // that bit is set. Area changes inside a session (our Warp, LP1's stage jumps and restarts, LP2's own next chapter)
@@ -227,6 +265,8 @@ void ImSeTick(double now) {
 void Lp1FlowInstall() {
     HookCode((void*)kSetupSession, (void*)hkSetup, (void**)&oSetup, "aEpisodeBase::setupSessionPlayers 0x008A0C40 (LP1 AI partners rule)");
     HookCode((void*)kRequestArea, (void*)hkRequestArea, (void**)&oRequestArea, "sPlanetArea::requestArea 0x0083B7A0 (LP1 AI partners rule: set-up again)");
+    HookCode((void*)kHostFill, (void*)hkHostFill, (void**)&oHostFill, "uIdCampaignLobby::hostFillMembers 0x00EBC6E0 (LP1 AI partners rule online)");
+    HookCode((void*)kResultFill, (void*)hkResultFill, (void**)&oResultFill, "aCampaignResult::fillAiAndStart 0x0089E5C0 (LP1 AI partners rule online)");
     if (IniGet(L"Rules", L"Lp1Partners", L"").empty())   // make the rule visible
         WritePrivateProfileStringW(L"Rules", L"Lp1Partners", L"Off", IniPath().c_str());
     Log("lp1 flow: LP1 AI partners %s ([Rules] Lp1Partners); flow between missions %s ([UI] Lp1Flow)",
