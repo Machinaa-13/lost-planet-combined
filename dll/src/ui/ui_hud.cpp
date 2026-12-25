@@ -121,11 +121,12 @@ bool CockpitFresh(ULONGLONG ms) { return DoorClockPaused() || Now() - g_cockpitT
 // 0.5 s rb::CameraIfFresh no longer counts it: the compass and the partners' nameplates vanished from paused-frame
 // shots (the 32:9 "missing compass"). While paused the last fresh camera is kept (readers are under __try). A player
 // never sees a door pause; LP2's own pause hides the HUD.
+// HudArt 2026-12-24: a LiveUnit (crash_warploop's sweep found the raw pointer after the free): null once the camera is gone
 void* HudCam() {
-    static void* last;
+    static LiveUnit last;
     void* c = rb::CameraIfFresh();
-    if (c) last = c;
-    else if (DoorClockPaused()) c = last;
+    if (c) last.set(c);
+    else if (DoorClockPaused()) c = last.get();
     return c;
 }
 bool g_sample;   // HudScale2 2026-12-24: the preview draws with sample values (HudPreview): no game reads
@@ -2893,10 +2894,10 @@ void Lp1Body(const State& s, float dt) {
     if (life && !g_sample) DrawVignette(s);    // LOW HEALTH VIGNETTE: the same in both looks
     // LP2's "Equipped / Rifle" at a weapon change: as in DrawWeapons it only teaches us the gun's name; LP1 shows no line
     if (weapon && !g_sample) {
-        static BYTE *hand, *left;
+        static LiveRef hand, left;   // null once their stage ended
         static ULONGLONG handTick, leftTick;
-        if (s.right[0].unit != hand) { hand = s.right[0].unit; handTick = Now(); }
-        if (s.left[0].unit != left) { left = s.left[0].unit; leftTick = Now(); }
+        if (s.right[0].unit != (BYTE*)hand) { hand = s.right[0].unit; handTick = Now(); }
+        if (s.left[0].unit != (BYTE*)left) { left = s.left[0].unit; leftTick = Now(); }
         ULONGLONG nt = g_noticeTick;
         auto closeTo = [&](ULONGLONG t) { return t && nt && (t > nt ? t - nt : nt - t) < 1500; };
         if (g_noticeName[0] && (closeTo(handTick) || closeTo(leftTick))) {
