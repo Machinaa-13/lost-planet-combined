@@ -32,7 +32,7 @@ def run(s):
     s.ok("fxtwin", "census", "reset")
     cues = G.Cues(s, "s223")
     Q.walk(s, Q.TO_S1, fl, every=cues.pull)
-    t_wake = fl.when(13, 16)
+    t_wake = fl.wait(13, 16, every=cues.pull)   # Squad7 2026-12-24: the event can come a moment after the walk
     s.check("s1 woke the tutorial Akrid (13/16)", t_wake is not None)
     if t_wake is None:
         return
@@ -77,7 +77,7 @@ def run(s):
     cues.wait(1.5)
     s.call("write", "dev.keys", 0)
     cues.wait(1.0)
-    guard_rows(s, cues, at_h11, t_dead)
+    guard_rows(s, cues, at_h11, t_dead, t_15)
 
 
 # LP1's s223 SceneBox zones (SUCCESS 0x80: colour, intensity, rate) at five spots
@@ -87,13 +87,25 @@ ZONES = [("hangar", (3000, 86, -50250), "404038", 0.8, 0.8), ("stair corridor", 
 S3 = (18075, 1990, -50250, 17475, 1590, -50850, 50)      # LP1 shot work\\scratch\\lumen9\\lp1probe\\s223_s3_all.jpg
 VOID = (1190, 420, 1275, 600)                            # LP1 there: RGB 0.1 / 1.0 / 1.0
 
-def guard_rows(s, cues, at_h11, t_dead):
+def guard_rows(s, cues, at_h11, t_dead, t_15=None):
     # s223-FL16. LP1: h11 fires before the kill in every run (kill 12.1-19.0 s after the wake, h11 at ~10 s)
+    # Squad7 2026-12-24: LP1's zone h11 is CHECK 4 with FLAG1 13/15 CTRL 0 (lpc\s223\mission.json, LP1's rAreaHitLayout):
+    # its message only comes while 13/15 (the Akrid's death) is still clear. When the squad kills it before you reach
+    # h11 (ours 9.1 s after the wake in 2 of 6 runs, you arrive at 9.5 s; LP1's 7 runs 9.8-19.0 s) LP1 says nothing.
     s.number("h11_before_kill_s", (t_dead - at_h11) if (t_dead and at_h11) else -1, " s")
     lines = [e for e in cues.ev if e.get("kind") == "lp1_radio" and e.get("key") == "2:4"]
     v4 = cues.times("voice 4")
-    s.check("s223-FL16: h11's 'Finish it off.' (2:4) shows, voice 4 with it", len(lines) >= 1 and len(v4) == 1,
-            lines=[e.get("text") for e in lines][:2], voice4=len(v4), h11=at_h11, dead=t_dead)
+    dead_first = t_15 is not None and at_h11 is not None and t_15 < at_h11 - 0.3
+    close = t_15 is not None and at_h11 is not None and abs(t_15 - at_h11) <= 0.3   # the same few frames: either is LP1's
+    if dead_first:
+        s.check("s223-FL16: the Akrid died before h11 (13/15 set): no 'Finish it off.', no voice 4 (LP1 h11 CHECK 4)",
+                not lines and not v4, lines=[e.get("text") for e in lines][:2], voice4=len(v4), h11=at_h11, t15=t_15)
+    elif close:
+        s.check("s223-FL16: h11 in the Akrid's death frames: 'Finish it off.' and voice 4 both or neither",
+                (len(lines) >= 1) == (len(v4) == 1) and len(v4) <= 1, lines=len(lines), voice4=len(v4), h11=at_h11, t15=t_15)
+    else:
+        s.check("s223-FL16: h11's 'Finish it off.' (2:4) shows, voice 4 with it", len(lines) >= 1 and len(v4) == 1,
+                lines=[e.get("text") for e in lines][:2], voice4=len(v4), h11=at_h11, dead=t_dead)
     # s223-AU06
     motor = [e for e in cues.ev if e.get("kind") == "cue_se" and "om_8317" in (e.get("path") or "").lower()]
     m12 = [e["t"] for e in motor if e.get("request") == 12]
