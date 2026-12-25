@@ -277,6 +277,7 @@ void GateInit() {
 }
 
 bool OnGameThread() { return g_gameThread && GetCurrentThreadId() == g_gameThread; }
+DWORD GameThreadId() { return g_gameThread; }   // Squad7 2026-12-24: hooks.cpp [Dev] HookThreads
 
 Json Submit(Job job, bool wait) {
     auto p = std::make_shared<Pending>();
