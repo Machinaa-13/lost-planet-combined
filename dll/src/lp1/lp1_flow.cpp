@@ -268,7 +268,13 @@ bool Lp1FlowNext(int mission) {
     return true;
 }
 
+void Lp1PartnersForget() { g_savedAi = -1; }
+
 void Lp1FlowFrame() {
+    if (g_savedAi >= 0 && WarpKeepPartners()) {   // LP2's campaign menu fills the slots itself: an older stage's value must not go over them
+        const char* sc = CurrentScene();
+        if (sc && (!strcmp(sc, "aCampaign") || !strcmp(sc, "aCampaignList") || !strncmp(sc, "aCampaignLobby", 14))) Lp1PartnersForget();
+    }
     std::lock_guard<std::mutex> l(g_m);
     if (g_st == St::Idle) return;
     double now = Now(), in = now - g_t0;

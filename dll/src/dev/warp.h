@@ -70,6 +70,13 @@ bool Lp1ReadyListed();           // ready.txt exists (a kit build)
 //   2 Blowback (LP2's default), 0 Lethal, 1 Off; -1 = leave. character: 0 = the chapter's story character, 1 = your own
 //   (sGameManager +0x50870 bit 3, read by 0x007E66E0); -1 = as the save has it.
 struct WarpStartOptions { int difficulty = -1; int pad = -1; bool direct = true; int friendlyFire = -1; int character = -1; };
+// Turbo3 2026-12-24: LP2's campaign menu (where a "mission failed" that nobody answers ends after 36 s) empties its
+// rules (sNetRuleMediator::clearAll 0x0081F680), so a start from our menu had no AI partners from then on.
+// [Rules] KeepPartners=1 (default): every offline start from the title has LP2's own three again (its Create Game page's value).
+bool WarpKeepPartners();
+bool WarpLobbyDrops();               // [LP1Test] LobbyDropsStage=1 (default): arriving there also drops the LP1 stage's tables
+void WarpLobbyDropsSet(bool on);     // door lp1.lobbyDropsStage
+void WarpKeepPartnersSet(bool on);   // door rules.keepPartners (this run only)
 void WarpSetStartOptions(const WarpStartOptions& o);
 int WarpDifficultyFromMenu(int menuIndex);  // (comment kept below)
 bool WarpApplyDifficulty(int lp2Value);      // Diff1 2026-12-09: set LP2's difficulty now (all three copies; door game.difficulty)

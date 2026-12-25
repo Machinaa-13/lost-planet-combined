@@ -15,6 +15,7 @@
 #include "warp.h"
 #include "coop.h"   // coopdoor 2026-12-23: CoopFrame in hkAreaMove
 #include "quickstart.h"
+#include "../lp1/lp1_flow.h"
 #include "../lpc.h"
 #include "../door/door.h"
 #include "../rebuild/rebuild.h"   // rb::NoteFrame
@@ -446,7 +447,12 @@ bool ApplyRules(const WarpStartOptions& o) {  // friendly fire and own / story c
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 
+volatile LONG g_keepPartners = -1;
+volatile LONG g_lobbyDrops = -1;
+
 bool ApplySession(const WarpLevel& l) {  // offline solo campaign, as uIdCampaign + aCampaignLobbySplit leave it
+    bool keep = WarpKeepPartners();
+    if (keep) Lp1PartnersForget();
     __try {
         BYTE* gm = *g_ppGameManager;
         BYTE* rule = *g_ppSNetRule;
@@ -455,6 +461,7 @@ bool ApplySession(const WarpLevel& l) {  // offline solo campaign, as uIdCampaig
         ((void(__thiscall*)(void*, unsigned))0x0084A6C0)(gm, 0xD);   // mRuleNo 13 = offline campaign (lobby split Start)
         rule[0x78] = (BYTE)l.episode;                                 // rule episodeNo / areaNo, as the lobby shows them
         rule[0x79] = (BYTE)l.chapter;
+        if (keep) rule[0x72] = 3;                                     // aiSlot: what LP2's Create Game page starts with (0x00EB3790)
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
@@ -741,12 +748,23 @@ void Direct(BYTE* planetArea, const WarpLevel& l) {  // under g_lock
     SetState(WarpState::Loading, buf);
 }
 
+// Turbo3 2026-12-24: a lost mission nobody answers (36 s) ends in LP2's own campaign menu. After an LP1 mission its tables
+// were still loaded there, so an LP2 chapter started from that menu took LP1's files (chapter 1-0 is the area LP1 borrows).
+// Solo only: in co-op the host's stage order rules the tables. LPC.ini keeps [LP1Test] Redirect as it is.
+void LobbyDropStage(const std::string& from, const std::string& to) {
+    if (to != "aCampaign" || (from != "aGameOver" && from != "aCampaignResult") || !WarpLobbyDrops()) return;
+    std::string t = Lp1CurrentTable();
+    if (t.empty() || Lp1CoopRoleNow() != Lp1CoopRole::None) return;
+    bool ok = Lp1SetTable("");
+    Log("warp: LP2's campaign menu after %s: LP1's tables %s (%s)", from.c_str(), ok ? "dropped" : "NOT dropped", t.c_str());
+}
+
 void Tick(BYTE* planetArea) {
     Lp1CoopFrame();   // CoopSync 2026-12-23: host publishes its stage, a guest follows the host's order (outside g_lock)
     { void NetStatusFrame(); NetStatusFrame(); }   // XliveSetup 2026-12-24: why co-op can't work, in one sentence (netstatus.cpp)
     double now = Now();
     std::string scene = CurrentScene();
-    if (scene != g_lastScene) { g_lastScene = scene; g_sceneSince = now; }
+    if (scene != g_lastScene) { LobbyDropStage(g_lastScene, scene); g_lastScene = scene; g_sceneSince = now; }
     char busyWhy[128] = "";
     int busy = Lp2ChangingArea(planetArea, busyWhy, sizeof(busyWhy));  // WarpSafe 2026-11-30
     bool stuckFail = StuckCheck(planetArea, now);  // Warp2 2026-12-03
@@ -1427,6 +1445,18 @@ void WarpCancel() {
     LeaveCriticalSection(&g_lock);
 }
 
+bool WarpKeepPartners() {
+    int v = g_keepPartners;
+    if (v < 0) g_keepPartners = v = (int)GetPrivateProfileIntW(L"Rules", L"KeepPartners", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
+    return v != 0;
+}
+void WarpKeepPartnersSet(bool on) { g_keepPartners = on; }
+bool WarpLobbyDrops() {
+    int v = g_lobbyDrops;
+    if (v < 0) g_lobbyDrops = v = (int)GetPrivateProfileIntW(L"LP1Test", L"LobbyDropsStage", 1, (g_gameDir + L"\\LPC.ini").c_str()) != 0;
+    return v != 0;
+}
+void WarpLobbyDropsSet(bool on) { g_lobbyDrops = on; }
 void WarpSetStartOptions(const WarpStartOptions& o) {  // Relay 2026-11-02
     EnterCriticalSection(&g_lock);
     g_opts = o;

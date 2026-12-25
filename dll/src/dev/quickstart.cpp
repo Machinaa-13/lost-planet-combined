@@ -21,6 +21,7 @@
 #include "quickstart.h"
 #include "warp.h"  // Warp: the stage picker (WarpPanel)
 #include "../lpc.h"
+#include "../door/door.h"
 #include "imgui.h"
 #include <cstdarg>
 #include <cstdio>
@@ -203,12 +204,57 @@ void RunScript(double now) {
     SetStatus("running: loading / skipping cutscenes");
 }
 
+// Turbo3 2026-12-24: door "warp keys": presses in LP2's own menus, also in a background copy (LP2 reads no keyboard there).
+// The Flash screens read sPlanetFlash's cMenuCommand (+0xCC): trigger word +0x254 and repeat word +0x264, rebuilt every
+// frame by cMenuCommand::update 0x00F811C0 (__thiscall, no stack args, plain RET; skipped while an alert is up). A press
+// is one frame of its bit in both, after the rebuild.
+using MenuCmd_t = void(__fastcall*)(BYTE* self, void* edx);
+MenuCmd_t oMenuCmd;
+std::string g_testKeys;       // under g_lock: a script from the door
+volatile LONG g_testBusy;
+void __fastcall hkMenuCmd(BYTE* self, void* edx) {
+    oMenuCmd(self, edx);
+    if (!g_testBusy) return;
+    static std::vector<Step> script;
+    static size_t at;
+    static double next;
+    std::string text;
+    EnterCriticalSection(&g_lock);
+    text.swap(g_testKeys);
+    LeaveCriticalSection(&g_lock);
+    double now = Now();
+    if (!text.empty()) { Parse(text, &script); at = 0; next = 0; Log("quickstart: test keys: %s (scene %s)", text.c_str(), CurrentScene()); }
+    if (now < next) return;
+    if (at >= script.size()) { g_testBusy = 0; Log("quickstart: test keys done (scene %s)", CurrentScene()); return; }
+    const Step& s = script[at];
+    if (s.kind == Step::Scene) { if (s.scene == CurrentScene()) at++; return; }
+    if (s.kind == Step::Key) {
+        unsigned bit = s.dik == 0x1C ? 1u : s.dik == 0x0E || s.dik == 0x01 ? 2u : s.dik == 0xC8 ? 0x40u : s.dik == 0xD0 ? 0x80u
+                     : s.dik == 0xCB ? 0x100u : s.dik == 0xCD ? 0x200u : 0u;
+        *(unsigned*)(self + 0x254) |= bit;
+        *(unsigned*)(self + 0x264) |= bit;
+    }
+    next = now + s.secs;
+    at++;
+}
+
 }  // namespace
 
 bool QuickStartActive() { return g_phase == Phase::Script || g_phase == Phase::Reach; }
 
 // LPC UI (src\ui\ui_game.cpp): start / stop requests and the status line, for our main menu
 void QuickStartRequest(bool start) { InterlockedExchange(start ? &g_startRequest : &g_stopRequest, 1); }
+bool QuickStartKeys(const std::string& script, std::string* why) {
+    std::vector<Step> steps;
+    if (!oMenuCmd) { if (why) *why = "the menu hook is not in ([Dev] Door=1 needed)"; return false; }
+    if (g_testBusy) { if (why) *why = "a key script is running"; return false; }
+    if (!Parse(script, &steps)) { if (why) *why = "keys: \"RETURN 2, DOWN 0.5, @aTitle, WAIT 1\" (a key and the seconds after it)"; return false; }
+    EnterCriticalSection(&g_lock);
+    g_testKeys = script;
+    LeaveCriticalSection(&g_lock);
+    g_testBusy = 1;
+    return true;
+}
 void QuickStartStatusText(char* out, size_t size) {
     EnterCriticalSection(&g_lock);
     strncpy_s(out, size, g_status, _TRUNCATE);
@@ -307,6 +353,10 @@ void QuickStartInstall() {
     Log("quickstart: %s, SkipCutscenes=%d", g_onLaunch ? "on (QuickStart=1)" : once ? "this launch (QuickStartOnce)" : "off",
         g_skipCutscenes);
     if (g_onLaunch || once) SetStatus("armed: starts at the title screen");
+}
+
+void QuickStartDoorInstall() {   // after DoorInstall
+    if (DoorEnabled()) HookCode((void*)0x00F811C0, (void*)hkMenuCmd, (void**)&oMenuCmd, "cMenuCommand::update 0x00F811C0 (door warp keys)");
 }
 
 void QuickStartPanel() {

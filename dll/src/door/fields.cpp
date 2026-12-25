@@ -279,6 +279,11 @@ bool GetFpsSafe(double* v) { return FpsSafeDoorGet("safe", v); }   // Turbo3 202
 bool GetFpsFactor(double* v) { return FpsSafeDoorGet("factor", v); }
 bool GetFpsSites(double* v) { return FpsSafeDoorGet("sites", v); }
 bool GetFpsBoss(double* v) { return FpsSafeDoorGet("bossThink", v); }
+bool GetKeepPartners(double* v) { *v = WarpKeepPartners() ? 1 : 0; return true; }   // Turbo3 2026-12-24
+bool SetKeepPartners(double v) { WarpKeepPartnersSet(v != 0); return true; }
+bool GetLobbyDrops(double* v) { *v = WarpLobbyDrops() ? 1 : 0; return true; }
+bool SetLobbyDrops(double v) { WarpLobbyDropsSet(v != 0); return true; }
+bool GetLp1Tables(double* v) { *v = Lp1CurrentTable().empty() ? 0 : 1; return true; }
 bool GetFpsLp1(double* v) { return FpsSafeDoorGet("lp1Scripts", v); }
 bool GetFpsShakes(double* v) { *v = Lp1ShakeTimeOn() ? 1 : 0; return true; }
 bool SetFpsShakes(double v) { Lp1ShakeTimeSet(v != 0); return true; }
@@ -801,6 +806,9 @@ const Field kFields[] = {
     {"ui.intermissionstart", nullptr, 0, T::Fn, 1, 1, true, "level", "START MISSION on the InterMission screen (loads the next mission)", GetUiIm, SetUiImStart},
     {"lp1.flowbusy", nullptr, 0, T::Fn, 0, 1, false, "lp1", "1 = LP1's flow runs a clear (closing demos / InterMission screen / loading the next mission)", GetLp1FlowBusy, NoSet},
     {"lp1.partners", nullptr, 0, T::Fn, 0, 1, true, "lp1", "host rule [Rules] Lp1Partners: AI partners on LP1 stages (0 off = Wayne alone, default; 1 on); applies at the next stage load", GetLp1Partners, SetLp1Partners},
+    {"rules.keepPartners", nullptr, 0, T::Fn, 0, 1, true, "lp1", "[Rules] KeepPartners: a start from the title has LP2's three AI partner slots again after LP2's campaign menu emptied them (Turbo3 2026-12-24; this run only)", GetKeepPartners, SetKeepPartners},
+    {"lp1.lobbyDropsStage", nullptr, 0, T::Fn, 0, 1, true, "lp1", "[LP1Test] LobbyDropsStage: arriving in LP2's campaign menu after a failed mission drops the LP1 stage's tables (Turbo3 2026-12-24; this run only)", GetLobbyDrops, SetLobbyDrops},
+    {"lp1.tables", nullptr, 0, T::Fn, 0, 1, false, "lp1", "read: an LP1 stage's tables are loaded", GetLp1Tables, nullptr},
     {"lp1.partnersmade", nullptr, 0, T::Fn, -1, 16, false, "lp1", "AI partners the last area set-up built (sGameManager +0x50188; -1 none seen)", GetLp1PartnersMade, NoSet},
     {"lp1.squaddrops", nullptr, 0, T::Fn, 0, 1, true, "lp1", "host rule [Rules] SquadDrops: what a dead LP1 squad soldier leaves (1 On = his MG + grenades as pickups, default; 0 LP1 = gone with the body at 2.27 s)", GetLp1SquadDrops, SetLp1SquadDrops},
     {"lp1.squaddropped", nullptr, 0, T::Fn, 0, 1e6, false, "lp1", "squad weapons dropped as pickups by the SquadDrops rule since the start", GetLp1SquadDropped, NoSet},

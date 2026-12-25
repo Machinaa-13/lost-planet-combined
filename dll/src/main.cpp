@@ -133,6 +133,7 @@ static void Init() {
     { void QuarantineInstall(); QuarantineInstall(); }  // Crash 2026-11-28: [Dev] FreeQuarantine (src/dev/quarantine.cpp): use-after-free finder
     { void HeapGuardInstall(); HeapGuardInstall(); }  // Crash4 2026-12-03: [Dev] HeapGuard (src/dev/heapguard.cpp): overwritten joint / cEfcMotSync vtables caught live
     { void TracerInstall(); TracerInstall(); }  // Tracer 2026-11-29: who started a sound / effect, stale-pointer sweep (src/dev/tracer.cpp; test copies)
+    QuickStartDoorInstall();   // Turbo3 2026-12-24: door warp keys (presses in LP2's menus; Door=1 only)
     WarpInstall();
     { void Lp1CoopInstall(); Lp1CoopInstall(); }  // CoopSync 2026-12-23: LP1 missions in co-op, host's stage orders (src/lp1/lp1_coop.cpp)
     CoopInstall();        // coopdoor 2026-12-23: door coop host / join ([Dev] Door=1 only; src/dev/coop.cpp)        // Warp: load a level now (F11 picker, overlay "Load now", API for the main menu) (src/dev)
