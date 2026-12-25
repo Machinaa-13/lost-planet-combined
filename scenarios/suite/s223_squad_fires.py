@@ -119,12 +119,13 @@ def guard_rows(s, cues, at_h11, t_dead):
     # m01-VI15
     cen = {r["key"].lower(): r for r in s.ok("fxtwin", "census").get("census", [])}
 
-    def made(name):
-        rs = [r for k, r in cen.items() if name in k]
+    def made(name, but="\0"):
+        rs = [r for k, r in cen.items() if name in k and but not in k]
         return sum(r["n"] for r in rs), sum(r["twinned"] for r in rs)
-    shot, hit, hurt = made("act_hm___ikd_anchorshot"), made("grn_wp00_ikd_anchor_chikei"), made("dmg_hm___ikd_chakudandmg")
+    shot, hit, hurt = made("act_hm___ikd_anchorshot"), made("grn_wp00_ikd_anchor_chikei", but="uwp00|40|"), made("dmg_hm___ikd_chakudandmg")
     s.number("human_hits", hurt[0])
     s.check("m01-VI15: every anchor shot makes LP1's hm__30", shot[0] > 0 and shot[1] == shot[0], asked=shot[0], lp1=shot[1])
+    # request 0x40 of the same set is the rope itself, not a hit: LP2 draws it (Pirate2 2026-12-24, lp1_fxtwin.py)
     s.check("m01-VI15: every anchor hit makes LP1's wp0000", hit[0] > 0 and hit[1] == hit[0], asked=hit[0], lp1=hit[1])
     s.check("m01-VI15: no human hit keeps LP2's set (LP1 hm__04 + em__01)", hurt[1] == hurt[0], asked=hurt[0], lp1=hurt[1])
     # s223-VI12 / s223-VI02
