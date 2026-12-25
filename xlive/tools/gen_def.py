@@ -16,8 +16,9 @@ import os, re, struct, sys, collections
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJ = os.path.dirname(HERE)
-ROOT = os.path.dirname(os.path.dirname(PROJ))
-GAME = os.path.join(ROOT, "game", "LP2")
+sys.path.insert(0, HERE)
+import xlive_paths  # noqa: E402
+GAME = xlive_paths.game()   # LPC_GAME_DIR, else game\\LP2 of a folder above (a worktree can lie deeper than work-<Name>)
 
 # ordinal: (name, stack bytes per XDK prototype, category). Category "wrap" = network/session/user/ui ordinal that LP2
 # imports and that our DLL implements (logs, then dummy or emulation). Everything else is a .def forwarder.

@@ -585,6 +585,10 @@ def run(a):
         smoke_why = "game\\%s is claimed: %s" % (sc, pool.read_claim(sc)[:80])
     say("5. smoke   %s%s" % (("game\\%s, stops %s%s" % (sc, a.stops, (" + scenarios " + a.scenarios) if a.scenarios else ""))
                              if not smoke_why else "SKIPPED: " + smoke_why, ""))
+    if a.xlive and xch and xprob:   # Turbo3 2026-12-25: known now, so before the first change and not after the DLL
+        say("REFUSED: --xlive can't be done (2b. above). Nothing done; without --xlive the rest installs")
+        if not a.dry_run:
+            return 2
     if a.dry_run:
         say("(dry run: nothing done)")
         return 0
@@ -689,7 +693,8 @@ def _do(I, a, main, rec, steps, done_before, sc, smoke_why, left_out=()):
             dll, msg = xlive_step.build(a.wt, os.path.join(I.out, "xlive-build.log"))
             say("  " + msg)
             ok = bool(dll) and xlive_step.install(target, dll, I.out, say)
-            I.summary.append("xlive: %s" % ("installed, save unchanged" if ok else "FAILED: " + msg))
+            I.summary.append("xlive: %s" % ("installed, save unchanged" if ok else
+                                             "FAILED: " + ("see the xlive part above" if dll else msg)))
             if ok:
                 rec["xlive_main"] = main
                 rec["xlive_at"] = now()

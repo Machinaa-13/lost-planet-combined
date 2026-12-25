@@ -1,5 +1,5 @@
 // SteamPlatform: Steamworks flat API (steam_api_flat.h) running as Spacewar (480). Built only with
-// /DLPC_HAVE_STEAM (build.bat sets it when work\third_party\steamworks_sdk exists).
+// /DLPC_HAVE_STEAM (build.bat sets it when tools\xlive_paths.py finds the Steamworks SDK).
 //   datagrams: ISteamNetworkingMessages, channel 0, unreliable (NAT punch + Valve relay included)
 //   lobbies:   ISteamMatchmaking, public lobbies filtered on our private tag + version key
 //   invites:   ActivateGameOverlayInviteDialog; GameLobbyJoinRequested_t and "+connect_lobby <id>" -> JoinRequested
