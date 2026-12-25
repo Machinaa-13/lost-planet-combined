@@ -283,7 +283,7 @@ def harvested_extras(game, conflicts):
     return comments, fields
 
 
-NOTE_RE = re.compile(r"^Names\w* [\d-]+ \((code only|automatic by its slot|only what it does)[^)]*\): (.+?)(?: \[[^\[\]]*\])?$")
+NOTE_RE = re.compile(r"^\w+ 2026-[\d-]+ \((code only|automatic by its slot|only what it does)[^)]*\): (.+?)(?: \[[^\[\]]*\])?$")
 
 
 def naming_notes(path, comments):
