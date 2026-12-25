@@ -241,7 +241,10 @@ bool SampleInto(const Target& t, BYTE idx, Sample& s, DWORD* buf /* 512 */) {
     c.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
     SIZE_T got = 0;
     BOOL okc = FALSE;
-    if (SuspendThread(t.h) == (DWORD)-1) return false;   // exited (or exiting): leave it alone
+    // Starthang 2026-12-24: never while a MinHook call suspends threads (it would suspend us while we suspend it: both
+    // hang for ever, 3 start hangs on 12-24); skip this sample instead
+    if (!LpcSuspendTry()) return false;
+    if (SuspendThread(t.h) == (DWORD)-1) { LpcSuspendDone(); return false; }   // exited (or exiting): leave it alone
     __try {
         okc = GetThreadContext(t.h, &c);
         if (okc && c.Esp >= t.stackLow && c.Esp < t.stackBase) {
@@ -252,6 +255,7 @@ bool SampleInto(const Target& t, BYTE idx, Sample& s, DWORD* buf /* 512 */) {
         }
     } __finally {
         ResumeThread(t.h);
+        LpcSuspendDone();
     }
     if (!okc) return false;
     __try {

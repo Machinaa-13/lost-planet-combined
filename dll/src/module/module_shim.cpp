@@ -52,6 +52,9 @@ bool RedirectAlways(const char* cls, const char* path) {
 // LiveUnit 2026-11-30: campaign areas exited so far (dev\warp.cpp), for LiveUnit (liveunit.h) in module files. 0 before
 // the host is known: a LiveUnit then never goes stale by area, its vtable / flags / move-line checks still apply.
 unsigned AreaExitCount() { HOSTFN("AreaExitCount", unsigned(__cdecl*)()); return f ? f() : 0; }
+// Starthang 2026-12-24: the host's hook / suspend lock (hooks.cpp) for feel\sprint.cpp's watchpoint thread
+bool LpcSuspendTryFor(DWORD ms) { HOSTFN("LpcSuspendTryFor", bool(__cdecl*)(DWORD)); return f && f(ms); }
+void LpcSuspendDone() { HOSTFN("LpcSuspendDone", void(__cdecl*)()); if (f) f(); }
 
 // host features the camera update (rebuild.cpp) drives
 void CheatsFrame(void* c) { HOSTFN("CheatsFrame", void(__cdecl*)(void*)); if (f) f(c); }

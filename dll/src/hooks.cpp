@@ -2,6 +2,7 @@
 // (for functions inside the game).
 #include "lpc.h"
 #include "MinHook.h"
+#include "hooklock.h"
 #include <cstdio>  // Smooth 2026-11-06
 #include <cctype>  // Smooth 2026-11-06
 
@@ -138,11 +139,76 @@ bool HookCode(void* target, void* detour, void** original, const char* what) {
     if (SmoothSkipped(target)) { Log("smooth: hook %s at %p SKIPPED ([Smooth] SkipHooks, bisect)", what, target); return false; }  // Smooth 2026-11-06
     detour = HookThWrap(target, detour, what);   // Squad7 2026-12-24: [Dev] HookThreads (measurement only)
     MH_STATUS s = MH_CreateHook(target, detour, original);
-    if (s == MH_OK) s = MH_EnableHook(target);
+    if (s == MH_OK) s = LpcMhEnable(target);   // Starthang 2026-12-24: under the hook / suspend lock
     if (s != MH_OK) {
         Log("ERROR: hook %s at %p failed: %s", what, target, MH_StatusToString(s));
         return false;
     }
     Log("hooked %s at %p", what, target);
     return true;
+}
+
+// ---------------------------------------------------------------- Starthang 2026-12-24: the hook / suspend lock
+// Three start hangs on 12-24 (LP2i 170813, LP2g 130726 / 164133, frame 1): the main thread in HookCode -> MH_EnableHook
+// -> MinHook's Freeze -> SuspendThread(the spike sampler), the sampler in SampleInto -> SuspendThread(main). Both wait in
+// NtSuspendThread for the other, for ever. One lock now: MinHook's thread-suspending calls hold it (LpcHookLock, a
+// wait: they never wait for a suspender), everything of ours that suspends threads tries it (LpcSuspendTry: skip this
+// sample; the hang report tries for 2 s, then goes on without it and says so). A thread holding it is never suspended
+// by us: the suspenders only suspend while they hold it themselves.
+namespace {
+CRITICAL_SECTION g_hsCs;
+INIT_ONCE g_hsOnce = INIT_ONCE_STATIC_INIT;
+volatile LONG g_hsSkips;
+BOOL CALLBACK HsInit(PINIT_ONCE, PVOID, PVOID*) { InitializeCriticalSectionAndSpinCount(&g_hsCs, 2000); return TRUE; }
+CRITICAL_SECTION* Hs() { InitOnceExecuteOnce(&g_hsOnce, HsInit, nullptr, nullptr); return &g_hsCs; }
+}  // namespace
+
+void LpcHookLock() { EnterCriticalSection(Hs()); }
+void LpcHookUnlock() { LeaveCriticalSection(Hs()); }
+bool LpcSuspendTry() {
+    if (TryEnterCriticalSection(Hs())) return true;
+    InterlockedIncrement(&g_hsSkips);
+    return false;
+}
+bool LpcSuspendTryFor(DWORD ms) {
+    ULONGLONG t0 = GetTickCount64();
+    for (;;) {
+        if (TryEnterCriticalSection(Hs())) return true;
+        if (GetTickCount64() - t0 >= ms) { InterlockedIncrement(&g_hsSkips); return false; }
+        Sleep(1);
+    }
+}
+void LpcSuspendDone() { LeaveCriticalSection(Hs()); }
+long LpcSuspendSkips() { return g_hsSkips; }
+DWORD LpcHookLockOwner() { return (DWORD)(uintptr_t)Hs()->OwningThread; }
+
+// Test ([Dev] HookStress=1, with [Dev] SpikeWatch=1 SpikeSampleMs=1 the sampler samples every frame): each frame enables
+// and disables a hook on a function of ours that nobody calls, 8 times. HookStress=2: the same with plain MH_EnableHook /
+// MH_DisableHook, outside the lock = main's behaviour before this fix (the samplers find the lock free and suspend).
+namespace {
+__declspec(noinline) int StressTarget(int a) { volatile int x = a; return x + 1; }
+int StressDetour(int a) { return a; }
+void* g_stressOrig;
+int g_stress = -1;
+long g_stressCycles;
+}  // namespace
+void HookStressFrame() {
+    if (g_stress < 0) {
+        g_stress = GetPrivateProfileIntW(L"Dev", L"HookStress", 0, (g_gameDir + L"\\LPC.ini").c_str());
+        if (g_stress > 0 && MH_CreateHook((void*)&StressTarget, (void*)&StressDetour, &g_stressOrig) != MH_OK) g_stress = 0;
+        if (g_stress > 0) Log("hook stress: on ([Dev] HookStress=%d): enable / disable a dummy hook 8x per frame, %s", g_stress,
+                              g_stress == 2 ? "WITHOUT the lock (the old way)" : "under the hook / suspend lock");
+    }
+    if (g_stress <= 0) return;
+    for (int i = 0; i < 8; i++) {
+        if (g_stress == 2) { MH_EnableHook((void*)&StressTarget); MH_DisableHook((void*)&StressTarget); }
+        else { LpcMhEnable((void*)&StressTarget); LpcMhDisable((void*)&StressTarget); }
+        g_stressCycles++;
+    }
+    static ULONGLONG last;
+    ULONGLONG now = GetTickCount64();
+    if (now - last > 10000) {
+        last = now;
+        Log("hook stress: %ld enable/disable cycles, %ld suspends skipped (lock busy)", g_stressCycles, LpcSuspendSkips());
+    }
 }

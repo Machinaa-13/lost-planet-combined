@@ -36,6 +36,15 @@ extern "C" double LpcTestNow();
 // ---- hooks.cpp
 bool HookIat(HMODULE mod, const char* dll, const char* func, void* replacement, void** original);
 bool HookCode(void* target, void* detour, void** original, const char* what);
+// Starthang 2026-12-24 (hooks.cpp): hooking vs. suspending threads. MinHook's enable / disable / apply / remove suspend
+// every other thread (Freeze); our samplers suspend threads too, and two threads suspending each other at once hang for
+// ever. MinHook calls go through hooklock.h (LpcMhEnable ...: they wait for the lock); code that suspends threads takes
+// it with LpcSuspendTry / LpcSuspendTryFor (never an open wait), skips if it can't, and calls LpcSuspendDone after the
+// last ResumeThread. Never suspend a thread while holding nothing: always the try first.
+bool LpcSuspendTry();
+bool LpcSuspendTryFor(DWORD ms);
+void LpcSuspendDone();
+void HookStressFrame();   // [Dev] HookStress test (hooks.cpp)
 
 // ---- symbols.cpp
 void SymbolsLoad(const std::wstring& path);

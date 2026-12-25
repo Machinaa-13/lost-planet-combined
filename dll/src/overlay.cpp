@@ -413,6 +413,7 @@ static void Frame(IDXGISwapChain* sc) {
     if (!clipWnd) { DXGI_SWAP_CHAIN_DESC cd; if (SUCCEEDED(sc->GetDesc(&cd))) clipWnd = cd.OutputWindow; }
     MouseClipFrame(clipWnd);
     BgCopyFrame();  // Gate 2026-11-06: background copies (XInput hooks, foreground tracking)
+    HookStressFrame();  // Starthang 2026-12-24: [Dev] HookStress test (hooks.cpp)
     bool ui = UiVisible();  // LPC UI: our menus draw with the overlay closed too
     bool mission = Lp1MissionOverlayWanted();  // Forge 2026-11-02: LP1 radio subtitle / mission complete panel
     bool construct = ConstructOverlayWanted();  // Forge1 2026-12-08: Construct screen (ui/ui_construct.cpp)

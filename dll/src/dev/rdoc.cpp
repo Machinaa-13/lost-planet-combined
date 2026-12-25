@@ -14,6 +14,7 @@
 #include "../lpc.h"
 #include "rdoc.h"
 #include "MinHook.h"
+#include "hooklock.h"  // Starthang 2026-12-24
 #include <winsock2.h>
 #include <atomic>
 #include <mutex>
@@ -123,11 +124,11 @@ int WSAAPI hkBind(SOCKET s, const sockaddr* a, int len) {
 void TmpHook(void* target, void* detour, void** orig) {
     if (!target || g_tmpCount >= 5) return;
     for (int i = 0; i < g_tmpCount; i++) if (g_tmpTargets[i] == target) return;  // kernel32 == kernelbase export
-    if (MH_CreateHook(target, detour, orig) == MH_OK && MH_EnableHook(target) == MH_OK) g_tmpTargets[g_tmpCount++] = target;
+    if (MH_CreateHook(target, detour, orig) == MH_OK && LpcMhEnable(target) == MH_OK) g_tmpTargets[g_tmpCount++] = target;
     else Log("rdoc: WARNING: temporary hook at %p failed", target);
 }
 void TmpUnhookAll() {
-    for (int i = 0; i < g_tmpCount; i++) { MH_DisableHook(g_tmpTargets[i]); MH_RemoveHook(g_tmpTargets[i]); }
+    for (int i = 0; i < g_tmpCount; i++) { LpcMhDisable(g_tmpTargets[i]); LpcMhRemove(g_tmpTargets[i]); }
     g_tmpCount = 0;
 }
 

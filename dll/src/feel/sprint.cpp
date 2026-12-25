@@ -624,6 +624,8 @@ static DWORD WINAPI WpThread(void* p) {
     HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_SET_CONTEXT, FALSE, g_mainTid);
     if (!h) return 0;
     for (int on = 1; on >= 0; on--) {
+        // Starthang 2026-12-24: the hook / suspend lock (hooks.cpp), never an open wait
+        if (!LpcSuspendTryFor(2000)) { Log("feel: watchpoint %s skipped: the hook / suspend lock stayed busy", on ? "on" : "off"); if (on) continue; break; }
         SuspendThread(h);
         CONTEXT c = {};
         c.ContextFlags = CONTEXT_DEBUG_REGISTERS;
@@ -632,6 +634,7 @@ static DWORD WINAPI WpThread(void* p) {
         else { c.Dr0 = 0; c.Dr7 &= ~0xF0003u; }
         SetThreadContext(h, &c);
         ResumeThread(h);
+        LpcSuspendDone();
         if (on) Sleep(4000);
     }
     CloseHandle(h);

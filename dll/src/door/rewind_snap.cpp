@@ -206,6 +206,8 @@ bool RewindSnapCommand(const std::vector<std::string>& args, const std::string& 
             g_section = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE | SEC_COMMIT,
                                            (DWORD)((g_bytes + (64u << 20)) >> 32), (DWORD)(g_bytes + (64u << 20)), nullptr);
             if (!g_section) { *why = "CreateFileMapping failed for " + std::to_string((unsigned)(g_bytes >> 20)) + " MB"; for (HANDLE h : th) CloseHandle(h); return Step::Failed; }
+            // Starthang 2026-12-24: the hook / suspend lock (hooks.cpp), never an open wait
+            if (!LpcSuspendTryFor(500)) { for (HANDLE h : th) CloseHandle(h); *why = "the hook / suspend lock is busy (a hook being set): try again"; return Step::Failed; }
             for (HANDLE h : th) SuspendThread(h);
             uint64_t again = 0;
             std::vector<Region> check;
@@ -215,6 +217,7 @@ bool RewindSnapCommand(const std::vector<std::string>& args, const std::string& 
             StreamResult sr;
             if (same) Stream(true, &sr);
             for (HANDLE h : th) { ResumeThread(h); CloseHandle(h); }
+            LpcSuspendDone();   // Starthang 2026-12-24
             if (!same) { Drop(); *why = "memory layout changed while suspending (try again)"; return Step::Failed; }
             bool ok = false;
             g_resHash = ResourceHash(&ok);
@@ -247,6 +250,8 @@ bool RewindSnapCommand(const std::vector<std::string>& args, const std::string& 
             std::vector<Region> now;
             now.reserve(g_regions.size() + 4096);
             uint64_t total = 0;
+            // Starthang 2026-12-24: the hook / suspend lock (hooks.cpp), never an open wait
+            if (!LpcSuspendTryFor(500)) { for (HANDLE h : th) CloseHandle(h); *why = "the hook / suspend lock is busy (a hook being set): try again"; return Step::Failed; }
             const uint64_t maxGone = (uint64_t)GetPrivateProfileIntW(L"Dev", L"FullSnapshotMaxGoneMB", 16, (g_gameDir + L"\\LPC.ini").c_str()) << 20;   // before suspending: allocates
             for (HANDLE h : th) SuspendThread(h);
             Layout(stacks, &now, &total);
@@ -271,6 +276,7 @@ bool RewindSnapCommand(const std::vector<std::string>& args, const std::string& 
             StreamResult sr;
             if (same) Stream(false, &sr);
             for (HANDLE h : th) { ResumeThread(h); CloseHandle(h); }
+            LpcSuspendDone();   // Starthang 2026-12-24
             if (!same) { *why = "refused: " + std::to_string((unsigned)(goneBytes >> 20)) + " MB of the snapshot's memory was freed since (" + std::to_string(goneRanges) + " ranges)"; return Step::Failed; }
             g_restoreMs = (Now() - t0) * 1000;
             g_restores++;
