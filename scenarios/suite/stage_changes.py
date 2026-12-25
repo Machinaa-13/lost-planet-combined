@@ -32,7 +32,17 @@ def view(s):
         if a and t:
             break
         s.sleep(0.1)
+    else:
+        raise RuntimeError("no camera for 4 s (lp1.hintState %s: 2 = a tutorial page holds the game)" % s.read("lp1.hintState", default="?"))
     return math.degrees(math.atan2(t[0] - a[0], t[2] - a[2]))
+
+
+def close_page(s):
+    """LP1's page about the first Vital Suit of a session holds the game until you close it; no camera, no player till then"""
+    up = s.wait("lp1.hintState", "==", 2, timeout=5)
+    s.check("LP1's page about your first Vital Suit is up", up.get("ok"))
+    s.ok("write", "lp1.hintClose", 1)
+    s.check("closed: the game goes on", s.wait("lp1.hintState", "==", 0, timeout=5).get("ok"))
 
 
 def off(a, b):
@@ -160,7 +170,10 @@ def chain(s):
     s.teleport(-19500, -11300, 77802, settle=2)
     if s.mates:
         return
+    s.ok("mission", "flag", 1, 4, 0)   # "first suit" (kept for the session): the same start whatever ran before
+    s.ok("mission", "flag", 2, 4, 0)
     M.ride(s, "uVs16")   # s121's own suit
+    close_page(s)
     change(s, "121 in a suit", (x, y + 20, z), "124", True)
     me = [u["class"] for u in s.units("--raw") if u.get("you")]
     s.check("one you (on foot: LP2 frees the suit with its area, vs.md)", len(me) == 1, you=me)
