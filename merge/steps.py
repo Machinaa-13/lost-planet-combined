@@ -26,6 +26,7 @@ import shutil
 import subprocess
 import sys
 import time
+import warnings
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mergelib as ml  # noqa: E402
@@ -321,3 +322,74 @@ def queue_check(branch_tip, cmd, kind):
             out.append(("NOTE", "argument %s is no file of your branch: if it's an input, a clean checkout won't have "
                                 "it (non-git inputs: shared-inputs\\)" % x))
     return out
+
+
+# ---------------------------------------------------------------- keep the data after a drop (Turbo3 2026-12-24)
+# folders no converter takes anything from (checked again below for the steps in question)
+NOT_DATA = ("dll/", "scenarios/", "merge/", "gamecopy/")
+
+
+def names_folder(checkout, script):
+    """A folder of NOT_DATA that script, or a module of its own folder it imports (transitively), names in a string, or None.
+    An unreadable script counts as naming one."""
+    import ast
+    todo, seen = [script.replace("\\", "/")], set()
+    while todo:
+        f = todo.pop()
+        if f in seen:
+            continue
+        seen.add(f)
+        try:
+            with open(os.path.join(checkout, f.replace("/", os.sep)), encoding="utf-8", errors="replace") as h, \
+                    warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                tree = ast.parse(h.read())
+        except (OSError, SyntaxError, ValueError) as e:
+            return "%s (%s)" % (f, type(e).__name__)
+        docs = {id(n.body[0].value) for n in ast.walk(tree) if isinstance(n, (ast.Module, ast.FunctionDef, ast.ClassDef))
+                and n.body and isinstance(n.body[0], ast.Expr)}
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs:
+                if n.value.lower().strip("\\/") in [d.strip("/") for d in NOT_DATA]:
+                    return "%s names %s" % (f, n.value)
+            mods = [a.name for a in n.names] if isinstance(n, ast.Import) else \
+                [n.module or ""] + [a.name for a in n.names] if isinstance(n, ast.ImportFrom) else []
+            for m in mods:
+                g = os.path.dirname(f) + "/" + m.split(".")[0] + ".py"
+                if g not in seen and os.path.exists(os.path.join(checkout, g.replace("/", os.sep))):
+                    todo.append(g)
+    return None
+
+
+def data_differs(prev, plan_now, changed, reports, checkout):
+    """Why the data of an earlier round can't stand for this one (None = it can). prev: that round's [(kind, command)];
+    plan_now: this one's; changed: files that differ between the two trees; reports: stepbox reports of prev's steps."""
+    if prev != plan_now:
+        return "other steps"
+    other = [f for f in changed if not f.replace("\\", "/").startswith(NOT_DATA)]
+    if other:
+        return "%s changed" % ", ".join(other[:3])
+    st = os.path.normcase(checkout) + os.sep
+    for r in reports:
+        for k in ("read", "missing"):
+            for p in r.get(k) or []:
+                n = os.path.normcase(p)
+                if n.startswith(st) and n[len(st):].replace("\\", "/").startswith(NOT_DATA):
+                    return "a step looks at %s" % n[len(st):]
+    for script in sorted({c.split(" ")[0] for _, c in plan_now}):
+        why = names_folder(checkout, script)
+        if why:
+            return why
+    return None
+
+
+def sha(path):
+    import hashlib
+    h = hashlib.sha256()
+    try:
+        with open(path, "rb") as f:
+            for b in iter(lambda: f.read(1 << 20), b""):
+                h.update(b)
+    except OSError:
+        return None
+    return h.hexdigest()

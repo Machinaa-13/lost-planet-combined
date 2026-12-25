@@ -1164,7 +1164,7 @@ class Train:
                 for rel in undo:
                     man.pop(rel, None)
                 _write_json(placed_path(self.a.copy), man)
-                self._steps_staged = None
+                self._steps_staged = self._data_done = None
                 self.say("  %d file(s) this train placed for its members: back to game\\LP2's for %s" % (
                     len(undo), commit[:7]))
             return {}
@@ -1175,6 +1175,9 @@ class Train:
         import shutil
         prim = self.a.copy
         man = _read_json(placed_path(prim), {}) or {}
+        if self.data_stands(commit, stp.plan(members), copies, man):
+            return {}
+        self._data_done = None
         # files this train placed for another prefix go back first: the steps of exactly these members run again
         undo = [rel for rel, info in man.items() if info.get("train") == self.id]
         for rel in undo:
@@ -1201,6 +1204,7 @@ class Train:
         out = os.path.join(ml.GAME, prim, "nativePC", "lpc-train-data")
         fails = {}
         failed_br = set()
+        reports, nwarn = [], len(self.warns)
         for i, s in enumerate(plan):
             ml.check_stop("install step %d" % (i + 1))
             brs = [b for b in s.branches if b not in failed_br] or s.branches
@@ -1258,6 +1262,7 @@ class Train:
             res = stp.run_boxed(sdir, s.script, s.args, prim, lp, rep)
             self.stats["manual_runs"] = self.stats.get("manual_runs", 0) + 1
             why = stp.explain(res, sdir)
+            reports.append(res["rep"])
             if res["lp2_changed"]:
                 raise Abort("game\\LP2's lpc changed while the sandboxed step '%s' ran (%s): stopped. Check game\\LP2 "
                             "(install.py running at the same time?)" % (s.key, ", ".join(res["lp2_changed"][:5])))
@@ -1296,7 +1301,42 @@ class Train:
         _write_json(placed_path(prim), man)
         if os.path.isdir(out):
             shutil.rmtree(out)
+        if not fails and len(self.warns) == nwarn:
+            self._data_done = {"commit": commit, "plan": [(s.kind, s.key) for s in plan], "reports": reports,
+                               "files": {rel: stp.sha(os.path.join(lpc_dir(prim), rel.replace("/", os.sep)))
+                                         for rel, info in man.items() if info.get("train") == self.id}}
         return fails
+
+    def data_stands(self, commit, plan, copies, man):
+        """Turbo3 2026-12-24: after a drop the steps often are the same and nothing they read has changed (19 min of steps in
+        20261224-174800). True = the files an earlier round of this train placed stand for commit too: same steps in the
+        same order, all fine then; the two trees differ only in folders no converter takes anything from; and every
+        placed file still has its hash in every copy."""
+        import steps as stp
+        d = getattr(self, "_data_done", None)
+        if not d or not plan or getattr(self.a, "no_keep_passes", False):
+            return False
+        try:
+            changed = ml.git(ml.WORK, "diff", "--name-only", "--no-renames", d["commit"], commit).splitlines()
+            why = stp.data_differs(d["plan"], [(s.kind, s.key) for s in plan], changed, d["reports"], stp.STAGE)
+        except Exception as e:  # noqa: BLE001  not sure: run them
+            why = "%s: %s" % (type(e).__name__, e)
+        if not why and {rel for rel, info in man.items() if info.get("train") == self.id} != set(d["files"]):
+            why = "other files placed"
+        for cp in copies if not why else ():
+            for rel, h in d["files"].items():
+                if h is None or stp.sha(os.path.join(lpc_dir(cp), rel.replace("/", os.sep))) != h:
+                    why = "game\\%s's lpc\\%s isn't the one placed" % (cp, rel)
+                    break
+            if why:
+                break
+        if why:
+            self.say("  install steps run again: %s" % why)
+            return False
+        self.say("  install steps of %s: the same %d as for %s and nothing they read has changed; %d file(s) checked in %s: "
+                 "not run again" % (commit[:7], len(plan), d["commit"][:7], len(d["files"]), ", ".join(copies)))
+        self.stats["data_kept"] = self.stats.get("data_kept", 0) + 1
+        return True
 
     def stops_for(self, commit):
         """Turbo2: --stops as given; --full-stops: all 5; else smoke.pick_stops on the TIP's diff against main (one
