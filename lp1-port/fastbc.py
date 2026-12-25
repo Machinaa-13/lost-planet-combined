@@ -8,7 +8,9 @@ pure-Python originals.
   decode_bc3(raw, n)        -> rgb (n, 16, 3) int64, alpha (n, 16) int64            = stage_mod._dxt5_block per block
   encode_bc1(px)            px (n, 16, 3) int -> bytes (8 per block)                = stage_mod._dxt1_encode per block
 """
+import os
 import numpy as np
+import bakecache
 
 _SH = np.arange(16, dtype=np.uint64)
 
@@ -114,11 +116,19 @@ FMT_LM7 = 27      # LP2 format word 27: a BC3 slot (16-byte blocks, no decode ta
                   # textures scanned); lp1_lm7.cpp points its DXGI table entry at BC7_UNORM ([LP1Look] SmoothLightmaps)
 
 
-def encode_bc7(px, chunk=16384):
+BC7_THREADS = 3   # at most three: Chris uses the PC while converters run
+
+
+def encode_bc7(px, chunk=2048):
     """Look7 2026-12-22: px (n, 16, 3) float 0..255 -> BC7 mode 6 blocks (16 bytes each; endpoints 7 bits + a shared
     low bit, 16 steps). For lightmaps: BC1's 5:6:5 endpoints tint dim texels green / purple. Alpha is 254 / 255."""
     px = np.clip(np.asarray(px, dtype=np.float32), 0, 255)
-    return b"".join(_bc7_chunk(px[o:o + chunk]) for o in range(0, len(px), chunk))
+    parts = [px[o:o + chunk] for o in range(0, len(px), chunk)]        # each block stands alone: any split, same bytes
+    if len(parts) < 2:
+        return b"".join(map(_bc7_chunk, parts))
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(BC7_THREADS) as ex:
+        return b"".join(ex.map(_bc7_chunk, parts))
 
 
 def _bc7_chunk(px):
@@ -134,16 +144,27 @@ def _bc7_chunk(px):
     e0 = mean[:, 0] + ax * t.min(axis=1, keepdims=True)
     e1 = mean[:, 0] + ax * t.max(axis=1, keepdims=True)
     best = None
+    # Turbo3 2026-12-24: one channel at a time in two kept buffers (was one (n, 16, 16, 3) array per try, 4x slower);
+    # the same float32 operations in the same order, r + g + b
+    ch = [np.ascontiguousarray(px[:, :, c])[:, :, None] for c in range(3)]
+    err, buf = np.empty((n, 16, 16), np.float32), np.empty((n, 16, 16), np.float32)
+    row = np.arange(n * 16)
+    wa, wb = (64 - _W4)[None, :], _W4[None, :]
     for _ in range(2):
         for p0 in (0, 1):
             for p1 in (0, 1):
                 q0 = np.clip(np.round((e0 - p0) / 2), 0, 127)
                 q1 = np.clip(np.round((e1 - p1) / 2), 0, 127)
                 a, b = q0 * 2 + p0, q1 * 2 + p1
-                pal = np.floor(((64 - _W4)[None, :, None] * a[:, None] + _W4[None, :, None] * b[:, None] + 32) / 64)
-                err = ((px[:, :, None] - pal[:, None]) ** 2).sum(axis=3)          # (n, 16, 16)
+                for c in range(3):
+                    pal = np.floor((wa * a[:, c, None] + wb * b[:, c, None] + 32) / 64)      # (n, 16)
+                    o = buf if c else err
+                    np.subtract(ch[c], pal[:, None, :], out=o)
+                    np.multiply(o, o, out=o)
+                    if c:
+                        np.add(err, buf, out=err)                                  # (n, 16 texels, 16 steps)
                 i = err.argmin(axis=2)
-                e = np.take_along_axis(err, i[:, :, None], axis=2)[:, :, 0].sum(axis=1)
+                e = err.reshape(-1, 16)[row, i.ravel()].reshape(n, 16).sum(axis=1)
                 cur = (e, q0, q1, np.full(n, p0), np.full(n, p1), i)
                 if best is None:
                     best = cur
@@ -196,6 +217,12 @@ def decode_bc7(raw, n, offset=0):
 
 
 def bake_lightmap(lp2_tex, scale, om=None, om_blend=0.9, add=None, bc7=False):
+    """_bake_lightmap through the content cache (bakecache.py: the key holds this file's source and every argument)."""
+    return bakecache.get("bake_lightmap", os.path.abspath(__file__), (lp2_tex, scale, om, om_blend, add, bc7),
+                         lambda: _bake_lightmap(lp2_tex, scale, om, om_blend, add, bc7))
+
+
+def _bake_lightmap(lp2_tex, scale, om=None, om_blend=0.9, add=None, bc7=False):
     """= stage_mod.bake_lightmap (same bytes). bc7: the same bake as a format FMT_LM7 texture (encode_bc7, Look7). add: {top-mip texel index: [r, g, b]} as point_light_adds returns, or
     a dense (values (h*w, 3) float64, mask (h*w,) bool) pair."""
     import struct
