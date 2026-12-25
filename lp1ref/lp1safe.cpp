@@ -2,7 +2,7 @@
    lp1safe.exe [seconds]   (default 300; hard limit 1800)
    1. starts its own watchdog loop first, then LostPlanetDX10.exe from game\LP1run without activation (SW_SHOWNOACTIVATE);
    2. every 100 ms checks, and kills LP1 at once (reason logged) when:
-        - the cursor clip rect (GetClipCursor) is not the whole virtual screen,
+        - the cursor clip rect (GetClipCursor) is not the whole virtual screen (allowed: see ClipAllowed),
         - the foreground window belongs to LP1,
         - the cursor is hidden while it is over a window that is not LP1's,
         - the run time is over, or the file game\LP1run\STOP exists;
@@ -78,8 +78,49 @@ static BOOL CALLBACK EnumCb(HWND h, LPARAM)
     if (p == g_pid && IsWindowVisible(h)) { RECT r; GetClientRect(h, &r); if (r.right > 200) { g_found = h; return FALSE; } }
     return TRUE;
 }
+/* May the cursor clip rect be what it is? The whole screen, the baseline at the start, or the client rect of the
+   foreground window of another process (that game clipping the cursor to itself).
+   Lead 2026-12-24 (Chris approved): also exactly the work area (the screen without the taskbar) while a window of
+   another process is in front: Windows sets that clip itself, e.g. while a window is dragged. It never counts while LP1
+   is in front, with no window in front, or when it is LP1's own window. Every other kill rule is unchanged. */
+static bool Same(const RECT &a, const RECT &b) { return !memcmp(&a, &b, sizeof a); }
+static bool ClipAllowed(const RECT &c, const RECT &screen, const RECT &baseline, const RECT &fgClient, const RECT &work,
+                        const RECT &lp1, bool haveFg, bool fgIsLp1)
+{
+    if (Same(c, screen) || Same(c, baseline)) return true;
+    if (!fgIsLp1 && Same(c, fgClient)) return true;
+    return haveFg && !fgIsLp1 && Same(c, work) && !Same(c, lp1);
+}
+/* lp1safe.exe selftest: the clip rule on made-up numbers (starts nothing, touches no cursor); exit code = failed cases */
+static int SelfTest()
+{
+    const RECT scr = { 0, 0, 5120, 1440 }, wrk = { 0, 0, 5120, 1392 }, lp1 = { 100, 100, 1380, 820 }, none = { 0, 0, 0, 0 },
+               app = { 50, 60, 2000, 1300 }, off = { 0, 0, 5120, 1391 };
+    struct { const char *what; RECT c, base, fgc, lp; bool fg, isLp1, want; } t[] = {
+        { "whole screen", scr, scr, app, lp1, true, false, true },
+        { "work area, another program in front", wrk, scr, app, lp1, true, false, true },
+        { "work area, LP1 in front", wrk, scr, none, lp1, true, true, false },
+        { "work area, no window in front", wrk, scr, none, lp1, false, false, false },
+        { "work area that is LP1's own window", wrk, scr, app, wrk, true, false, false },
+        { "one pixel off the work area", off, scr, app, lp1, true, false, false },
+        { "LP1's window, another program in front", lp1, scr, app, lp1, true, false, false },
+        { "LP1's window, LP1 in front", lp1, scr, none, lp1, true, true, false },
+        { "another game clips to itself", app, scr, app, lp1, true, false, true },
+        { "baseline of the start", app, app, none, lp1, true, false, true },
+    };
+    int bad = 0;
+    for (auto &x : t) {
+        bool got = ClipAllowed(x.c, scr, x.base, x.fgc, wrk, x.lp, x.fg, x.isLp1);
+        printf("%s  %s: %s\n", got == x.want ? "ok  " : "FAIL", x.what, got ? "allowed" : "kill");
+        bad += got != x.want;
+    }
+    RECT w = { 0 }; SystemParametersInfoA(SPI_GETWORKAREA, 0, &w, 0);
+    printf("this PC: screen %d x %d, work area (%ld %ld %ld %ld)\n", GetSystemMetrics(SM_CXVIRTUALSCREEN), GetSystemMetrics(SM_CYVIRTUALSCREEN), w.left, w.top, w.right, w.bottom);
+    return bad;
+}
 int main(int argc, char **argv)
 {
+    if (argc > 1 && !_stricmp(argv[1], "selftest")) return SelfTest();
     char dir[MAX_PATH], exe[MAX_PATH], logp[MAX_PATH], stopp[MAX_PATH];
     GetModuleFileNameA(NULL, dir, MAX_PATH);
     char *s = strrchr(dir, '\\'); if (s) *s = 0;
@@ -114,6 +155,7 @@ int main(int argc, char **argv)
     if (ChrisRunning()) { Log("refused: Chris's game (game\\LP2\\LP2DX11.exe) is running"); fclose(g_log); return 6; }   // Mirror 2026-11-06
     bool clipped0 = memcmp(&c0, &vs, sizeof vs) != 0;
     if (clipped0) Log("note: cursor already clipped by another window (baseline)");
+    { RECT w = { 0 }; SystemParametersInfoA(SPI_GETWORKAREA, 0, &w, 0); Log("work area (%ld %ld %ld %ld): allowed as a clip while another program is in front", w.left, w.top, w.right, w.bottom); }
     HWND fg0 = GetForegroundWindow();
 
     STARTUPINFOA si = { sizeof si }; si.dwFlags = STARTF_USESHOWWINDOW; si.wShowWindow = SW_SHOWNOACTIVATE;
@@ -161,11 +203,10 @@ int main(int argc, char **argv)
             SetWindowPos(g_found, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
             if (pushes++ < 5) Log("%5lu ms  pushed LP1's window to the bottom of the z-order", el);
         }
-        /* a clip is fine when it is the whole screen, the start baseline, or the client rect of the foreground
-           window of another process (that game clipping the cursor to itself) */
         RECT fr = { 0 };
         if (fg && fgpid != pi.dwProcessId) { GetClientRect(fg, &fr); POINT o = { 0, 0 }; ClientToScreen(fg, &o); OffsetRect(&fr, o.x, o.y); }
-        bool clipOk = !memcmp(&c, &vs, sizeof vs) || !memcmp(&c, &c0, sizeof c0) || (fgpid != pi.dwProcessId && !memcmp(&c, &fr, sizeof fr));
+        RECT wa = { 0 }; SystemParametersInfoA(SPI_GETWORKAREA, 0, &wa, 0);
+        bool clipOk = ClipAllowed(c, vs, c0, fr, wa, lr, fg != NULL, fgpid == pi.dwProcessId);
         if (!clipOk) why = "cursor clip changed (not the whole screen, not the baseline)";
         else if (lpRect && !memcmp(&c, &lr, sizeof lr) && memcmp(&c, &fr, sizeof fr)) why = "cursor clipped to LP1's window";
         else if (fgpid == pi.dwProcessId) why = "LP1 window is in the foreground";
