@@ -21,6 +21,7 @@
 // Data: lpc\<stage>\env\shadowlights.txt (env_mod.py). [LP1Look] ShadowLights=1 (0 = off). Door: lights shadows.
 #include "../door/door_internal.h"
 #include "../lpc.h"
+#include "../liveunit.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -224,15 +225,18 @@ void Dim(uint8_t* light, int kind, const float* ball, float* sh) {
 // ---- Hive10 2026-12-23 (m01-EN02): the soft light a watched object gets (frozen Akrid, lp1_akrid.cpp). The draw threads
 // ask every soft light for every object; for a watched place we keep each light's last answer, the game thread sums them.
 struct WatchLight { uint8_t* volatile light; volatile DWORD at; float sh[36]; };
-struct Watch { volatile LONG on; float c[3]; uint32_t group; WatchLight l[12]; };
+// Squad7 2026-12-24: a watch belongs to the area it was made in (exits = AreaExitCount()); the area exit empties the
+// lights and the draw threads' answers of the old area's last frames are not taken (the sweep found freed lights here)
+struct Watch { volatile LONG on; float c[3]; uint32_t group; unsigned exits; WatchLight l[12]; };
 constexpr int kWatches = 24;
 Watch g_watch[kWatches];
 volatile LONG g_watching;
 
 void Watched(uint8_t* light, const float* ball, const float* sh) {
     const uint32_t g = *(uint32_t*)(light + 0x28);
+    const unsigned ex = AreaExitCount();
     for (Watch& w : g_watch) {
-        if (!w.on || !(g & w.group)) continue;
+        if (!w.on || w.exits != ex || !(g & w.group)) continue;
         const float dx = ball[0] - w.c[0], dy = ball[1] - w.c[1], dz = ball[2] - w.c[2];
         if (dx * dx + dy * dy + dz * dz > 150.f * 150.f) continue;
         for (WatchLight& l : w.l) {
@@ -244,6 +248,11 @@ void Watched(uint8_t* light, const float* ball, const float* sh) {
             break;
         }
     }
+}
+
+void WatchAreaExit() {   // AreaExitAddHook: game thread, before LP2 frees the old area's lights
+    for (Watch& w : g_watch)
+        for (WatchLight& l : w.l) { l.light = nullptr; l.at = 0; }
 }
 
 typedef char(__fastcall* ShFn)(uint8_t*, void*, void*, const float*, float*);
@@ -272,6 +281,7 @@ void InstallPerUnit() {
               HookCode((void*)0x00536C70, (void*)hkSh<1>, (void**)&g_orig[1], "uHemiSphereLight::vfunc_14") &&
               HookCode((void*)0x00532970, (void*)hkSh<2>, (void**)&g_orig[2], "uPointLight::vfunc_14");
     if (!ok) g_perUnit = 0;
+    else AreaExitAddHook(&WatchAreaExit, "lp1_shadowlights watch");
     Log("lp1 shadow lights: per unit %s", ok ? "on" : "FAILED (the player's value for all)");
 }
 
@@ -304,6 +314,7 @@ int Lp1LightWatch(const float* c, uint32_t group) {
         for (WatchLight& l : w.l) { l.light = nullptr; l.at = 0; }
         for (int k = 0; k < 3; k++) w.c[k] = c[k];
         w.group = group;
+        w.exits = AreaExitCount();
         InterlockedExchange(&w.on, 1);
         InterlockedIncrement(&g_watching);
         return i;

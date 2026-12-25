@@ -40,6 +40,7 @@
 // 3 / 2 per step; n = fixed). Door: snowfeel [status] | cover <0..255|auto> | rate <ticks>.
 #include "../door/door_internal.h"
 #include "../lpc.h"
+#include "../liveunit.h"
 #include "mission.h"
 #include "lp1_demo.h"
 #include "../lp2_locks.h"
@@ -618,9 +619,9 @@ void IkSpawnFrame() {   // main thread: the confirmed edges -> LP1's plant (2) /
         }
         // LP1 plants both feet when your unit starts (s223: the stage start's 2 plants, before any teleport); here:
         // the first time a new unit of yours stands still
-        static void* s_me = nullptr;
+        static LiveUnit s_me;   // Squad7 2026-12-24: a LiveUnit (the sweep found the raw pointer after the free); identity only
         static double s_startAt = 0;
-        if (me != s_me) { s_me = me; s_startAt = now; }
+        if ((void*)s_me.raw() != (void*)me) { s_me.set(me); s_startAt = now; }
         if (s_startAt && still && g_ikOn) { s_startAt = 0; if (!g_youLandAt) g_youLandAt = now; }
         bool landed = g_youLandAt > 0;
         int feet = g_ikOn ? IkConfirm(me, g_ikSnap, landed) : 0;

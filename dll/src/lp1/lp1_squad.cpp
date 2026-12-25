@@ -1766,7 +1766,9 @@ using SqFoot_t = void(__fastcall*)(u8* self, void* edx, const float* pos, int jo
 SqV236_t g_sqOrig236[2] = {nullptr, nullptr};   // [0] uHm41, [1] uHm04: set before the slot is patched
 struct SqIkFoot { bool S = false, raw = false, air = false; double rawT = 0; float pos[3] = {}; };
 std::map<uint64_t, SqIkFoot> g_sqIk;   // (unit << 8) | joint
-u8* g_sqIkUnits[16] = {};               // the members' bodies (main thread writes, slot 236 reads)
+// the members' bodies (main thread writes, slot 236 reads). Squad7 2026-12-24: LiveRefs (null once their area exited): LP2
+// runs the old area for a few frames after the exit, so this frame's list held freed units (crash_warploop's sweep)
+LiveRef g_sqIkUnits[16];
 SRWLOCK g_sqIkLock = SRWLOCK_INIT;
 // (g_sqIkOn / g_sqIkStand / the counters are declared with g_footWait)
 void __fastcall hkSq236(u8* self, void* edx) {
@@ -1774,7 +1776,11 @@ void __fastcall hkSq236(u8* self, void* edx) {
     Rd(self, &vt);
     SqV236_t orig = vt == kSqVtHm41 ? g_sqOrig236[0] : vt == kSqVtHm04 ? g_sqOrig236[1] : nullptr;
     bool ours = false;
-    if (g_sqIkOn || g_sqActOn) for (u8* u : g_sqIkUnits) if (u && u == self) { ours = true; break; }
+    if (g_sqIkOn || g_sqActOn) {
+        AcquireSRWLockShared(&g_sqIkLock);
+        for (const LiveRef& r : g_sqIkUnits) { u8* u = r; if (u && u == self) { ours = true; break; } }
+        ReleaseSRWLockShared(&g_sqIkLock);
+    }
     if (ours) {
         int jump = 0;
         bool air = Rd(self + 0x17C0, &jump) && (jump == 2 || jump == 4);   // LP1 0x00715A80: not while airborne
@@ -1920,7 +1926,7 @@ void SqIkFrame() {
     struct Plant { u8* u; float pos[3]; int joint; };
     std::vector<Plant> todo;
     AcquireSRWLockExclusive(&g_sqIkLock);
-    memcpy(g_sqIkUnits, units, sizeof(units));
+    for (int i = 0; i < 16; i++) g_sqIkUnits[i] = units[i];
     for (auto it = g_sqIk.begin(); it != g_sqIk.end();) {
         u8* u = (u8*)(uintptr_t)(it->first >> 8);
         bool live = false;
@@ -1981,7 +1987,7 @@ void OnLoad(const char* stage) {
     g_sqActPlants = g_sqActFail = g_sqIkWould = g_sqIkDup = 0;
     for (auto& a : g_sqActAcc) a = 0.f;
     for (auto& a : g_sqActKind) a = 0;
-    AcquireSRWLockExclusive(&g_sqIkLock); g_sqIk.clear(); memset(g_sqIkUnits, 0, sizeof(g_sqIkUnits)); ReleaseSRWLockExclusive(&g_sqIkLock);
+    AcquireSRWLockExclusive(&g_sqIkLock); g_sqIk.clear(); for (LiveRef& r : g_sqIkUnits) r = nullptr; ReleaseSRWLockExclusive(&g_sqIkLock);
     Lp1Ak10LastStomp(&g_stompSeen, nullptr);   // Squad12 2026-12-02: only stomps of this load
     // Squad7 2026-11-28: the squad VS's 200 m hold starts at the load (before the opening cut-scenes freeze the world and
     // before its first frames could set it up); the first frame releases it if you are already near
