@@ -4723,7 +4723,7 @@ uCtrlCamera,0x008f82e0,uCtrlCamera::vfunc_06_frameUpdate,971,0,37,logic,todo,,,C
 ,0x005f6b60,uEffect::vfunc_63_isElementVisible,1322,0,7,logic,capcom,,,Rendering,
 ,0x005f7090,uEffect::sortKey,467,43,2,logic,capcom,,,untagged,
 ,0x005f7270,uEffect::particleDrawOrder,349,10,0,logic,capcom,,,Rendering,
-,0x005f73d0,FUN_005f73d0,229,2,2,logic,capcom,,,Rendering,
+,0x005f73d0,uEffect::drawModelParticles,229,2,2,logic,capcom,,,Rendering,
 ,0x005f74c0,uEffect::vfunc_64_getLightSphere,95,0,0,logic,capcom,,,Rendering,
 ,0x005f7520,uEffect::distanceLevel,236,55,1,logic,capcom,,,untagged,
 ,0x005f7610,uEffect::setPrimTexture,550,32,2,logic,capcom,,,untagged,

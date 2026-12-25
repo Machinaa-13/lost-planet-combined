@@ -33,6 +33,9 @@ HOLD_STATIC = os.environ.get("LP1FX_HOLD_STATIC", "1") == "1"
 # the emission, and a particle held 0xFFFF ticks then lives 36 more minutes. Common +0x1E0 bit 0 = LP2's own "particles go
 # to their fade-out when the emitter ends" (element +0x1DC bit 29 -> tickFadeTimed 0x005ED2C0). 0 = the old behaviour.
 HOLD_ENDS = os.environ.get("LP1FX_HOLD_ENDS", "1") == "1"
+# Doors1 2026-12-24: demos whose model effects (type 5: prints, craters, debris) get LP1's own light group (lp1_fxtypes.model_block);
+# comma list, "" = off, "*" = all. Only d22x06 is checked (its Effect_Light, group 10, is made for them).
+EFM_LIGHT = [x for x in os.environ.get("LP1FX_EFM_LIGHT", "d22x06").split(",") if x]
 # Room1 2026-12-23: the same for LP1 quads whose motion block is all zeros (the cockpits' monitor text, d22x00_03_v and
 # d22x02_vs00r2 / r3: it pulsed every 8 frames, LP1's is steady); 0 = only motion kind 0, as before
 HOLD_STILL_QUADS = os.environ.get("LP1FX_HOLD_STILL_QUADS", "1") == "1"
@@ -90,7 +93,11 @@ def _per_set(name, default):
 # shader whole and get the scene's exposure (lum 2.59), so LP1's level is 2 / 2.59 = 0.77 of ours (Cine11's ratio).
 # At 1.0 the Green Eye's breath, the ice wave and the freeze glow summed to one white picture. Only these sets are
 # checked against LP1 (f484: wall 217, floor 213 / LP1 224, 214); the others keep 1.0. 11_h 0.5 is by eye. "" = off.
-SET_LUM = _per_set("LP1FX_SET_LUM", "d22x01_08b_a:0.77,d22x01_03_s:0.77,d22x01_11_h:0.5")
+# Doors1 2026-12-24: d22x06's crater and foot dust x 1.3, the men's prints x 1.15. FITTED to LP1's pictures at f196 / f267 / f338, not LP1
+# numbers: 1.0 leaves them darker than the snow, 1.5 burns the prints out, 2 everything. Prints, dark part / light edge over the snow:
+# LP1 0.94 / 1.07, at 1.0 0.84 / 1.01, at 1.3 0.99 / 1.24. Our snow there is short of LP1 by about as much (m01-CS08).
+SET_LUM = _per_set("LP1FX_SET_LUM", "d22x01_08b_a:0.77,d22x01_03_s:0.77,d22x01_11_h:0.5,d22x06_00_h:1.3,d22x06_02_h:1.3,d22x06_03_h:1.15,"
+                   "d22x06_04_h:1.15,d22x06_05_h:1.15,d22x06_06_h:1.3,d22x06_11_v:1.3,d22x06_12_v:1.3")
 # Depth offset (cm) per set instead of LP1's. LP2 pulls a sprite the whole offset toward the eye, LP1 only to first order
 # (d k / (d + k), lp1_fx.cpp Flicker2; that rule skips cut-scene units): the breath's -150 / -200 covered the frozen
 # soldier. LP1 has the haze just in front of him at f473 (pale body) and just behind at f484 (clear): -100 is the value
@@ -192,6 +199,7 @@ def convert_demo(demo, game, log=print, lpc_out=None):
     cv.arcs = [mtlib.Arc(p) for p in D.demo_arcs(demo)]
     cv.light_group = D.lp2_light_group   # Puff 2026-11-24: LP1 type-15 lights light the demo's (shifted) groups
     cv.demo_sets = True                  # Cine6 2026-11-26: LP1 speed curves (lp1_effects SPEED_CURVE "demo")
+    cv.efm_light_group = D.lp2_light_group if demo in EFM_LIGHT or "*" in EFM_LIGHT else None   # Doors1 2026-12-24 (EFM_LIGHT)
     # Cine10 2026-12-03: LP1 type 6 (a ribbon along a generated straight path: rays / streaks) as GreenEye2's stretched
     # type-1 sprites (lp1_effects type6_sprites) instead of skipped: d22x01_06_a's Green Eye burst (f300-340), d22x00 /
     # d22x02 Akrid sets (29 elements). Tried at d22x01 f305 / f334: adds thin streaks, not LP1's grainy spray; off by
