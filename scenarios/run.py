@@ -360,6 +360,10 @@ def back_to_game(copy, agent, over=""):
                 return "no title 40 s after warp title (scene %s)" % scene_of(copy, agent)
             time.sleep(0.5)
         lib.door.wait_settled(timeout=30.0, instance=copy, agent=agent)
+        if over:     # the cleared mission's flags and checkpoint outlive the title: the next warp to its stage would go on in it
+            w = door.call("mission", "fresh", instance=copy, agent=agent)
+            if not w.get("ok"):
+                return "mission fresh: %s" % w.get("error")
         w = door.call("warp", "dev", instance=copy, agent=agent)
         if not w.get("ok"):
             return "warp dev: %s" % w.get("error")
@@ -960,8 +964,8 @@ def main():
     bad_run = 0   # suspicious failures in a row
 
     def recover(scene, over=""):
-        """out of the menus (or from under a screen of ours): through the title, else a fresh start of a copy this run started. "" = back in the game,
-        else why not. The scenario before it gets the note."""
+        """out of the menus (or from under a screen of ours): through the title, else a fresh start of a copy this run
+        started. "" = back in the game, else why not. The scenario before it gets the note."""
         nonlocal pid
         before = res["results"][-1] if res["results"] else None
         name = before["scenario"] if before else "a run before this one"
