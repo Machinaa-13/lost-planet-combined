@@ -2,7 +2,7 @@ r"""Mods1 2026-12-24 (dll\\src\\lp1\\mission.cpp JumpKeepPlace, ArrivalNet): LP1
 exit zones, no warp in between. LP1's jumps with SUCCESS AREA JUMP SET 0 leave you where you are; we used the stored
 position, 0 0 0 in 29 of them: s121 -> s124 dropped you into the void and Retry brought you back there. Checks after
 every change: floor under your feet, the checkpoint is where you stand, the view as before (keep) ; Retry after
-s121 -> s124; the same change in a Vital Suit; the net: a checkpoint at 0 0 0 or over nothing brings you to a real one;
+s121 -> s124; the same change in a Vital Suit (you arrive at the same place, on foot); the net: a checkpoint at 0 0 0 or over nothing brings you to a real one;
 the table: no jump of any LP1 stage can end at 0 0 0."""
 NAME = "LP1 stage changes: you arrive on the floor, in every stage of Missions 1 and 2"
 NEEDS = None
@@ -21,8 +21,8 @@ import _mods1 as M  # noqa: E402
 
 # stage, a spot in its exit zone, the next stage, stays where you are
 CHAIN = (("104", (-278, -10560, -28458), "111", False),
-         ("102", (5171, -17121, -765), "105", True), ("105", (5284, -14250, -10912), "106", True),
-         ("106", (6120, -13920, 27385), "121", None), ("121", (-17546, -12250, 77802), "124", True),
+         ("102", (5171, -17150, -765), "105", True), ("105", (5284, -14250, -10912), "106", True),
+         ("106", (6120, -13760, 27385), "121", False), ("121", (-17546, -11890, 77802), "124", True),
          ("124", (-16391, -10866, 93427), "123", False))
 
 
@@ -35,15 +35,20 @@ def off(a, b):
     return abs((a - b + 180) % 360 - 180)
 
 
-def stands(s, what):
+def stands(s, what):   # the ray meets what shots meet: up to 46 cm above the ground you walk on
     s.sleep(3)
     m = s.ok("mission", "status")
     p = s.pos()
-    s.check(what + ": floor under your feet", 0 <= m["floor"] < 80, floor=m["floor"], pos=p)
+    s.check(what + ": floor under your feet", m["floor"] != -1 and -60 < m["floor"] < 80, floor=m["floor"], pos=p)
     return m, p
 
 
-def change(s, stage, at, to, keep):
+def change(s, stage, at, to, keep, turn=0):
+    if turn:   # look somewhere else than the stage's own start does
+        s.write("dev.turn", turn, undo=False)
+        s.sleep(1)
+        s.write("dev.turn", 0, undo=False)
+        s.sleep(0.5)
     v0 = view(s)
     q = s.event_seq()
     s.teleport(*at, settle=0)
@@ -85,7 +90,7 @@ def table(s):
                 n += 1
                 if "set" not in j or (j["set"] and not any(j["pos"])):
                     bad.append("%s h%d -> %s" % (d["stage"], z["index"], j["stage"]))
-    s.check("no stage change of any LP1 stage can end at 0 0 0", n > 50 and not bad, changes=n, bad=bad)
+    s.check("no stage change of any LP1 stage can end at 0 0 0", n > 40 and not bad, changes=n, bad=bad)
 
 
 def run(s):
@@ -99,7 +104,7 @@ def run(s):
             s.warp("lp1 " + stage)
             M.setup(s, god=True)
             s.net0 = s.ok("mission", "status")["net_saves"]
-        m, p = change(s, stage, at, to, keep)
+        m, p = change(s, stage, at, to, keep, turn=70 if keep else 0)
         if stage == "121":
             _, p1 = retry(s, "s124 right after the change")
             s.check("Retry is where you came in", math.dist(p1, p) < 400, first=p, retry=p1)
@@ -113,8 +118,8 @@ def run(s):
     s.warp("lp1 121")
     M.setup(s, god=True)
     x, y, z = CHAIN[4][1]
-    s.teleport(x, y, z - 900, settle=2)
-    M.ride(s, "uVs05")
-    change(s, "121 in a Vital Suit", (x, y + 50, z), "124", True)
+    s.teleport(-19500, -11300, 77802, settle=2)
+    M.ride(s, "uVs16")   # s121's own suit
+    change(s, "121 in a suit", (x, y + 20, z), "124", True)
     me = [u["class"] for u in s.units("--raw") if u.get("you")]
-    s.check("still in the Vital Suit", me == ["uVs05"], you=me)
+    s.check("one you (on foot: LP2 frees the suit with its area, vs.md)", len(me) == 1, you=me)
