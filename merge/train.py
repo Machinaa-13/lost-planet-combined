@@ -680,6 +680,7 @@ class Train:
         self.stop_notes = []     # crashes / hangs at a level stop whose retry passed (never silent)
         self.sides = []          # the failed scenarios' numbers on the tip and on main (both_sides)
         self.known_main = {}     # Turbo2 2026-12-03: scenarios failing ON MAIN now (flaketrack.known_failing)
+        self.stop_seen = False   # Turbo3 2026-12-25: a smoke was ended by work\\STOP (the file may be gone again by now)
         self.main_checked = set()   # failure keys this train already ran on main (the pre-bisect check)
         if getattr(a, "quarantine", False) or not getattr(a, "no_known_main", False):
             try:
@@ -723,8 +724,16 @@ class Train:
         _write_json(os.path.join(self.out, "train.json"), res)
         return res
 
+    def check_stop(self, where):
+        """ml.check_stop, and also when a smoke of this train was cut short by a STOP file that is gone again: what didn't
+        run has no result, and no result is never a pass"""
+        if self.stop_seen and not ml.stop_requested():
+            self.say("STOP file seen during a smoke (gone again): stopping cleanly before " + where)
+            sys.exit(3)
+        ml.check_stop(where)
+
     def step(self, title):
-        ml.check_stop(title)
+        self.check_stop(title)
         self.status(title)
         self.phase_mark(title)
         self.say("\n==== %s" % title)
@@ -1510,6 +1519,13 @@ class Train:
             r = self.unit.get(ukey(u))
             if r and not r[0]:
                 fails[u] = r[1]
+        # Turbo3 2026-12-25: what has no result didn't pass. (A bisect prefix may stop at its first confirmed failure, and
+        # a runner that gave no verdicts at all is itself the failure.)
+        blank = [u for u in ["stop:" + s for s in stops] + ["scen:" + f for f in scens] if ukey(u) not in self.unit]
+        if blank and "stop:scenarios" not in fails and (only is None or not fails):
+            self.check_stop("smoke")
+            raise Abort("no result for %d stop(s) / scenario(s) of %s (%s): not a pass, and not a branch's fault, nothing "
+                        "dropped" % (len(blank), tree[:7], ", ".join(blank)[:200]))
         try:   # Turbo2: this tree's passes for a later run (the next train after a speculation, a re-run)
             unit_cache_put({unit_key(ukey(u)): (True, ("spec " if isinstance(self, SpecTrain) else "train ") + self.id)
                             for u in ["stop:" + s for s in stops] + ["scen:" + f for f in scens]
@@ -1546,6 +1562,7 @@ class Train:
         sm.scenario_tree = self.a.wt
         sm.claimant = CLAIMANT
         sm.tag = "[%s] " % copy
+        sm.failed_dir = os.path.join(self.out, "failed")   # Turbo3 2026-12-25: each failure's details at once
         sm.run_args = list(getattr(self, "run_args", []))   # Turbo2 (trainbench)
         return sm
 
@@ -1577,7 +1594,8 @@ class Train:
             t.join()
         self.stats["shard_runs"] += len(jobs)
         if any(rc == 3 for _, rc in out):
-            ml.check_stop("smoke")
+            self.stop_seen = True
+            self.check_stop("smoke")
         return out
 
     def run_sharded(self, commit, kind, tree, data, stage, stops, scens, tags):
@@ -1681,6 +1699,9 @@ class Train:
                 sm.run_context = "%s %s %s first" % (getattr(self, "ctx_kind", "train"), self.id, tree[:12])
                 try:
                     rc = sm.run()
+                except SystemExit as e:   # check_stop inside a level stop (it ended this thread without a word before)
+                    rc = 3 if e.code == 3 else 2
+                    sm.res["reason"] = "stopped (%s)" % e
                 except Exception as e:  # noqa: BLE001
                     rc = 2
                     sm.res["reason"] = "smoke died: %s: %s" % (type(e).__name__, e)
@@ -1691,6 +1712,7 @@ class Train:
                 sm.res["events"] = sm.events
                 with lock:
                     self.stats["shard_runs"] += 1
+                    self.stop_seen = self.stop_seen or rc == 3
                     _write_json(os.path.join(self.out, "smoke-%s-%s-%s%s.json" % (
                         kind, tree[:7], copy, "" if starts == 1 else "-%d" % starts)), sm.res)
                     self.say(sm.summary())
@@ -1717,6 +1739,8 @@ class Train:
                         self.warns.append("game\\%s hung after %s (%s): its hang report is judged through that "
                                           "scenario's retry" % (copy, wedged[0].get("after"), ", ".join(
                                               sm.res.get("crash_files_at_end") or [])))
+                    if rc == 3:         # work\\STOP: the train ends below; nothing here is a verdict on the tree
+                        return
                     self._take_results(sm, ukey, first)
                 if wedged:
                     self.stats["wedged"] = self.stats.get("wedged", 0) + 1
@@ -1745,7 +1769,7 @@ class Train:
                 time.sleep(2.0)   # start_copy calls a few seconds apart
             for t in th:
                 t.join()
-            ml.check_stop("smoke")
+            self.check_stop("smoke")
             # items a copy took and never finished (run.py itself died mid-scenario): back into the queue
             stuck = [f for f in os.listdir(qdir) if f.endswith(".run")]
             for f in stuck:
@@ -2019,7 +2043,7 @@ class Train:
                 try:
                     rc = sm.run()
                 except SystemExit as e:   # check_stop inside a level stop: the STOP file (checked again below)
-                    rc = 2
+                    rc = 3 if e.code == 3 else 2
                     sm.res["reason"] = "stopped (%s)" % e
                     broken.append("STOP")
                 except Exception as e:  # noqa: BLE001
@@ -2043,6 +2067,10 @@ class Train:
                     if os.path.exists(jp):
                         jp = "%s-%s-%d.json" % (jp[:-5], what, i["tries"])
                     _write_json(jp, sm.res)
+                    if rc == 3:       # work\\STOP: this run says nothing, not even "the first result counts"
+                        self.stop_seen = True
+                        broken.append("STOP")
+                        return
                     if note(i, copy, sm, rc):
                         continue
                     # Turbo3 2026-12-24: a second run that didn't start says nothing about the scenario: the same copy
@@ -2078,7 +2106,7 @@ class Train:
             time.sleep(2.0)
         for t in th:
             t.join()
-        ml.check_stop("smoke")
+        self.check_stop("smoke")
         if early and any(left(i) and len(i["runs"]) >= (1 if once else 2) for i in items):
             return              # the prefix is bad; what wasn't run stays unknown for this tree
         open_ = []
@@ -2336,7 +2364,7 @@ class Train:
             probes = [p for p in probes if lo < p < hi]
             mid = probes.pop(0) if probes else (lo + hi) // 2
             self.stats["bisect_steps"] += 1
-            ml.check_stop("bisect")
+            self.check_stop("bisect")
             self.say("  bisect %s: main + %d of %d member(s) (up to %s)" % (name, mid, n, self.active()[mid - 1].branch))
             ok, det = check(self.prefix(mid))
             self.say("    -> %s" % ("ok" if ok else "FAILS: " + det[:200]))

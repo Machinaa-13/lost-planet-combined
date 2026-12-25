@@ -384,6 +384,7 @@ class Smoke:
         # env LPC_RUN_CONTEXT for run.py's history lines (merge\flaketrack.py)
         self.pull = None
         self.light = False
+        self.failed_dir = None     # Turbo3 2026-12-25: where run.py writes a failed scenario's details at once (LPC_FAILED_DIR)
         self.run_context = None
         self.run_args = []         # Turbo2: more run.py arguments (trainbench: --no-bail for the old behaviour)
         self.gdir = os.path.join(ml.GAME, copy)
@@ -781,10 +782,19 @@ class Smoke:
         env = dict(os.environ)
         if self.run_context:
             env["LPC_RUN_CONTEXT"] = self.run_context
-        p = subprocess.run([sys.executable, run, os.path.join(base, "scenarios", "suite"), "--copy", self.copy]
-                           + pick + list(self.run_args) + ["--json", out, "--agent", AGENT], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           cwd=base, env=env)
-        last = [l for l in (p.stdout or "").splitlines() if l.strip()]
+        if self.failed_dir:
+            env["LPC_FAILED_DIR"] = self.failed_dir
+        p = subprocess.Popen([sys.executable, run, os.path.join(base, "scenarios", "suite"), "--copy", self.copy]
+                             + pick + list(self.run_args) + ["--json", out, "--agent", AGENT], stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", cwd=base, env=env)
+        last = []
+        for l in p.stdout:         # Turbo3 2026-12-25: a failure is said the moment run.py has written its details
+            if l.strip():
+                last.append(l.rstrip("\n"))
+            if l.startswith("  DETAILS "):
+                self.say("failed already (the run goes on): " + l.strip()[8:])
+        p.stdout.close()
+        p.wait()
         r.update(json=out, load_s=round(time.time() - t0, 1), summary=last[-1] if last else "", exit=p.returncode)
         # per scenario (Train 2026-11-24: a train's bisect judges each failed scenario on its own)
         try:
@@ -797,14 +807,20 @@ class Smoke:
                            for x in rj.get("results", []) if x.get("verdict") in ("FAIL", "ERROR")]
             if rj.get("wedged"):   # Turbo2: run.py stopped on a hung copy (exit 4)
                 r["wedged"] = rj["wedged"]
+            if rj.get("stopped"):  # Turbo3 2026-12-25: work\\STOP with scenarios left: never a pass, never a branch's fault
+                r["stopped"] = rj.get("not_run") or True
         except (OSError, ValueError):
             if any(l.strip() == "no scenarios" for l in last):
                 r["no_scenarios"] = True
-        if p.returncode != 0:
+        if p.returncode == 3 or r.get("stopped"):
+            r.setdefault("stopped", True)
+            r["reasons"].append("stopped by work\\STOP%s" % (": %d not run" % len(r["stopped"]) if isinstance(
+                r["stopped"], list) else ""))
+        elif p.returncode != 0:
             r["reasons"].append("scenarios exit %d: %s" % (p.returncode, r["summary"][:200]))
-        if self.pull and r.get("ran") == []:   # Turbo2: the queue was empty by the time this copy got there
+        if self.pull and r.get("ran") == [] and not r.get("stopped"):   # Turbo2: the queue was empty by the time this copy got there
             r["no_scenarios"] = True
-        r["verdict"] = "PASS" if not r["reasons"] else "FAIL"
+        r["verdict"] = "PASS" if not r["reasons"] else "STOPPED" if r.get("stopped") and not r.get("failed") else "FAIL"
         self.say("scenarios (%s): %s, %s" % (tags, r["verdict"], r["summary"][:160]))
         return r
 
@@ -1109,6 +1125,7 @@ class Smoke:
                 self.res["stops"].append(self.run_stop(st))
             if self.scenarios and alive(self.pid):
                 self.res["stops"].append(self.run_scenarios(self.scenarios))
+            self.not_started()
         finally:
             self.res["quit"] = self.quit()
             self.say("quit: %s" % self.res["quit"])
@@ -1119,6 +1136,21 @@ class Smoke:
         if self.res["crash_files_at_end"] and ok:
             self.res["exit_crash"] = True
             ok = False
+        return self.judge(ok)
+
+    def not_started(self):
+        """The game ended after the last stop, before its scenarios: that isn't a pass (Turbo3 2026-12-25). (A train's queue
+        keeps what nobody took: another start gets it.)"""
+        if self.scenarios and not self.pull and not alive(self.pid) and not any(
+                s["stop"] == "scenarios" for s in self.res["stops"]):
+            self.res["stops"].append({"stop": "scenarios", "verdict": "FAIL", "reasons": ["not run: the game had ended"]})
+
+    def judge(self, ok):
+        """The verdict and exit code: 0 pass, 1 fail, 3 stopped by work\\STOP before everything had run (never a pass)"""
+        if any(s.get("stopped") for s in self.res["stops"]):
+            self.res["verdict"] = "STOPPED"
+            self.res["reason"] = "stopped by work\\STOP, not everything ran"
+            return 3
         self.res["verdict"] = "PASS" if ok else "FAIL"
         return 0 if ok else 1
 
@@ -1153,6 +1185,7 @@ class Smoke:
                 self.res["stops"].append(self.run_stop(st))
             if self.scenarios and alive(self.pid):
                 self.res["stops"].append(self.run_scenarios(self.scenarios))
+            self.not_started()
         finally:
             if alive(self.pid):
                 self.call("release", "all")   # nothing of ours left claimed / paused / fast for the next user
@@ -1169,8 +1202,7 @@ class Smoke:
             ok = False
         if not ok and alive(self.pid):   # a failed smoke leaves no warm copy behind: the next one starts clean
             self.say("warm: failed smoke: closing the copy (%s)" % W.stop(self.copy, log=self.say, pid=self.pid))
-        self.res["verdict"] = "PASS" if ok else "FAIL"
-        return 0 if ok else 1
+        return self.judge(ok)
 
     def summary(self):
         r = self.res

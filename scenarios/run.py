@@ -9,7 +9,10 @@
   TAGS, and run(s) (work\\scenarios\\lib.py). Results: PASS / FAIL / XFAIL / XPASS / ERROR per scenario, with its
   checks and numbers; one JSON file (default work\\scratch\\scenarios\\run-<copy>-<time>.json).
 - Exit code: 0 when nothing FAILed or ERRORed (XFAIL / XPASS are fine), 1 otherwise, 2 when the copy couldn't start.
-- Stops cleanly between scenarios when work\\STOP exists.
+- Stops cleanly between scenarios when work\\STOP exists: verdict STOPPED (FAIL if one had failed), exit code 3, and what
+  didn't run is in "not_run". Never a pass, also when nothing ran at all (Turbo3 2026-12-25).
+- A scenario that fails is written at once, one file each: <json without .json>-failed\\ (or env LPC_FAILED_DIR), its whole
+  result (.json) and what the copy's LPC.log said meanwhile (.log; the next start of the copy empties LPC.log).
 - Before each scenario the runner resets god off, notarget off, party on (only what differs; logged as "reset: ...",
   kept in the JSON as "reset"), so a scenario that leaves them on can't break the next one (Safety, 2026-11-26).
 - It also logs where the scenario starts ("start: s223, mission 0, checkpoint h31, 13 = 0x...", from `mission status`;
@@ -665,6 +668,43 @@ class Watchdog:
                 self.finish(cur, why)
 
 
+FAILED_LOG_MAX = 8 << 20
+
+
+def write_failed(folder, copy, n, r, log0):
+    """A failed scenario's whole result and the copy's LPC.log since it began, at once (a train copy's own JSON comes only
+    when its whole run ends, up to 40 min later). Returns the .json path; None when it can't be written (never fails a run)."""
+    try:
+        os.makedirs(folder, exist_ok=True)
+        base = os.path.join(folder, "%s-%s-%03d-%s-%s" % (copy, datetime.datetime.now().strftime("%H%M%S"), n,
+                                                          os.path.splitext(r["scenario"])[0], r["verdict"]))
+        size = log_size(copy)
+        start = log0 if size >= log0 else 0        # smaller = the copy started again meanwhile: a new LPC.log
+        with open(os.path.join(ROOT, "game", copy, "LPC.log"), "rb") as f:
+            f.seek(max(start, size - FAILED_LOG_MAX))
+            text = f.read(FAILED_LOG_MAX)
+        with open(base + ".log", "wb") as f:
+            f.write(text)
+    except OSError as e:
+        say("    failed-scenario log not written: %s" % e)
+    try:
+        with open(base + ".json.tmp", "w", encoding="utf-8") as f:
+            json.dump(dict(r, copy=copy, at=datetime.datetime.now().isoformat(timespec="seconds"),
+                           ctx=os.environ.get("LPC_RUN_CONTEXT") or ""), f, indent=1, default=str)
+        os.replace(base + ".json.tmp", base + ".json")
+        say("  DETAILS %s %s: %s" % (r["verdict"], r["scenario"], base + ".json"))   # merge\\smoke.py passes this line on
+        return base + ".json"
+    except Exception as e:  # noqa: BLE001
+        say("    failed-scenario details not written: %s" % e)
+        return None
+
+
+def stop_asked():
+    """work\\STOP, also for a runner of another tree (a team worktree, the train's stage work-gatescen, which is wiped with
+    any STOP put into it), and that tree's own STOP"""
+    return any(os.path.exists(os.path.join(d, "STOP")) for d in (WORK, os.path.join(ROOT, "work")))
+
+
 class PullQueue:
     """Turbo2: a folder of scenario items every copy of a train round pulls from (one shared queue instead of fixed
     shards: the copy that finishes first takes the next one, longest first). Item files: <prio>_<v|n>_<scenario>.todo;
@@ -693,6 +733,14 @@ class PullQueue:
             return dst, f.split("_", 2)[2][:-5]
         return None
 
+    def left(self):
+        """the scenarios nobody took yet (that this copy could take)"""
+        try:
+            return sorted(f.split("_", 2)[2][:-5] for f in os.listdir(self.d) if f.endswith(".todo") and (
+                not self.light or f.split("_", 2)[1] == "n"))
+        except OSError:
+            return []
+
     def done(self, item, verdict):
         try:
             os.rename(item, item[:-4] + ".%s.done" % verdict)
@@ -706,6 +754,36 @@ class PullQueue:
             os.rename(item, os.path.join(self.d, base + ".todo"))
         except OSError:
             pass
+
+
+def finish(res, out, wd, not_run):
+    """Counts, verdict, the JSON, the last line; returns the exit code: 0 all passed, 1 a failure, 3 stopped by work\\STOP
+    with scenarios left (not_run), 4 the copy wedged."""
+    counts = {}
+    for r in res["results"]:
+        counts[r["verdict"]] = counts.get(r["verdict"], 0) + 1
+    res["counts"] = counts
+    bad = counts.get("FAIL", 0) + counts.get("ERROR", 0) + counts.get("NOTRUN", 0)
+    if not_run:
+        res["stopped"], res["not_run"] = True, not_run
+    res["verdict"] = "FAIL" if bad else "STOPPED" if not_run else "PASS" if res["results"] else "NOTHING RUN"
+    if wd:
+        wd.stop = True
+        if wd.notes:
+            res["watchdog"] = wd.notes
+    os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(res, f, indent=1)
+    if not_run:
+        say("work\\STOP exists: stopped between scenarios; not run: %s%s" % (", ".join(not_run[:12]),
+                                                                             " ..." if len(not_run) > 12 else ""))
+    elif not res["results"]:
+        say("no scenarios (the queue was empty)")
+    say("\n%s: %s  (%s)" % (res["verdict"], " ".join(["%s %d" % kv for kv in sorted(counts.items())] + (
+        ["not run %d" % len(not_run)] if not_run else [])), out))
+    if res.get("wedged"):
+        return 4
+    return 3 if not_run else 1 if bad else 0
 
 
 def main():
@@ -783,6 +861,11 @@ def main():
     if q:
         res["pull"] = a.pull
     pid = None
+    out = a.json or os.path.join(WORK, "scratch", "scenarios", "run-%s-%s.json" % (
+        a.copy, datetime.datetime.now().strftime("%Y%m%d-%H%M%S")))
+    failed_dir = os.environ.get("LPC_FAILED_DIR") or os.path.splitext(out)[0] + "-failed"
+    if stop_asked():     # no start of a game for nothing
+        return finish(res, out, None, q.left() if q else [os.path.basename(p) for p in paths])
     if not door_up(a.copy):
         try:
             say("starting game\\%s%s" % (a.copy, " (light mode)" if a.light else ""))
@@ -799,8 +882,6 @@ def main():
     else:
         say("using the running game\\%s (left running)" % a.copy)
     hangs0 = hang_files(a.copy)
-    out = a.json or os.path.join(WORK, "scratch", "scenarios", "run-%s-%s.json" % (
-        a.copy, datetime.datetime.now().strftime("%Y%m%d-%H%M%S")))
     wd = None
     if a.bail and not a.no_bail:
         def hung(cur, why):   # the watchdog: write what we have and leave now (the train restarts the copy)
@@ -810,6 +891,7 @@ def main():
                  "seconds": round(time.time() - t0, 1), "checks": [], "numbers": {}, "settle": {"ok": True}}
             res["results"].append(r)
             history_add(a.copy, a.agent, r)
+            write_failed(failed_dir, a.copy, len(res["results"]), r, log0)
             if item:
                 q.done(item, "ERROR")
             res["wedged"] = {"after": f, "why": why, "during": True}
@@ -855,13 +937,15 @@ def main():
     bypath = {os.path.basename(p): p for p in (paths if q else [])}
     if q and not bypath:
         bypath = {os.path.basename(p): p for p in find(a.target)}
+    not_run = []
+    log0 = 0       # LPC.log's size when the running scenario began
     try:
         todo = list(paths) if not q else None
         while True:
-            if os.path.exists(os.path.join(WORK, "STOP")):
-                say("work\\STOP exists: stopping between scenarios")
-                res["stopped"] = True
+            not_run = q.left() if q else [os.path.basename(p) for p in todo]
+            if not_run and stop_asked():
                 break
+            not_run = []
             item = None
             if q:
                 t = q.take()
@@ -877,6 +961,7 @@ def main():
                 if not todo:
                     break
                 p = todo.pop(0)
+            log0 = log_size(a.copy)
             if a.start_mode == "check":   # Turbo2: once cold (saves the state), once from the state: same verdict?
                 os.environ["LPC_START_MODE"] = "cold"
                 rc_ = run_one(p, a.copy, a.agent, a.speed)
@@ -922,6 +1007,8 @@ def main():
                     break
             res["results"].append(r)
             history_add(a.copy, a.agent, r)
+            if r["verdict"] in ("FAIL", "ERROR"):
+                write_failed(failed_dir, a.copy, len(res["results"]), r, log0)
             if item:
                 q.done(item, r["verdict"])
             sus = r["verdict"] in ("ERROR", "FAIL") and suspicious(r)
@@ -953,25 +1040,7 @@ def main():
                 L.ensure(a.copy, False, log=lambda x: say("  " + x))
             except ImportError:
                 pass
-    counts = {}
-    for r in res["results"]:
-        counts[r["verdict"]] = counts.get(r["verdict"], 0) + 1
-    res["counts"] = counts
-    bad = counts.get("FAIL", 0) + counts.get("ERROR", 0) + counts.get("NOTRUN", 0)
-    res["verdict"] = "FAIL" if bad else "PASS"
-    if wd:
-        wd.stop = True
-        if wd.notes:
-            res["watchdog"] = wd.notes
-    os.makedirs(os.path.dirname(out), exist_ok=True)
-    with open(out, "w", encoding="utf-8") as f:
-        json.dump(res, f, indent=1)
-    if q and not res["results"]:
-        say("no scenarios (the queue was empty)")
-    say("\n%s: %s  (%s)" % (res["verdict"], " ".join("%s %d" % kv for kv in sorted(counts.items())), out))
-    if res.get("wedged"):
-        return 4
-    return 1 if bad else 0
+    return finish(res, out, wd, not_run)
 
 
 if __name__ == "__main__":
