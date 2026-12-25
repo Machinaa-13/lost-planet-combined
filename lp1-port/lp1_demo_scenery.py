@@ -70,6 +70,9 @@ def main(argv):
         if e is None:
             print(path, ": not in", src.path)
             continue
+        if struct.unpack_from("<H", e.data, 6)[0]:   # Room1 2026-12-24: a prop with bones (d71000 omc702 / omc703)
+            print(path, ": has bones: lp1_demo.py build converts it as a model (lpc\\demo\\model)")
+            continue
         if os.path.exists(os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "lpc", path + ".mod")) and "--force" not in argv:
             # a stage set the stage converters already made (d11x00 shows s111_s too): theirs stays (lp1_demo uses it)
             print(path, ": converted by the stage pipeline already (game\\LP2\\nativePC\\lpc): left alone")

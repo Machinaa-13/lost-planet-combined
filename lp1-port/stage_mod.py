@@ -794,6 +794,13 @@ def black_cube_tex(size=8):
     return hdr + b"".join(struct.pack("<I", start + len(face) * i) for i in range(6)) + face * 6
 
 
+def _bc1_min_size(hdr, b, c, w, h):
+    """Room1 2026-12-24: a block texture under 4 pixels (s710's 2x2 light_LM, d71000) is refused by DX11
+    (CreateTexture2D E_INVALIDARG: the game ends). Its one block is a whole 4x4 already: the header says 4."""
+    if 0 < w < 4 or 0 < h < 4:
+        struct.pack_into("<II", hdr, 8, (b & 0x1FFFF) | (max(4, w) << 17), (c & ~0x1FFF) | max(4, h))
+
+
 def _py_bgra_to_bc1(tex):
     """LP2 TEX format 39 (B8G8R8A8, from LP1 A8R8G8B8) -> format 19 (BC1), every mip, same header otherwise."""
     a, b, c, fmt = struct.unpack_from("<IIII", tex, 4)
@@ -816,6 +823,7 @@ def _py_bgra_to_bc1(tex):
         levels.append(bytes(lvl))
     hdr = bytearray(tex[:0x14])
     struct.pack_into("<I", hdr, 0x10, 19)
+    _bc1_min_size(hdr, b, c, w, h)
     start = 0x14 + 4 * mips
     table, body = bytearray(), bytearray()
     for lv in levels:
@@ -1352,6 +1360,7 @@ def _np_bgra_to_bc1(tex):
     levels = [fastbc.bgra_level_to_bc1(tex, offs[m], max(1, w >> m), max(1, h >> m)) for m in range(mips)]
     hdr = bytearray(tex[:0x14])
     struct.pack_into("<I", hdr, 0x10, 19)
+    _bc1_min_size(hdr, b, c, w, h)
     start = 0x14 + 4 * mips
     table, body = bytearray(), bytearray()
     for lv in levels:
