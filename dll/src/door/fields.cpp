@@ -50,6 +50,7 @@ bool Lp1SeaDoorSet(double v);
 bool GetSea_on(double* v) { return Lp1SeaDoorGet("on", v); }
 bool SetSea_on(double v) { return Lp1SeaDoorSet(v); }
 bool GetSea_draws(double* v) { return Lp1SeaDoorGet("draws", v); }
+bool GetSea_gpuMs(double* v) { return Lp1SeaDoorGet("gpuMs", v); }
 bool Lp1SoundLoopDoorSet(const char* name, double v);
 bool MsgLoopDoorGet(const char* name, double* v);   // Crash4 2026-12-03: src\msgloop.cpp
 #include <cmath>
@@ -979,6 +980,7 @@ const Field kFields[] = {
     {"lm7.failed", nullptr, 0, T::Fn, 0, 0, false, "lp1", "Look9 2026-12-23: light maps whose table line or BC7 file was missing since the start (each also in LPC.log)", GetLm7_failed, NoSet},
     {"sea.on", nullptr, 0, T::Fn, 0, 1, true, "lp1", "Look7 2026-12-22: 1 = LP1's water shader draws this stage's sea (lp1_sea.cpp, [LP1Look] SeaShader); write 0 / 1 (live; also reads env\\sea.txt again)", GetSea_on, SetSea_on},
     {"sea.draws", nullptr, 0, T::Fn, 0, 0, false, "lp1", "Look7 2026-12-22: sea draws done with LP1's water shader", GetSea_draws, NoSet},
+    {"sea.gpuMs", nullptr, 0, T::Fn, 0, 0, false, "lp1", "Look9 2026-12-24: what the sea costs on the graphics card, ms (median of its last 64 draws; the first read starts measuring and gives -1)", GetSea_gpuMs, NoSet},
     {"locks.healed", nullptr, 0, T::Fn, 0, 0, false, "locks", "Hang 2026-11-25: LP2 sound / resource locks a faulting guarded call left held and we gave back (each one would have frozen the game)", GetLk_healed, NoSet},
     {"locks.faults", nullptr, 0, T::Fn, 0, 0, false, "locks", "Hang 2026-11-25: exceptions caught in guarded LP2 sound / resource calls (lp1 voice / demo)", GetLk_faults, NoSet},
     {"locks.heldIdle", nullptr, 0, T::Fn, 0, 0, false, "locks", "Hang 2026-11-25: locks found still held by the game thread between frames (a leak from an unguarded path; LPC.log WARNING)", GetLk_heldIdle, NoSet},

@@ -115,6 +115,12 @@ def stage_mission(stage):
     raise KeyError(stage)
 
 
+# Look9 2026-12-24: stages without a filter zone at their start keep the frame LP1 left the stage before on (same pack, same
+# scheduler). s105: s102's last zone on the way (5000..5450, -1375..-160, by the bridge) is SET 0 -> 1, and s105's own zones all
+# start from set 1 on the way in. Frame 60 = mMiddleGray 0.6 (0: 0.5) and the denser, wider fog; at frame 0 its snow was 25-35 too dark.
+ARRIVAL_FRAME = {"s105": 60}
+
+
 def lp1_start_frame(arc, stage):
     """Env frame LP1 parks the env schedulers on at the stage start: 60 x FILETR SET2 of the rAreaHitLayout
     filter zone (SUCCESS & 0x100) that contains the start position (rScrList mType 5); 0 if there is none."""
@@ -144,6 +150,8 @@ def lp1_start_frame(arc, stage):
                 y0 = o["p->mPosY"]
                 if inside(poly, start[0], start[2]) and y0 - 1 <= start[1] <= y0 + o["p->mHeight"]:
                     return 60 * o["FILETR SET2"], dict(start=start, set1=o["FILETR SET1"], set2=o["FILETR SET2"])
+    if stage in ARRIVAL_FRAME:
+        return ARRIVAL_FRAME[stage], dict(start=start, zone=None, arrival=True)
     return 0, dict(start=start, zone=None)
 
 
@@ -676,7 +684,7 @@ EXPOSURE_FIX = {
 # behind the camera) came out worse with it (luma 6.5 -> 10.5 on its 9 views), s111 (density 0.25) the same, so only
 # s104 has it. Changing it changes the stage's neutral image, so its LP1 look (lp1_look_fit.json) is refitted with it;
 # Mission 2 stages keep theirs (Chris 2026-11-24: Missions 0 / 1 first, others no worse).
-LP1_FOG_STAGES = {"s104"}
+LP1_FOG_STAGES = {"s104", "s102", "s105", "s106", "s121", "s123", "s124"}   # Look9 2026-12-24: + Mission 2, whose look is LP1's own exposure and curve now, no fit
 # Lumen7 2026-11-28: what fogs s104 is LP2's MATERIAL fog (the fog table every scenery / sea / backdrop / sprite shader
 # reads; hiding uColorFog's post pass changes nothing), and the table variants never read fFogDensity (Fog's shader
 # reflection): the amount is the curve itself. min(t / density, 1) therefore reached 1.0 at 130 m and stayed there,

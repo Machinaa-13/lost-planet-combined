@@ -121,6 +121,14 @@ ADAPT_STRENGTH_DEFAULT = 0.5   # Mission 2 (not reviewed with the adaptation on)
 # unit = Lumen2's exposure ratio of the two games (2.48, scenery at 1.2) x 1.2; LP1_CURVE_GAIN = LP1's light / ours at the
 # same exposure (median of 12 views, look9\la10.py). mc (only without a compute shader) = La x our M, median of 15 views.
 LP1_EXPOSURE = {"s104": dict(unit=2.976, mc=1.078, meter=0.687)}
+# Look9 2026-12-24, Mission 2: the same rule with the stage's own numbers. LP1_CURVE with s104's level correct taken out again is one
+# curve for R, G and B (LP1_PRE: straight up to 0.45, then a soft shoulder; the channels differ by a factor only), so the roll-off
+# sits BEFORE the level correct and belongs to LP1's tone map, not to s104. Every other stage = its own uLevelCorrectFilter over
+# LP1_PRE, its own mMiddleGray / limits. The unit and the meter's factor are the two games' scene units, not s104's.
+LP1_EXPOSURE.update({s: LP1_EXPOSURE["s104"] for s in ("s102", "s105", "s106", "s121", "s123", "s124")})
+LP1_PRE = ([0.0, 0.06, 0.12, 0.18, 0.26, 0.34, 0.42, 0.5, 0.58, 0.66, 0.74, 0.82, 0.9, 0.98, 1.06, 1.14, 1.2, 1.3, 1.4],
+           [0.0, 0.058, 0.120, 0.188, 0.270, 0.348, 0.424, 0.495, 0.562, 0.624, 0.682, 0.729, 0.770, 0.795, 0.815, 0.833, 0.845, 0.86, 0.87])   # above 0.83: guessed on (s104 is white there; s102 / s105 / s106 need 0.857 and do reach white)
+LP1_PRE_GAIN = (0.999, 1.051, 1.074)   # LP1_CURVE_GAIN x the channel's factor in LP1_CURVE (1, 0.94, 0.925)
 LP1_CURVE_GAIN = (0.999, 1.118, 1.161)
 LP1_CURVE_U = [0.0, 0.06, 0.12, 0.18, 0.26, 0.34, 0.42, 0.5, 0.58, 0.66, 0.74, 0.82, 0.9, 0.98, 1.06, 1.14, 1.22, 1.3]
 LP1_CURVE = (      # light -> LP1's displayed level, R / G / B
@@ -133,13 +141,13 @@ LP1_EXPOSURE_XS = [0.0, 0.0857, 0.2199, 0.3709, 0.6051, 0.7526, 0.8632, 1.0]
 LP1_EXPOSURE_XS_W = [0.0, 0.04, 0.1, 0.2, 0.35, 0.55, 0.8334, 1.0]   # the points w_out_lp1exp was measured at
 # LP1's uShadow mShadowColor (rgb, a): ground in cast shadow = lit x (1 - a) + rgb x a. LP2 used min(light map, ambient)
 # instead: near-black shadows (s104 22 / 48 / 60, LP1 67 / 109 / 146). s111 has its shadows off (stage flag).
-LP1_SHADOW_STAGES = ("s104",)
+LP1_SHADOW_STAGES = ("s104", "s102", "s105", "s106", "s121", "s123", "s124")
 
 
 # Look9 2026-12-23: scenery with LP1's own light-map scale (stage_mod.LP1_OWN_LM_STAGES) is 1.2 darker than the one the
 # fits were made on: the same picture needs 1.2 x the exposure, and M (the inverse of the picture's average) reads 1.2 x.
 # Only for looks fitted on the old light (own list, so a stage can join LP1_OWN_LM_STAGES without this: s111, Hive10).
-LP1_OWN_LIGHT_LOOK = {"s104"}
+LP1_OWN_LIGHT_LOOK = {"s104", "s102", "s105", "s106", "s121", "s123", "s124"}
 
 
 def own_light(stage):
@@ -244,20 +252,58 @@ def balanced(curve, xs):
     return [float(min(1.0, max(0.0, q))) for q in y]
 
 
-def lp1_curve(c, x):
+LEVELS = {}   # LP1's uLevelCorrectFilter per stage, read once
+
+
+def lp1_curve(stage, c, x):
     """LP1's displayed level (0..1) for our exposed light x (1 = LP1_CURVE_MAX)"""
+    if stage != "s104":   # Look9 2026-12-24
+        lv = LEVELS[stage] if stage in LEVELS else LEVELS.setdefault(stage, env_mod.lp1_env(stage)["levels"])
+        lc = dict(inB=lv["mInputBlack"], inW=lv["mInputWhite"], outB=lv["mOutputBlack"], outW=lv["mOutputWhite"], gamma=lv["mInputGamma"])
+        return lc_eval(lc, c, interp(x * LP1_CURVE_MAX * LP1_PRE_GAIN[c], *LP1_PRE))
     return interp(x * LP1_CURVE_MAX * LP1_CURVE_GAIN[c], LP1_CURVE_U, LP1_CURVE[c]) / 255
 
 
-def with_lp1_exposure(fit):
+def best_xs(curves):
+    """the 8 points of LP2's straight-piece curve that miss the three curves least (one set for all channels), the miss"""
+    import numpy as np
+    x = np.linspace(0, 1, 500)
+    want = np.array([[f(q) for q in x] for f in curves])
+
+    def miss(xs):
+        base = np.stack([np.interp(x, xs, row) for row in np.eye(8)], 1)
+        ends = want[:, [0, -1]] @ base[:, [0, 7]].T
+        y = np.linalg.lstsq(base[:, 1:7], (want - ends).T, rcond=None)[0]
+        return np.abs(base[:, 1:7] @ y + ends.T - want.T).max()
+
+    xs, step = list(LP1_EXPOSURE_XS), 0.08
+    low = miss(xs)
+    while step > 0.004:
+        moved = False
+        for i in range(1, 7):
+            for d in (-step, step):
+                t = xs[:i] + [round(xs[i] + d, 4)] + xs[i + 1:]
+                if t[i - 1] + 0.01 < t[i] < t[i + 1] - 0.01 and miss(t) < low - 1e-5:
+                    xs, low, moved = t, miss(t), True
+        if not moved:
+            step /= 2
+    return xs, low
+
+
+def with_lp1_exposure(stage, fit):
     """LP1's measured curve, inside as outside: LP1 has one curve and one exposure rule for the whole stage"""
     old, xs = fit.get("xs", XS), LP1_EXPOSURE_XS
+    curves = [lambda x, c=c: lp1_curve(stage, c, x) for c in range(3)]
+    if stage != "s104":
+        xs = best_xs(curves)[0]
     f = dict(fit, xs=xs)
-    f["out"] = f["inside"] = [balanced(lambda x: lp1_curve(c, x), xs) for c in range(3)]
+    f["out"] = f["inside"] = [balanced(q, xs) for q in curves]
     if fit.get("w_in"):
         f["w_in"] = rebin(fit["w_in"], old, xs)
     if fit.get("w_out_lp1exp"):
         f["w_out"] = rebin(fit["w_out_lp1exp"], [w / LP1_CURVE_MAX for w in LP1_EXPOSURE_XS_W], xs)
+        if fit.get("w_in") == fit.get("w_out"):      # Mission 2's fits never had their own indoor views
+            f["w_in"] = f["w_out"]
     elif fit.get("w_out"):
         f["w_out"] = rebin(fit["w_out"], old, xs)
     return f
@@ -267,9 +313,9 @@ def text(stage, fit, identity=False, test_exp=False):
     """test_exp = the look with LP1's own exposure (lp1_look_exp.txt, [LP1Look] LP1Exposure=1)"""
     lum = stage_lum(stage, fit)
     tm = (env_mod.lp1_env(stage).get("tonemap") or {}) if stage in LP1_EXPOSURE else {}
-    exp = stage in LP1_EXPOSURE and bool(fit.get("lp1grade")) and "mMinLimit" in tm and not identity and test_exp
+    exp = stage in LP1_EXPOSURE and "mMinLimit" in tm and not identity and test_exp
     if not identity:
-        fit = with_lp1_exposure(fit) if exp else with_lp1_grade(fit)
+        fit = with_lp1_exposure(stage, fit) if exp else with_lp1_grade(fit)
     xs = fit.get("xs", XS)
     lines = ["# LP1 look for %s (lp1_look.py, Lumen3 2026-11-07): %s" % (stage, "identity curves (fit input)" if identity else fit.get("note", "")),
              *(["# " + fit["lp1grade"]["note"]] if fit.get("lp1grade") and not identity else []),
