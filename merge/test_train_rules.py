@@ -220,6 +220,29 @@ def broken_copy():
 
 
 @case
+def retry_refused():
+    """Train 20261224-145113: the retry's start was refused (its own last game wasn't gone yet): tried again, a flake"""
+    return spec(THREE(), [{"unit": "scen:b.py", "runs": ["FAIL"]}], refused_starts=(2, 3)), lambda r: [
+        dropped(r) and "dropped %s" % dropped(r), r["rc"] and "rc %s" % r["rc"],
+        "b.py" not in r["flakes_json"] and "not in flakes.json",
+        not any("tried again" in x for x in r["log"]) and "nothing about the new try in the log"]
+
+
+@case
+def retry_refused_real_fault():
+    """The same with a real fault: still caught, the right branch"""
+    return spec(THREE(), [{"unit": "scen:b.py", "needs": ["Bob1"]}], refused_starts=(2, 3)), lambda r: [
+        dropped(r) != ["Bob1"] and "dropped %s" % dropped(r)]
+
+
+@case
+def retry_never_starts():
+    """No copy starts again after the first round: the one failure blames nobody, and the train doesn't go through"""
+    return spec(THREE(), [{"unit": "scen:b.py", "runs": ["FAIL"]}], refused_starts=list(range(2, 99))), lambda r: [
+        dropped(r) and "dropped %s" % dropped(r), not r["rc"] and "went through"]
+
+
+@case
 def switches_off():
     """--no-suspect-first --no-twins --no-fast-lane: the same answer the old way"""
     return spec(THREE(), [{"unit": "scen:b.py", "needs": ["Ann1"]}], args=[
@@ -461,6 +484,50 @@ def watchdog_cases():
     return bad
 
 
+def gone_cases():
+    """smoke.py after taskkill: waits until its own pid is out of the process list; another pid is refused at once"""
+    import smoke
+    bad, keep = [], (smoke.time, smoke.alive, smoke.copy_pids, dict(smoke.KILLED))
+
+    class C:
+        t = 0.0
+
+        def time(self):
+            return self.t
+
+        def sleep(self, s):
+            self.t += s
+
+    def go(listed, gone_at, killed):
+        c = C()
+        smoke.time, smoke.alive = c, lambda pid: False
+        smoke.copy_pids = lambda copy: [listed] if c.t < gone_at else []
+        smoke.KILLED.clear()
+        smoke.KILLED.update(killed)
+        sm = smoke.Smoke.__new__(smoke.Smoke)
+        sm.copy, sm.gdir, sm.warm, sm.said, sm.res = "LP2q", os.path.join(smoke.ml.GAME, "LP2q"), False, [], {}
+        sm.say = sm.said.append
+        return sm.preflight() or "", c.t
+
+    try:
+        if not os.path.exists(os.path.join(smoke.ml.GAME, "LP2q", "LP2DX11.exe")):
+            return []
+        why, t = go(37904, 6.0, {"LP2q": 37904})
+        if "already runs" in why or not 5.5 <= t <= 7.0:
+            bad.append("own game gone after 6 s: %r after %.1f s" % (why, t))
+        why, t = go(37904, 999.0, {"LP2q": 37904})
+        if "already runs" not in why or not 19.0 <= t <= 22.0:
+            bad.append("own game that never goes: %r after %.1f s" % (why, t))
+        why, t = go(555, 6.0, {"LP2q": 37904})
+        if "already runs" not in why or t > 0.1:
+            bad.append("someone else's game: %r after %.1f s" % (why, t))
+    finally:
+        smoke.time, smoke.alive, smoke.copy_pids = keep[:3]
+        smoke.KILLED.clear()
+        smoke.KILLED.update(keep[3])
+    return bad
+
+
 def main():
     args = [x for x in sys.argv[1:] if x != "-v"]
     t0 = time.time()
@@ -493,12 +560,17 @@ def main():
         failed += bool(bad)
         print("%-6s %-32s %s" % ("FAIL" if bad else "ok", "fps", "; ".join(bad) or "hitch passes with a note, slow / stalling "
                                  "/ dead fails, a stale warp isn't over"))
+    if not args or "gone" in args:
+        bad = gone_cases()
+        failed += bool(bad)
+        print("%-6s %-32s %s" % ("FAIL" if bad else "ok", "gone", "; ".join(bad) or "a start waits for our own ended game, "
+                                 "never for anyone else's"))
     if not args or "watchdog" in args:
         bad = watchdog_cases()
         failed += bool(bad)
         print("%-6s %-32s %s" % ("FAIL" if bad else "ok", "watchdog", "; ".join(bad) or "a silent door is asked again, longer "
                                  "on a full PC, dead is dead"))
-    print("%d case(s), %d failed, %.0f s" % (len(names) + 2, failed, time.time() - t0))
+    print("%d case(s), %d failed, %.0f s" % (len(names) + 3, failed, time.time() - t0))
     return 1 if failed else 0
 
 

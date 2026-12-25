@@ -149,6 +149,11 @@ def quit_copy(copy, pid):
         if not alive(pid):
             return "closed"
     subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True)
+    t = time.time()   # Turbo3 2026-12-24: until it is out of the process list too, or the next start here is refused
+    while alive(pid) or pid in copy_pids(copy):
+        if time.time() - t >= 20:
+            return "taskkill /F (no clean quit from outside); STILL THERE after 20 s"
+        time.sleep(0.5)
     return "taskkill /F (no clean quit from outside)"
 
 
