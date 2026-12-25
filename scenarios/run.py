@@ -36,6 +36,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import lib  # noqa: E402
 import pcload  # noqa: E402
+import rulesback  # noqa: E402
 
 door = lib.door
 WORK, ROOT = lib.WORK, lib.ROOT
@@ -107,6 +108,7 @@ def start_copy(copy):
     w = os.path.join(ROOT, "game", copy, "LPC.warp")
     if os.path.exists(w):
         os.remove(w)  # a stale request at boot runs before init
+    rulesback.in_file(copy, say)   # Guns 2026-12-24: [Rules] a cut-off scenario left changed
     script = os.path.join(WORK, "gamecopy", "start_copy.ps1")
     r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Copy", copy,
                         "-Warp", "direct 1 8", "-WarpDelay", "10", "-GuardSeconds", "15", "-Guard"],
@@ -394,6 +396,7 @@ def run_one(path, copy, agent, speed=1.0):
     t_pre = time.time()
     settled = settle_first(copy, agent)
     reset = reset_state(copy, agent)
+    rules = rulesback.before(copy, os.path.basename(path), lambda *a: door.call(*a, instance=copy, agent=agent), say)
     reset["construct_set_aside"] = set_aside_construct(copy, getattr(m, "TAGS", ()))
     start = start_state(copy, agent)
     s = lib.S(copy, agent=agent, log=say)
@@ -455,6 +458,13 @@ def run_one(path, copy, agent, speed=1.0):
                 say("    restore: party on%s (the scenario left the partners parked)" % ("" if w.get("ok") else " FAILED"))
         except Exception as e:  # noqa: BLE001
             say("    restore: party status unreadable (%s)" % e)
+        # Guns 2026-12-24: [Rules] as it was before (rulesback.py: the door forgets old changes, a long scenario's undo)
+        left_rules = []
+        try:
+            left_rules = rulesback.after(copy, os.path.basename(path), rules,
+                                         lambda *a: door.call(*a, instance=copy, agent=agent), say)
+        except Exception as e:  # noqa: BLE001
+            say("    [Rules] check failed: %s" % e)
     failed = [c for c in s.checks if not c[1]]
     if err:
         verdict = "ERROR"
@@ -480,6 +490,7 @@ def run_one(path, copy, agent, speed=1.0):
     return {"scenario": os.path.basename(path), "name": name, "verdict": verdict, "error": err, "xfail": xfail,
             "seconds": round(secs, 1), "speed": s.speed, "log_tags": tags, "event_kinds": kinds,
             "phases": phases, "warp_times": s.warp_times, "start_state": st_info,
+            "left_rules": left_rules,
             "settle": settled, "reset": reset, "start": start, "warps": list(getattr(s, "warps", [])),
             "checks": [{"name": c[0], "ok": c[1], **{k: v for k, v in c[2].items()}} for c in s.checks],
             "numbers": {k: v[0] for k, v in s.numbers.items()}}
