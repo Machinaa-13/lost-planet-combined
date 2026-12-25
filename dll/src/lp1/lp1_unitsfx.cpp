@@ -19,6 +19,7 @@
 // LP1 plays these attached to the foot joint (sSound type 1 sub 2); ours plays them at the contact point (0x00577060,
 // type 1 sub 1): a step is short, the difference is the few cm a foot moves while it sounds.
 // Switch: [LP1Test] UnitSfx=1 (0 = LP2's own footsteps). LPC.log "lp1 unitsfx:" lines; door events cue_se.
+#include "../feel/feel.h"
 #include "../lpc.h"
 #include "mission.h"
 #include "../lp2_locks.h"
@@ -205,6 +206,8 @@ int g_vsDie = -1, g_vsDieLoop = -1, g_vsArmor = -1;
 struct VsLife { int mode = -1, step = -1; double loopUntil = 0; unsigned seen = 0; };
 std::map<u8*, VsLife> g_vsLife;
 unsigned g_vsDieSe, g_vsArmorSe;
+u8* g_turnUnit = nullptr;                     // Mods1 2026-12-24: VsTurnFrame: your suit while its turning loop plays
+std::string g_turnBank;
 // Sound12 2026-12-02: reloads (LP1 uWeapon::vfunc_341 0x008430A0 -> vfunc_352 0x00850390: the weapon's slot-0 bank
 // request 5, 6 while its owner hangs on the wire (+0xD90 bit 29))
 thread_local bool t_inReload = false, t_reloadWire = false;
@@ -384,7 +387,7 @@ void OnLoad(const char* stage) {
         g_vs.clear(); g_vsMot.clear(); g_vsSe = g_vsDropped = 0; g_vsVoice.clear();
         g_vsHitBank.clear(); g_vsHitPlain = g_vsHitCrit = -1; g_vsHits = g_vsHitSe = 0;   // Sound11
         g_vsHitThrough = g_vsHitB4 = g_vsHitB5 = g_vsHitSpecial = -1;                    // Sound12
-        g_vsDieBank.clear(); g_vsArmorBank.clear(); g_vsDie = g_vsDieLoop = g_vsArmor = -1; g_vsLife.clear();
+        g_vsDieBank.clear(); g_vsArmorBank.clear(); g_vsDie = g_vsDieLoop = g_vsArmor = -1; g_vsLife.clear(); g_turnUnit = nullptr;
         g_vsDieSe = g_vsArmorSe = g_reloads = g_reloadWire = 0;
     }
     g_stage = stage ? stage : "";
@@ -1459,11 +1462,50 @@ void SeTrace(const BYTE* res, int req, void* unit, const char* via) {
     Log("lp1 unitsfx: trace %s #%d unit %p type %08X:%s", p, req, unit, (unsigned)ty, k.c_str() + lp.size());
 }
 
+// Mods1 2026-12-24: the turning sound of your own Vital Suit. LP1 uCtrlPlayer 0x006C27F0: look stick (player +0x114)
+// 12000 or more or a quick turn -> slot 287 starts request 0 of the class bank as a loop, 288 ends it and plays request 1
+// (uVs03: 0x6E). LP2's twin 0x008FE790 keeps "it runs" at the control's +0xB9 (with the mouse: feel\vsturnse.cpp); the
+// requests it makes itself go to LP2's class bank, which VsDrop drops here.
+using SeAttach_t = void(__fastcall*)(BYTE* snd, void* edx, BYTE* res, int req, int owner, void* unit, int joint, int a6, int a7);
+extern SeAttach_t oSeAttach;                 // below: 0x00577090
+bool TurnAttach(const std::string& bank, int req, u8* u, int type) {
+    BYTE* r = BankRes(bank);
+    if (!r || !oSeAttach) return false;
+    int joint = type == 0 || type == 8 ? -1 : type == 1 ? 0x14 : type == 3 ? 0 : 0x37;   // as LP2's own slots 282 / 284
+    Lp2LockSnap snap;
+    __try { BYTE* s = *kSound; if (!s) return false; oSeAttach(s, nullptr, r, req, (int)(intptr_t)u, u, joint, 0, 0); }
+    __except (Lp2LockFault(GetExceptionCode(), snap, "lp1_unitsfx.cpp TurnAttach")) { return false; }
+    return true;
+}
+void VsTurnFrame() {
+    u8 *pl = nullptr, *ctrl = nullptr, *u = nullptr, runs = 0;
+    DWORD t = 0;
+    const VsCls* V = nullptr;
+    if (Rd((const u8*)0x01852078, &pl) && pl && Rd(pl + 0x480, &ctrl) && ctrl && Rd(ctrl + 0x40, &u) && u && Rd(u + 0x1C, &t) &&
+        (t >> 24) == 2) {
+        auto v = g_vs.find((int)(t >> 16));
+        if (v != g_vs.end()) V = &v->second;
+        Rd(ctrl + 0xB9, &runs);
+    }
+    int type = (int)(t >> 16 & 0xFF);
+    bool want = V && runs;
+    if (g_turnUnit && (!want || u != g_turnUnit)) {
+        if (BYTE* r = BankRes(g_turnBank)) Lp1SoundLoopHold(r, 0, (int)(intptr_t)g_turnUnit, false);
+        if (StopOwned(g_turnBank, 0, (int)(intptr_t)g_turnUnit)) feel::g_set.vsTurnLp1End++;
+        if (V && u == g_turnUnit) TurnAttach(g_turnBank, type == 3 ? 0x6E : 1, u, type);
+        g_turnUnit = nullptr;
+    }
+    if (want && !g_turnUnit && TurnAttach(V->se0, 0, u, type)) {
+        g_turnUnit = u; g_turnBank = V->se0; feel::g_set.vsTurnLp1++;
+        if (BYTE* r = BankRes(g_turnBank)) Lp1SoundLoopHold(r, 0, (int)(intptr_t)u, true);
+    }
+}
 void OnFrame(const char*, double now, float dt) {
     if (!g_held.empty()) ReleaseHeld(false);   // Board3
     if (g_stage.empty()) return;
     if (g_on) FlushContacts();                 // Sound9
     if (g_on && !g_vs.empty()) {               // Sound9: VS motion SEs
+        VsTurnFrame();                         // Mods1 2026-12-24
         EachUnit([&](u8* u) {
             DWORD t = 0;
             if (!Rd(u + 0x1C, &t) || (t >> 24) != 2) return;
