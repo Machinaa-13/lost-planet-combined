@@ -140,6 +140,8 @@ static void ConfigLoad() {
 // XliveSetup: tools and our DLL look for this in the file (gamecopy\saveguard.py, dll savebak.cpp SaveGuard)
 extern "C" const char kLpcNetFeatures[] = "LPCNET_FEATURES=" LPCNET_VERSION ";saveroot;profilename;netstatus;";
 
+volatile DWORD g_qmSearchTick;
+
 void NetStatus(const char* state, const char* reason, const char* detail) {
     char v[512];
     _snprintf_s(v, _TRUNCATE, "%s|%s|%s", state, reason, detail ? detail : "");
@@ -242,6 +244,9 @@ static void GameLogV(int level, const char* fmt, va_list a) {
     }
     size_t n = strlen(buf);
     while (n && (buf[n - 1] == '\n' || buf[n - 1] == '\r')) buf[--n] = 0;
+    // QmNotice 2026-12-24: Quick Match = LP2's matchmaking search; a host session created right after it means it found
+    // nothing and LP2 made us the host (emu_session.cpp SessionCreate says so to the player)
+    if (strstr(buf, "MM[") && strstr(buf, "Search")) g_qmSearchTick = GetTickCount();
     // LP2 repeats some messages every frame (e.g. the title-storage poll): log a repeat once, then count it
     static char last[1024];
     static unsigned repeats;
