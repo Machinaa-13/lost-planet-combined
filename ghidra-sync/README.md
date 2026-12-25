@@ -22,6 +22,8 @@ LPC.sym: `work\dll\tools\gen_symbols.py` reads `names_merge.merge("LP2")`; `inst
 The notes of the naming batches ("Names1 2026-12-23 (code only, ...): text [evidence]") become plate comments through
 `names_merge.py` -> `comments_*.csv`; `ApplySync` only sets them where a function has no comment yet.
 
+**Two games: one after the other, never at the same time.** The names step refuses while any Ghidra process uses `ghirdra-projects` (2026-12-24: LP1 stopped halfway through a swap because LP2 was still running; nothing was lost).
+
 ## New search index after a sync
 
 The server keeps the index it has, with the old names in the text, until someone replaces it:
