@@ -321,6 +321,20 @@ def scene_of(copy, agent):
         return ""
 
 
+def screen_left(copy, agent):
+    """The full-screen screen of ours the scenario before left up, in words, or "". It stays up over every later warp: in
+    train 20261224-192312 s111_chain left the Action Report, and s132_plasma_gun (HUD), roar4_s111_hull (no MISSION FAILED)
+    and roar7_menu_over_subtitles (no subtitle) failed under it (Turbo3 2026-12-25)."""
+    try:
+        for field, name in (("ui.report", "the Action Report"), ("ui.intermission", "the InterMission screen"),
+                            ("ui.pause", "the pause menu")):
+            if door.call("read", field, instance=copy, agent=agent).get("value"):
+                return name
+    except Exception:  # noqa: BLE001  (no door: the scenario itself says it)
+        pass
+    return ""
+
+
 def back_to_game(copy, agent):
     """From the menus to the title (door "warp title") and into the dev room (2 s; LP2 1-08 plays an 80 s film first).
     None when the copy is there, else why not."""
@@ -933,8 +947,8 @@ def main():
         wd = Watchdog(a.copy, a.agent, hung)
     bad_run = 0   # suspicious failures in a row
 
-    def recover(scene):
-        """out of the menus: through the title, else a fresh start of a copy this run started. "" = back in the game,
+    def recover(scene, where="the lobby"):
+        """out of the menus (or from under a screen of ours): through the title, else a fresh start of a copy this run started. "" = back in the game,
         else why not. The scenario before it gets the note."""
         nonlocal pid
         before = res["results"][-1] if res["results"] else None
@@ -951,8 +965,8 @@ def main():
                 pid, why = start_copy(a.copy), None
             except Exception as e:  # noqa: BLE001
                 why = "%s; fresh start: %s" % (why, e)
-        note = "%s from the lobby after %s: scene %s, %s, %.0f s" % (
-            "NOT recovered" if why else "recovered", name, scene, why or how, time.time() - t0)
+        note = "%s from %s after %s: scene %s, %s, %.0f s" % (
+            "NOT recovered" if why else "recovered", where, name, scene, why or how, time.time() - t0)
         say("  " + note)
         res.setdefault("recovered", []).append(note)
         if before:
@@ -1004,7 +1018,8 @@ def main():
                 r = None
                 for again in (False, True):
                     scene = scene_of(a.copy, a.agent)
-                    stuck = recover(scene) if off_the_game(scene) else ""
+                    over = "" if off_the_game(scene) else screen_left(a.copy, a.agent)
+                    stuck = recover(scene) if off_the_game(scene) else recover(scene, over) if over else ""
                     if stuck and a.bail and not a.no_bail:   # the train starts this copy again; the item goes back
                         break
                     first = r

@@ -33,6 +33,7 @@ R.HISTORY = os.path.join(root, "history.jsonl")
 R.door_up = lambda c: True
 R.scene_of = lambda c, a: "game"
 R.off_the_game = lambda s: False
+R.screen_left = lambda c, a: ""
 R.hang_files = lambda c: set()
 R.copy_health = lambda *a: None
 def one(p, copy, agent, speed=1.0):
