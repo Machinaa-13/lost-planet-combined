@@ -321,11 +321,19 @@ def scene_of(copy, agent):
         return ""
 
 
-def screen_left(copy, agent):
+SCREENS = {"the Action Report": ("write", "ui.reportaction", "2"),      # its QUIT TO MAIN MENU
+           "the InterMission screen": ("write", "ui.intermission", "0"), "the pause menu": ("write", "ui.pause", "0")}
+
+
+def screen_left(copy, agent, cleared=False):
     """The full-screen screen of ours the scenario before left up, in words, or "". It stays up over every later warp: in
     train 20261224-192312 s111_chain left the Action Report, and s132_plasma_gun (HUD), roar4_s111_hull (no MISSION FAILED)
-    and roar7_menu_over_subtitles (no subtitle) failed under it (Turbo3 2026-12-25)."""
+    and roar7_menu_over_subtitles (no subtitle) failed under it (Turbo3 2026-12-25). cleared: that scenario cleared an LP1
+    mission; the report opens 0.2 s after the clear ([UI] Lp1ResultDelay), maybe only now."""
     try:
+        t0 = time.time()
+        while cleared and time.time() - t0 < 1.5 and not door.call("read", "ui.report", instance=copy, agent=agent).get("value"):
+            time.sleep(0.2)
         for field, name in (("ui.report", "the Action Report"), ("ui.intermission", "the InterMission screen"),
                             ("ui.pause", "the pause menu")):
             if door.call("read", field, instance=copy, agent=agent).get("value"):
@@ -335,13 +343,17 @@ def screen_left(copy, agent):
     return ""
 
 
-def back_to_game(copy, agent):
+def back_to_game(copy, agent, over=""):
     """From the menus to the title (door "warp title") and into the dev room (2 s; LP2 1-08 plays an 80 s film first).
+    over: a screen of ours that is up (SCREENS): closed its own way; only the report goes through the title.
     None when the copy is there, else why not."""
     try:
-        w = door.call("warp", "title", instance=copy, agent=agent)
+        w = door.call(*(SCREENS[over] if over else ("warp", "title")), instance=copy, agent=agent)
         if not w.get("ok"):
-            return "warp title: %s" % w.get("error")
+            return "%s: %s" % ("closing " + over if over else "warp title", w.get("error"))
+        if over and over != "the Action Report":
+            time.sleep(1.0)
+            return "%s is still up" % over if screen_left(copy, agent) else None
         t0 = time.time()
         while scene_of(copy, agent) != "aTitle":
             if time.time() - t0 > 40:
@@ -947,14 +959,14 @@ def main():
         wd = Watchdog(a.copy, a.agent, hung)
     bad_run = 0   # suspicious failures in a row
 
-    def recover(scene, where="the lobby"):
+    def recover(scene, over=""):
         """out of the menus (or from under a screen of ours): through the title, else a fresh start of a copy this run started. "" = back in the game,
         else why not. The scenario before it gets the note."""
         nonlocal pid
         before = res["results"][-1] if res["results"] else None
         name = before["scenario"] if before else "a run before this one"
-        t0, how = time.time(), "through the title"
-        why = back_to_game(a.copy, a.agent)
+        t0, how = time.time(), "closed" if over and over != "the Action Report" else "through the title"
+        why = back_to_game(a.copy, a.agent, over)
         if why and pid:
             say("    recover: %s: a fresh start" % why)
             how = "fresh start (%s)" % why
@@ -966,7 +978,7 @@ def main():
             except Exception as e:  # noqa: BLE001
                 why = "%s; fresh start: %s" % (why, e)
         note = "%s from %s after %s: scene %s, %s, %.0f s" % (
-            "NOT recovered" if why else "recovered", where, name, scene, why or how, time.time() - t0)
+            "NOT recovered" if why else "recovered", over or "the lobby", name, scene, why or how, time.time() - t0)
         say("  " + note)
         res.setdefault("recovered", []).append(note)
         if before:
@@ -1018,7 +1030,8 @@ def main():
                 r = None
                 for again in (False, True):
                     scene = scene_of(a.copy, a.agent)
-                    over = "" if off_the_game(scene) else screen_left(a.copy, a.agent)
+                    over = "" if off_the_game(scene) else screen_left(a.copy, a.agent, bool(
+                        res["results"] and "lp1_clear" in (res["results"][-1].get("event_kinds") or {})))
                     stuck = recover(scene) if off_the_game(scene) else recover(scene, over) if over else ""
                     if stuck and a.bail and not a.no_bail:   # the train starts this copy again; the item goes back
                         break

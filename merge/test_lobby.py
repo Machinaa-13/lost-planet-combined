@@ -30,8 +30,9 @@ def case(label,want,bail,back_ok,own_pid,late=False,self_made=False,report=False
         return r
     run.run_one=one; run.history_add=lambda *a:None; run.door_up=lambda c:not own_pid
     run.scene_of=lambda c,a:st["scene"]
-    run.screen_left=lambda c,a:st["over"]
-    def back(c,a):
+    run.screen_left=lambda c,a,cleared=False:st["over"]
+    def back(c,a,over=""):
+        if over!=st["over"]: return "wrong way out"
         if back_ok: st["scene"]="aArea_1_08"; st["over"]=""; return None
         return "warp title: unknown"
     def start(c): st["starts"]+=1; st["scene"]="aArea_1_08"; return 4242
