@@ -23,9 +23,10 @@ leader uHm04, which LP2 has no resources for, is drawn as a uHm41. The squad rec
                     side-team bytes the target searches compare: 1 = the players' team (same as you and the partners).
 Resumable and idempotent; stops between stages on work\\STOP. Self-check: the OSF round-trips through tools\\osf.
 """
-import argparse, json, os, shutil, struct, sys
+import argparse, json, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib
 import lp1_osf
 from lp1_osf import osf
@@ -171,8 +172,7 @@ def convert(stage, out_root, dry=False, leader=True, team=1, vs=True):
     os.makedirs(d, exist_ok=True)
     lp1_osf.qa_write(os.path.join(d, "ObjSet_squad.osf"), out)
     arc_src = os.path.join(tmp, stage, "lp1_units.arc")
-    shutil.copyfile(arc_src, os.path.join(d, "lp1_units_squad.arc.tmp"))
-    os.replace(os.path.join(d, "lp1_units_squad.arc.tmp"), os.path.join(d, "lp1_units_squad.arc"))
+    lpcio.copyfile(arc_src, os.path.join(d, "lp1_units_squad.arc"))
     meta = dict(generated_by="work\\lp1-port\\lp1_squad.py (Squad1)", stage=stage, think=hex(NPC_THINK), team=team,
                 leader_remap=LEADER_REMAP if leader else {}, vs_remap=VS_REMAP if vs else {}, members=rows, vs=vs_rows,
                 classes=rep.get("classes"), skipped=rep.get("skipped"),

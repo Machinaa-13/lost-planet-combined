@@ -32,6 +32,7 @@ import argparse, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "motion"))
+import lpcio  # noqa: E402
 import mtlib       # noqa: E402
 import lp1_lmt     # noqa: E402
 
@@ -218,10 +219,8 @@ def write(path, data):
             if f.read() == data:
                 return False
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "wb") as f:
+    with lpcio.open(path, "wb") as f:
         f.write(data)
-    os.replace(tmp, path)
     return True
 
 

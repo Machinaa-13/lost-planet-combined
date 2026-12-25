@@ -124,6 +124,34 @@ static void ConfigLoad() {
     g_cfg.steamAppId = (unsigned)atoi(IniStr(ini.c_str(), "SteamAppId", "480").c_str());
     if (!g_cfg.steamAppId) g_cfg.steamAppId = 480;
     g_cfg.gameNetLog = atoi(IniStr(ini.c_str(), "GameNetLog", "1").c_str()) != 0;
+    g_cfg.profileName = IniStr(ini.c_str(), "ProfileName", "");
+    g_cfg.steamSimulate = IniStr(ini.c_str(), "SteamSimulate", "");
+    std::string sr = IniStr(ini.c_str(), "SaveRoot", "");
+    if (!sr.empty()) {
+        wchar_t w[MAX_PATH] = {};
+        MultiByteToWideChar(CP_ACP, 0, sr.c_str(), -1, w, MAX_PATH);
+        std::wstring s = w;
+        if (s.size() < 2 || s[1] != L':') s = g_gameDir + L"\\" + s;   // relative = inside the game folder
+        while (!s.empty() && (s.back() == L'\\' || s.back() == L'/')) s.pop_back();
+        g_cfg.saveRoot = s;
+    }
+}
+
+// XliveSetup: tools and our DLL look for this in the file (gamecopy\saveguard.py, dll savebak.cpp SaveGuard)
+extern "C" const char kLpcNetFeatures[] = "LPCNET_FEATURES=" LPCNET_VERSION ";saveroot;profilename;netstatus;";
+
+void NetStatus(const char* state, const char* reason, const char* detail) {
+    char v[512];
+    _snprintf_s(v, _TRUNCATE, "%s|%s|%s", state, reason, detail ? detail : "");
+    SetEnvironmentVariableA("LPC_NET_STATUS", v);
+    Logf("net status: %s", v);
+}
+void NetNote(const char* kind, const char* detail) {
+    static LONG seq;
+    char v[512];
+    _snprintf_s(v, _TRUNCATE, "%ld|%s|%s", InterlockedIncrement(&seq), kind, detail ? detail : "");
+    SetEnvironmentVariableA("LPC_NET_NOTE", v);
+    Logf("net note: %s", v);
 }
 
 // ---- single-instance mutex ----
@@ -164,6 +192,38 @@ static bool PatchIat(HMODULE mod, const char* dll, const char* func, void* rep, 
         }
     }
     return false;
+}
+
+// ---- SaveRoot (XliveSetup 2026-12-24) ----
+// LP2 keeps its save and config.ini under SHGetFolderPathA(CSIDL_PERSONAL) + "\\capcom\\LOST PLANET 2" (built once at
+// start, 0x007CD370; the exe's only SHELL32 import is SHGetFolderPathA). [Net] SaveRoot points the exe's Documents
+// folder somewhere else, so a test copy never reads or writes the player's own save or settings. Env LPC_SAVE_ROOT
+// tells our DLL (save backups) the same folder.
+typedef HRESULT(WINAPI* SHGetFolderPathA_t)(HWND, int, HANDLE, DWORD, LPSTR);
+static SHGetFolderPathA_t oSHGetFolderPathA;
+static HRESULT WINAPI hkSHGetFolderPathA(HWND w, int csidl, HANDLE tok, DWORD flags, LPSTR path) {
+    if ((csidl & 0xFF) == 0x05 && path && !g_cfg.saveRoot.empty()) {   // CSIDL_PERSONAL (+ CSIDL_FLAG_CREATE)
+        CreateDirectoryW(g_cfg.saveRoot.c_str(), nullptr);
+        if (WideCharToMultiByte(CP_ACP, 0, g_cfg.saveRoot.c_str(), -1, path, MAX_PATH, nullptr, nullptr) > 0) {
+            Logf("SaveRoot: the game's Documents folder is %s", path);
+            return S_OK;
+        }
+    }
+    return oSHGetFolderPathA(w, csidl, tok, flags, path);
+}
+static void SaveRootInstall() {
+    if (g_cfg.saveRoot.empty()) return;
+    char a[MAX_PATH] = {};
+    WideCharToMultiByte(CP_ACP, 0, g_cfg.saveRoot.c_str(), -1, a, MAX_PATH, nullptr, nullptr);
+    SetEnvironmentVariableA("LPC_SAVE_ROOT", a);
+    if (PatchIat(GetModuleHandleW(nullptr), "SHELL32.dll", "SHGetFolderPathA", (void*)hkSHGetFolderPathA,
+                 (void**)&oSHGetFolderPathA))
+        Logf("SaveRoot=%s: save and config.ini go under it", a);
+    else
+    {   // a test copy must never fall through to the player's own save: stop instead
+        Logf("FATAL: SaveRoot=%s but the exe's SHGetFolderPathA import was not found: refusing to run", a);
+        ExitProcess(0xC0000135);
+    }
 }
 
 // ---- LP2's own network debug log ----
@@ -255,6 +315,16 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
         const char* bn[] = {"Dummy", "Local", "Steam"};
         Logf("LPC xlive.dll %s (pid %lu). Backend=%s Log=%d MultiInstance=%d SignInLive=%d.", LPCNET_VERSION,
              GetCurrentProcessId(), bn[(int)g_cfg.backend], g_cfg.log, g_cfg.multiInstance, g_cfg.signInLive);
+        {
+            char xv[64];
+            _snprintf_s(xv, _TRUNCATE, "%s|%s", LPCNET_VERSION, bn[(int)g_cfg.backend]);
+            SetEnvironmentVariableA("LPC_NET_XLIVE", xv);
+            Logf("%s", kLpcNetFeatures);
+            if (g_cfg.backend == Backend::Dummy) NetStatus("off", "dummy", "LPCNet.ini Backend=Dummy");
+            else NetStatus("starting", bn[(int)g_cfg.backend]);
+            if (!g_cfg.profileName.empty()) Logf("ProfileName=%s: the game's profile (save folder) is renamed", g_cfg.profileName.c_str());
+            SaveRootInstall();
+        }
         if (g_cfg.gameNetLog && ExeMatches()) PatchGameLog();
         if (g_cfg.multiInstance) {
             if (!ExeMatches())

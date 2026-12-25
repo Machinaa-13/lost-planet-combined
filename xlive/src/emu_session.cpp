@@ -607,7 +607,11 @@ void OnPlatformEvent(const PlatformEvent& e) {
             Session* s = kv.second;
             if (!s->host || !s->wantLobby) continue;
             s->wantLobby = false;
-            if (!e.ok) { Logf("emu: lobby create failed for session %p", s->h); break; }
+            if (!e.ok) {
+                Logf("emu: lobby create failed for session %p", s->h);
+                NetNote("create_failed", "the Steam lobby could not be created");
+                break;
+            }
             s->lobby = e.lobby;
             p->LobbySetJoinable(e.lobby, true);
             WriteLobby(s);
@@ -621,7 +625,15 @@ void OnPlatformEvent(const PlatformEvent& e) {
         break;
     case PEvt::LobbyEntered:
         Logf("emu: entered lobby %016llx ok %d", e.lobby, e.ok);
-        if (!e.ok) break;
+        if (!e.ok) { NetNote("join_failed", "the host's lobby could not be entered (full, closed or gone)"); break; }
+        {   // XliveSetup: an invite into a game of another version: say so (search results never list those)
+            std::string v = p->LobbyGetData(e.lobby, "ver");
+            if (!v.empty() && v != g_cfg.versionKey) {
+                char d[160];
+                _snprintf_s(d, _TRUNCATE, "1|%s|%s", v.c_str(), g_cfg.versionKey.c_str());
+                NetNote("other_version", d);
+            }
+        }
         ReadLobby(e.lobby);
         for (auto& kv : g_sess)
             if (kv.second->lobby == e.lobby) kv.second->wantLobby = false;

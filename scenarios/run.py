@@ -756,9 +756,10 @@ class PullQueue:
             pass
 
 
-def finish(res, out, wd, not_run):
+def finish(res, out, wd, not_run, alarm=None):
     """Counts, verdict, the JSON, the last line; returns the exit code: 0 all passed, 1 a failure, 3 stopped by work\\STOP
-    with scenarios left (not_run), 4 the copy wedged."""
+    with scenarios left (not_run), 4 the copy wedged, 9
+    alarm() (lpc_guard's, asked once the scenarios are over) said yes."""
     counts = {}
     for r in res["results"]:
         counts[r["verdict"]] = counts.get(r["verdict"], 0) + 1
@@ -771,6 +772,10 @@ def finish(res, out, wd, not_run):
         wd.stop = True
         if wd.notes:
             res["watchdog"] = wd.notes
+    if alarm:
+        res["lpc_alarm"] = alarm()
+        if res["lpc_alarm"]:
+            res["verdict"] = "FAIL"
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     with open(out, "w", encoding="utf-8") as f:
         json.dump(res, f, indent=1)
@@ -781,9 +786,22 @@ def finish(res, out, wd, not_run):
         say("no scenarios (the queue was empty)")
     say("\n%s: %s  (%s)" % (res["verdict"], " ".join(["%s %d" % kv for kv in sorted(counts.items())] + (
         ["not run %d" % len(not_run)] if not_run else [])), out))
+    if res.get("lpc_alarm"):
+        return 9
     if res.get("wedged"):
         return 4
     return 3 if not_run else 1 if bad else 0
+
+
+def lpc_guard():
+    """gamecopy\\saveguard.py's lpc_guard(where, say) -> True on an alarm; None in a tree without it."""
+    try:
+        if os.path.join(WORK, "gamecopy") not in sys.path:
+            sys.path.append(os.path.join(WORK, "gamecopy"))
+        import saveguard
+        return saveguard.lpc_guard
+    except (ImportError, AttributeError):
+        return None
 
 
 def main():
@@ -858,6 +876,12 @@ def main():
         say("no scenarios")
         return 1
     res = {"copy": a.copy, "started": datetime.datetime.now().isoformat(timespec="seconds"), "results": []}
+    # Turbo3 2026-12-24: did something else than install.py write into Chris's game\\LP2 lpc data (through a copy's hard
+    # link)? Compared before and after the run, 0.4 s. In a train (LPC_RUN_CONTEXT) the train itself does it once.
+    guard = None if os.environ.get("LPC_RUN_CONTEXT") else lpc_guard()
+    if guard and guard("before the run on game\\%s, %s" % (a.copy, a.agent), say):
+        say("REFUSED: nothing was run (LPC ALARM above)")
+        return 9
     if q:
         res["pull"] = a.pull
     pid = None
@@ -1040,7 +1064,8 @@ def main():
                 L.ensure(a.copy, False, log=lambda x: say("  " + x))
             except ImportError:
                 pass
-    return finish(res, out, wd, not_run)
+    return finish(res, out, wd, not_run, guard and (lambda: guard("after the run on game\\%s, %s: %s" % (
+        a.copy, a.agent, ", ".join(r["scenario"] for r in res["results"])[:300]), say)))
 
 
 if __name__ == "__main__":

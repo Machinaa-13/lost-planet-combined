@@ -15,6 +15,7 @@ New files only; stdlib only; ~2 s. Stops before a bank when work\STOP exists.
 import argparse, json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib
 import lp1_voice as V
 
@@ -46,9 +47,8 @@ def main():
             if not r["silent"]:
                 print("   request %2d: %.2f s (kind %s)" % (r["no"], r["seconds"], r["kind"]))
     p = os.path.join(V.OUT, "manifest_doorsfx.json")
-    with open(p + ".tmp", "w") as f:
+    with lpcio.open(p, "w") as f:
         json.dump(dict(generated_by="work\\lp1-port\\lp1_doorsfx.py (Gait)", **man), f, indent=1)
-    os.replace(p + ".tmp", p)
 
 
 if __name__ == "__main__":

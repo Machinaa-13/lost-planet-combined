@@ -22,6 +22,8 @@ import argparse, os, struct, sys, zlib
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORK = os.path.dirname(HERE)
 ROOT = os.path.dirname(WORK)
+sys.path.append(os.path.join(WORK, "lp1-port"))
+import lpcio  # noqa: E402
 TEXTURE, FLASH = 0x241F5DEB, 0x20FA758C
 
 
@@ -187,11 +189,9 @@ def tex_rgba(tex):
 def write_png(path, w, h, px):
     raw = b"".join(b"\0" + bytes(px[y * w * 4:(y + 1) * w * 4]) for y in range(h))
     chunk = lambda t, b: struct.pack(">I", len(b)) + t + b + struct.pack(">I", zlib.crc32(t + b) & 0xFFFFFFFF)
-    tmp = path + ".tmp"
-    with open(tmp, "wb") as f:
+    with lpcio.open(path, "wb") as f:
         f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) +
                 chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
-    os.replace(tmp, path)
 
 
 class Bits:
@@ -294,7 +294,7 @@ def main():
                 lines.append("%s\t%s\t%.1f %.1f %.1f %.1f" % (movie, png, tx, ty, tx + w * sx, ty + h * sy))
                 done.add(movie)
                 print("%s: %s %dx%d at %.0f,%.0f scale %.3f,%.3f (%s)" % (movie, name, w, h, tx, ty, sx, sy, f))
-    with open(os.path.join(out, "maps.txt"), "w") as fh:
+    with lpcio.open(os.path.join(out, "maps.txt"), "w") as fh:
         fh.write("# movie\tpng\tx0 y0 x1 y1 (radar clip coordinates; world cm -> clip: x * scale * -0.01, z * scale * -0.01)\n")
         fh.write("\n".join(lines) + "\n")
     print("%d tiles from %d movies -> %s" % (len(lines), len(done), out))

@@ -14,6 +14,7 @@ Then relink your copy (work\\scratch\\drift\\relink.py LP2x) or copy the file in
 import argparse, json, os, re, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_mission
 
 LP2_FCORE = os.path.join(mtlib.ROOT, "game", "LP2", "nativePC", "arcLp2Xml", "ID_FCORE_EN_PC.arc")
@@ -119,10 +120,8 @@ def main():
         print(text)
         return
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
-    tmp = a.out + ".tmp"
-    with open(tmp, "w", encoding="utf-8", newline="") as f:
+    with lpcio.open(a.out, "w", encoding="utf-8", newline="") as f:
         f.write(text)
-    os.replace(tmp, a.out)   # temp + replace: never writes through a hard link into another copy
     print("wrote %s (%d names)" % (a.out, len(names)))
 
 

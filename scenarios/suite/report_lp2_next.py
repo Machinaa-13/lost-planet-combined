@@ -17,7 +17,12 @@ NAME = "LP2 chapter end: Action Report NEXT LEVEL moves on, LP2's results screen
 NEEDS = None
 TAGS = ("ui", "report", "lp2")
 
-SAVE = os.path.join(os.environ.get("USERPROFILE", ""), "Documents", "CAPCOM", "LOST PLANET 2")
+# XliveSetup 2026-12-24: the copy's own save folder (LPCNet.ini SaveRoot, gamecopy\\saveguard.py), never Documents
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+
+def save_dir(s):
+    return os.path.join(ROOT, "game", s.copy, "lpc-docs", "CAPCOM", "LOST PLANET 2")
 
 
 def chris_running():
@@ -32,7 +37,7 @@ def save_backup(s):
         raise RuntimeError("Chris's game\\LP2 is running: not touching the shared save")
     bak = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "scratch",
                        "results", "save-" + time.strftime("%Y%m%d-%H%M%S"))
-    shutil.copytree(SAVE, bak)
+    shutil.copytree(save_dir(s), bak)
 
     def restore():
         if chris_running():
@@ -42,7 +47,7 @@ def save_backup(s):
         for root, _, files in os.walk(bak):
             for f in files:
                 src = os.path.join(root, f)
-                dst = os.path.join(SAVE, os.path.relpath(src, bak))
+                dst = os.path.join(save_dir(s), os.path.relpath(src, bak))
                 if not os.path.exists(dst) or open(src, "rb").read() != open(dst, "rb").read():
                     shutil.copy2(src, dst)
                     changed.append(os.path.relpath(src, bak))

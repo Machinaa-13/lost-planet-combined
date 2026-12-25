@@ -380,6 +380,9 @@ XAPI DWORD WINAPI lpc_XUserGetSigninState(DWORD user) {
 XAPI DWORD WINAPI lpc_XUserGetName(DWORD user, char* name, DWORD cch) {
     uintptr_t from = (uintptr_t)_ReturnAddress();
     DWORD r = (Emulating() && emu::NetCaller(from)) ? emu::GetName(user, name, cch) : Dummy(5263, user, name, cch);
+    // XliveSetup: an explicit [Net] ProfileName renames the game side's profile too (test copies: own save folder)
+    if (r == 0 && user == 0 && name && cch && !g_cfg.profileName.empty() && !(Emulating() && emu::NetCaller(from)))
+        strncpy_s(name, cch, g_cfg.profileName.c_str(), _TRUNCATE);
     CALLLOG(5263, r, "user %lu caller 0x%08x -> '%s'", user, (unsigned)from, r == 0 && name ? name : "");
     return r;
 }
@@ -398,6 +401,8 @@ XAPI DWORD WINAPI lpc_XUserGetSigninInfo(DWORD user, DWORD flags, XUSER_SIGNIN_I
     uintptr_t from = (uintptr_t)_ReturnAddress();
     DWORD r = Dummy(5267, user, flags, si);
     if (Emulating() && r == 0) emu::FixSigninInfo(user, flags, si, emu::NetCaller(from));
+    if (r == 0 && user == 0 && si && !g_cfg.profileName.empty() && !(Emulating() && emu::NetCaller(from)))
+        strncpy_s(si->szUserName, g_cfg.profileName.c_str(), _TRUNCATE);
     CALLLOG(5267, r, "user %lu flags 0x%lx caller 0x%08x -> xuid %016llx state %d flags 0x%lx name '%.16s'", user, flags,
             (unsigned)from, si ? si->xuid : 0ULL, si ? si->UserSigninState : -1, si ? si->dwInfoFlags : 0, si ? si->szUserName : "");
     return r;

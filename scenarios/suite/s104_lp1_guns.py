@@ -11,6 +11,7 @@ import math
 import os
 import statistics
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vs_exit_lp1 as X  # noqa: E402
@@ -22,25 +23,43 @@ XFAIL = None
 START = (1849.3, -17447.2, 7403.8)
 
 
+def hold(s, secs):
+    """secs seconds on the GAME's clock. On a starved PC (train 2026-12-24, LP2q) one frame took 7.3 s and a whole 2 s burst
+    fell inside it: the trigger was up again before the game looked, 0 shots. Returns the longest stand-still seen (s)"""
+    g0 = g = s.gnow()
+    w0 = moved = time.time()
+    still = 0.0
+    while (g - g0 < secs or time.time() - w0 < secs / max(s.speed, 0.1)) and time.time() - w0 < 60:
+        time.sleep(0.02)
+        n, now = s.gnow(), time.time()
+        still = max(still, now - moved)
+        if n != g:
+            g, moved = n, now
+    return still
+
+
+STILL = [0.0]     # the longest stand-still in the last fire()
+
+
 def fire(s, secs, walk=False, taps=0, vs=False):
     """the shots fired (door `mission guns shots`): hold the trigger for secs, or `taps` single shots"""
     seq = s.call("mission", "guns").get("next")
     if walk:
         s.call("write", "dev.keys", 1)
-        s.sleep(0.7)
+        hold(s, 0.7)
     if taps:
         for _ in range(taps):
             s.call("write", "dev.fire", "1")
-            s.sleep(0.15)
+            hold(s, 0.15)
             s.call("write", "dev.fire", "0")
             s.sleep(1.4)
     elif vs:
         s.call("mission", "guns", "vsfire", "0x200")
-        s.sleep(secs)
+        STILL[0] = hold(s, secs)
         s.call("mission", "guns", "vsfire", "0")
     else:
         s.call("write", "dev.fire", "1")
-        s.sleep(secs)
+        hold(s, secs)
         s.call("write", "dev.fire", "0")
     if walk:
         s.call("write", "dev.keys", 0)
@@ -197,9 +216,14 @@ def run(s):
     for _ in range(8):   # LP1's hint window comes up a moment after boarding and holds the game
         s.call("write", "lp1.hintClose", 1)
         s.sleep(0.5)
-    s.call("mission", "tough", "throw", "mgreset")
-    a = fire(s, 2.0, vs=True)
-    units = s.call("mission", "tough", "throw").get("gat_gap_units") or 0
+    for again in range(5):   # the DLL's gap counter leaves out steps of 8 units (0.27 s) and more: a burst in which the
+        s.call("mission", "tough", "throw", "mgreset")   # game stood still counts too short (3.32), so take another one
+        a = fire(s, 2.0, vs=True)
+        units = s.call("mission", "tough", "throw").get("gat_gap_units") or 0
+        if STILL[0] < 0.2:
+            break
+        s.sleep(1.5)
+    s.number("gatling_bursts_repeated_because_the_pc_stood_still", again)
     s.sleep(1.5)
     b = fire(s, 1.6, walk=True, vs=True)
     s.number("gatling_gap_units", round(units, 3))
@@ -217,6 +241,10 @@ def run(s):
 
     # LP2's own stage: LP2's machine gun again
     s.warp("lp2 1 1")
+    t0 = time.time()   # on a busy PC the warp call comes back while s104 is still up (2026-12-24: 38 m, shot in s104)
+    while time.time() - t0 < 120 and s.call("mission", "guns").get("stage") is not False:
+        s.sleep(0.5)
+    s.check("LP2's stage is up", s.call("mission", "guns").get("stage") is False, waited=round(time.time() - t0, 1))
     s.ok("cheat", "god", "on")
     s.player()   # waits for the gameplay camera
     s.ok("give", "mg")

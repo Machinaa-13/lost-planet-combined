@@ -29,6 +29,7 @@ notes\\engine\\lp1.md "Messages"): 0x40-byte header ("MSG1", header size, file s
 import argparse, collections, csv, json, os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, qa_inventory, lp1_osf
 sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "xfs"))
 import xfs8
@@ -388,9 +389,8 @@ def lp1_zones_pack(pack):
 
 def write(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path + ".tmp", "wb") as f:
+    with lpcio.open(path, "wb") as f:
         f.write(data)
-    os.replace(path + ".tmp", path)
 
 
 def main():

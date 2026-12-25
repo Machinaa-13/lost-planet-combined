@@ -24,6 +24,7 @@ stops between stages when work\\STOP exists. Progress: work\\scratch\\echo\\soun
 import json, os, struct, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib, lp1_xfs
 from lp1_sound_strq import Strq
 sys.path.insert(0, os.path.join(mtlib.ROOT, "tools", "xfs"))
@@ -46,10 +47,8 @@ BASE = 1000             # request number of LP1 file k's request r = BASE*(k+1) 
 
 def write(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "wb") as f:
+    with lpcio.open(path, "wb") as f:
         f.write(data)
-    os.replace(tmp, path)
 
 
 _arcs = {}

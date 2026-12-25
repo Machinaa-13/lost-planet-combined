@@ -23,8 +23,9 @@ work\\STOP exists.
 import os, struct, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
-sys.path.insert(0, os.path.join(ROOT, "work", "lp1-port"))
+sys.path.insert(0, os.path.join(os.path.dirname(HERE), "lp1-port"))   # this checkout's
 sys.path.insert(0, HERE)
+import lpcio
 import mtlib
 from lp1_sound_strq import Strq
 import oggi
@@ -126,10 +127,8 @@ def play_seconds(i):
 
 def write(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "wb") as f:
+    with lpcio.open(path, "wb") as f:
         f.write(data)
-    os.replace(tmp, path)
 
 
 def lp1_folder_tracks(folder, have):
