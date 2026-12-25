@@ -132371,3 +132371,8 @@ address,kind,namespace,name,confidence,evidence
 0x00a2c1d0,function,uAk09,vfunc_93_actMode1,high,Names1 2026-12-24 (code only; not checked in game): dispatcher of act mode 1 [slot 93 of uAk09's table; the old name came from a switch label]
 0x0089c8f0,function,aCampaignList,checkNetworkError,high,"Names1 2026-12-24 (code only; not checked in game): every tick of the session list: when the network is lost it sets the game's own error 0x15 and goes to aError, once [body, same test as aBattleRankMatch::checkNetworkError; the old name came from a switch label]"
 0x00bc84b0,function,uVsCB,vfunc_94_actMode2,high,"Names1 2026-12-24 (code only; not checked in game): dispatcher of act mode 2: act 0x90 through the own table entry +0xBF8, the rest goes to uVitalSuit [slot 94 of uVsCB and 11 children; the old name came from a switch label]"
+0x00970bf0,function,cThinkEmHm40,vfunc_128_wake,high,"Pirate2 2026-12-24: ends the start script of the enemy soldiers (start kind unit +0x1C); RET 4; hooked (lp1_odds.cpp hkWake)"
+0x00c26470,function,uHm40,vfunc_379_actWireDescent,high,"Pirate2 2026-12-24: act (0, 0x45) of kind 0x20: motion 0x350, fires the anchor at event bit 0; no check for the gun (crash 0x00C264E2)"
+0x00c20d70,function,uHuman,vfunc_379_actWireDescent,medium,"Pirate2 2026-12-24: the same act for uHm04 / uHm41; read, hooked, not seen running"
+0x00c5e650,function,uHuman,vfunc_377_actDownWire,high,"Pirate2 2026-12-24: act (0, 0x44): down the wire; no check for the gun"
+0x00c88890,function,uWp00,playAnchorEffect,high,"Pirate2 2026-12-24: effect index 0x40 = the rope between hand and claw"
